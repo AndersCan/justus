@@ -720,6 +720,9 @@ const JOIN_KEEP_ALL: KeepAllSetting = { mobileData: false, skipsBigVideos: true 
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
 const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
+/** The page says "Try again in a minute" while this phone's own notes are not read. Each next wait is twice as long. */
+const OWN_NOTES_AGAIN_MS = 60_000;
+const MOST_OWN_NOTES_AGAIN_MS = 60 * 60_000;
 /** The album drive's list of earlier member drives (see `EarlierFile`). */
 const DRIVE_PATH_EARLIER = "/earlier.json";
 /** Follow-clear gives up after this long without the new drive settling; a restart retries it. */
@@ -8965,12 +8968,49 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Writes this phone's marker and reads back what it already holds. Once per own drive. */
-  function startHolding(rt: FolderRuntime): Promise<void> {
+  function startHolding(rt: FolderRuntime, options: { againMs?: number } = {}): Promise<void> {
     const drive = rt.selfDrive;
     if (rt.holding?.key === drive.key) return rt.holding.done;
     const done = readOwnHolding(rt, drive);
-    rt.holding = { key: drive.key, done };
+    const holding = { key: drive.key, done };
+    rt.holding = holding;
+    const { againMs = OWN_NOTES_AGAIN_MS } = options;
+    void done.catch(() => {}).then(() => readOwnNotesLater(rt, { failed: holding, againMs }));
     return done;
+  }
+
+  const ownNotesTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  interface ReadAgainOptions {
+    failed: NonNullable<FolderRuntime["holding"]>;
+    againMs: number;
+  }
+
+  /** Reads the own notes again after a read that failed: until then no photo can say who has it. */
+  function readOwnNotesLater(rt: FolderRuntime, options: ReadAgainOptions): void {
+    const { failed, againMs } = options;
+    const { id } = rt.record;
+    // Another read that started meanwhile looks after itself.
+    const isStillUnread = () =>
+      !closed &&
+      runtimes.get(id) === rt &&
+      rt.holding === failed &&
+      rt.selfDrive.key === failed.key &&
+      rt.ownHeldRead !== failed.key;
+    // An album from an old version, or one this phone cannot open, has no notes to read.
+    if (rt.isOld || rt.locked || !isStillUnread()) return;
+    async function again(): Promise<void> {
+      ownNotesTimers.delete(id);
+      if (!isStillUnread()) return;
+      rt.holding = undefined;
+      await startHolding(rt, { againMs: Math.min(againMs * 2, MOST_OWN_NOTES_AGAIN_MS) });
+      if (rt.ownHeldRead === failed.key) deps.onChanged({ cause: "holders", folderId: id });
+    }
+    function onTime(): void {
+      void again().catch((e) => log("error", { where: "startHolding", err: errText(e) }));
+    }
+    clearTimeout(ownNotesTimers.get(id));
+    ownNotesTimers.set(id, setTimeout(onTime, againMs));
   }
 
   async function readOwnHolding(rt: FolderRuntime, drive: Drive) {
@@ -16529,6 +16569,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       albumPlaces.close();
       clearTimeout(endTimer);
       for (const timer of putAsideTimers.values()) clearTimeout(timer);
+      for (const timer of ownNotesTimers.values()) clearTimeout(timer);
       for (const wake of clearUnreadWakers) wake();
       // Tear down every folder: drop update watchers, unmount loopback routes,
       // and remove the per-folder spool dir so a shutdown leaves no mounts or

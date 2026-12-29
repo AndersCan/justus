@@ -219,6 +219,19 @@ test("a full disk says no, so nothing is cleared before there is room", async ()
   expect(list).toHaveLength(1);
 });
 
+test("a photo that has no room, or whose old version cannot be opened, does not hold up the others", async () => {
+  const before = driveWith([BEACH, CLIP, DUCK]);
+  const isThrowing = {
+    ...before,
+    wholeHere: (path: string, options: WholeHereOptions) =>
+      path === BEACH ? Promise.reject(new Error("closed")) : before.wholeHere(path, options),
+  } as Drive;
+  expect(await deletedPhotos().keep(deleted({ before: isThrowing }))).toBe(false);
+  expect(list).toMatchObject([{ isVideo: true }]);
+  expect(await deletedPhotos().keep(deleted({ before }))).toBe(true);
+  expect(list).toMatchObject([{ isVideo: false }, { isVideo: true }]);
+});
+
 test("a file cut short says no and leaves no part of itself", async () => {
   const before = driveWith([BEACH, DUCK]);
   const cutShort = async (_source: unknown, to: string) => {

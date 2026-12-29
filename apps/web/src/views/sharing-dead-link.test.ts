@@ -53,3 +53,27 @@ test.each([
   expect(listOf("Couldn't join", { host })).toContain("Summer");
   expect(listOf("Couldn't join", { host })).not.toContain("Hytta");
 });
+
+test.each([
+  { where: "Sharing", view: sharingView },
+  { where: "Start sharing and Photos", view: pendingAsks },
+])(
+  "an album that let you in and can't be opened is not listed as waiting: $where",
+  async (each) => {
+    const asks: AskSummary[] = [
+      { ...askFor("Summer", "waiting"), accepted: "cannotOpen" },
+      { ...askFor("Hytta", "waiting"), accepted: "gettingAlbum" },
+    ];
+    hoisted.gateway.folders.mockResolvedValue([
+      null,
+      { folders: [], archived: [], asks, activeFolderId: null },
+    ]);
+    const host = document.createElement("div");
+    render(each.view(), host);
+    folders.refresh();
+    await vi.waitFor(() => expect(listOf("Couldn't join", { host })).toContain("Summer"));
+    expect(listOf("Waiting to join", { host })).toContain("Hytta");
+    expect(listOf("Waiting to join", { host })).not.toContain("Summer");
+    expect(listOf("Couldn't join", { host })).not.toContain("Hytta");
+  },
+);
