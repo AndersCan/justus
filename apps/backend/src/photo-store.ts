@@ -10282,6 +10282,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         former: [],
       };
       runtimes.set(record.id, rt);
+      // The app may have stopped between a block and this. From here on the album is served.
+      holdBlockedYeses(rt);
       void refreshServing(rt);
       void unfinishedVideos.sweep(rt.selfDrive);
       if (isCreator && record.albumKeys?.length) {
@@ -15645,9 +15647,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingMayHaveChanged(identity);
   }
 
-  /** Admin: holds back each yes of theirs that is in doubt, unless this phone knows that they took it up. */
-  function holdBlockedYes(identity: string): void {
-    for (const rt of runtimes.values()) {
+  /** Admin: holds back each yes of this album that is in doubt, unless this phone knows that they took it up. */
+  function holdBlockedYeses(rt: FolderRuntime): void {
+    for (const identity of acceptedInto(rt)) {
       if (isYesInDoubt(rt, { identity }) && !hasComeInto(rt, { identity })) {
         keepUnsure(rt, { identity });
       }
@@ -15893,15 +15895,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Asks this phone has are read in this time. Those it would have to wait for are not here, and the page waits. */
   const ASKS_HERE_MS = 500;
 
+  /** Admin: everybody let into this album. */
+  function acceptedInto(rt: FolderRuntime): string[] {
+    const { answers, moving, movingUnknown, holders = {} } = rt.record;
+    const unknown = Object.values(movingUnknown ?? {}).flatMap(({ key }) => holders[key] ?? []);
+    const all = [...Object.keys({ ...answers, ...moving }), ...unknown];
+    return all.filter((identity) => isLetInto(rt, { identity }));
+  }
+
   /** Admin: everybody let in, in whichever album. */
   function acceptedPeople(): string[] {
-    const people = [...runtimes.values()].flatMap((rt) => {
-      const { answers, moving, movingUnknown, holders = {} } = rt.record;
-      const unknown = Object.values(movingUnknown ?? {}).flatMap(({ key }) => holders[key] ?? []);
-      const all = [...Object.keys({ ...answers, ...moving }), ...unknown];
-      return all.filter((identity) => isLetInto(rt, { identity }));
-    });
-    return [...new Set(people)];
+    return [...new Set([...runtimes.values()].flatMap(acceptedInto))];
   }
 
   /** Admin: a yes that somebody blocked has not collected ends for good. After an unblock they ask again. */
@@ -15919,8 +15923,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function endBlockedAcceptsOf(identity: string): Promise<void> {
-    // Before its turn: an older look at their phone can still be waiting.
-    holdBlockedYes(identity);
     return oneEndingAtATime(identity, async () => {
       const inDoubt = [...runtimes.values()].filter((rt) => isYesInDoubt(rt, { identity }));
       await Promise.all(inDoubt.map((rt) => settleBlockedYes(rt, { identity })));
@@ -15991,8 +15993,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     holding.start();
     refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
-    // The app may have stopped between the block and this.
-    for (const identity of acceptedPeople()) holdBlockedYes(identity);
     // Asked for first, so each album's leftovers are gone before it moves again.
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void writeListedNotes().catch(answerErr("notes"));
@@ -16919,6 +16919,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendLinks.peopleChanged();
       tellOfDevices();
       endInvites(isTheirsBlocked);
+      // At once, also while the app still starts: an older look at their phone can keep the next one waiting.
+      for (const rt of runtimes.values()) holdBlockedYeses(rt);
       if (!setupDone) return;
       // Whoever was blocked while an album moved follows it after the block.
       const moving = [...runtimes.values()].flatMap(({ record }) =>

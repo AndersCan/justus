@@ -1,5 +1,7 @@
 /** A block puts nobody out who is in the album, also when this phone only has old copies of their drives or never told them the yes. */
 import { expect, it } from "vite-plus/test";
+import { createPhotoStore } from "../src/photo-store.ts";
+import { restarted } from "./fakes/fake-store-deps.ts";
 import { setFakeNodeConnected } from "./fakes/fake-world.ts";
 import {
   block,
@@ -154,6 +156,48 @@ it("a block that was saved just before the app stopped holds from the start", as
   answered.resolve();
   await Promise.all([admin.store.close(), eve.store.close()]);
 }, 90_000);
+
+it.each([{ blocked: "just before the app stopped" }, { blocked: "while the app starts" }])(
+  "somebody blocked $blocked is not served at any moment of the start after that",
+  async ({ blocked }) => {
+    const { ada: before, eve, eveId } = await eveAccepted();
+    // The album is served while the phone still opens the next one.
+    const ada = await turnOn(before, { devices: true });
+    expect((await ada.store.createFolder("Next"))[0]).toBeNull();
+    await turnOff(ada);
+    const { hub, node } = ada;
+    setFakeNodeConnected({ hub, node, connected: true });
+    // What the app answered before it stopped.
+    node.mayServe = undefined;
+    const deps = restarted(ada.deps);
+    const openOwn = deps.drives.openOwn.bind(deps.drives);
+    deps.drives.openOwn = async (...args: Parameters<typeof openOwn>) => {
+      await wait(50);
+      return openOwn(...args);
+    };
+    const isLate = blocked === "while the app starts";
+    deps.isBlocked = (identity) => !isLate && identity === eveId;
+    const store = createPhotoStore(deps);
+    const admin: Phone = { hub, node, deps, store };
+    let isUp = false;
+    const up = store.ready().then(() => (isUp = true));
+    if (isLate) {
+      while (!isServed(eveId, admin)) await new Promise((resolve) => setImmediate(resolve));
+      expect(isUp).toBe(false);
+      block(admin, { identity: eveId });
+    }
+    const served: boolean[] = [];
+    while (!isUp) {
+      served.push(isServed(eveId, admin) ?? false);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await up;
+    expect(served.length).toBeGreaterThan(0);
+    expect(served.filter((each) => each)).toEqual([]);
+    await Promise.all([store.close(), eve.store.close()]);
+  },
+  30_000,
+);
 
 it("a member of whom this phone only has the old ask is not put out by a block while their phone is off", async () => {
   const { ada, eve, eveId } = await eveAccepted();
