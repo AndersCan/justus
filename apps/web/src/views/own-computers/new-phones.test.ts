@@ -529,7 +529,9 @@ test("each answer says in its own button what it does, and none of them is the l
   const app = await load({ summary: { questions: [ASKED] } });
   mount(app.place.newPhoneQuestionSheet());
   await settled();
-  expect(textOf("[data-is-mine]")).toBe("Yes, it's mine This phone stops showing your albums, and those you made have no Admin.");
+  expect(textOf("[data-is-mine]")).toBe(
+    "Yes, it's mine This phone stops showing your albums, and those you made have no Admin.",
+  );
   expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine It gets nothing new/);
   expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
 });
