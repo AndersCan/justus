@@ -380,6 +380,18 @@ test("go-live reads the Play version code from the tag message and passes dry_ru
   ]);
 });
 
+test("go-live's check job hands on outputs that its steps really write", () => {
+  const check = jobTexts(read("go-live.yml")).get("check") ?? "";
+  const outputs = [...check.matchAll(/^ {6}(\w+): \$\{\{ steps\.(\w+)\.outputs\.(\w+) \}\}$/gm)];
+  expect(outputs.map(([, name]) => name)).toEqual(["version", "version_code"]);
+  const steps = check.split("      - name: ");
+  const written = outputs.map(([, , id, output]) => {
+    const step = steps.find((text) => text.includes(`        id: ${id}\n`)) ?? "";
+    return step.includes(`echo "${output}=`);
+  });
+  expect(written).toEqual([true, true]);
+});
+
 test("go-live pins its actions to the same SHAs as submit-ios and runs one at a time", () => {
   const workflow = read("go-live.yml");
   const uses = [...workflow.matchAll(/uses: (\S+)/g)].map(([, ref = ""]) => ref);

@@ -24,11 +24,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      version: ${{ steps.check.outputs.version }}
-      version_code: ${{ steps.check.outputs.version_code }}
+      version: ${{ steps.tag.outputs.version }}
+      version_code: ${{ steps.code.outputs.version_code }}
     steps:
-      - name: Read the version and the Play version code from the tag
-        id: check
+      - name: Read the version from the tag name
+        id: tag
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -42,7 +42,7 @@ jobs:
             echo "::error::go-live runs only from a tag v<x.y.z>, got '$REF_NAME'"
             exit 1
           fi
-          version="${BASH_REMATCH[1]}"
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -62,14 +62,6 @@ jobs:
             exit 1
           fi
           echo "version_code=$code" >> "$GITHUB_OUTPUT"
-
-      - name: Write the outputs
-        env:
-          VERSION: ${{ steps.check.outputs.version }}
-          VERSION_CODE: ${{ steps.code.outputs.version_code }}
-        run: |
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
   ios:
     needs: check
