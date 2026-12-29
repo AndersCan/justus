@@ -14,6 +14,10 @@ on:
         description: "Google Play goes public in this run, and iOS is submitted to App Review (a person releases it after approval). Off: stop after Play internal and TestFlight."
         type: boolean
         default: false
+      hold_android:
+        description: "With production: submit iOS to App Review and keep Android on Play internal, to promote it by hand once iOS is public."
+        type: boolean
+        default: false
       android_rollout:
         description: "Share of Play production users: 0.1 = 10%, 0.5 = 50%, 1 = 100%. Keep 1: phones sync only on equal PEER_PROTOCOL, so a partial rollout splits users."
         type: choice
@@ -44,6 +48,12 @@ jobs:
         if: ${{ inputs.test_build && inputs.production }}
         run: |
           echo "::error::a test build never goes public: untick test_build or production"
+          exit 1
+
+      - name: Refuse a held Android without production
+        if: ${{ inputs.hold_android && !inputs.production }}
+        run: |
+          echo "::error::hold_android only applies with production: untick hold_android or tick production"
           exit 1
 
       - name: Checkout
@@ -176,7 +186,7 @@ jobs:
     # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
     # Each condition below names its needs: a bare `if:` also requires every ancestor to succeed, and a skipped `mac` makes that false.
     needs: [testflight-status, android, ios, ios-production]
-    if: ${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production }}
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production && !inputs.hold_android }}
     uses: ./.github/workflows/promote-android.yml
     with:
       action: promote
@@ -210,9 +220,14 @@ jobs:
       - name: Create tag v<version> on this commit
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::the Play version code must be digits, got '$VERSION_CODE'"
+            exit 1
+          fi
           tag="v$VERSION"
           # A re-run of failed jobs keeps the same commit. An existing tag is fine only on that commit.
           if git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" 2>fetch.err; then
@@ -228,6 +243,20 @@ jobs:
             cat fetch.err
             exit 1
           fi
+          message="Release $VERSION"$'\n'"Play version code $VERSION_CODE"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            tag -a "$tag" -m "Release $VERSION" "$GITHUB_SHA"
+            tag -a "$tag" -m "$message" "$GITHUB_SHA"
           git push origin "refs/tags/$tag"
+
+      - name: Summarise a held Android
+        if: ${{ inputs.hold_android }}
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          VERSION_CODE: ${{ needs.android.outputs.version_code }}
+        run: |
+          {
+            echo "### Android held on Play internal"
+            echo "- Version: $VERSION"
+            echo "- Version code: $VERSION_CODE"
+            echo "- Once iOS is public, run promote-android on tag v$VERSION with this version code and rollout 1."
+          } >> "$GITHUB_STEP_SUMMARY"
