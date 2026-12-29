@@ -1,9 +1,8 @@
 import BareHost
 import Foundation
-import UIKit
 import os
 
-/// `justus.convert`: makes a JPEG of a photo the asking phone cannot open.
+/// `justus.convert`: makes a JPEG of a photo the page cannot show.
 @MainActor
 final class ConvertHost {
   private enum Answer: String {
@@ -20,7 +19,6 @@ final class ConvertHost {
 
   init(cache: URL) {
     self.cache = cache
-    UIDevice.current.isBatteryMonitoringEnabled = true
   }
 
   func toJpeg(
@@ -30,15 +28,14 @@ final class ConvertHost {
     guard let path = args["path"] as? String, let out = args["out"] as? String,
       let paths = ConvertPaths(path: path, out: out, cache: cache)
     else { return answer(.cannot) }
-    guard !busy, !Self.waits() else { return answer(.later) }
+    guard !busy, !convertsLater(memory: os_proc_available_memory()) else { return answer(.later) }
     busy = true
-    let hdr = args["hdr"] as? Bool ?? false
     let deadline = Date().addingTimeInterval(Self.timeout)
     // Without it an app that is left midway is suspended, may be ended, and looks crashed.
     let time = BackgroundTime(named: "make a JPEG") {}
     Task {
       let made = await Task.detached(priority: .utility) {
-        Self.make(paths, hdr: hdr, deadline: deadline)
+        Self.make(paths, deadline: deadline)
       }.value
       time.end()
       busy = false
@@ -46,22 +43,9 @@ final class ConvertHost {
     }
   }
 
-  private static func waits() -> Bool {
-    let device = UIDevice.current
-    let inFront = UIApplication.shared.connectedScenes.contains {
-      $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
-    }
-    return convertsLater(
-      saving: ProcessInfo.processInfo.isLowPowerModeEnabled, battery: device.batteryLevel,
-      charging: device.batteryState == .charging || device.batteryState == .full,
-      inFront: inFront, memory: os_proc_available_memory())
-  }
-
-  private nonisolated static func make(
-    _ paths: ConvertPaths, hdr: Bool, deadline: Date
-  ) -> Answer {
+  private nonisolated static func make(_ paths: ConvertPaths, deadline: Date) -> Answer {
     do {
-      try JpegConversion.make(from: paths.source, to: paths.out, hdr: hdr, deadline: deadline)
+      try JpegConversion.make(from: paths.source, to: paths.out, deadline: deadline)
       return .made
     } catch let refusal as JpegConversion.Refusal {
       BareHostLogger.log("Photo not converted: \(refusal)")

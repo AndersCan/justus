@@ -139,7 +139,8 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    yours: copy("photo_holders.arriving"),
+    // One that this phone cannot show is not fetched again after its space was cleared.
+    yours: photo.originalState === "cannotShow" ? "" : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };
@@ -199,10 +200,13 @@ function holdersLists(photo: Photo, who: DetailsSheetViewer, now: number) {
   const youName = copy("photo_holders.you");
   const yourColor = photo.holders?.kind === "inAlbum" ? photo.holders.yourColor : undefined;
   const youBadge = personBadge({ name: who.yourName || youName, color: yourColor, isYou: true });
-  const sources = [
+  // This phone does not fetch a photo it cannot show; somebody else's still does.
+  const isAwaited = photo.originalState !== "cannotShow" || rows.waiting.length > 0;
+  const holderNames = [
     ...others.map((r) => r.name),
     ...(rows.youArriving ? [] : [copy("photo_holders.you_in_a_sentence")]),
   ];
+  const sources = isAwaited ? holderNames : [];
   return html`
         ${
           !rows.youArriving || others.length > 0

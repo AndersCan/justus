@@ -2867,7 +2867,6 @@
       {
         "totalBytes": 9000000,
         "freeBytes": 64000000000,
-        "cacheBytes": 1000000,
         "albums": [
           {
             "folderId": "my0ehrgo-0a1b2c3d",
@@ -2917,11 +2916,6 @@
             "count": 1
           }
         ]
-      }
-    ],
-    "photos.emptyCache": [
-      {
-        "freedBytes": 1000000
       }
     ],
     "photos.setHelper": [
@@ -2977,7 +2971,7 @@
       "folderId": "my0ehrgo-0a1b2c3d",
       "original": {
         "id": "my0ehrh3-0a1b2c3d",
-        "state": "nobodyCanOpen"
+        "state": "cannotShow"
       }
     }
   ]

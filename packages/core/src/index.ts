@@ -8,7 +8,6 @@ export * from "./photos/inspect-photo";
 export * from "./photos/originals";
 export * from "./photos/original-facts";
 export * from "./photos/parse-original-facts";
-export * from "./photos/is-clean-converted";
 export type { InspectRefusal } from "./photos/inspect/header-reader";
 export * from "./logging/types";
 export * from "./logging/events";
