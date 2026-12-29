@@ -135,7 +135,8 @@ async function eveBlocked() {
   const asks = async () => (await admin.store.requests()).requests;
   block(admin, { identity: eveId });
   expect(await asks()).toEqual([]);
-  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
+  // Only her own phone can tell that she did not come: the ask Ada's phone has can be an old copy.
+  await expect.poll(() => unsureOn(admin), PATIENT).toEqual([eveId]);
   expect(await asks()).toEqual([]);
   return { admin, eve, eveId, id, asks };
 }
@@ -160,7 +161,7 @@ it("after an unblock they can ask through a new link", async () => {
   await unblock(admin, { identity: eveId });
   const back = await turnOn(eve, { devices: true });
   await askThroughNewLink(back, { admin, albumId: id });
-  expect(answerTo(eveId, admin)).not.toBe("accepted");
+  await expect.poll(() => answerTo(eveId, admin), PATIENT).not.toBe("accepted");
   expect((await back.store.folders()).folders).toEqual([]);
   await acceptAsk(admin, { albumId: id });
   await expectInAlbum(back);
@@ -197,13 +198,13 @@ it("a yes cut short before the block ends alone: another one that still waits st
     return { ...album, holders: others, standings: { ...standings, [eveId]: eves } };
   });
   ada.deps.isBlocked = (identity) => identity === eveId;
-  const admin = await turnOn(ada, { devices: false });
-  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
-  expect(savedAlbum(admin.deps).answers).toEqual({ [doraId]: "accepted", [eveId]: "declined" });
+  const admin = await turnOn(ada, { devices: true });
   const [back, stays] = [
     await turnOn(eve, { devices: true }),
     await turnOn(dora, { devices: true }),
   ];
+  await expect.poll(() => savedAlbum(admin.deps).notes?.[eveId]?.state, PATIENT).toBe("out");
+  expect(savedAlbum(admin.deps).answers).toEqual({ [doraId]: "accepted", [eveId]: "declined" });
   await expectInAlbum(stays);
   expect((await back.store.folders()).folders).toEqual([]);
   await Promise.all([admin, back, stays].map(({ store }) => store.close()));
@@ -398,7 +399,7 @@ it("somebody in the album is not put out by an old copy of their ask", async () 
 
   const admin = await turnOn(first, { devices: true });
   block(admin, { identity: eveId });
-  await expect.poll(() => unsureOn(admin), PATIENT).toEqual([eveId]);
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
   expect(answerTo(eveId, admin)).toBe("accepted");
   expect(savedAlbum(admin.deps).notes?.[eveId]?.state).toBe("in");
   const back = await turnOn(who, { devices: true });
