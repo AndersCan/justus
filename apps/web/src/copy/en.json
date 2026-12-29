@@ -1091,6 +1091,13 @@
     "who": "Person whose phone was lost, in an album they were the Admin of, when no other person's phone has some of the photos",
     "screen": ""
   },
+  "album.leave_unchecked_lost_phone": {
+    "text": "Justus couldn't check which photos are only on your phone or computer. Try again in a minute.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone, first line when the check failed",
+    "who": "Person whose phone was lost, in an album they were the Admin of",
+    "screen": ""
+  },
   "album.and": {
     "text": "{others} and {last}",
     "status": "approved",
