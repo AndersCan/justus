@@ -53,20 +53,51 @@ test("a test commit that is no hash stops the build", () => {
 
 test("a test build gets no tag, so the next one can have the same version", () => {
   expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual([
-    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && !inputs.test_build }}",
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && !inputs.test_build }}",
   ]);
 });
 
-test("iOS submits only after both uploads, and only with production ticked", () => {
+test("iOS submits only after both uploads, or after a passed TestFlight status, and only with production ticked", () => {
   expect(conditionsOf(read("release.yml"), { job: "ios-production" })).toEqual([
-    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && inputs.production }}",
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && inputs.production }}",
+  ]);
+});
+
+test("iOS submits the build of this run, or else the build the passed TestFlight status names", () => {
+  const job = jobTexts(read("release.yml")).get("ios-production") ?? "";
+  const lines = job.split("\n").filter((line) => line.includes("build_number:"));
+  expect(lines).toEqual([
+    "      build_number: ${{ needs.ios.outputs.build_number || needs.testflight-status.outputs.build_number }}",
   ]);
 });
 
 test("Android promotes only after both uploads and the iOS submission, and only with production ticked", () => {
   expect(conditionsOf(read("release.yml"), { job: "android-production" })).toEqual([
-    "${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ios-production.result == 'success' && inputs.production }}",
+    "${{ !cancelled() && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && needs.ios-production.result == 'success' && inputs.production }}",
   ]);
+});
+
+test("iOS upload is skipped only when the TestFlight status passed, and only then", () => {
+  expect(conditionsOf(read("release.yml"), { job: "ios" })).toEqual([
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && needs.testflight-status.result == 'success' && needs.testflight-status.outputs.passed != 'true' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}",
+  ]);
+});
+
+test("a job downstream of ios accepts a skipped ios only together with a passed TestFlight status", () => {
+  const workflow = read("release.yml");
+  const skipped = "needs.ios.result == 'skipped'";
+  const passed = "needs.testflight-status.outputs.passed == 'true'";
+  const downstream = downstreamOf(workflow, { job: "ios" });
+  const accepting = downstream.filter((job) =>
+    conditionsOf(workflow, { job }).some((condition) => condition.includes(skipped)),
+  );
+  const unguarded = downstream.flatMap((job) =>
+    conditionsOf(workflow, { job }).filter(
+      (condition) => condition.includes(skipped) && !condition.includes(passed),
+    ),
+  );
+  expect(accepting.toSorted()).toEqual(["android-production", "ios-production", "tag"]);
+  expect(unguarded).toEqual([]);
 });
 
 /** The jobs of release.yml by name, each with its text. */
@@ -132,16 +163,24 @@ test("the hosted Mac runs only without a passed simulator status for this commit
   ]);
 });
 
-test("Android and iOS upload only after a passed Mac test, never after a failure or a cancel", () => {
+test("Android uploads only after a passed Mac test, never after a failure or a cancel", () => {
   const gate =
     "${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}";
   expect(conditionsOf(read("release.yml"), { job: "android" })).toEqual([gate]);
-  expect(conditionsOf(read("release.yml"), { job: "ios" })).toEqual([gate]);
 });
 
 test("a test build with production ticked stops first", () => {
   const [first] = conditionsOf(read("release.yml"), { job: "preflight" });
   expect(first).toEqual("${{ inputs.test_build && inputs.production }}");
+});
+
+test("iOS submission waits for preflight, which refuses a test build with production", () => {
+  expect(needsOf(read("release.yml"), { job: "ios-production" })).toEqual([
+    "preflight",
+    "testflight-status",
+    "android",
+    "ios",
+  ]);
 });
 
 test("a release run is a test build only when test_build is ticked", () => {
