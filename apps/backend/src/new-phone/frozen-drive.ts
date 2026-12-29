@@ -67,6 +67,8 @@ interface FrozenCopy {
   version: number;
   opening: Promise<Drive>;
   opened?: Drive;
+  /** Ends listening for the parts that still come. */
+  stop?: () => void;
   /** The photos in it, asked for once the lost phone said yes. */
   listing?: ReturnType<typeof photosIn>;
   photos?: Set<string | undefined>;
@@ -87,9 +89,28 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     return ports.frozenAt() || undefined;
   }
 
+  function tell(): void {
+    for (const listener of listeners) listener();
+  }
+
+  function open(version: number): FrozenCopy {
+    async function opening(): Promise<Drive> {
+      const opened = await ports.openAt(version);
+      mine.stop = opened.onChange(tell);
+      return opened;
+    }
+    const mine: FrozenCopy = { version, opening: opening() };
+    return mine;
+  }
+
   function close(): void {
-    void copy?.opening.then(ports.release, () => undefined);
+    const old = copy;
     copy = undefined;
+    const release = (opened: Drive) => {
+      old?.stop?.();
+      ports.release(opened);
+    };
+    void old?.opening.then(release, () => undefined);
   }
 
   /** What reads go through. Throws when the copy does not open: never the live drive instead. */
@@ -98,7 +119,7 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     if (version === undefined) return live;
     if (copy?.version !== version) {
       close();
-      copy = { version, opening: ports.openAt(version) };
+      copy = open(version);
     }
     const mine = copy;
     try {
@@ -161,8 +182,15 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
       ),
   };
 
+  /** Until its yes nothing the lost phone writes is read, so it is no news either. */
+  function isSilent(): boolean {
+    return ports.frozenAt() !== undefined && copy?.opened !== undefined && !ports.isAgreed();
+  }
+
   function onChange(listener: () => void): () => void {
-    const off = live.onChange(listener);
+    const off = live.onChange(() => {
+      if (!isSilent()) listener();
+    });
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -192,7 +220,7 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
       before = now;
       if (now === "live") close();
       keptVersion();
-      for (const listener of listeners) listener();
+      tell();
     },
     close,
   };

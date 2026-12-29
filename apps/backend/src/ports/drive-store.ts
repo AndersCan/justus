@@ -259,7 +259,10 @@ export type Drive = {
    */
   fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
-  /** Fires on a local write and on a replicated append. Returns an unsubscribe. */
+  /**
+   * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`
+   * copy has only the last. Returns an unsubscribe.
+   */
   onChange(cb: () => void): () => void;
   stats(): { length: number; peers: number };
   /** The drive's version now: the length of its file index. */

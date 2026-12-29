@@ -1127,20 +1127,22 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       stream.on("close", uses.enter(path));
       return stream;
     },
-    /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
+    /**
+     * Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). An
+     * `openAt` copy never grows, but parts of it can still come.
+     */
     onChange(cb) {
-      if (readOnly) return () => {};
+      const { core } = live;
       const onPeer = () => {
-        if (behind.size > 0 && raw.core.contiguousLength < raw.core.length) cb();
+        if (behind.size > 0 && core.contiguousLength < (readOnly ? raw.version : core.length)) cb();
       };
-      raw.core.on("append", cb);
-      raw.core.on("truncate", cb);
-      raw.core.on("peer-add", onPeer);
+      const growth = readOnly ? [] : ["append", "truncate"];
+      for (const event of growth) core.on(event, cb);
+      core.on("peer-add", onPeer);
       lateListeners.add(cb);
       return () => {
-        raw.core.removeListener("append", cb);
-        raw.core.removeListener("truncate", cb);
-        raw.core.removeListener("peer-add", onPeer);
+        for (const event of growth) core.removeListener(event, cb);
+        core.removeListener("peer-add", onPeer);
         lateListeners.delete(cb);
       };
     },

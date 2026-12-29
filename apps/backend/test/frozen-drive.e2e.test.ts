@@ -157,6 +157,52 @@ it("reads what is here until the rest of the version it knew comes, and nothing 
   expect(state.frozenAt).toBe(known);
 }, 40_000);
 
+it("tells when the rest comes, also from a phone that knows nothing newer, and not of what the lost phone writes", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
+  disconnect();
+  await own.put("/members.json", Buffer.from("{}"));
+  const others = Array.from({ length: 40 }, (_, at) => `/photos/q${at + 10}.jpg`);
+  for (const path of others) await own.put(path, Buffer.from(path));
+  const mac = newStore();
+  const leaveMac = connect(lostPhone, mac);
+  const [error, macs] = await mac.open(own.key, { timeoutMs: 5_000 });
+  if (error) throw error;
+  await expect.poll(() => macs.version(), { timeout: 5_000 }).toBe(own.version());
+  await macs.fetchIndex({ timeoutMs: 10_000 });
+  expect(await macs.readSmall("/members.json", 100_000, { timeoutMs: 5_000 })).toBe("{}");
+  leaveMac();
+  const hearing = hearsOfNewer(live);
+  const leave = connect(lostPhone, ben);
+  await hearing;
+  leave();
+  state.frozenAt = 0;
+  mayHaveChanged();
+
+  // As the app does: it reads once, and again only when it is told.
+  const seen = { told: 0, members: "", photos: 0 };
+  async function look(): Promise<void> {
+    const members = await drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 });
+    const photos = await pathsIn(drive, "/photos");
+    Object.assign(seen, { members, photos: photos.length });
+  }
+  let looking = look();
+  await looking;
+  expect(seen).toEqual({ told: 0, members: MEMBERS, photos: 1 });
+  drive.onChange(() => {
+    seen.told += 1;
+    looking = looking.then(look);
+  });
+  connect(mac, ben);
+  await expect.poll(() => seen, { timeout: 20_000 }).toMatchObject({ members: "{}", photos: 41 });
+
+  await looking;
+  const { told } = seen;
+  connect(lostPhone, ben);
+  for (let i = 0; i < 5; i += 1) await own.put(`/photos/later${i}.jpg`, Buffer.from("later"));
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  expect(seen).toEqual({ told, members: "{}", photos: 41 });
+}, 60_000);
+
 it("reads the list as it was before when the bytes of the newest one never came", async () => {
   const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
   await own.put("/members.json", Buffer.from("{}"));
