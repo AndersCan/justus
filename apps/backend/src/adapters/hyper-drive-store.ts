@@ -39,7 +39,6 @@ import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
   type Need,
-  allOf,
   createReadableVersions,
   entryOf,
   lastBlock,
@@ -1147,17 +1146,6 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     },
     version() {
       return raw.version;
-    },
-    async wholeVersion(dir, files) {
-      if (readOnly || raw.core.writable) return raw.version;
-      const from: number = raw.core.length;
-      const folder = wholeFolder(raw, dir);
-      const lists = files.map((path) => smallFile(raw, { path, maxBytes: Infinity }));
-      for (const need of [allOf([folder, ...lists]), folder]) {
-        const version = await versions.find({ need, waitMs: 0, from });
-        if (version !== undefined) return version;
-      }
-      return from > 1 ? from : undefined;
     },
     async writtenAt(path) {
       const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {

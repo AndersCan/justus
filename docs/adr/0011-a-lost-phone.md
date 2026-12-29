@@ -52,9 +52,11 @@ phone, or an old one that says no. A stolen computer must not be enough to becom
     somebody in, remove anybody, change a role or delete the album, as with any Admin who is never there. A no of the old phone makes it the Admin
     again. An album the lost phone had handed on (ADR 0003) has the Admin named there.
     The lost phone can start and act as the Admin before it hears that it was replaced. So each device goes on with the Admin's drive as it held it
-    when it first followed the new phone, in the newest version that was all there (`new-phone/frozen-drive.ts`): nothing written later counts, with no
-    date asked, as a wrong clock or a changed app can write any. The version is saved with the album. A device that had nothing of the drive yet keeps
-    the first version that comes. One that heard of the new phone, was off, and starts after the lost phone deleted the album does not follow yet when it
+    when it first followed the new phone, in the newest version it knew of then (`new-phone/frozen-drive.ts`): nothing written later counts, with no
+    date asked, as a wrong clock or a changed app can write any. The version is saved with the album at once. Parts of it that are not here yet still
+    come later, from anybody who has them; until then the device shows the newest list that is all here. A part that only the lost phone has comes
+    when that phone is there, or never. A device that knew nothing of the drive yet keeps the first version it hears of, whoever tells it, so
+    that one can hold what the lost phone wrote after it was replaced. One that heard of the new phone, was off, and starts after the lost phone deleted the album does not follow yet when it
     reads that, and lets the album go. After its yes the photos the lost phone had not sent before come too; the lists, deletes and hand-overs
     stay as they were. A no brings back the drive as it is now.
     A signed "out" counts when somebody else than the lost phone hands it on, as whoever follows the new phone hands on only what they had before; members

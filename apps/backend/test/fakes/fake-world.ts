@@ -667,7 +667,6 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       assertOpen();
       return replica.length;
     },
-    wholeVersion: async () => replica.length || undefined,
     async writtenAt(path) {
       assertOpen();
       return writtenAt(replica, { path, version: replica.length });
@@ -768,7 +767,6 @@ function makeCopy(options: {
     },
     onChange: () => () => {},
     version: () => version,
-    wholeVersion: async () => version,
     writtenAt: async (path) => (files.has(path) ? live.writtenAt(path) : undefined),
     stats: () => ({ length: version, peers: live.stats().peers }),
     async update() {},
