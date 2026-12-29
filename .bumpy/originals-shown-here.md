@@ -3,7 +3,6 @@
 "@justus/backend": patch
 "@justus/core": patch
 "@justus/web": patch
-"@justus/ios": patch
 ---
 
 [user]: In an album for originals, a photo from an iPhone opens on your phone by itself. If your phone can't show HDR photos from an iPhone, it shows them without HDR; the original keeps it.
