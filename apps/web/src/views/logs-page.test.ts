@@ -52,11 +52,27 @@ test("a failed load shows plain words and no raw error text", async () => {
   expect(host.textContent?.split("Couldn't load logs")).toHaveLength(2);
 });
 
-test("an empty log offers no source and no technical entries", async () => {
+test("an empty log offers no technical entries", async () => {
   render(logsPage(), host);
   await vi.waitFor(() => expect(host.textContent).toContain("No log entries yet."));
-  expect(host.textContent).not.toContain("Source");
   expect(host.textContent).not.toContain("technical entries");
+});
+
+test("Copy takes the technical entries along while they are hidden", async () => {
+  const line = { ts: 1000, level: "info", source: "backend" };
+  const plain = { ...line, seq: 1, message: "[p2p] connect.open | Connected to the other phone." };
+  const technical = { ...line, seq: 2, level: "debug", source: "web", message: "lookup ms=5" };
+  view.mockResolvedValue([null, { entries: [plain, technical] }]);
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  render(logsPage(), host);
+  await vi.waitFor(() => expect(host.textContent).toContain("Show technical entries (1)"));
+  expect(host.textContent).not.toContain("lookup ms=5");
+  button("Copy").click();
+  const time = "1970-01-01T00:00:01.000";
+  expect(writeText).toHaveBeenCalledWith(
+    `${time} INFO (backend) ${plain.message}\n${time} DEBUG (web) ${technical.message}`,
+  );
+  writeText.mockRestore();
 });
 
 test("Clear sits outside the Copy and Download group", () => {
@@ -83,6 +99,19 @@ test("the log box scrolls inside a page of the screen's height", () => {
   expect(box?.className).toContain("flex-1");
   // With only a least height the page grows with the log, and the box never scrolls.
   expect(box?.parentElement?.className).toMatch(/(^| )h-\[calc\(100dvh/);
+});
+
+test("a scroll down holds the log still, a jump to its top does not", () => {
+  render(logsPage(), host);
+  const box = host.querySelector(".overflow-auto");
+  if (box === null) throw new Error("no log box");
+  const held = [0, 40].map((scrollTop) => {
+    box.scrollTop = scrollTop;
+    box.dispatchEvent(new Event("scroll"));
+    return logsController.actor.snapshot().context.paused;
+  });
+  logsController.setPaused(false);
+  expect(held).toEqual([false, true]);
 });
 
 test("loads that go on failing are written to the console once", async () => {

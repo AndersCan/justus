@@ -32,14 +32,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("in the store apps the file goes to the share sheet, with the filters on screen", async () => {
+test("in the store apps the file goes to the share sheet", async () => {
   vi.stubGlobal("BareShell", true);
-  logsController.setLevel("warn");
-  logsController.toggleSource("web");
   await logsController.download();
-  logsController.setLevel("all");
-  logsController.toggleSource("web");
-  expect(save).toHaveBeenCalledWith({ level: "warn", sources: ["web"] });
+  expect(save).toHaveBeenCalledWith();
   expect(sendLogs).toHaveBeenCalledWith("justus-logs-1.txt");
   expect(fetch).not.toHaveBeenCalled();
   expect(toast).not.toHaveBeenCalled();
