@@ -8,6 +8,8 @@ import { folders, foldersActor, foldersViewModel } from "../machines/folders-mac
 import { friends, friendsActor } from "../machines/friends-machine";
 import { friendOffer, friendOfferActor } from "../machines/sharing/friend-offer";
 import { join, joinActor } from "../machines/sharing/join-request";
+import { answerFriendLink } from "../machines/friend-link/friend-links";
+import { buildFriendLink } from "../utils/friend-link";
 import { buildInviteLink } from "../utils/invite-link";
 import { copy } from "../copy/copy";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
@@ -582,6 +584,39 @@ describe("joining on Sharing", () => {
     );
     expect(host.querySelector("[data-paste]:not(.hidden)")).not.toBeNull();
     join.linkEdited();
+    host.remove();
+  });
+
+  test("a friend link pasted below an invite link is followed, and the invite link stays in the box", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const friendLink = { secret: "c".repeat(64), owner: "d".repeat(64), name: "Nils" };
+    const text = `${goodLink}\n${buildFriendLink(friendLink)}`;
+    const readText = () => Promise.resolve(text);
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    const follow = vi.spyOn(answerFriendLink, "follow").mockReturnValue(undefined);
+    host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
+    await vi.waitFor(() => expect(follow).toHaveBeenCalledWith(friendLink));
+    expect(host.querySelector<HTMLInputElement>("[data-join-input]")!.value).toBe(goodLink);
+    expect(host.querySelector("[data-join-continue]:not(.hidden)")).not.toBeNull();
+    follow.mockRestore();
+    vi.unstubAllGlobals();
+    host.remove();
+  });
+
+  test("a pasted link that a mail broke over two lines is whole again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const readText = () => Promise.resolve(`${goodLink.slice(0, 76)}\n${goodLink.slice(76)}`);
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
+    const box = host.querySelector<HTMLInputElement>("[data-join-input]")!;
+    await vi.waitFor(() => expect(box.value).toBe(goodLink));
+    // It goes on to the question by itself.
+    await vi.waitFor(() => expect(box.dataset.asked).toBe(goodLink));
+    vi.unstubAllGlobals();
     host.remove();
   });
 
