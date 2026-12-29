@@ -169,6 +169,10 @@ class StoreCaptures {
     var thumbs: List<UiObject2>? = null
     for (attempt in 1..3) {
       find("Add photos or videos", 20).click()
+      // An Originals album first asks who gets the originals. The answer is kept for the album, so this shows once.
+      if (device.wait(Until.hasObject(By.text(Pattern.compile("Add originals to .*"))), 3000)) {
+        (device.wait(Until.findObject(By.text("Add")), 5000) ?: fail("originals confirm", "Add")).click()
+      }
       // The older picker ids its thumbnails; the newer Compose picker only describes them "Photo taken on ...".
       thumbs = device.wait(Until.findObjects(By.res(Pattern.compile(".*:id/icon_thumbnail"))), 10000)
         ?: device.wait(Until.findObjects(By.desc(Pattern.compile("Photo taken on .*"))), 10000)
