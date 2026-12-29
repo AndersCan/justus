@@ -1,5 +1,10 @@
 import { goneSince, vanishedDrives, type Listing } from "./photos/deleted";
-import { compareGalleryOrder, deriveGallery, type DriveScan } from "./gallery-order";
+import {
+  compareGalleryOrder,
+  deriveGallery,
+  type DerivedPhoto,
+  type DriveScan,
+} from "./gallery-order";
 import {
   DRIVE_PATH_PHOTOS,
   DRIVE_PATH_REMOVED,
@@ -50,6 +55,9 @@ import {
 } from "@justus/core";
 import {
   type CopyOutArgs,
+  type SavedOut,
+  type SaveOutArgs,
+  SHARED_IN_DIR,
   SHARED_OUT_DIR,
   type CopyToArgs,
   type Flag,
@@ -334,7 +342,17 @@ import {
   parseRegistry,
 } from "./membership/records";
 import { followAdmin, parseChains, parseSavedHandover } from "./albums/handover";
-import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
+import {
+  clearSharedOut,
+  copyEntryOut,
+  copyOwnPhotoOut,
+  openShareFolder,
+  type PhotoCopiedOut,
+  refusedCopy,
+} from "./photos/copy-out.ts";
+import { saveShare } from "./photos/save-out.ts";
+import { createShareBatches, type ShareRun } from "./photos/share-batches.ts";
+import { createShareListing } from "./photos/share-listing.ts";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
@@ -355,6 +373,7 @@ import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
 import { markOf } from "./originals/marks";
 import type { OriginalRef } from "./originals/open-original";
+import { copyOriginalOut, type OriginalOut } from "./originals/original-out";
 import {
   type AlbumOriginal,
   type ConnectedHolder,
@@ -732,6 +751,8 @@ function numbersIn(saved: Readonly<Record<string, unknown>>): Record<string, num
 /** How long a person's computer keeps an album they left or deleted. */
 /** The most deleted photos the page lists. */
 const MAX_DELETED_SHOWN = 500;
+/** A friend's invite starts with this, as the join sheet's untouched choice does (`keepChoiceIn` in `apps/web/src/views/join-sheet.ts`). */
+const JOIN_KEEP_ALL: KeepAllSetting = { mobileData: false, skipsBigVideos: true };
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
 const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
@@ -1082,6 +1103,10 @@ export interface PhotoStore {
   copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
   /** Writes one of this phone's own photos to `<cacheDir>/shared-out/<batch>/` and answers with the file's name. */
   copyOut(id: string, share: CopyOutShare): Promise<EitherResult<{ name: string }>>;
+  /** Stops the photo of this share that is on its way, refuses the later ones, and clears the share's files. */
+  cancelCopyOut(batch: string): Promise<boolean>;
+  /** On a computer: moves the files of a share to the Downloads folder, all of them or none. */
+  saveOut(args: SaveOutArgs): Promise<EitherResult<SavedOut>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
@@ -1482,6 +1507,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // Files from a share before this start were read by the other app long ago.
   const sharedOutDir = path.join(deps.cacheDir, SHARED_OUT_DIR);
   clearSharedOut(sharedOutDir, { fs, path });
+  const shareBatches = createShareBatches({
+    dir: sharedOutDir,
+    writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
+    fs,
+    path,
+  });
   /** True when `resolved` is `root` itself or nested under it; avoids prefix
    * false-positives (e.g. `/cache` matching `/cache-evil`). */
   const isWithinRoot = (resolved: string, root: string): boolean => {
@@ -8000,6 +8031,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const originals = createOriginals({
     fs,
     stagingFolder,
+    sharedInFolder: path.resolve(path.join(deps.cacheDir, SHARED_IN_DIR)),
     clearedFile: path.join(deps.storageDir, "cleared.json"),
     createHash: () => crypto.createHash("sha-256"),
     freeBytes: () => freeBytesIn(fs, deps.storageDir) ?? Infinity,
@@ -8271,28 +8303,133 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return sizeOfFolder(fs, { folder }) + (isCacheInside ? 0 : sizeOfFolder(fs, { folder: cache }));
   }
 
+  interface ListShownOptions {
+    sources: GallerySource[];
+  }
+
+  /** What these drives of an Originals album show. */
+  async function listShown(rt: FolderRuntime, options: ListShownOptions): Promise<DerivedPhoto[]> {
+    const gallery = await listGallery(options.sources, {
+      removedFrom: rt.folderDrive,
+      memberName: (key) => nameOf(rt, key) ?? UNKNOWN_DEVICE,
+      log,
+      lastEntries: rt.lastEntries,
+    });
+    return showPhotos(gallery.photos, { kind: "originals" });
+  }
+
   async function originalsIn(folderId: string): Promise<AlbumOriginal[]> {
     const rt = runtimes.get(folderId);
     if (!rt) return [];
     const { role } = rt.record;
     const { folderDrive, selfDrive, memberDrives } = rt;
     const sources = galleryDrives({ role, folderDrive, selfDrive, memberDrives });
-    const gallery = await listGallery(sources, {
-      removedFrom: folderDrive,
-      memberName: (key) => nameOf(rt, key) ?? UNKNOWN_DEVICE,
-      log,
-      lastEntries: rt.lastEntries,
-    });
+    const shown = await listShown(rt, { sources });
     const driveByKey = new Map(sources.map((source) => [source.key, source.drive]));
     const selfKey = selfKeyOf(rt);
-    return showPhotos(gallery.photos, { kind: "originals" }).flatMap((photo) => {
-      const { driveKey, sha256, addedAt } = photo;
+    return shown.flatMap((photo) => {
+      const { driveKey, sha256, takenAt, addedAt } = photo;
       const isMine = driveKey === selfKey;
       const drive = driveByKey.get(driveKey);
       const original = drive && originalOf(rt, photo, drive);
       if (!original || (!isMine && isBlockedIn(rt, { key: driveKey }))) return [];
-      return [{ ...original, sha256, addedAt, isMine }];
+      return [{ ...original, sha256, takenAt, addedAt, isMine }];
     });
+  }
+
+  /** The drives whose photos may leave the album. Who was removed keeps the own ones only. */
+  function drivesToShare(rt: FolderRuntime): GallerySource[] {
+    const { folderDrive, selfDrive, memberDrives, record } = rt;
+    if (record.notice?.kind === "removed") return [{ key: selfKeyOf(rt), drive: selfDrive }];
+    return galleryDrives({ role: record.role, folderDrive, selfDrive, memberDrives });
+  }
+
+  const shareListing = createShareListing<DerivedPhoto[]>({
+    async list(folderId) {
+      const rt = runtimes.get(folderId);
+      return rt ? listShown(rt, { sources: drivesToShare(rt) }) : [];
+    },
+    now: Date.now,
+  });
+
+  /** The Admin deleted it, as far as this phone knows. It asks nobody, as this is read for every photo of a share. */
+  async function isDeletedByAdmin(rt: FolderRuntime, photo: DerivedPhoto): Promise<boolean> {
+    const { driveKey, id } = photo;
+    const read = { timeoutMs: SCAN_TIMEOUT_MS, wait: false } as const;
+    const text = await rt.folderDrive
+      .readSmall(DRIVE_PATH_REMOVED, MAX_REMOVED_BYTES, read)
+      .catch(() => undefined);
+    const removed = parseRemoved(text ?? lastRemoved.get(rt.folderDrive.key) ?? null);
+    return removed[`${driveKey}:${id}`] !== undefined;
+  }
+
+  interface CopyOutOfOptions {
+    id: string;
+    share: CopyOutShare;
+    run: ShareRun;
+  }
+
+  /** Everybody in an Originals album may send its photos on. Of all else only the own ones are found. */
+  async function copyOutOf(
+    rt: FolderRuntime,
+    options: CopyOutOfOptions,
+  ): Promise<PhotoCopiedOut | OriginalOut> {
+    const { id, share, run } = options;
+    const { batch, folderId, memberKey = selfKeyOf(rt) } = share;
+    const isMine = memberKey === selfKeyOf(rt);
+    const isOriginals = rt.record.kind === "originals";
+    const target = {
+      batch,
+      dir: sharedOutDir,
+      hasRoom: (bytes: number) =>
+        (freeBytesIn(fs, deps.cacheDir) ?? Infinity) >= bytes + SPARE_BYTES,
+      writeFile: run.writeFile,
+      fs,
+      path,
+    };
+    if (!isOriginals) {
+      return isMine
+        ? copyOwnPhotoOut({ ...target, from: rt.selfDrive, id })
+        : { kind: "not-found" };
+    }
+    let folder: string;
+    // Before the first wait, as in `copyOwnPhotoOut`.
+    try {
+      folder = openShareFolder(target);
+    } catch (thrown: unknown) {
+      return refusedCopy(thrown);
+    }
+    const shown = await shareListing.of(batch, { folderId });
+    const photo = shown.find((each) => each.id === id && each.driveKey === memberKey);
+    // The list can be of minutes ago. What its adder deleted since is missing when it is read.
+    if (!photo || (await isDeletedByAdmin(rt, photo))) return { kind: "not-found" };
+    const drive = drivesToShare(rt).find(({ key }) => key === memberKey)?.drive;
+    const isShutOut = rt.locked || (!isMine && isBlockedIn(rt, { key: memberKey }));
+    if (!drive || isShutOut) return { kind: "not-found" };
+    if (run.isCancelled()) return { kind: "failed", reason: "cancelled" };
+    const { ext, size, hasThumb: thumb, takenAt, addedAt } = photo;
+    if (photo.video !== undefined) {
+      if (!isMine) return { kind: "not-found" };
+      const entry = {
+        path: `${DRIVE_PATH_PHOTOS}/${id}${ext}`,
+        size,
+        metadata: { thumb, takenAt, addedAt },
+      };
+      return copyEntryOut(entry, { ...target, folder, from: drive });
+    }
+    const original = originalOf(rt, photo, drive);
+    if (!original) return { kind: "not-found" };
+    return copyOriginalOut(
+      { ...original, takenAt, addedAt, isMine },
+      {
+        ...target,
+        folder,
+        isCancelled: run.isCancelled,
+        takeOffList: () => holding.takeOffList(refOf(original)),
+        onFetched: () => void noteHeld(rt, id).catch(answerErr("share.noteHeld")),
+        digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+      },
+    );
   }
 
   /** Adds a staged file as it is. A refused file stays staged, so Retry can use it. */
@@ -10566,6 +10703,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       linkProtocol?: number;
       linkAlbum?: string;
       keepAll?: KeepAllChoice;
+      /** Counts only for a code this phone has no ask for yet. */
+      firstKeepAll?: KeepAllChoice;
     } = {},
   ): Promise<EitherResult<{ ask: AskSummary }>> {
     try {
@@ -10578,7 +10717,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // The Admin's phone already named this album: the link's name must not stand in for it again.
       const heardNames = names ?? (before?.owner === owner ? before.names : undefined);
       // Absent: asking again keeps the earlier choice.
-      const keepAll = link.keepAll ?? before?.keepAll;
+      const keepAll = link.keepAll ?? (before ? before.keepAll : link.firstKeepAll);
       // `askIsFiled` tells two asks through the same code apart by their time.
       const now = Math.max(Date.now(), (before?.askedAt ?? 0) + 1);
       const ask = newInviteAsk({ code, owner, now });
@@ -16152,36 +16291,67 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { folderId, batch } = share;
       const album = runtimeFor(folderId);
       if (!album || album.locked) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
-      // Nothing is copied out of an Originals album: its photos still say where they were taken.
-      if (album.record.kind && album.record.kind !== "copies") {
-        return err(PhotoError.UNSUPPORTED_FORMAT, "An Originals album keeps its photos to itself");
-      }
-      const out = await copyOwnPhotoOut({
-        // Only this phone's own drive: another person's photo is not this person's to send on.
-        from: album.selfDrive,
-        id,
-        batch,
-        dir: sharedOutDir,
-        hasRoom(bytes) {
-          const free = freeBytesIn(fs, deps.cacheDir);
-          return free === undefined || free >= bytes + SPARE_BYTES;
-        },
-        writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
-        fs,
-        path,
-      });
+      const refusedKind = refuseUnknownKind(album.record);
+      if (refusedKind) return refusedKind;
+      const out = await shareBatches.run(batch, (run) => copyOutOf(album, { id, share, run }));
       log("photo.copiedOut", { folder: short(folderId), photo: short(id), outcome: out.kind });
       switch (out.kind) {
         case "copied":
           return ok({ name: out.name });
+        case "cancelled":
+          return err(PhotoError.REQUEST_CANCELLED, "The share is cancelled");
         case "not-found":
-          return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
+          return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
         case "no-small-copy":
           return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
         case "no-room":
           return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the file to share");
+        case "not-here":
+          return err(PhotoError.ORIGINAL_NOT_HERE, "Nobody who has the photo can be reached");
+        case "damaged":
+          return err(PhotoError.ORIGINAL_DAMAGED, "The photo is not what its record says");
         case "failed":
           return err(ErrorCode.PLUGIN_ERROR, `Could not share the photo: ${out.reason}`);
+      }
+    },
+
+    cancelCopyOut(batch) {
+      shareListing.drop(batch);
+      return Promise.resolve(shareBatches.cancel(batch));
+    },
+
+    async saveOut({ batch, names }) {
+      await readyPromise;
+      const { downloadsDir } = deps;
+      if (downloadsDir === undefined) return err(ErrorCode.PLUGIN_ERROR, "no Downloads folder");
+      const saved = await shareBatches.run(batch, (run) =>
+        saveShare(names, {
+          batch,
+          dir: sharedOutDir,
+          to: downloadsDir,
+          run,
+          hasRoom: (bytes) => (freeBytesIn(fs, downloadsDir) ?? Infinity) >= bytes + SPARE_BYTES,
+          hashFile: (file) =>
+            hashFile(file, { fs, createHash: () => crypto.createHash("sha-256") }),
+          fs,
+          path,
+        }),
+      );
+      log("photo.savedOut", { outcome: saved.kind });
+      switch (saved.kind) {
+        case "saved":
+          shareListing.drop(batch);
+          return ok({ saved: saved.saved, folder: saved.folder });
+        case "cancelled":
+          return err(PhotoError.REQUEST_CANCELLED, "The share is cancelled");
+        case "bad-request":
+          return err(ErrorCode.PLUGIN_ERROR, "These are no files of a share");
+        case "not-found":
+          return err(PhotoError.NOT_FOUND, "The files of the share are gone");
+        case "no-room":
+          return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the files");
+        case "failed":
+          return err(ErrorCode.PLUGIN_ERROR, `Could not save the files: ${saved.reason}`);
       }
     },
 
@@ -16982,10 +17152,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (take.kind === "gone") return err(PhotoError.OFFER_GONE, "This invite was taken back");
       let summary: AskSummary;
       if (take.kind === "file-ask") {
-        const filed = await fileAsk(code, owner, {
-          album: take.offer.albumName,
-          owner: take.offer.ownerName,
-        });
+        const filed = await fileAsk(
+          code,
+          owner,
+          { album: take.offer.albumName, owner: take.offer.ownerName },
+          undefined,
+          { firstKeepAll: JOIN_KEEP_ALL },
+        );
         if (filed[0]) return filed;
         summary = filed[1].ask;
       } else {
@@ -17568,6 +17741,8 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     remove: refuse,
     copyTo: refuse,
     copyOut: refuse,
+    cancelCopyOut: (batch) => inner.cancelCopyOut(batch),
+    saveOut: refuse,
     join: refuse,
     enroll: refuse,
     status: fail,

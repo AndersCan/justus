@@ -17,6 +17,14 @@ export async function pickFromAlbumMenu(page: Page, options: AlbumMenuPick) {
   await page.getByRole("menuitem", { name: options.item }).click();
 }
 
+/** In the open sheet for a new album. */
+export async function chooseSmallerCopies(page: Page) {
+  // The other choice has these words in its own line, so only a name that starts with them counts.
+  const copies = page.getByRole("radio", { name: new RegExp(`^${copyText("originals.copies")}`) });
+  await copies.click();
+  await expect(copies).toHaveAttribute("aria-checked", "true");
+}
+
 interface AlbumByName {
   name: string;
 }
@@ -24,6 +32,8 @@ interface AlbumByName {
 interface StartAlbumOptions extends AlbumByName {
   /** The button on this page that makes it. Without one: New album on Albums. */
   opener?: Locator;
+  /** Smaller copies, for a spec that adds photos: an album of originals, the usual choice, asks before the first. */
+  holdsCopies?: true;
 }
 
 /** Makes an album from Photos and waits for its page, empty and ready for photos. */
@@ -34,6 +44,7 @@ export async function startAlbum(page: Page, options: StartAlbumOptions) {
   await (opener ?? newAlbum).click();
   const sheet = page.getByRole("dialog", { name: copyText("gallery.new_album") });
   await sheet.getByLabel(copyText("start_album.album_name")).fill(options.name);
+  if (options.holdsCopies) await chooseSmallerCopies(page);
   await sheet.getByRole("button", { name: copyText("start_album.create_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
 }

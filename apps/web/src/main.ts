@@ -7,13 +7,14 @@ import { gateway, transport } from "./gateway";
 import { handleMessage } from "./handle-message";
 import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
+import { keepHeldDeclines } from "./machines/held-declines/held-declines";
 import { keepHeldRemoves } from "./machines/held-removes";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
 import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
-import { requests } from "./machines/requests-machine";
+import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
 import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
@@ -40,6 +41,7 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
+import { logsPage } from "./views/logs";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
 import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
@@ -154,6 +156,11 @@ void readShownFormats().then((formats) => gateway.setShownFormats(formats));
 gallery.load();
 sync.refresh();
 folders.refresh();
+// A No tapped before the reload is sent on this load, once the inbox has loaded.
+keepHeldDeclines(requestsActor, {
+  store: sessionStorage,
+  send: (request) => requests.sendDecline(request.folderId, request.requesterKey),
+});
 requests.refresh();
 startFriendLinks();
 startOwnComputers();
@@ -419,6 +426,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
   if (page.route === "comparePhoto") return comparePhotoView();
+  if (page.route === "logs") return logsPage();
   if (page.route === "storage") return storageView();
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();

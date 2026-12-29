@@ -1,4 +1,5 @@
 import { Actor, event, machine, state } from "@mantaq/core";
+import type { NewAlbumKind } from "../new-album-kind-machine";
 import type { FriendAnswer, FriendRole } from "./add-friend-machine";
 
 /**
@@ -15,7 +16,7 @@ export type OldAlbum = { name: string; people: AlbumPerson[] };
 
 export type AlbumFromAlbumPort = {
   /** Makes an empty album; rejects when it cannot. */
-  makeAlbum(name: string): Promise<{ albumId: string }>;
+  makeAlbum(options: { name: string; kind: NewAlbumKind }): Promise<{ albumId: string }>;
   /** Asks one person's phone. A phone that is off is asked once it is back: the answer is then "waiting". */
   invite(options: { albumId: string; person: AlbumPerson }): Promise<FriendAnswer>;
 };
@@ -32,6 +33,8 @@ export type AlbumDraft = {
   from: string;
   /** The new album's name; empty until Create. */
   name: string;
+  /** What it will hold. */
+  kind: NewAlbumKind;
   people: AlbumPerson[];
   /** Identities of the people who will be asked. */
   ticked: string[];
@@ -52,8 +55,8 @@ const askingPeople = state("askingPeople")<{ albumId: string }>();
 export const startAlbumFrom = event("START_ALBUM_FROM")<OldAlbum>();
 /** The person ticks or unticks someone. */
 export const togglePerson = event("TOGGLE_PERSON")<{ identity: string }>();
-/** The person taps Create, with the name they typed. */
-export const createAlbum = event("CREATE_ALBUM")<{ name: string }>();
+/** The person taps Create, with the name they typed and what the album holds. */
+export const createAlbum = event("CREATE_ALBUM")<{ name: string; kind: NewAlbumKind }>();
 /** The person closes the sheet without making an album. */
 export const cancel = event("CANCEL")();
 /** The album is made. */
@@ -68,10 +71,16 @@ export const albumOpened = event("ALBUM_OPENED")<{ albumId: string }>();
 /** Who was asked and who could not be, so the app can say so. */
 export const peopleAsked = event("PEOPLE_ASKED")<{ name: string; answers: FriendAnswer[] }>();
 
-const emptyDraft: AlbumDraft = { from: "", name: "", people: [], ticked: [] };
+const emptyDraft: AlbumDraft = { from: "", name: "", kind: undefined, people: [], ticked: [] };
 
 function draftFrom({ name, people }: OldAlbum): AlbumDraft {
-  return { from: name, name: "", people, ticked: people.map((person) => person.identity) };
+  return {
+    from: name,
+    name: "",
+    kind: undefined,
+    people,
+    ticked: people.map((person) => person.identity),
+  };
 }
 
 /** The port is injected so tests and the flow page can drive the machine. */
@@ -114,7 +123,7 @@ export const albumFromAlbumMachine = machine("albumFromAlbum", {
             .on(createAlbum, {
               to: [makingAlbum],
               handler: (e, { context }) => {
-                context.set({ ...context.get(), name: e.payload.name });
+                context.set({ ...context.get(), ...e.payload });
                 return { state: makingAlbum };
               },
             })
@@ -127,8 +136,9 @@ export const albumFromAlbumMachine = machine("albumFromAlbum", {
           .effect({
             name: "makingAlbum",
             sends: [albumMade, makeFailed],
-            fn: ({ signal, emit, context }) =>
-              port.makeAlbum(context.get().name).then(
+            fn: ({ signal, emit, context }) => {
+              const { name, kind } = context.get();
+              return port.makeAlbum({ name, kind }).then(
                 ({ albumId }) => {
                   if (!signal.aborted) emit(albumMade.create({ albumId }));
                 },
@@ -136,7 +146,8 @@ export const albumFromAlbumMachine = machine("albumFromAlbum", {
                   const message = error instanceof Error ? error.message : "unknown error";
                   if (!signal.aborted) emit(makeFailed.create({ message }));
                 },
-              ),
+              );
+            },
           })
           /** The album opens at once: it does not wait for anyone's phone. */
           .on(albumMade, {

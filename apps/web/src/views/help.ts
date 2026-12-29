@@ -1,7 +1,4 @@
-import { watch } from "@mantaq/lit";
-import { html, nothing } from "lit-html";
-import { foldersActor } from "../machines/folders-machine";
-import { prefsActor } from "../machines/prefs-machine";
+import { html } from "lit-html";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
@@ -10,8 +7,6 @@ import { settingsLink } from "./back-links";
 interface HelpItem {
   q: string;
   a: string[];
-  /** One more line for whoever can meet an Originals album. */
-  withOriginals?: string;
 }
 
 export const HELP_QA: HelpItem[] = [
@@ -25,8 +20,11 @@ export const HELP_QA: HelpItem[] = [
   },
   {
     q: copy("help.are_the_photos_in"),
-    a: [copy("help.no_when_you_add_a"), copy("help.your_original_stays_on")],
-    withOriginals: copy("help.originals_album"),
+    a: [
+      copy("help.originals_album"),
+      copy("help.no_when_you_add_a"),
+      copy("help.your_original_stays_on"),
+    ],
   },
   {
     q: copy("help.are_videos_full_size"),
@@ -62,7 +60,7 @@ export const HELP_QA: HelpItem[] = [
   },
   {
     q: copy("help.can_i_save_out"),
-    a: [copy("help.can_i_save_out_answer")],
+    a: [copy("help.can_i_save_out_originals"), copy("help.can_i_save_out_answer")],
   },
   {
     q: copy("help.who_can_see_an_album"),
@@ -101,7 +99,6 @@ export function helpView() {
             </summary>
             <div class="mb-3 space-y-2 text-sm text-fg">
               ${item.a.map((p) => html`<p>${p}</p>`)}
-              ${originalsLine(item)}
             </div>
           </details>`,
         )}
@@ -110,16 +107,6 @@ export function helpView() {
       ${softwareList()}
     </div>
   `;
-}
-
-function originalsLine({ withOriginals: text }: HelpItem) {
-  if (text === undefined) return nothing;
-  return watch(prefsActor, (prefs) =>
-    watch(foldersActor, (folders) => {
-      const isInOne = folders.context.folders.some(({ kind }) => kind === "originals");
-      return prefs.context.offersOriginals || isInOne ? html`<p>${text}</p>` : nothing;
-    }),
-  );
 }
 
 function softwareList() {
