@@ -120,7 +120,7 @@ jobs:
     # status. A failed or cancelled `mac`, a failed preflight or a cancelled run stops it. The explicit
     # condition is needed because a skipped `mac` would otherwise skip this job.
     needs: [preflight, mac-status, mac]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-android.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -131,7 +131,7 @@ jobs:
   ios:
     # Same gate as `android` above.
     needs: [preflight, mac-status, mac]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -140,8 +140,9 @@ jobs:
 
   android-production:
     # Last: Play goes live fast, and Apple is the likelier of the two to refuse a submission.
+    # Each condition below names its needs: a bare `if:` also requires every ancestor to succeed, and a skipped `mac` makes that false.
     needs: [android, ios, ios-production]
-    if: ${{ inputs.production }}
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ios-production.result == 'success' && inputs.production }}
     uses: ./.github/workflows/promote-android.yml
     with:
       action: promote
@@ -152,7 +153,7 @@ jobs:
   ios-production:
     # Only when both uploads succeeded. Submits to App Review; a person releases the build once Apple approves it.
     needs: [preflight, android, ios]
-    if: ${{ inputs.production }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && inputs.production }}
     uses: ./.github/workflows/submit-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -164,7 +165,7 @@ jobs:
     # does not start workflows, so the tag triggers of release-android and release-ios do not run again.
     # A test build gets no tag, so the next one can have the same version.
     needs: [preflight, android, ios]
-    if: ${{ !inputs.test_build }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && !inputs.test_build }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
