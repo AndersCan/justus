@@ -605,6 +605,19 @@ describe("joining on Sharing", () => {
     host.remove();
   });
 
+  test("a pasted link that a mail broke over two lines is whole again", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(joinPanel(), host);
+    const readText = () => Promise.resolve(`${goodLink.slice(0, 76)}\n${goodLink.slice(76)}`);
+    vi.stubGlobal("navigator", { clipboard: { readText } });
+    host.querySelector<HTMLButtonElement>("[data-paste]")!.click();
+    const box = host.querySelector<HTMLInputElement>("[data-join-input]")!;
+    await vi.waitFor(() => expect(box.value).toBe(goodLink));
+    vi.unstubAllGlobals();
+    host.remove();
+  });
+
   test("a refused link opened from a chat leaves other text in the box alone", async () => {
     const host = document.createElement("div");
     document.body.append(host);

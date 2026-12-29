@@ -3,7 +3,7 @@ import {
   buildFriendLink,
   friendLinkFromAddress,
   parseFriendLink,
-  withoutFriendLink,
+  withoutFriendLinks,
 } from "./friend-link";
 import { buildInviteLink, parseInviteLink } from "./invite-link";
 
@@ -27,12 +27,12 @@ it("takes no invite link, no damaged one and no other text", () => {
   expect([invite, cut, "hello"].map(parseFriendLink)).toEqual([undefined, undefined, undefined]);
 });
 
-it("finds the friend link behind an invite link, and gives the text without it", () => {
+it("finds the friend link behind an invite link, and gives the text without friend links", () => {
   const code = "c".repeat(64);
   const invite = buildInviteLink({ code, owner: link.owner, album: "Garden", ownerName: "Tom" });
-  const text = `${invite}\n${buildFriendLink(link)}`;
+  const text = `${invite}\n${buildFriendLink(link)} ${buildFriendLink(link)}`;
   expect(parseFriendLink(text)).toEqual(link);
-  expect(withoutFriendLink(text)).toBe(invite);
+  expect(withoutFriendLinks(text)).toBe(invite);
 });
 
 it("reads a long text full of half links in time", () => {

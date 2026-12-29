@@ -8,9 +8,9 @@ import {
 /** Same cap as the backend's MAX_COMPUTER_NAME. */
 const MAX_COMPUTER_NAME = 40;
 const HEX64 = /^[0-9a-f]{64}$/i;
-/** The page link and the `justus://join?` form the hosts open. */
+/** The page link and the `justus://join?` form the hosts open. The query has a limit, so that a long text full of half links does not stop the app. */
 const COMPUTER_LINK =
-  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?(?:\?[^\s#]*)?#|justus:\/\/join\?)([^\s]*)/i;
+  /(?:https:\/\/anderscan\.github\.io\/justus\/join\/?(?:\?[^\s#]{0,1000})?#|justus:\/\/join\?)([^\s]*)/i;
 
 /** Whose code it is: `c` adds the computer, `b` brings the albums back to a new phone. Invite and friend links have neither. */
 type Purpose = "c" | "b";

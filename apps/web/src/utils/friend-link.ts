@@ -26,29 +26,21 @@ export function buildFriendLink(link: FriendLink): string {
   return `${JOIN_PAGE}#${params.toString()}`;
 }
 
-interface FoundLink {
-  link: FriendLink;
-  /** The link as it stands in the text. */
-  written: string;
-}
-
-function findFriendLink(text: string): FoundLink | undefined {
-  for (const [written, params] of text.matchAll(LINKS)) {
+/** The first friend link in the text, also behind an invite link; undefined when there is none. */
+export function parseFriendLink(text: string): FriendLink | undefined {
+  for (const [, params] of text.matchAll(LINKS)) {
     const link = linkOf(new URLSearchParams(params));
-    if (link !== undefined) return { link, written };
+    if (link !== undefined) return link;
   }
   return undefined;
 }
 
-/** The first friend link in the text, also behind an invite link; undefined when there is none. */
-export function parseFriendLink(text: string): FriendLink | undefined {
-  return findFriendLink(text)?.link;
-}
-
-/** The text without its first friend link. */
-export function withoutFriendLink(text: string): string {
-  const found = findFriendLink(text);
-  return found === undefined ? text : text.replace(found.written, () => "").trim();
+/** The text without its friend links. */
+export function withoutFriendLinks(text: string): string {
+  const rest = text.replace(LINKS, (written: string, params: string) => {
+    return linkOf(new URLSearchParams(params)) === undefined ? written : "";
+  });
+  return rest.trim();
 }
 
 /** The friend link a web address carries: `/join?f=…&o=…&a=…`. */

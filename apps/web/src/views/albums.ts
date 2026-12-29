@@ -30,7 +30,7 @@ import { currentPage, onPageChange, open, type AppPage } from "../machines/route
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { onStateChange } from "../machines/actor-utils";
 import { answerFriendLink } from "../machines/friend-link/friend-links";
-import { parseFriendLink, withoutFriendLink } from "../utils/friend-link";
+import { parseFriendLink, withoutFriendLinks } from "../utils/friend-link";
 import { albumShown, ownerShown, parseInviteLink } from "../utils/invite-link";
 import { deletedNoticeText, noticeRow, youLeftText } from "./notices";
 import { toast } from "./toast";
@@ -56,8 +56,8 @@ async function pasteKey(input: HTMLInputElement) {
       join.pasteFoundNothing();
       return;
     }
-    // The box holds one line: without a space, two links on two lines would become one.
-    input.value = text.replace(/\s+/g, " ");
+    // The box drops line breaks. That mends a link a mail broke in two, but would make one of two links.
+    input.value = text.replace(/[\r\n](?=https:\/\/|justus:\/\/)/gi, " ");
     input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste" }));
     // Paste is hidden now: the next step gets the focus, and starts by itself.
     if (hasInviteLink(text)) {
@@ -453,8 +453,8 @@ function askWithBox(input: HTMLInputElement) {
   const friendLink = parseFriendLink(input.value);
   if (friendLink !== undefined) {
     // An invite link beside it stays, for the next tap.
-    const rest = withoutFriendLink(input.value);
-    input.value = hasInviteLink(rest) ? rest : "";
+    const rest = withoutFriendLinks(input.value);
+    input.value = parseInviteLink(rest).kind === "invite" ? rest : "";
     applyBoxButtons(input);
     answerFriendLink.follow(friendLink);
     return;
