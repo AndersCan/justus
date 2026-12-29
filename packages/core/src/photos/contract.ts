@@ -254,7 +254,7 @@ export const folderSummarySchema = s.object({
   ),
   notice: s.optional(
     s.object({
-      kind: s.oneOf("newKey", "moved", "removed", "madeAdmin"),
+      kind: s.oneOf("newKey", "moved", "removed", "madeAdmin", "oldVersion"),
       ownerName: s.optional(s.string),
       fromName: s.optional(s.string),
     }),

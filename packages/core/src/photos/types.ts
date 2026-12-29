@@ -137,7 +137,7 @@ export type SyncMember = {
  * folders; exactly one is active (the gallery shows it). */
 /** Why an album needs a word from the user after the key move. */
 export type FolderNotice = {
-  kind: "newKey" | "moved" | "removed" | "madeAdmin";
+  kind: "newKey" | "moved" | "removed" | "madeAdmin" | "oldVersion";
   ownerName?: string;
   /** For "madeAdmin": the name of the Admin who handed the album over. */
   fromName?: string;

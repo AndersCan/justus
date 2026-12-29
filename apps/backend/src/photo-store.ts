@@ -167,6 +167,7 @@ import {
   withoutCounters,
 } from "./albums/album-standings";
 import { gonePeopleOnDisk } from "./albums/gone-people";
+import { isOldAlbum, onlyToLookAt } from "./albums/old-album";
 import {
   claimOwed,
   type NoteAlbum,
@@ -950,6 +951,11 @@ type FolderRecord = {
 };
 
 /** A notice that stops the album's background work (a `madeAdmin` notice only tells the new Admin). */
+/** An album that stays on this phone to look at: its Admin removed this phone, or it is from an old version. */
+function isOnlyLookedAt(record: { notice?: { kind: string } }): boolean {
+  return record.notice?.kind === "removed" || record.notice?.kind === "oldVersion";
+}
+
 function freezesAlbum(record: { notice?: { kind: string } }): boolean {
   return record.notice !== undefined && record.notice.kind !== "madeAdmin";
 }
@@ -1360,6 +1366,8 @@ type FolderRuntime = {
   record: FolderRecord;
   /** True when this phone does not hold the album key: its drives read as empty and nothing is written. */
   locked?: boolean;
+  /** An album from an old version, see `albums/old-album.ts`. It is `locked` too, but its photos can be read. */
+  isOld?: true;
   /** Why the last pass over an album kept in full ended early. */
   keepAllPaused?: KeepAllPause;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
@@ -3064,10 +3072,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   const ownKeyringKeys = new Map<string, string>();
 
   function servingAlbums(): ServingAlbum[] {
-    const held = state.folders.map((saved) => {
-      const rt = runtimes.get(saved.id);
-      return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
-    });
+    // An old album says nothing about its drives: nobody gets them for it, and an album that goes on may name them.
+    const held = state.folders
+      .filter((saved) => !isOldAlbum(saved))
+      .map((saved) => {
+        const rt = runtimes.get(saved.id);
+        return servingAlbumOf(rt?.record ?? saved, servingOptionsOf(rt));
+      });
     const gone = state.gone.map(({ id, shareKey, admin, people, drives, toMeet }) =>
       servingAlbumOf(
         {
@@ -3159,6 +3170,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Reads who is in the album and who was removed. Never throws. */
   async function refreshServing(rt: FolderRuntime): Promise<void> {
+    if (rt.isOld) return;
     watchServing(rt);
     const read = (rt.servingReads ?? 0) + 1;
     rt.servingReads = read;
@@ -3560,6 +3572,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function armFolderWatchers(rt: FolderRuntime) {
+    if (rt.isOld) return;
     void dropIn(rt);
     void clearCopiedEarlier(rt);
     void startHolding(rt).catch((e) => log("error", { where: "startHolding", err: errText(e) }));
@@ -4124,6 +4137,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * is no longer listed. Runs when the Admin's drive changes and when a phone
    * connects; one run in progress and one waiting per album. */
   function catchUpMembers(rt: FolderRuntime): void {
+    if (rt.isOld) return;
     const id = rt.record.id;
     if (catchUpWaiting.has(id)) return;
     catchUpWaiting.add(id);
@@ -4154,6 +4168,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   async function refreshMembersFor(rt: FolderRuntime) {
+    if (rt.isOld) return;
     void refreshServing(rt);
     await refreshViewers(rt);
     await refreshEarlier(rt);
@@ -5692,7 +5707,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           becomeViewerIfListed(rt);
           return true;
         }
-        if (rt.record.role !== "reader" || rt.record.notice?.kind === "removed") return false;
+        if (rt.record.role !== "reader" || isOnlyLookedAt(rt.record)) return false;
         // This phone's copy of the Admin's list can trail the Admin's accept: look again before concluding the Admin does not list us.
         return listedWithin({
           isListed: async () => {
@@ -5767,10 +5782,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Deletes this phone's copy of an album from an old version. A drive that another album here names stays: its photos go on there. */
+  async function removeOldCopy(rt: FolderRuntime): Promise<void> {
+    const { id } = rt.record;
+    const others = JSON.stringify(state.folders.filter((each) => each.id !== id));
+    const inUse = new Set(
+      [...runtimes.values()].flatMap((each) => {
+        return each === rt ? [] : [...each.memberDrives.keys()];
+      }),
+    );
+    await unmountRuntime(rt);
+    for (const key of new Set([rt.folderDrive.key, rt.selfDrive.key, ...rt.memberDrives.keys()])) {
+      if (key === ownDrive.key || inUse.has(key) || others.includes(key)) continue;
+      try {
+        await deps.drives.purge(key, { albumKey: driveAlbumKey(rt.record, key) });
+      } catch (e) {
+        log("error", { where: "removeOldCopy.purge", drive: short(key), err: errText(e) });
+      }
+    }
+    endRuntime(id);
+  }
+
   /** Removes this phone's copy of an album: the runtime, the other members'
    * drives and, unless `keep` names them, this phone's own drives. Never rejects;
    * safe to run twice. */
   async function removeAlbumCopy(rt: FolderRuntime, keep: Keep): Promise<void> {
+    if (rt.isOld) return removeOldCopy(rt);
     const id = rt.record.id;
     const keys = new Set<string>([
       ...openOrSavedDrives(rt),
@@ -6790,7 +6827,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function listPhotosIn(rt: FolderRuntime, { isForScreen = true } = {}): Promise<Photo[]> {
     const seq = ++rt.listSeq;
     const selfKey = selfKeyOf(rt);
-    const removed = rt.record.notice?.kind === "removed";
+    const removed = isOnlyLookedAt(rt.record);
     const adminDrive = shownAdminDrive(rt);
     const sources = galleryDrives({
       role: rt.record.role,
@@ -6854,7 +6891,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         unservePhoto(rt, d.driveKey, d.id, d.ext);
         continue;
       }
-      if (removed && d.driveKey !== selfKey && !heldIds?.has(d.id)) {
+      const isShown =
+        !removed ||
+        d.driveKey === selfKey ||
+        (rt.isOld ? await isAnyHere(drive, d) : heldIds?.has(d.id));
+      if (!isShown) {
         unservePhoto(rt, d.driveKey, d.id, d.ext);
         continue;
       }
@@ -6905,20 +6946,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         .then(() => backfillHeld(rt, listed))
         .catch((e) => log("error", { where: "backfillHeld", err: errText(e) }));
     }
-    void fetchThumbsIn(
-      rt,
-      thumbsToFetch({
-        photos: photos.map((p) => ({
-          id: p.id,
-          driveKey: p.member.key,
-          addedAt: p.addedAt,
-          ...(p.thumbUrl === undefined ? {} : { hasThumb: true as const }),
-          holders: p.holders,
-        })),
-        connected: (k) => memberPresence(presence, k).connected,
-      }),
-      driveByKey,
-    );
+    if (!rt.isOld)
+      void fetchThumbsIn(
+        rt,
+        thumbsToFetch({
+          photos: photos.map((p) => ({
+            id: p.id,
+            driveKey: p.member.key,
+            addedAt: p.addedAt,
+            ...(p.thumbUrl === undefined ? {} : { hasThumb: true as const }),
+            holders: p.holders,
+          })),
+          connected: (k) => memberPresence(presence, k).connected,
+        }),
+        driveByKey,
+      );
     const kept = photos.map((photo, at) => {
       const ext = listed[at]?.ext ?? "";
       return {
@@ -7060,8 +7102,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const replaced = people.flatMap(({ key }) => (keys.has(key) ? [] : [key]));
     const pastAdmins = new Set([...pastAdminKeys(rt.record), ...replaced]);
     const former = { former: rt.former, pastAdmins };
-    const isRemoved = rt.record.notice?.kind === "removed";
-    const album = isRemoved
+    const album = isOnlyLookedAt(rt.record)
       ? { kind: "removed" as const }
       : { kind: "inAlbum" as const, people: shown, ...former };
     const yourColor = people.find((person) => person.self)?.color;
@@ -7723,7 +7764,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** True when this phone may no longer add photos to the album: a reader, or removed from it. */
   function lacksAddRight(rt: FolderRuntime): boolean {
-    return rt.record.role === "reader" || rt.record.notice?.kind === "removed";
+    return rt.record.role === "reader" || isOnlyLookedAt(rt.record);
   }
 
   /** False while the album is left or deleted. */
@@ -7734,7 +7775,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** False once the album is being left or deleted, or this phone was removed from it. */
   function isStaying(rt: FolderRuntime): boolean {
-    return isOnThisPhone(lifecycles.get(rt.record.id)) && rt.record.notice?.kind !== "removed";
+    return isOnThisPhone(lifecycles.get(rt.record.id)) && !isOnlyLookedAt(rt.record);
   }
 
   /** The drive this phone writes to now, and why it may not (any more). */
@@ -7887,7 +7928,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   function findAddRefusal(rt: FolderRuntime | null): EitherResult<never> | undefined {
     if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, "The album is not on this phone");
     if (lacksAddRight(rt)) return err(PhotoError.NOT_A_MEMBER, "Readers cannot add photos");
-    if (rt.locked) return lockedRefusal();
+    if (rt.locked) return lockedRefusal(rt);
     if (isHandedOn(rt.record))
       return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
     return undefined;
@@ -7951,7 +7992,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (refused || !to) return refused ?? lockedRefusal();
     if (isBeingMoved(to.record)) return undefined;
     const from = runtimeFor(fromFolderId);
-    if (!from || from.locked || from === to)
+    if (!from || !isReadable(from) || from === to)
       return err(PhotoError.NOT_FOUND, `No photo ${id} to copy`);
     await Promise.all([readKindToAdd(from), readKindToAdd(to)]);
     const target = videoTargetOf(to);
@@ -8643,7 +8684,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const notFound = err(PhotoError.NOT_FOUND, `No photo ${id}`);
     const rt = runtimeFor(albumId);
     if (!rt || rt.record.role !== "creator") return notFound;
-    if (rt.locked) return lockedRefusal();
+    if (rt.locked) return lockedRefusal(rt);
     // Listed before the lock is taken: another phone's drive may have to be waited for.
     const found = await copiesOf(id, { drives: rt.memberDrives, lastEntries: rt.lastEntries });
     if (found.length === 0) return notFound;
@@ -10092,6 +10133,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function openFolders(): Promise<void> {
     for (const record of state.folders) {
       if (runtimes.has(record.id)) continue;
+      if (isOldAlbum(record)) {
+        await listOldAlbum(record);
+        continue;
+      }
       if (await lockedAtStart(record)) {
         await listLockedAlbum(record);
         continue;
@@ -12646,7 +12691,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** A locked album refuses changes to its people and its handover: its key is missing. */
-  function lockedRefusal(): EitherResult<never> {
+  function lockedRefusal(rt?: FolderRuntime): EitherResult<never> {
+    if (rt?.isOld) {
+      return err(
+        PhotoError.OLD_ALBUM,
+        "This album is from an old version and can only be looked at",
+      );
+    }
     return err(PhotoError.INVALID_KEY, "This album is locked: its key is missing");
   }
 
@@ -12661,6 +12712,124 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (keys) storeAlbumKeys(record, keys);
     }
     return !albumKeyOf(record);
+  }
+
+  interface OldDriveOptions {
+    /** The drive as it was at this version. */
+    at?: number;
+  }
+
+  /** A drive of an album from an old version, as far as this phone has it. Joins no topic. Reads as empty when it does not open. */
+  async function openOldDrive(
+    record: FolderRecord,
+    key: string,
+    options: OldDriveOptions = {},
+  ): Promise<Drive> {
+    if (key === ownDrive.key) return onlyToLookAt(ownDrive);
+    const albumKey = driveAlbumKey(record, key);
+    const limits = { timeoutMs: 5_000, albumKey };
+    const [error, drive] =
+      options.at === undefined
+        ? await deps.drives.open(key, limits)
+        : await deps.drives.openAt(key, options.at, limits);
+    if (!error) return onlyToLookAt(drive);
+    log("error", { where: "oldAlbum.open", drive: short(key), err: errText(error) });
+    return lockedDrive({ key, discoveryKey: deps.drives.discoveryKeyOf(key) });
+  }
+
+  /** What an album from an old version still says of itself. It has no Admin, and none of its links and lists count. */
+  function shownOfOld(saved: FolderRecord): FolderRecord {
+    const { id, name, kind, shareKey, createdAt, adminChain, albumKeys, pastKeyIds } = saved;
+    return {
+      id,
+      name,
+      kind,
+      shareKey,
+      createdAt,
+      adminChain,
+      albumKeys,
+      pastKeyIds,
+      earlier: saved.earlier,
+      role: "reader",
+      driveKey: "",
+      pending: false,
+      notice: { kind: "oldVersion" },
+      // One that was being left or deleted is still here, and can be deleted from this phone.
+      ...(saved.lifecycle === "archived" ? { lifecycle: "archived" } : {}),
+    };
+  }
+
+  /** Lists an album from an old version with all its photos, to look at. Nothing goes to or comes from anybody in it. */
+  async function listOldAlbum(saved: FolderRecord): Promise<void> {
+    const record = shownOfOld(saved);
+    const folderDrive = await openOldDrive(saved, saved.adminChain?.at(-1) ?? saved.shareKey);
+    const selfKey =
+      saved.role === "creator"
+        ? folderDrive.key
+        : await deps.drives.keyOf(saved.selfNs ?? `member/${saved.shareKey}`);
+    const selfDrive =
+      selfKey === folderDrive.key ? folderDrive : await openOldDrive(saved, selfKey);
+    const read = (file: string) => readText(folderDrive, file, { timeout: 2_000 });
+    const { members } = parseRegistry(await read(DRIVE_PATH_MEMBERS));
+    const { viewers } = await readViewers(folderDrive, { log });
+    const listed = parseEarlier(await read(DRIVE_PATH_EARLIER));
+    const earlier = listed.length > 0 ? listed : (saved.earlier ?? []);
+    const memberDrives = new Map<string, Drive>();
+    const keptAt = new Map<string, number>();
+    const names = new Map<string, string>();
+    const open = async (person: { key: string; name?: string; at?: number }): Promise<void> => {
+      const { key, name, at } = person;
+      if (key === folderDrive.key || key === selfKey || memberDrives.has(key)) return;
+      memberDrives.set(key, await openOldDrive({ ...saved, earlier }, key, { at }));
+      if (at !== undefined) keptAt.set(key, at);
+      if (name !== undefined) names.set(key, name);
+    };
+    for (const { key, name } of Object.values(members)) await open({ key, name });
+    for (const { key, name, keptVersion } of copiesOnLists({ members, viewers, earlier })) {
+      await open({ key, name, at: keptVersion });
+    }
+    for (const { key, name, keptVersion } of earlier) {
+      if (keptVersion === undefined) await open({ key, name });
+    }
+    for (const key of [...pastAdminKeys(saved), ...(saved.formerSelf ?? [])]) await open({ key });
+    runtimes.set(record.id, {
+      record,
+      folderDrive,
+      selfDrive,
+      locked: true,
+      isOld: true,
+      servingLists: NO_LISTS,
+      memberDrives,
+      keptAt,
+      memberNameCache: names,
+      viewers,
+      mounted: new Set(),
+      watcherRemoves: new Set(),
+      held: new Map(),
+      heldBackfilled: true,
+      listSeq: 0,
+      lastEntries: new Map(),
+      indexFetches: new Map(),
+      deletedHere: new Set(),
+      unheld: new Set(),
+      former: [],
+    });
+    log("album.old", { folder: short(record.id), drives: memberDrives.size });
+  }
+
+  /** Whether this phone has the photo, or at least its small copy. */
+  async function isAnyHere(drive: Drive, photo: { id: string; ext: string }): Promise<boolean> {
+    const files = [
+      `${DRIVE_PATH_PHOTOS}/${photo.id}${photo.ext}`,
+      `${DRIVE_PATH_THUMBS}/${photo.id}${RENDITION_EXT}`,
+    ];
+    const here = await Promise.all(files.map((file) => drive.has(file).catch(() => false)));
+    return here.includes(true);
+  }
+
+  /** False for an album whose key is missing: it reads as empty. */
+  function isReadable(rt: FolderRuntime): boolean {
+    return !rt.locked || rt.isOld === true;
   }
 
   /** Lists a locked album by its saved name: its drives read as empty and refuse writes, and nothing else runs for it until the next start. */
@@ -13742,8 +13911,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } else await giveNotes(identity);
   }
 
-  /** Sets `patch` on the live record and the saved one, then saves. */
+  /** Sets `patch` on the live record and the saved one, then saves. An album from an old version stays as it was saved. */
   function patchRecord(rt: FolderRuntime, patch: Partial<FolderRecord>) {
+    if (rt.isOld) return;
     for (const target of [rt.record, state.folders.find((f) => f.id === rt.record.id)]) {
       if (target) Object.assign(target, patch);
     }
@@ -15660,6 +15830,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const existing = state.folders.find((f) => f.shareKey === key);
     if (existing) {
       let rt = runtimes.get(existing.id);
+      if (!rt && isOldAlbum(existing)) {
+        await listOldAlbum(existing);
+        return ok(await computeStatus());
+      }
       if (!rt && (await lockedAtStart(existing))) {
         await listLockedAlbum(existing);
         return ok(await computeStatus());
@@ -16215,7 +16389,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const { folderId, batch } = share;
       const album = runtimeFor(folderId);
-      if (!album || album.locked) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
+      if (!album || !isReadable(album)) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
       // Nothing is copied out of an Originals album: its photos still say where they were taken.
       if (album.record.kind && album.record.kind !== "copies") {
         return err(PhotoError.UNSUPPORTED_FORMAT, "An Originals album keeps its photos to itself");
@@ -16622,7 +16796,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const listed = await listPhotosIn(rt, { isForScreen: false });
         const { name, keepAll, keptForPerson, notice } = toSummary(rt);
         // Once the person is out of the album, there is nothing left to save.
-        const isKept = notice?.kind === "removed" || keptForPerson?.endsAt !== undefined;
+        const isKept = isOnlyLookedAt({ notice }) || keptForPerson?.endsAt !== undefined;
         const isSaving = rt.record.givenAs !== undefined && !isKept;
         const shown = isKept ? listed.filter(({ holders }) => holders?.here) : listed;
         albums.push({
@@ -16695,7 +16869,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             await readyPromise;
             const rt = runtimes.get(folderId);
             if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-            if (approve && rt.locked) return lockedRefusal();
+            if (approve && rt.locked) return lockedRefusal(rt);
             // Letting anyone in now could seal the old key to them, or lose the owed change of a person let in again.
             if (approve && needsOwedMove(rt.record)) {
               return moveOwedRefusal(rt.record.id);
@@ -17090,7 +17264,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.locked) return lockedRefusal();
+      if (rt.locked) return lockedRefusal(rt);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the Admin can let a Viewer add photos");
       if (isHandedOn(rt.record))
@@ -17112,7 +17286,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.locked) return lockedRefusal();
+      if (rt.locked) return lockedRefusal(rt);
       if (rt.record.role !== "creator")
         return err(PhotoError.NOT_CREATOR, "Only the Admin can make someone a Viewer");
       if (isHandedOn(rt.record))
@@ -17137,7 +17311,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         await readyPromise;
         const rt = runtimes.get(folderId);
         if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-        if (rt.locked) return lockedRefusal();
+        if (rt.locked) return lockedRefusal(rt);
         const key = memberKey.toLowerCase();
         const holder = await identityOfMember(rt, key);
         const who = holder && personOnLists(holder);
