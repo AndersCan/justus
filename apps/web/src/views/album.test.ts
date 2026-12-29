@@ -1907,7 +1907,7 @@ describe("album viewer rows", () => {
       expect(confirmAction).toHaveBeenLastCalledWith({
         title: "Remove Kimmy?",
         detail:
-          "Kimmy's phone keeps the 2 photos it already has.\nThe 1 photo Kimmy added leaves this album on your phone now.",
+          "Kimmy gets no new photos, but keeps the 2 photos they have.\nThe 1 photo Kimmy added leaves this album on your phone now.",
         confirmLabel: "Remove",
         tone: "danger",
       }),
@@ -2801,7 +2801,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the 4 photos it already has.",
+        "Ben gets no new photos, but keeps the 4 photos they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's phone deletes it now.",
       ),
@@ -2815,7 +2815,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps the 2 photos it already has.",
+        "Ben gets no new photos, but keeps the 2 photos they have.",
         "The 2 photos Ben added leave this album on your phone now.",
         "Cy's phone deletes them now. Di's phone deletes them the next time it connects.",
       ),
@@ -2824,7 +2824,7 @@ describe("the Remove sheet", () => {
     const two = [photo(false, "k1", holders({ others: [hm("k2"), hm("k3")] }))];
     expect(removeDetail({ person: ben, photos: two, people: offPeople })).toBe(
       lines(
-        "Ben's phone keeps the 1 photo it already has.",
+        "Ben gets no new photos, but keeps the 1 photo they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
         "Cy's and Di's phones delete it the next time they connect.",
       ),
@@ -2841,14 +2841,14 @@ describe("the Remove sheet", () => {
       photo(true, "k0", holders({ others: [hm("k1")] })),
     ];
     expect(removeDetail({ person: ben, photos: held, people })).toBe(
-      "Ben's phone keeps the 2 photos it already has.",
+      "Ben gets no new photos, but keeps the 2 photos they have.",
     );
   });
 
   test("Ben holds nothing: one line says no photos", () => {
     const previewOnly = [photo(true, "k0", holders({ previews: [hm("k1")] }))];
     expect(removeDetail({ person: ben, photos: previewOnly, people })).toBe(
-      "Ben's phone keeps no photos or videos from this album.",
+      "Ben gets no new photos and keeps none.",
     );
   });
 
@@ -2859,7 +2859,7 @@ describe("the Remove sheet", () => {
     } as unknown as Photo;
     expect(removeDetail({ person: ben, photos: [video], people })).toBe(
       lines(
-        "Ben's phone keeps the 1 video it already has.",
+        "Ben gets no new photos, but keeps the 1 video they have.",
         "The 1 video Ben added leaves this album on your phone now.",
       ),
     );
@@ -2868,7 +2868,7 @@ describe("the Remove sheet", () => {
   test("an unloaded photo list still says his photos leave", () => {
     expect(removeDetail({ person: ben, photos: undefined, people })).toBe(
       lines(
-        "Ben's phone keeps what it already has.",
+        "Ben gets no new photos, but keeps what they have.",
         "What Ben added leaves this album on your phone now.",
       ),
     );
@@ -2881,7 +2881,7 @@ describe("the Remove sheet", () => {
     ];
     expect(removeDetail({ person: ben, photos, people })).toBe(
       lines(
-        "Ben's phone keeps what it already has.",
+        "Ben gets no new photos, but keeps what they have.",
         "The 1 photo Ben added leaves this album on your phone now.",
       ),
     );
@@ -2897,7 +2897,7 @@ describe("the Remove sheet", () => {
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
           "1 photo Ben added isn't on Ben's phone, and is gone for everyone after this.",
-          "Ben's phone keeps no photos or videos from this album.",
+          "Ben gets no new photos and keeps none.",
           "The 1 photo Ben added leaves this album on your phone now.",
           "Cy's phone deletes it now.",
         ),
@@ -2908,7 +2908,7 @@ describe("the Remove sheet", () => {
       const photos = [originalOf("k1", { others: [hm("k1"), hm("k2")] })];
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
-          "Ben's phone keeps the 1 photo it already has.",
+          "Ben gets no new photos, but keeps the 1 photo they have.",
           "The 1 photo Ben added leaves this album on your phone now.",
           "Cy's phone deletes it now.",
         ),
@@ -2919,7 +2919,7 @@ describe("the Remove sheet", () => {
       const photos = [originalOf("k1", { unsure: [hm("k1")] })];
       expect(removeDetail({ person: ben, photos, people })).toBe(
         lines(
-          "Ben's phone keeps what it already has.",
+          "Ben gets no new photos, but keeps what they have.",
           "The 1 photo Ben added leaves this album on your phone now.",
         ),
       );
@@ -2932,7 +2932,7 @@ describe("the Remove sheet", () => {
       expect(removeDetail({ person: ben, photos: undefined, lastKnown, people })).toBe(
         lines(
           "1 photo may be only on Ben's phone, and gone for everyone else after this.",
-          "Ben's phone keeps what it already has.",
+          "Ben gets no new photos, but keeps what they have.",
           "What Ben added leaves this album on your phone now.",
         ),
       );
@@ -2949,7 +2949,7 @@ describe("the Remove sheet", () => {
     expect(
       removeDetail({ person: { key: "k1", name: " Ben\nX " }, photos, people: messy }).split("\n"),
     ).toEqual([
-      "Ben X's phone keeps the 1 photo it already has.",
+      "Ben X gets no new photos, but keeps the 1 photo they have.",
       "The 1 photo Ben X added leaves this album on your phone now.",
       "Cy Z's phone deletes it now.",
     ]);

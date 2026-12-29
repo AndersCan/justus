@@ -64,7 +64,7 @@ function whyNot(why: NotAddedWhy): TemplateResult {
 function notAddedBody(why: NotAddedWhy): TemplateResult {
   const { close, agree } = addComputer;
   const line = html`<p class="mt-3 text-sm text-fg" role="alert">${whyNot(why)}</p>`;
-  if (why !== "failed") return html`${line} ${closeButton({ close, isMain: true })}`;
+  if (why !== "failed") return html`${line} ${closeButton({ close })}`;
   return html`${line}
     <div class="mt-4 flex justify-end gap-2">
       <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
@@ -82,7 +82,11 @@ export function addComputerSheet(): TemplateResult {
     const [state] = path;
     const isWrong = state === "linkIsNoComputer";
     if (isWrong || state === "enteringComputerCode") {
-      return sheet(copy("own_computers.add"), { modal, body: enterBody(isWrong) });
+      return sheet(copy("own_computers.add"), {
+        modal,
+        body: enterBody(isWrong),
+        startsOnTitle: true,
+      });
     }
     if (state === "noAddComputerSheet" || context.asked === undefined) return nothing;
     const name = computerNameIn(context.asked);
@@ -103,7 +107,7 @@ export function addComputerSheet(): TemplateResult {
     }
     if (state === "computerIsAdded") {
       const body = html`<p class="mt-3 text-sm text-fg">${t("own_computers.saving_now")}</p>
-        ${closeButton({ close: addComputer.close, isMain: true })}`;
+        ${closeButton({ close: addComputer.close })}`;
       return sheet(copy("own_computers.is_added", { name }), { modal, body });
     }
     if (state !== "computerNotAdded") return nothing;

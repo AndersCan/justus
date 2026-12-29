@@ -32,7 +32,7 @@ export function codeBody(link: string | undefined, options: CodeBodyOptions): Te
   const buttons =
     link === undefined
       ? nothing
-      : html`<button class="ui-btn-primary w-full" type="button" @click=${() => copyLink(link)}>
+      : html`<button class="ui-btn-ghost w-full" type="button" @click=${() => copyLink(link)}>
             ${t("invite.copy_link")}
           </button>
           <button class="ui-btn-ghost w-full" type="button" @click=${hide}>

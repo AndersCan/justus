@@ -117,6 +117,7 @@ import "./joined-read";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
+import { isPersonsComputer } from "../machines/own-computer/own-computers";
 import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { comingBackOr } from "./own-computers/phone-place";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
@@ -1450,14 +1451,22 @@ interface AlbumCardFacts {
   hasList: boolean;
 }
 
+/** On a new phone: an album of the lost one that has nothing to show yet. "0 photos" would read as a loss. */
+function isComingBack(card: AlbumCard): boolean {
+  const { folder, count } = card;
+  const isEmpty = count.photos + count.videos === 0;
+  return isEmpty && folder.keptForPerson !== undefined && !isPersonsComputer();
+}
+
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const { folder } = card;
   const { waiting, fresh, hasList } = facts;
   const coverUrl = card.cover && smallPictureUrl(card.cover);
   const cover = coverUrl === undefined ? undefined : card.cover;
-  const albumItems = itemsText(card.count);
-  // Nobody can add to an album they were removed from.
-  const isKnownEmpty = hasList && folder.notice?.kind !== "removed";
+  const isComing = isComingBack(card);
+  const albumItems = isComing ? copy("gallery.coming_back") : itemsText(card.count);
+  // Nobody can add to an album they were removed from, or that is still coming back.
+  const isKnownEmpty = hasList && !isComing && folder.notice?.kind !== "removed";
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })

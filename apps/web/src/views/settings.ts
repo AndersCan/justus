@@ -2,6 +2,7 @@ import { listRow } from "#design/components/list-row.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { FolderSummary, Friend } from "@justus/core";
 import { watch } from "@mantaq/lit";
+import { ref } from "lit-html/directives/ref.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
@@ -31,6 +32,8 @@ import { addFriendSheetView } from "./add-friend-sheet";
 import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { homeComputersRow } from "./home-computers";
+import { showSaveOnceChanged } from "./save-name-button";
+import { SWITCH_ROW, switchTrack } from "./switch-track";
 import { thisDevice } from "./this-device";
 import { toast } from "./toast";
 
@@ -122,8 +125,15 @@ function profileSection(view: FoldersViewModel) {
           .value=${view.userName}
           spellcheck="false"
           autocomplete="name"
+          @input=${(e: Event) => showSaveOnceChanged(e.target as Element, view.userName)}
         />
-        <button class="ui-btn-primary" type="submit" ?disabled=${saving}>
+        <button
+          class="ui-btn-primary hidden"
+          type="submit"
+          data-save-name
+          ?disabled=${saving}
+          ${ref((button) => showSaveOnceChanged(button, view.userName))}
+        >
           ${saving ? copy("settings.saving") : copy("settings.save")}
         </button>
       </form>
@@ -166,18 +176,17 @@ function storageSection() {
 /** Offers the second kind of album when one is made; albums of that kind work either way. */
 export function originalsSwitch() {
   return watch(prefsActor, ({ context: { offersOriginals: isOn } }) => {
-    const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
     return html`<div>
       <button
         type="button"
         role="switch"
         aria-checked=${String(isOn)}
-        class="flex w-full items-center justify-between gap-4 text-left ${look}"
+        class=${SWITCH_ROW}
         data-originals-switch
         @click=${() => prefs.switchOriginals(!isOn)}
       >
         <span>${t("originals.switch")}</span>
-        <span aria-hidden="true">${isOn ? copy("app_lock.on") : copy("app_lock.off")}</span>
+        ${switchTrack(isOn)}
       </button>
       <p class="mt-2 text-sm text-muted">${t("originals.switch_about")}</p>
     </div>`;

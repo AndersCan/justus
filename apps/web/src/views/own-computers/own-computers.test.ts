@@ -297,8 +297,8 @@ test("a computer starts over only after a yes, and says to open Justus again", a
   const removed = { ...ANDERS, isShutOut: true };
   localStorage.setItem("justus:welcome-seen", "1");
   await backendSays({ isComputer: true, owner: removed });
-  tap("Start over");
-  expect(textOf("wa-dialog h3")).toBe("Start over on this computer?");
+  tap("Delete albums from this computer");
+  expect(textOf("wa-dialog h3")).toBe("Delete albums from this computer?");
   await answerQuestion("Keep");
   expect(backend.calls).toEqual([]);
   backend.summary = {
@@ -306,7 +306,7 @@ test("a computer starts over only after a yes, and says to open Justus again", a
     computers: [],
     owner: { ...removed, willStartOver: true },
   };
-  tap("Start over");
+  tap("Delete albums from this computer");
   await answerQuestion("Delete everything");
   expect(textOf("[data-reopen]")).toBe(
     "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
@@ -434,4 +434,33 @@ test("a photo is surely on the computer once that has everything, an original ne
   expect(computerCopyOf(photo)).toBe("maybe");
   await backendSays({});
   expect(computerCopyOf(photo)).toBe("none");
+});
+
+test("the sheet of a computer opens on its title, and Save comes with another name", async () => {
+  const { ownComputers } = await import("../../machines/own-computer/own-computers");
+  await backendSays({ computers: [HOME_MAC] });
+  ownComputers.open(HOME_MAC.identity);
+  await settled();
+  expect(document.activeElement?.textContent?.trim()).toBe("Home Mac");
+  const field = document.querySelector<HTMLInputElement>("#computer-name");
+  if (field === null) throw new Error("no name field");
+  const isSaveHidden = [" Home Mac", "Attic Mac", ""].map((name) => {
+    field.value = name;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return document.querySelector("[data-save-name]")?.classList.contains("hidden");
+  });
+  expect(isSaveHidden).toEqual([true, false, true]);
+  ownComputers.close();
+  await settled();
+});
+
+test("a sheet with a link field opens on its title, and Paste is not the loud button", async () => {
+  const { addComputer } = await import("../../machines/own-computer/own-computers");
+  await backendSays({});
+  addComputer.open();
+  await settled();
+  expect(document.activeElement?.tagName).toBe("H3");
+  expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
+  addComputer.close();
+  await settled();
 });

@@ -22,7 +22,8 @@ const HELPING: AlbumHelper = {
   name: "Home Mac",
   state: "waiting",
 };
-const WHO_CAN_SEE = "Anyone with an invite link can see its name and internet address.";
+const WHO_CAN_SEE =
+  "When it's on, anyone with an invite link can see its name and internet address.";
 const LABEL = "Take join requests while your phone is off";
 
 const sheetHost = document.createElement("div");

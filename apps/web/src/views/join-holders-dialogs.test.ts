@@ -43,7 +43,7 @@ describe("join sheet: Escape and a tap outside press each state's button", () =>
     ["declinedByAdmin", "dismissDecline", "Not now"],
     ["linkTurnedOffByAdmin", "closeStoppedLink", "Close"],
     ["decidingToAsk", "notNow", "Not now"],
-    ["waitingForAdminToAccept", "closeWaiting", "Close"],
+    ["waitingForAdminToAccept", "closeWaiting", "OK"],
   ];
   test.each(cases)("%s: Escape and outside tap call %s", (state, action) => {
     const actions = actionsWith();
