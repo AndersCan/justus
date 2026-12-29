@@ -179,8 +179,3 @@ A guest's side is the Story 1 Maya walks.
 - [Maya's phone hears that Nils deleted Hytta, after being away](https://anderscan.github.io/justus/archive-or-delete/?machine=albumLifecycle&run=Maya's%20phone%20hears%20that%20Nils%20deleted%20Hytta%2C%20after%20being%20away)
 - [Maya had archived Hytta when Nils deleted it](https://anderscan.github.io/justus/archive-or-delete/?machine=albumLifecycle&run=Maya%20had%20archived%20Hytta%20when%20Nils%20deleted%20it)
 - [Maya leaves Hytta, and Nils deletes it before his phone sees her leave](https://anderscan.github.io/justus/archive-or-delete/?machine=albumLifecycle&run=Maya%20leaves%20Hytta%2C%20and%20Nils%20deletes%20it%20before%20his%20phone%20sees%20her%20leave)
-
-### Story 5: who stays in an album
-
-- [Ben, a Viewer, leaves while Nils makes him a Collaborator](https://anderscan.github.io/justus/join-an-album/?machine=membership&run=Ben%2C%20a%20Viewer%2C%20leaves%20while%20Nils%20makes%20him%20a%20Collaborator)
-- [Ben, a Viewer, leaves, and is gone from Nils's list](https://anderscan.github.io/justus/join-an-album/?machine=membership&run=Ben%2C%20a%20Viewer%2C%20leaves%2C%20and%20is%20gone%20from%20Nils's%20list)

@@ -46,8 +46,6 @@ Walks of the Admin's side:
 
 **While Nils's phone is off.** Ana's request waits until both have Justus open. Nils can turn on "This is my computer" for someone in the album who can add photos and videos ([Invite someone](../invite-someone/)). Then that computer takes the request while his phone is off, and lets Ana in once he has accepted, also with his phone off again. After an answer his album list, the album and its People page say "Keep Justus open until &lt;name&gt; has your answer." until that computer has it.
 
-After someone is in, `membership` runs on the Admin's phone for them: Let them add photos, and their phone saying they left (`membership.leftAlbum`).
-
 **Who gets the photos.** Every phone in the album keeps, for each person, where they stand: `personInAlbum`. Only `personInAlbum.lettingIn` and `personInAlbum.inAlbum` get photos from it. The phone moves a person on by what it did itself (an accept, a Remove), by the Admin's signed notes and by the album's lists, in whatever order they arrive.
 
 - [Nils lets Ana in](?machine=personInAlbum&run=Nils%20lets%20Ana%20in)
