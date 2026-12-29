@@ -6842,6 +6842,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const photos: Photo[] = [];
     const now = Date.now();
     const holdersOfPhoto = holdersIn(rt, { people, now });
+    const oldPhones = new Set([...driveByKey.keys()].filter((key) => isOfOldPhone(rt, { key })));
     const listed: { id: string; ext: string; driveKey: string }[] = [];
     const ownHeld = rt.held.get(selfKey);
     const heldIds =
@@ -6881,7 +6882,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(d.video ? { video: d.video } : {}),
         folderId: rt.record.id,
         mine: d.driveKey === selfKey,
-        ...(isOfOldPhone(rt, { key: d.driveKey }) ? { fromOldPhone: true as const } : {}),
+        ...(oldPhones.has(d.driveKey) ? { fromOldPhone: true as const } : {}),
         ...(holders ? { holders } : {}),
         ...(original ? { original: original.facts } : {}),
         ...(originalState ? { originalState } : {}),
@@ -8970,11 +8971,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return presence.identities.get(key) ?? rt.record.holders?.[key];
   }
 
-  /** On a new phone: whether it is the drive of the one it replaced. A computer replaces nothing. */
+  /**
+   * New phone: whether it is the drive of a phone whose place this one took. Not before that is decided, nor after a
+   * no: until then this phone only looks, and what it holds goes when the old phone says no.
+   */
   function isOfOldPhone(rt: FolderRuntime, options: DriveKeyOptions): boolean {
-    if (options.key === selfKeyOf(rt) || isKeptForPerson(rt.record)) return false;
+    if (!tookThePlace() || rt.record.notice?.kind === "removed") return false;
     const holder = holderOfDrive(rt, options);
-    return holder !== undefined && whoseDevice(holder).person === ownPerson();
+    return holder !== undefined && newPhones.replacedBy(ownDrive.key).has(holder);
   }
 
   function personOfDrive(rt: FolderRuntime, options: DriveKeyOptions): string | undefined {

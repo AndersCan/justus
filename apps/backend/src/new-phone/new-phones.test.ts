@@ -18,6 +18,7 @@ import {
   noDeleteUntil,
   type PhoneComputers,
   phoneNow,
+  phonesReplacedBy,
   type PhonesView,
   questionsFor,
   refusedPhones,
@@ -197,6 +198,31 @@ describe("new phones", () => {
     // The replaced phone gets nothing more, and is still known as the person's.
     expect(whose(old)).toEqual({ ...isOld, isShutOut: true });
     expect(nextSilenceEnds(view())).toBeUndefined();
+  });
+
+  it("knows the phones it replaced only once it took their place, and not after a no", async () => {
+    const replacedBy = (who: Device) => [...phonesReplacedBy(view(), { phone: who.identity })];
+    const news = await naming(fresh);
+    hear(news);
+    expect(replacedBy(fresh)).toEqual([]);
+    pass(SILENCE_MS);
+    expect(replacedBy(fresh)).toEqual([old.identity]);
+    expect([old, ben, mac].map(replacedBy)).toEqual([[], [], []]);
+    hear({ ...news, answers: [await answer(old, { phone: fresh, says: "no" })] });
+    expect(replacedBy(fresh)).toEqual([]);
+  });
+
+  it("knows the phones before the one it replaced, and none through a phone nobody followed", async () => {
+    const replacedByNext = () => [...phonesReplacedBy(view(), { phone: next.identity })];
+    listed.add(both(fresh, mac));
+    const first = await naming(fresh);
+    const second = await naming(next, { replaces: fresh, counter: 2 });
+    hear(first);
+    pass(SILENCE_MS / 2);
+    hear({ ...second, answers: [await answer(fresh, { phone: next, says: "yes" })] });
+    expect(replacedByNext()).toEqual([fresh.identity]);
+    pass(SILENCE_MS / 2);
+    expect(replacedByNext()).toEqual([fresh.identity, old.identity]);
   });
 
   it("knows that the lost phone itself said yes, and not only its silence", async () => {
@@ -435,6 +461,8 @@ describe("new phones", () => {
     const [gone] = [fresh, next].filter(({ identity }) => identity !== speaker());
     expect(isReplacedAgain(view(), { phone: gone?.identity ?? "" })).toBe(isSame);
     expect(isReplacedAgain(view(), { phone: speaker() })).toBe(false);
+    const earlier = isSame ? [old.identity, fresh.identity] : [old.identity];
+    expect([...phonesReplacedBy(view(), { phone: speaker() })]).toEqual(earlier);
   });
 
   it("does not shut out the computer of a phone that broke", async () => {

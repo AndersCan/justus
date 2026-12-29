@@ -1,5 +1,4 @@
 /** The Admin's lost phone, the new one that gets the albums back, and who leads them then: nobody. On fake devices. */
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { identityMessage } from "../../src/membership/records.ts";
 import { PhotoError } from "../../src/photo-error.ts";
@@ -83,6 +82,25 @@ async function refusedAsAdmin(device: Device, options: { person: string }): Prom
   return tried.every(([error]) => error !== null);
 }
 
+interface SentOut {
+  /** The photos the page may offer as the person's own from the old phone. */
+  marked: string[];
+  out: Record<string, string>;
+}
+
+/** Tries to give every photo to another app, as Share does, whatever the page would offer. */
+async function sendOut(device: Device): Promise<SentOut> {
+  const { id: folderId } = albumOf(device);
+  const photos = await device.store.list({ all: true });
+  const tried = photos.map(async ({ id, name, member }) => {
+    const share = { folderId, batch: "one", memberKey: member.key };
+    const [error] = await device.store.copyOut(id, share);
+    return [name, error?.code ?? "sent"] as const;
+  });
+  const marked = photos.filter(({ fromOldPhone }) => fromOldPhone).map(({ name }) => name);
+  return { marked, out: Object.fromEntries(await Promise.all(tried)) };
+}
+
 describe("an album whose Admin lost their phone", () => {
   it("goes on without an Admin: the new phone looks, the others add", async () => {
     const { ada, fresh, ben, mac } = await lostPhone();
@@ -113,25 +131,30 @@ describe("an album whose Admin lost their phone", () => {
     await expectPhotos([scene.ben, scene.mac], ["ada.jpg", "ben.jpg", "next.jpg"]);
   }, 60_000);
 
-  it("lets the person's own photos from the lost phone out of the app, and nobody else's", async () => {
-    const { fresh, ben, mac } = await lostPhone({ haveSmallCopies: true });
-    async function fromOldPhoneOn(device: Device): Promise<string[]> {
-      const photos = await device.store.list({ all: true });
-      return photos.filter((photo) => photo.fromOldPhone).map(({ name }) => name);
-    }
-    expect(await Promise.all([fresh, ben, mac].map(fromOldPhoneOn))).toEqual([["ada.jpg"], [], []]);
+  it("lets the person's own photos from the lost phone out of the app once it is their phone, and never after a no", async () => {
+    const refused = PhotoError.NOT_FOUND;
+    let before: SentOut | undefined;
+    const { ada, fresh, ben, mac } = await lostPhone({
+      haveSmallCopies: true,
+      async whileWaiting(waiting) {
+        await expectPhotos([waiting], ["ada.jpg", "ben.jpg"]);
+        before = await sendOut(waiting);
+      },
+    });
+    expect(before).toEqual({ marked: [], out: { "ada.jpg": refused, "ben.jpg": refused } });
+    const now = { marked: ["ada.jpg"], out: { "ada.jpg": "sent", "ben.jpg": refused } };
+    expect(await sendOut(fresh)).toEqual(now);
+    expect((await sendOut(mac)).marked).toEqual([]);
+    expect((await sendOut(ben)).out).toEqual({ "ada.jpg": refused, "ben.jpg": "sent" });
 
-    const { id: folderId } = albumOf(fresh);
-    const photos = await fresh.store.list({ all: true });
-    const refused: Record<string, string | undefined> = {};
-    for (const { id, name, member } of photos) {
-      const share = { folderId, batch: "one", memberKey: member.key };
-      const [error] = await fresh.store.copyOut(id, share);
-      refused[name] = error?.code;
-    }
-    expect(refused).toEqual({ "ada.jpg": undefined, "ben.jpg": PhotoError.NOT_FOUND });
-    const files = fresh.deps.fs.readdirSync(join(fresh.deps.cacheDir, "shared-out", "one"));
-    expect(files).toEqual([expect.stringMatching(/^justus-.*\.jpg$/)]);
+    const old = await startAgain(ada);
+    await answer(old, { isMine: false });
+    await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
+    const after = await sendOut(fresh);
+    expect({ ...after, out: after.out["ada.jpg"] ?? refused }).toEqual({
+      marked: [],
+      out: refused,
+    });
   }, 60_000);
 
   it("is the old phone's again after its no", async () => {

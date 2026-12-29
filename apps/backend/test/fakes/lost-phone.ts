@@ -244,6 +244,8 @@ interface LostPhoneOptions {
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
   /** Both photos have a small copy, as those a phone's app adds. */
   haveSmallCopies?: boolean;
+  /** What the new phone does while nobody decided yet that it is the person's. */
+  whileWaiting?(fresh: Device): Promise<void>;
   /** Ben has heard of the new phone, and is off since. */
   benIsOff?: boolean;
 }
@@ -276,6 +278,7 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
+  await options.whileWaiting?.(fresh);
   fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
   if (options.benIsOff) {
