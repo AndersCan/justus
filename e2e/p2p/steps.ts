@@ -358,7 +358,7 @@ export async function openDetails(page: Page) {
   return dialog;
 }
 
-/** The names the Details sheet lists under "Has the full photo": "You" first, then the others. */
+/** The names the Details sheet lists as having the full photo: this phone first, then the others. */
 export function namesWithIt(sheet: Locator): Locator {
   return sheet.locator("[data-has-it] .text-fg");
 }
