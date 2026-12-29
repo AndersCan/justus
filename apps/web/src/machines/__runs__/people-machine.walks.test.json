@@ -91,7 +91,7 @@
         },
         {
           "kind": "event",
-          "event": "CHANGE_FAILED",
+          "event": "PEOPLE_CHANGE_FAILED",
           "payload": {
             "message": "disk full"
           }
