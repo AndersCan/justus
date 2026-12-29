@@ -325,9 +325,12 @@ function friendsCard(
   const { actor, remove, open, readAlbums } = options;
   return watch(actor, (snapshot) => {
     if (snapshot.path[0] === "loadingFriends") return null;
-    const rows = savedFriends(snapshot.context.friends).filter(
-      ({ identity }) => !isBlocked(blocked, identity),
-    );
+    const saved = savedFriends(snapshot.context.friends);
+    const rows = saved.filter(({ identity }) => !isBlocked(blocked, identity));
+    const empty =
+      saved.length === 0
+        ? html`<p class="text-sm text-muted">${t("settings_friends.empty")}</p>`
+        : nothing;
     const removing =
       snapshot.path[0] === "removingFriend" || snapshot.path[0] === "removingFromAlbums";
     const changing = albumsChanging(snapshot);
@@ -344,7 +347,7 @@ function friendsCard(
       ${progress}
       ${
         rows.length === 0
-          ? html`<p class="text-sm text-muted">${t("settings_friends.empty")}</p>`
+          ? empty
           : html`<ul class="divide-y divide-line">
               ${repeat(
                 rows,

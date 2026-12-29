@@ -5,5 +5,8 @@ export function showSaveOnceChanged(inForm: Element | undefined, saved: string):
   if (!field) return;
   const typed = field.value.trim();
   const isChanged = typed !== "" && typed !== saved;
-  form?.querySelector("[data-save-name]")?.classList.toggle("hidden", !isChanged);
+  const button = form?.querySelector("[data-save-name]");
+  // A hidden button cannot keep the focus.
+  if (!isChanged && button !== null && button === document.activeElement) field.focus();
+  button?.classList.toggle("hidden", !isChanged);
 }

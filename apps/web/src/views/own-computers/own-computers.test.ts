@@ -80,7 +80,6 @@ const { computerSheet } = await import("./computer-sheet");
 const {
   addComputerActor,
   computerCodeActor,
-  hasComputerWithEverything,
   readOwnComputers,
   shutOutComputer,
   startOwnComputers,
@@ -402,38 +401,6 @@ test("a computer the person stopped looking for says nothing when it is refused"
   await settled();
   expect(textOf("dialog h3")).toBe("");
   backend.adding = undefined;
-});
-
-test("a phone knows that its computer has everything only while the two are connected", async () => {
-  const everything = { photosLeft: 0, albumsLeft: 0 };
-  const has = { ...HOME_MAC, saves: everything };
-  const cases = [
-    [has, true],
-    [{ ...has, isOnline: false }, false],
-    [HOME_MAC, false],
-    [{ ...has, saves: { ...everything, albumsLeft: 1 } }, false],
-    [{ ...has, saves: undefined }, false],
-  ] as const;
-  for (const [computer, isAllThere] of cases) {
-    await backendSays({ computers: [computer] });
-    expect(hasComputerWithEverything()).toBe(isAllThere);
-  }
-  await backendSays({});
-  expect(hasComputerWithEverything()).toBe(false);
-});
-
-test("a photo is surely on the computer once that has everything, an original never", async () => {
-  const { computerCopyOf } = await import("../../machines/own-computer/own-computers");
-  const photo = {};
-  // The computer can have cleared it off, and counts it no longer as left to save.
-  const original = { original: {} } as Parameters<typeof computerCopyOf>[0];
-  const has = { ...HOME_MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
-  await backendSays({ computers: [has] });
-  expect([computerCopyOf(photo), computerCopyOf(original)]).toEqual(["surely", "maybe"]);
-  await backendSays({ computers: [{ ...has, isOnline: false }] });
-  expect(computerCopyOf(photo)).toBe("maybe");
-  await backendSays({});
-  expect(computerCopyOf(photo)).toBe("none");
 });
 
 test("the sheet of a computer opens on its title, and Save comes with another name", async () => {

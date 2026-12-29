@@ -3,13 +3,7 @@ import { ref } from "lit-html/directives/ref.js";
 import { keyed } from "lit-html/directives/keyed.js";
 import type { HolderMember, Photo } from "@justus/core";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
-import {
-  type ComputerCopy,
-  holdersLine,
-  holdersSheetRows,
-  isOnlyYours,
-  videoHoldersLine,
-} from "../utils/holders";
+import { holdersLine, holdersSheetRows, isOnlyYours, videoHoldersLine } from "../utils/holders";
 import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
@@ -37,18 +31,18 @@ export function closeDetails(): void {
 
 interface WhoHasItOptions {
   now: number;
-  computer?: ComputerCopy;
+  hasComputer?: boolean;
 }
 
 /** Who has it, in one line. A video whose holders are not known yet is not called a photo. */
 function whoHasIt(photo: Photo, options: WhoHasItOptions): string {
-  const { now, computer } = options;
+  const { now, hasComputer } = options;
   if (photo.video === undefined) {
-    return holdersLine(photo.holders, now, { computer }).text;
+    return holdersLine(photo.holders, now, { hasComputer }).text;
   }
   return photo.holders === undefined
     ? copy("holders.can_t_tell_who_has_video")
-    : videoHoldersLine(photo.holders, now, { computer }).text;
+    : videoHoldersLine(photo.holders, now, { hasComputer }).text;
 }
 
 function holdersText(photo: Photo, options: WhoHasItOptions) {
@@ -116,8 +110,8 @@ interface DetailsSheetViewer {
   admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
-  /** Whether a computer of theirs has it too; left out for no computer. */
-  computer?: ComputerCopy;
+  /** They have a computer of their own, which can have it too. */
+  hasComputer?: boolean;
 }
 
 /**
@@ -307,7 +301,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
       <div class="max-h-[60vh] overflow-y-auto">
         ${facts(photo)}
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
-        ${holdersText(photo, { now, computer: who.computer })}
+        ${holdersText(photo, { now, hasComputer: who.hasComputer })}
         ${holdersLists(photo, who, now)}
         ${removedNote(photo, who)}
         ${whoDeletes(who.noDelete)}

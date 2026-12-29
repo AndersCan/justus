@@ -177,10 +177,11 @@ test.each([
     isWarned: true,
   },
   {
-    who: "a computer that saved all",
+    // It can have been off since, or have cleared them off.
+    who: "a computer that said it saved all",
     summary: { computers: [SAVED_ALL] },
     on: "your phone or computer",
-    isWarned: false,
+    isWarned: true,
   },
   {
     who: "the computer itself",

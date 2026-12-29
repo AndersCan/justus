@@ -63,6 +63,9 @@ test("Settings name field: Save shows only while the name differs from the saved
   input.value = "Eve";
   input.dispatchEvent(new Event("input", { bubbles: true }));
   expect(isSaveHidden()).toBe(false);
+  host.querySelector<HTMLElement>("[data-save-name]")?.focus();
   foldersActor.send(nameSeen.create({ name: "Eve" }));
   await vi.waitFor(() => expect(isSaveHidden()).toBe(true));
+  // The button that had the focus is gone.
+  expect(document.activeElement).toBe(field());
 });

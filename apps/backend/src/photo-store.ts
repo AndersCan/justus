@@ -15645,6 +15645,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     servingMayHaveChanged(identity);
   }
 
+  /** Admin: holds back each yes of theirs that is in doubt, unless this phone knows that they took it up. */
+  function holdBlockedYes(identity: string): void {
+    for (const rt of runtimes.values()) {
+      if (isYesInDoubt(rt, { identity }) && !hasComeInto(rt, { identity })) {
+        keepUnsure(rt, { identity });
+      }
+    }
+  }
+
   /** They have the album: what was held back while this phone could not tell goes to them. */
   function endUnsure(rt: FolderRuntime, options: YesOptions): void {
     const { identity } = options;
@@ -15910,6 +15919,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   function endBlockedAcceptsOf(identity: string): Promise<void> {
+    // Before its turn: an older look at their phone can still be waiting.
+    holdBlockedYes(identity);
     return oneEndingAtATime(identity, async () => {
       const inDoubt = [...runtimes.values()].filter((rt) => isYesInDoubt(rt, { identity }));
       await Promise.all(inDoubt.map((rt) => settleBlockedYes(rt, { identity })));
@@ -15980,6 +15991,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     holding.start();
     refreshPresence();
     for (const identity of connectedIdentities()) sendWaitingTo(identity);
+    // The app may have stopped between the block and this.
+    for (const identity of acceptedPeople()) holdBlockedYes(identity);
     // Asked for first, so each album's leftovers are gone before it moves again.
     void clearUnfinishedMoves().catch(answerErr("unfinishedMoves"));
     void writeListedNotes().catch(answerErr("notes"));
