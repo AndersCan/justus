@@ -143,6 +143,26 @@ describe("detailsSheet", () => {
   });
 });
 
+describe("detailsSheet arriving when holders are off", () => {
+  function arrivingShown(holders: PhotoHolders) {
+    const text = draw(detailsSheet(photo(holders), nobody, 0)).textContent ?? "";
+    return text.includes("Arriving…");
+  }
+  it("does not say Arriving when the only holder is off", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false)] }))).toBe(false);
+  });
+  it("does not say Arriving when the only holder is quiet, off for 3 days or more", () => {
+    const quiet = [{ ...w("Ben", false), lastSeenAt: 0 }];
+    expect(arrivingShown(h({ here: false, quiet }))).toBe(false);
+  });
+  it("still says Arriving when one holder is off and another is on", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false), m("Ben")] }))).toBe(true);
+  });
+  it("still says Arriving when the holder is on", () => {
+    expect(arrivingShown(h({ here: false, others: [m("Ada")] }))).toBe(true);
+  });
+});
+
 describe("a removed phone's sheet", () => {
   const removed = { kind: "removed", here: true } as never;
   const note = (el: HTMLElement) =>
