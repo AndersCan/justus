@@ -269,24 +269,38 @@ describe("listGallery", () => {
         const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, onLate };
         const pending = listGallery(sources, options);
         await vi.advanceTimersByTimeAsync(3_000);
-        const { photos: listed, complete } = await pending;
-        return { count: listed.length, complete };
+        const { photos: listed, complete, unread } = await pending;
+        return { count: listed.length, complete, unread: unread.length };
       }
-      return { shown, onLate };
+      return { shown, onLate, drive: da };
     }
 
     it("is shown the next time, as a whole one, and told of once", async () => {
       const { shown, onLate } = await slowAlbum();
-      expect(await shown(10)).toEqual({ count: 0, complete: false });
+      expect(await shown(10)).toEqual({ count: 0, complete: false, unread: 1 });
       expect(onLate).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(17_000);
       expect(onLate).toHaveBeenCalledTimes(1);
       // The same photos again: whoever lists when told would never end.
-      expect(await shown(10)).toEqual({ count: 10, complete: true });
+      expect(await shown(10)).toEqual({ count: 10, complete: true, unread: 0 });
       await vi.advanceTimersByTimeAsync(17_000);
       expect(onLate).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(await shown(10)).toEqual({ count: 10, complete: false });
+    });
+
+    it("is no whole one any more once the drive has a newer photo", async () => {
+      const { shown, drive } = await slowAlbum();
+      await shown(10);
+      await vi.advanceTimersByTimeAsync(17_000);
+      await photoAt(drive, { id: "q", addedAt: 2000 });
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+    });
+
+    it("is no whole one when a photo came while it was read", async () => {
+      const { shown, drive } = await slowAlbum();
+      await shown(10);
+      await photoAt(drive, { id: "q", addedAt: 2000 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
     });
 
     it("is not dropped for one that was begun before it and also came late", async () => {
@@ -296,7 +310,7 @@ describe("listGallery", () => {
       await shown(11);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(onLate).toHaveBeenCalledTimes(2);
-      expect(await shown(11)).toEqual({ count: 11, complete: true });
+      expect(await shown(11)).toEqual({ count: 11, complete: true, unread: 0 });
     });
 
     it("does not replace one that was begun after it", async () => {

@@ -165,17 +165,14 @@ export interface ListGalleryOptions {
   onLate?: (driveKey: string) => void;
 }
 
-/** When a whole list of a drive was begun, in the order of all lists, and when it came (ms) if that was late. */
-interface ReadTimes {
+/** Where a whole list of a drive was begun: its place in the order of all lists, and the drive's version then. */
+interface ListStart {
   begun: number;
-  cameLateAt?: number;
+  version: number;
 }
 
-const readTimes = new WeakMap<readonly DriveEntry[], ReadTimes>();
+const listStarts = new WeakMap<readonly DriveEntry[], ListStart>();
 let listsBegun = 0;
-
-/** A list that came late counts as read now for so long: whoever is told of it lists again, and is as slow. */
-const LATE_LIST_IS_NEW_MS = 30_000;
 
 interface SameListOptions {
   before: readonly DriveEntry[] | undefined;
@@ -218,21 +215,25 @@ export async function listGallery(
   }
   interface WholeListOptions {
     key: string;
-    times: ReadTimes;
+    start: ListStart;
   }
   /** Keeps the list unless one that was begun later is there already. */
   function keepWhole(entries: DriveEntry[], options: WholeListOptions): void {
-    const { key, times } = options;
+    const { key, start } = options;
     const kept = lastEntries?.get(key);
-    const isOlder = kept !== undefined && (readTimes.get(kept)?.begun ?? 0) > times.begun;
+    const isOlder = kept !== undefined && (listStarts.get(kept)?.begun ?? 0) > start.begun;
     if (isOlder) return;
-    readTimes.set(entries, times);
+    listStarts.set(entries, start);
     lastEntries?.set(key, entries);
     lastPart?.delete(key);
   }
-  function isNew(entries: readonly DriveEntry[] | undefined): entries is DriveEntry[] {
-    const cameLateAt = entries && readTimes.get(entries)?.cameLateAt;
-    return cameLateAt !== undefined && Math.abs(Date.now() - cameLateAt) < LATE_LIST_IS_NEW_MS;
+  /**
+   * The kept list, while nothing was written to the drive since it was begun. An outdated one must never pass
+   * as whole: a computer that has every photo of it says so, and phones then clear their originals.
+   */
+  function stillWhole({ key, drive }: GallerySource): DriveEntry[] | undefined {
+    const kept = lastEntries?.get(key);
+    return kept && listStarts.get(kept)?.version === drive.version() ? kept : undefined;
   }
   async function nameOf({ key, drive }: GallerySource): Promise<[string, string]> {
     const known = memberName(key);
@@ -273,26 +274,29 @@ export async function listGallery(
   // gets a bound, and the drives are scanned in parallel so one stuck drive holds no other.
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
-      const begun = ++listsBegun;
       let shown: DriveScan | null = null;
-      function keepLate(entries: DriveEntry[]): void {
-        keepWhole(entries, { key, times: { begun, cameLateAt: Date.now() } });
+      function keepLate(entries: DriveEntry[], start: ListStart): void {
+        keepWhole(entries, { key, start });
         const now = lastEntries?.get(key);
         if (now && !isSameList(now, { before: shown?.entries })) onLate?.(key);
       }
       try {
-        const entries = await listPhotosInTime(drive, { wait: false, onLate: keepLate });
+        const start = { begun: ++listsBegun, version: drive.version() };
+        const entries = await listPhotosInTime(drive, {
+          wait: false,
+          onLate: (late) => keepLate(late, start),
+        });
         if (entries === "timeout") {
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
-          const last = lastEntries?.get(key);
-          if (isNew(last)) shown = { key, entries: last };
+          const whole = stillWhole({ key, drive });
+          if (whole) shown = { key, entries: whole };
           else {
             complete = false;
             shown = lastRead({ key, drive });
           }
           return shown;
         }
-        keepWhole(entries, { key, times: { begun } });
+        keepWhole(entries, { key, start });
         return { key, entries };
       } catch (e: unknown) {
         complete = false;
