@@ -58,7 +58,7 @@ afterEach(() => {
 
 test("Settings holds the switch and nothing else to tap", () => {
   const host = draw(settingsView());
-  expect(tappable(host)).toEqual(["Only look at photos and videos On"]);
+  expect(tappable(host)).toEqual(["Only look at photos and videos"]);
   expect(host.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe("true");
 });
 

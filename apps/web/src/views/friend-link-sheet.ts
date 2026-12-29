@@ -176,7 +176,7 @@ function addedBody(friend: Friend, options: AddedOptions): TemplateResult {
       >
         ${t("friend_link.remove", { name })}
       </button>
-      <button class="ui-btn-primary" type="button" data-dismiss @click=${shareFriendLink.close}>
+      <button class="ui-btn-ghost" type="button" data-dismiss @click=${shareFriendLink.close}>
         ${t("invite.close")}
       </button>
     </div>`;
@@ -242,7 +242,7 @@ function requestButtons(options: RequestOptions): TemplateResult {
 function refusedBody(why: RefusedWhy): TemplateResult {
   const line = html`<p class="mt-3 text-sm text-fg" role="alert">${refusedLine(why)}</p>`;
   const { close, accept } = answerFriendLink;
-  if (why !== "failed") return html`${line} ${closeButton({ close, isMain: true })}`;
+  if (why !== "failed") return html`${line} ${closeButton({ close })}`;
   return html`${line}
     <div class="mt-4 flex justify-end gap-2">
       <button class="ui-btn-ghost" type="button" data-dismiss @click=${close}>
@@ -285,7 +285,7 @@ function answerSheet(): TemplateResult {
     if (state === "noFriendLinkOpen" || payload === undefined) return nothing;
     const { link, why } = payload as { link: FriendLink; why?: RefusedWhy };
     const name = shownName(link.name);
-    const close = closeButton({ close: answerFriendLink.close, isMain: true });
+    const close = closeButton({ close: answerFriendLink.close });
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
       const body = requestButtons({ isSaving: state === "savingAccept" });
@@ -314,7 +314,7 @@ function answerSheet(): TemplateResult {
 /** What became of an accept: the two are friends, or why not. */
 function answeredSheet(link: AcceptedFriendLink, options: WordsOptions): TemplateResult {
   const name = shownName(link.name);
-  const close = closeButton({ close: answerFriendLink.close, isMain: true });
+  const close = closeButton({ close: answerFriendLink.close });
   const modal = answerModal;
   if (link.state === "friends") {
     const body = html`${idToCheck(link.name, options)} ${close}`;

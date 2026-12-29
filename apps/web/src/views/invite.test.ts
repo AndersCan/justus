@@ -501,7 +501,7 @@ describe("joinSheet update screen", () => {
       "Your request isn't sent yet. It's saved on this phone and goes to Anna after you update Justus and open it.",
     );
     expect(text).toContain("Cancel request");
-    expect(text).toContain("Close");
+    expect(text).toContain("OK");
   });
 
   describe("a stopped link", () => {
@@ -599,8 +599,7 @@ describe("joinSheet update screen", () => {
       expect(none).not.toContain(line);
       expect(askedElsewhere).not.toContain(line);
       expect(askedThenClosed).not.toContain(line);
-      if (askedLine) expect(asked).toContain(line);
-      else expect(asked).not.toContain(line);
+      expect(asked).not.toContain(line);
     });
   });
 

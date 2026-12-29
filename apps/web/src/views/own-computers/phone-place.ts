@@ -35,6 +35,14 @@ interface QuestionBodyOptions {
   isNotSaved: boolean;
 }
 
+/** The label of an answer and, under it, what the tap does. */
+function answerWords(label: TemplateResult, result: TemplateResult): TemplateResult {
+  return html`<span class="min-w-0 [overflow-wrap:anywhere]">
+    <span class="block">${label}</span>
+    <span class="mt-0.5 block text-xs font-normal text-muted">${result}</span>
+  </span>`;
+}
+
 function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions): TemplateResult {
   const { isRemoving, isSaving, isNotSaved } = options;
   const { phone } = question;
@@ -48,19 +56,20 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
   const problem = isNotSaved
     ? html`<p class="mt-3 text-sm text-danger-fg" role="alert">${t("new_phone.not_saved")}</p>`
     : nothing;
-  const what = isRemoving ? t("new_phone.yes_or_no", { name }) : t("new_phone.yes_or_no_only");
+  const ifNotMine = isRemoving
+    ? t("new_phone.if_not_mine_removes", { name })
+    : t("new_phone.if_not_mine");
   return html`<p class="mt-3 text-sm text-fg">${whatCame(question)}</p>
-    <p class="mt-3 text-sm text-fg">${what}</p>
     ${problem}
     <div class="mt-4 flex flex-col gap-2">
       <button
-        class="ui-btn-primary w-full"
+        class="ui-btn-ghost w-full"
         type="button"
         data-is-mine
         ?disabled=${isSaving}
         @click=${sayMine}
       >
-        ${t("new_phone.is_mine")}
+        ${answerWords(t("new_phone.is_mine"), t("new_phone.if_mine"))}
       </button>
       <button
         class="ui-btn-ghost w-full text-danger-fg"
@@ -69,7 +78,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
         ?disabled=${isSaving}
         @click=${sayNotMine}
       >
-        ${t("new_phone.not_mine")}
+        ${answerWords(t("new_phone.not_mine"), ifNotMine)}
       </button>
       <button
         class="ui-btn-ghost w-full"
@@ -155,7 +164,7 @@ function startOverPart(willStartOver: boolean): TemplateResult {
       data-start-over
       @click=${askToStartOver}
     >
-      ${t("own_computers.start_over")}
+      ${t("new_phone.start_over")}
     </button>`;
   }
   return html`<p class="mt-6 text-sm text-fg" role="status" data-reopen>

@@ -659,7 +659,7 @@ test("B asks from the first-run screen, closes the waiting sheet, A accepts, B o
   const waiting = b.getByRole("dialog", { name: pattern("invite.waiting_to_join") });
   await expect(waiting).toBeVisible({ timeout: 20_000 });
   await waiting
-    .getByRole("button", { name: copyText("add_friend_sheet.close") })
+    .getByRole("button", { name: copyText("invite.ok") })
     .first()
     .click();
   await expect(b.getByRole("dialog")).toHaveCount(0);
@@ -984,9 +984,6 @@ test("B asks by link, A turns off the links: B is told the link no longer works 
   const sheet = b.getByRole("dialog", { name: /turned off this link\.$/ });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(
-    sheet.getByText(copyText("join_request.your_request_wasn_t_answered")),
-  ).toBeVisible();
-  await expect(
     sheet.getByText(/^Ask .+ for a new link if you still want to join\.$/),
   ).toBeVisible();
   await expect(
@@ -1093,7 +1090,7 @@ test("B reloads while waiting, A declines, B sees the decline on Photos", async 
   await askToJoin(b, { link, _album: RELOAD_ALBUM });
   await b
     .getByRole("dialog", { name: pattern("invite.waiting_to_join") })
-    .getByRole("button", { name: copyText("add_friend_sheet.close") })
+    .getByRole("button", { name: copyText("invite.ok") })
     .first()
     .click();
   const waitingRow = b

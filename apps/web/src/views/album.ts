@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
+import { blocksActor, isBlocked } from "../machines/blocks-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
@@ -304,23 +305,35 @@ export function handingLine(folder: Pick<FolderSummary, "name" | "handingOver">)
   </div>`;
 }
 
-function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
-  const identity = p.identity;
+interface MemberWordsOptions {
+  album: string;
+  isBlocked: boolean;
+}
+
+/** Beside a person's badge: their name, whether they are connected and what they may do. Of somebody you blocked it says that instead. */
+function memberWords(p: PeopleVm["people"][number], options: MemberWordsOptions) {
+  const { album } = options;
   const dot = presenceDot({
     tone: p.connected ? "success" : "neutral",
     label: p.presence,
     size: "md",
     class: "shrink-0",
   });
-  const tappable = p.tappable && !p.you && identity !== undefined;
-  const body = html`${personBadge({ name: p.name, color: p.color, memberKey: p.key, identity, isYou: p.you })}
-    <div class="min-w-0 flex-1">
+  const marks = html`${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
+    ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}`;
+  const presence = p.showPresence
+    ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>`
+    : null;
+  const lines = options.isBlocked
+    ? html`<p class="text-xs text-muted" data-row-blocked>${t("album.blocked")}</p>
+        ${askLine(p)}`
+    : html`${memberLine(p, album)}${askLine(p)}${presence}`;
+  return html`<div class="min-w-0 flex-1">
       <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg">
         <span class="truncate">${p.name}${p.you ? copy("album.you") : ""}</span>
-        ${p.you ? null : p.showPresence ? html`<span aria-hidden="true">${dot}</span>` : dot}
-        ${p.friend ? html`<span class="shrink-0 text-xs font-normal text-muted">${t("album.friend")}</span>` : null}
+        ${options.isBlocked ? nothing : marks}
       </p>
-      ${memberLine(p, vm.folder?.name ?? "")}${askLine(p)}${p.showPresence ? html`<p class="text-xs text-muted" data-member-presence>${p.presence}</p>` : null}
+      ${lines}
       ${
         p.clash
           ? html`<p class="truncate text-xs font-semibold text-warn-fg">
@@ -334,6 +347,25 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
           : null
       }
     </div>`;
+}
+
+function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
+  const identity = p.identity;
+  const tappable = p.tappable && !p.you && identity !== undefined;
+  const words = watch(blocksActor, (blocked) =>
+    memberWords(p, {
+      album: vm.folder?.name ?? "",
+      isBlocked: !p.you && identity !== undefined && isBlocked(blocked, identity),
+    }),
+  );
+  const badge = personBadge({
+    name: p.name,
+    color: p.color,
+    memberKey: p.key,
+    identity,
+    isYou: p.you,
+  });
+  const body = html`${badge} ${words}`;
   const controls = memberControls(vm, p);
   // Someone who asked to add photos is answered in the row. The rest is in the person's sheet, or in the row of someone without one.
   const isAsking = p.ask === "asking";

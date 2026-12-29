@@ -64,3 +64,22 @@ test("a cover never asks for the whole file of somebody else", async () => {
   const cover = host.querySelector("[data-album-cover]");
   expect(cover?.getAttribute("src")).toBe("/full/p?for=grid");
 });
+
+test("an album that comes back to a new phone says so, not that it has no photos", async () => {
+  const back = { ...album, id: "c", name: "Summer", keptForPerson: {} };
+  hoisted.gateway.list.mockResolvedValue([null, { photos: [] }]);
+  hoisted.gateway.folders.mockResolvedValue([
+    null,
+    { folders: [back], archived: [], activeFolderId: "c" },
+  ]);
+  const host = document.createElement("div");
+  render(albumGridView(), host);
+  folders.refresh();
+  gallery.load();
+  const card = await vi.waitUntil(() => host.querySelector('[data-album-card="c"]'));
+  await vi.waitFor(() =>
+    expect(card.getAttribute("aria-label")).toBe("Summer, Photos may still come"),
+  );
+  expect(card.querySelector("[data-album-items]")?.textContent).toContain("Photos may still come");
+  expect(card.textContent).not.toMatch(/0 photos|＋/);
+});

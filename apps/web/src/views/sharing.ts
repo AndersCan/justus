@@ -8,7 +8,7 @@ import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
-import { askRow, joinBox, offerKey, offerRow } from "./albums";
+import { askRow, deadLinkSection, joinBox, offerKey, offerRow } from "./albums";
 import { avatarBadge } from "./avatar";
 import { errorBanner } from "./error-banner";
 import { requestLineText } from "./gallery";
@@ -159,6 +159,8 @@ function whoseComputer(owner: ComputerOwner) {
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
+  const dead = asks.filter(({ status }) => status === "linkOff");
+  const open = asks.filter(({ status }) => status !== "linkOff");
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),
@@ -167,7 +169,8 @@ function sharingSections(options: WaitingSection) {
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks, view)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(open, view)}
+    ${deadLinkSection(dead)}
     ${inviteSection(view.folders)}
     <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;

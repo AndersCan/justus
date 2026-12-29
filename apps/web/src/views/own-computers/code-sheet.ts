@@ -78,7 +78,7 @@ function linkBody(options: LinkBodyOptions): TemplateResult {
         @input=${linkTyped}
         @change=${linkEntered}
       />
-      <button class="ui-btn-primary" type="button" data-paste-computer @click=${pasteLink}>
+      <button class="ui-btn-ghost" type="button" data-paste-computer @click=${pasteLink}>
         ${t("albums.paste")}
       </button>
     </div>
@@ -145,7 +145,7 @@ function refusedBody(why: RefusedWhy, options: CodeSheetOptions): TemplateResult
   const buttons =
     why === "failed"
       ? agreeButtons(codes, { quiet: t("invite.close"), main: t("friend_link.try_again") })
-      : closeButton({ close: codes.close, isMain: true });
+      : closeButton({ close: codes.close });
   return html`<p class="mt-3 text-sm text-fg" role="alert">${whyNot(why, options)}</p>
     ${buttons}`;
 }
@@ -160,7 +160,7 @@ export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
     const [state] = path;
     if (state === "enteringCode" || state === "linkIsWrong") {
       const body = linkBody({ ...options, isWrong: state === "linkIsWrong" });
-      return sheet(options.title(), { modal, body });
+      return sheet(options.title(), { modal, body, startsOnTitle: true });
     }
     if (state === "noCodeSheet" || context.asked === undefined) return nothing;
     const name = computerNameIn(context.asked);
@@ -186,7 +186,7 @@ export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
       }
       case "codeWorked": {
         const body = html`<p class="mt-3 text-sm text-fg">${options.next()}</p>
-          ${closeButton({ close: codes.close, isMain: true })}`;
+          ${closeButton({ close: codes.close })}`;
         return sheet(options.worked(name), { modal, body });
       }
       case "codeRefused": {
