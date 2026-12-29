@@ -7,6 +7,7 @@ import {
   doraInAdasAlbum,
   eveAccepted,
   expectInAlbum,
+  expectRemoved,
   fromOldVersion,
   phone,
   type Phone,
@@ -152,6 +153,24 @@ it("whoever the Admin removes is signed out at once, also while another listed d
   await expect.poll(() => noteOf(doraId, { on: ada }), PATIENT).toBe("out");
   expect(isServed(doraId, { by: ada })).toBe(false);
   await Promise.all([ada, dora, eve].map((each) => each.store.close()));
+}, 60_000);
+
+it("somebody put out by the Remove of another one comes back through a new link", async () => {
+  const { ada, dora, eve, id, doraKey, eveId } = await bothUnnamed();
+  expect((await ada.store.removeMember(id, doraKey))[0]).toBeNull();
+  await expect.poll(() => noteOf(eveId, { on: ada }), PATIENT).toBe("out");
+  await turnOff(ada);
+  const adaAgain = await turnOn(ada, { devices: true });
+  const eveAgain = await turnOn(eve, { devices: true });
+  await expectRemoved(eveAgain);
+
+  await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
+  await acceptAsk(adaAgain, { albumId: id });
+
+  await expect.poll(() => noteOf(eveId, { on: adaAgain }), PATIENT).toBe("in");
+  await expectInAlbum(eveAgain);
+  expect(isServed(eveId, { by: adaAgain })).toBe(true);
+  await Promise.all([adaAgain, dora, eveAgain].map((each) => each.store.close()));
 }, 60_000);
 
 it("somebody blocked since does not get the album again once their drive is named", async () => {
