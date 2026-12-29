@@ -28,8 +28,8 @@ export interface SharingNow {
   folderId: string;
   /** What that album holds. */
   kind: FolderSummary["kind"];
-  /** That its Admin removed this person. */
-  notice?: FolderSummary["notice"];
+  /** The person is not in that album any more. */
+  isLeft?: boolean;
   photos: readonly PickedPhoto[];
   /** Photos that are files already, or could not be. */
   tried: number;

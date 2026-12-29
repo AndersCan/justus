@@ -131,6 +131,16 @@ describe("album menu offers sharing photos out", () => {
       );
     });
 
+    test("a computer offers none in an album its person left, which it keeps for 30 days", async () => {
+      Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+      const folder = { ...originals.folder, role: "reader", keptForPerson: {} };
+      const kept = { ...originals, folder } as unknown as SyncStatus;
+      expect(labelOf(await menuWith([othersPhoto], kept))).toBe("Save photos");
+      const left = { ...folder, keptForPerson: { endsAt: 9 } };
+      const ending = { ...originals, folder: left } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], ending))).toBeNull();
+    });
+
     test("not offered with only videos of others", async () => {
       Object.assign(window, { BareShell: true });
       expect(shareItem(await menuWith([{ ...othersPhoto, video: {} }], originals))).toBeNull();

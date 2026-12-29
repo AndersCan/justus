@@ -3,10 +3,17 @@ import { onOutput } from "@mantaq/sugar";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { Photo } from "@justus/core";
+import { foldersActor } from "../machines/folders-machine";
 import { galleryActor, photoKey, shownPhotos } from "../machines/gallery-machine";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { type AppPage, onPageChange } from "../machines/router-machine";
-import { pickOf, sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
+import {
+  hasLeft,
+  mayLeave,
+  pickOf,
+  sharePhotos,
+  sharePhotosActor,
+} from "../machines/share-photos/share-photos";
 import {
   isSamePick,
   photosShared,
@@ -35,9 +42,11 @@ function stepOf(name: string | undefined): SharingNow["step"] {
 }
 
 function sharingIn(snapshot: Snapshot): SharingNow {
-  const { folderId, kind, notice, photos, names, failures } = snapshot.context;
+  const { folderId, kind, photos, names, failures } = snapshot.context;
   const tried = names.length + failures.length;
-  return { step: stepOf(snapshot.path[0]), folderId, kind, notice, photos, tried };
+  // Read each time: the person can be removed while they pick.
+  const isLeft = hasLeft(foldersActor.snapshot().context.folders.find(({ id }) => id === folderId));
+  return { step: stepOf(snapshot.path[0]), folderId, kind, isLeft, photos, tried };
 }
 
 /** Whether the files are of a photo shared or saved from its own page, not of picks in the album. */
@@ -118,14 +127,14 @@ function isPageOf(page: AppPage | undefined, options: AlbumOptions): boolean {
   return page?.route === "photoAlbum" && page.params.id === options.folderId;
 }
 
-/** A picked photo that is deleted meanwhile is not shared. */
+/** A picked photo that is deleted meanwhile, or may not go out any more, is not shared. */
 function dropGonePicks(): void {
   const sharing = sharingIn(sharePhotosActor.snapshot());
   if (sharing.step !== "pickingPhotos" || sharing.photos.length === 0) return;
   // Ids are unique only within an album.
   const shown = shownPhotos(galleryActor.snapshot().context);
   const inAlbum = shown.filter((p) => p.folderId === sharing.folderId);
-  const there = inAlbum.map(pickOf);
+  const there = inAlbum.filter((photo) => mayLeave(photo, sharing)).map(pickOf);
   const gone = sharing.photos.filter((picked) => !there.some((p) => isSamePick(p, picked)));
   if (gone.length > 0) sharePhotos.gone(gone);
 }
@@ -144,5 +153,6 @@ function watchSharingEnds(): void {
     },
   });
   galleryActor.on("change", { fn: dropGonePicks });
+  foldersActor.on("change", { fn: dropGonePicks });
 }
 watchSharingEnds();
