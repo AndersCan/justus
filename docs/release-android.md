@@ -27,10 +27,11 @@ The run does this, in order:
 - `preflight` checks the ref and the version. With `production` on, it also refuses draft app text
   (`status` in `apps/web/src/copy/en.json`). `promote-android` and `submit-ios` check that too, on the ref
   they run from: when `main` already has newer draft text, run them on the tag `v<version>`.
-- `mac` builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
+- `mac-status` looks for a passed `mac/simulator` commit status on this commit. If there is one, `mac` is skipped.
+- `mac` otherwise builds the iOS app and runs its tests on a simulator, on one Mac. Pull requests and `main` do not run these.
   The other Mac tests (a video plays in the iOS app, the macOS app, Chrome on macOS) run by hand only:
   `gh workflow run mac.yml --ref <branch>`, after a change to playback, the macOS app or the browser's video encoder.
-- `android` and `ios` upload to Play internal and TestFlight, only if `mac` passed.
+- `android` and `ios` upload to Play internal and TestFlight, only if the simulator tests passed: on `mac`, or on a passed `mac/simulator` status for this commit.
 - `ios-production` submits to App Review, only if both uploads succeeded.
 - `android-production` promotes on Play, only once Apple has accepted the submission.
 - `tag` creates `v<version>` on that commit once both uploads succeeded.

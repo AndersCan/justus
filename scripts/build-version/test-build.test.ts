@@ -52,7 +52,91 @@ test("a test commit that is no hash stops the build", () => {
 });
 
 test("a test build gets no tag, so the next one can have the same version", () => {
-  expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual(["${{ !inputs.test_build }}"]);
+  expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual([
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && !inputs.test_build }}",
+  ]);
+});
+
+test("iOS submits only after both uploads, and only with production ticked", () => {
+  expect(conditionsOf(read("release.yml"), { job: "ios-production" })).toEqual([
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' && inputs.production }}",
+  ]);
+});
+
+test("Android promotes only after both uploads and the iOS submission, and only with production ticked", () => {
+  expect(conditionsOf(read("release.yml"), { job: "android-production" })).toEqual([
+    "${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' && needs.ios-production.result == 'success' && inputs.production }}",
+  ]);
+});
+
+/** The jobs of release.yml by name, each with its text. */
+function jobTexts(workflow: string): Map<string, string> {
+  const [, jobs = ""] = workflow.split("\njobs:\n");
+  const texts = new Map<string, string>();
+  for (const text of jobs.split(/^(?= {2}[\w-]+:$)/m)) {
+    const [, name = ""] = /^ {2}([\w-]+):$/m.exec(text) ?? [];
+    if (name) texts.set(name, text);
+  }
+  return texts;
+}
+
+/** The jobs one job names in `needs:`. */
+function needsOf(workflow: string, options: JobOptions): string[] {
+  const text = jobTexts(workflow).get(options.job) ?? "";
+  const [, list = ""] = /^ {4}needs: \[(.*)\]$/m.exec(text) ?? [];
+  const names: string[] = [];
+  for (const part of list.split(",")) {
+    const name = part.trim();
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/** The jobs that run after one job, directly or through another. */
+function downstreamOf(workflow: string, options: JobOptions): string[] {
+  const found = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const name of jobTexts(workflow).keys()) {
+      const needs = needsOf(workflow, { job: name });
+      if (found.has(name) || !needs.some((need) => need === options.job || found.has(need))) {
+        continue;
+      }
+      found.add(name);
+      grew = true;
+    }
+  }
+  return [...found];
+}
+
+test("every job downstream of mac needs each direct need to succeed, and no cancel", () => {
+  const workflow = read("release.yml");
+  const downstream = downstreamOf(workflow, { job: "mac" });
+  expect(downstream.toSorted()).toEqual(
+    ["android", "ios", "android-production", "ios-production", "tag"].toSorted(),
+  );
+  for (const job of downstream) {
+    const [condition = ""] = conditionsOf(workflow, { job });
+    const required = ["!cancelled()"];
+    for (const need of needsOf(workflow, { job })) {
+      if (need !== "mac") required.push(`needs.${need}.result == 'success'`);
+    }
+    const missing = required.filter((part) => !condition.includes(part));
+    expect(missing).toEqual([]);
+  }
+});
+
+test("the hosted Mac runs only without a passed simulator status for this commit", () => {
+  expect(conditionsOf(read("release.yml"), { job: "mac" })).toEqual([
+    "${{ needs.mac-status.outputs.passed != 'true' }}",
+  ]);
+});
+
+test("Android and iOS upload only after a passed Mac test, never after a failure or a cancel", () => {
+  const gate =
+    "${{ !cancelled() && needs.preflight.result == 'success' && needs.mac-status.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}";
+  expect(conditionsOf(read("release.yml"), { job: "android" })).toEqual([gate]);
+  expect(conditionsOf(read("release.yml"), { job: "ios" })).toEqual([gate]);
 });
 
 test("a test build with production ticked stops first", () => {
