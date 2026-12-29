@@ -14,7 +14,7 @@ import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
 import { formatDay, formatFullDate } from "../utils/time";
-import { isHeldHere, videoSize } from "../utils/video-words";
+import { isHeldHere, isHolderConnected, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
@@ -96,8 +96,11 @@ function sheetWords(photo: Photo) {
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
     // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared.
+    // Nor while no phone that has it is connected: "Arriving…" beside You would read as this phone getting it.
     yours:
-      photo.holders?.kind === "removed" || photo.originalState === "cannotShow"
+      photo.holders?.kind === "removed" ||
+      photo.originalState === "cannotShow" ||
+      !isHolderConnected(photo)
         ? ""
         : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
