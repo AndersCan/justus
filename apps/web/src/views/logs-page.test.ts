@@ -6,7 +6,7 @@ const { view, clear } = vi.hoisted(() => ({ view: vi.fn(), clear: vi.fn() }));
 vi.mock("../gateway", () => ({ gateway: { logs: { view, clear, save: vi.fn() }, share: {} } }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 const { logsPage, logsController, logsRow } = await import("./logs");
-const { parsePath } = await import("../machines/router-machine");
+const { open, parsePath } = await import("../machines/router-machine");
 
 let host: HTMLElement;
 
@@ -64,14 +64,15 @@ test("the log box fills the page instead of a fixed height", () => {
   expect(box?.className).toContain("flex-1");
 });
 
-test("polling stops once the tail is stopped on leave", async () => {
+test("leaving the Logs page for Settings stops the polling", async () => {
   vi.useFakeTimers();
   try {
-    logsController.stop();
+    open("/settings/log", { replace: true });
     render(logsPage(), host);
     await vi.advanceTimersByTimeAsync(0);
+    expect(view.mock.calls.length).toBeGreaterThan(0);
+    open("/settings");
     const before = view.mock.calls.length;
-    logsController.stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(view.mock.calls.length).toBe(before);
   } finally {
