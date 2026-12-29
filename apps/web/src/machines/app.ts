@@ -108,7 +108,7 @@ export const justusMachine = machine("justus", {
       join,
       addVideo,
       copyPhotos: copyPhotosMachine.create({}),
-      sharePhotos: sharePhotosMachine.create({}),
+      sharePhotos: sharePhotosMachine.create({ clock }),
       comparePhoto: comparePhotoMachine.create(),
       storage: storageMachine.create({}),
     };
