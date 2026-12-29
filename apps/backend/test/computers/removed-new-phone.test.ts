@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { PhotoError } from "../../src/photo-error.ts";
 import {
-  albumOf,
+  albumOfNewPhone,
   closeDevices,
   type Device,
   identityOf,
@@ -47,13 +47,14 @@ it.each([
   async ({ isRemoved }) => {
     const scene = await lostPhone();
     const { ada, fresh } = scene;
+    // Ben knows the new phone's code by an album they are in together.
+    const { shareKey: code } = await albumOfNewPhone(scene);
     const [failed, made] = await scene.ben.store.createFolder("Bens own");
     if (failed) throw failed;
     const albumId = made.folder.id;
     const ben = isRemoved
       ? await startWithRemoved(scene.ben, { albumId, identity: identityOf(ada) })
       : await startAgain(scene.ben);
-    const code = albumOf(fresh).driveKey;
     async function refusedWith(): Promise<string | undefined> {
       return (await ben.store.enroll(code))[0]?.code;
     }
@@ -65,7 +66,9 @@ it.each([
       const { members } = await ben.store.status();
       return members.some(({ key, identity }: Member) => key === code && identity !== undefined);
     }
-    await ben.store.setActive(albumOf(ben).id);
+    const { folders } = await ben.store.folders();
+    const shared = folders.find(({ shareKey }) => shareKey === code);
+    await ben.store.setActive(shared?.id ?? "");
     await expect.poll(namesTheCode, WAIT).toBe(true);
     await ben.store.setActive(albumId);
     expect(await refusedWith()).toBe(isRemoved ? PhotoError.PHONE_CODE_UNKNOWN : undefined);

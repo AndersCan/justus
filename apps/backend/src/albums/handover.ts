@@ -93,22 +93,6 @@ export async function followAdmin(
   return { hops, unsupported };
 }
 
-/**
- * Whether the Admin whose lists are on the drive handed the album on there. A note of a newer version counts.
- * Throws when that cannot be read yet.
- */
-export async function hasHandedOn(drive: Drive): Promise<boolean> {
-  const reading = { timeoutMs: READ_MS, older: false } as const;
-  let isNewer = false;
-  const text = await drive.readSmall(DRIVE_PATH_ADMIN, MAX_PEER_JSON_BYTES, reading);
-  const note = parseAdminNote(text, () => {
-    isNewer = true;
-  });
-  if (note === undefined) return isNewer;
-  const members = await drive.readSmall(DRIVE_PATH_MEMBERS, MAX_PEER_JSON_BYTES, reading);
-  return isEnrolled(parseRegistry(members ?? null), note.next.key);
-}
-
 /** What an Admin keeps while a handover is under way. */
 export type SavedHandover = {
   to: { key: string; identity: string; name: string };

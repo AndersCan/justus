@@ -110,12 +110,10 @@ const undoRemove = event("UNDO_REMOVE")<{ id: string; folderId?: string }>();
 const removed = event("REMOVED")<{ id: string; folderId?: string; alreadyGone: boolean }>();
 /** A photo was deleted by this phone (not one that was already gone); the viewer says so. */
 export const photoDeleted = event("PHOTO_DELETED")<{ id: string; folderId?: string }>();
-/** `code`: the backend's, for why the photo stays. */
-export type PhotoNotDeleted = { id: string; folderId?: string; code?: string };
 /** This phone's delete failed; the viewer says so. */
-export const photoNotDeleted = event("PHOTO_NOT_DELETED")<PhotoNotDeleted>();
+export const photoNotDeleted = event("PHOTO_NOT_DELETED")<{ id: string; folderId?: string }>();
 /** The photo could not be removed. */
-const removeFailed = event("REMOVE_FAILED")<{ message: string; code?: string }>();
+const removeFailed = event("REMOVE_FAILED")<{ message: string }>();
 /** A photo was added by this phone; `photo` is absent for a browser upload, which answers with an id only. */
 const photoAdded = event("PHOTO_ADDED")<{ item: HeldRemove; photo?: Photo }>();
 /** The backend pushed a photos change; `at` is when (ms since epoch). */
@@ -387,7 +385,7 @@ export const galleryMachine = machine("gallery", {
                   failed: ({ message, code }) =>
                     code === PHOTO_GONE_CODE
                       ? removed.create({ ...pending, alreadyGone: true })
-                      : removeFailed.create({ message, code: code || undefined }),
+                      : removeFailed.create({ message }),
                 },
               );
             },
@@ -430,7 +428,7 @@ export const galleryMachine = machine("gallery", {
               );
               return {
                 state: next,
-                emit: pending ? [photoNotDeleted.create({ ...pending, code: e.payload.code })] : [],
+                emit: pending ? [photoNotDeleted.create({ ...pending })] : [],
               };
             },
           });

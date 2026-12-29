@@ -254,7 +254,7 @@ export type Drive = {
   list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
-   * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
+   * known now, or the version of an `openAt` copy. "nothing": none were missing. "fetched": all arrived.
    * "timedOut": not all came within `timeoutMs`; what came is kept.
    * With `onMore`, called for each part that came, the time starts again at each. When it answers
    * false the fetch ends, as if the time were over.
@@ -264,7 +264,10 @@ export type Drive = {
     onMore?: () => boolean;
   }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
-  /** Fires on a local write and on a replicated append. Returns an unsubscribe. */
+  /**
+   * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`
+   * copy has only the last. Returns an unsubscribe.
+   */
   onChange(cb: () => void): () => void;
   stats(): { length: number; peers: number };
   /** The drive's version now: the length of its file index. */

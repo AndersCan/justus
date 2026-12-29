@@ -30,7 +30,6 @@ import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
-import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
@@ -307,7 +306,7 @@ export async function deleteFromLightbox(photo: Photo) {
           } else if (photoNotDeleted.is(e) && samePhoto(e.payload, photo)) {
             off();
             failureListeners.delete(key);
-            toast(notDeletedText({ name: photo.name, code: e.payload.code }));
+            toast(copy("lightbox.couldn_t_delete_try_again", { name: photo.name }));
           }
         },
       });

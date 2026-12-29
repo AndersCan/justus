@@ -237,8 +237,8 @@ interface ReadFromOptions {
   need: Need;
   /** How long the read may wait for peers. */
   waitMs?: number;
-  /** Told whether the newest version had all the read needs. */
-  onFound?: (isNewest: boolean) => void;
+  /** As in `FindOptions`. */
+  keepsAsking?: () => boolean;
 }
 
 interface ReadSmallFromOptions {
@@ -346,6 +346,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
   let growthWatched = false;
+  /** Off once `keepOnly` keeps one file here, or the drive closes: what a read lacked is not wanted any more. */
+  let mayKeepAsking = true;
+  const keepsAsking = () => mayKeepAsking;
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
   let clearing: Promise<unknown> | undefined;
@@ -446,8 +449,6 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** What the last list for the screen went through; a page's pictures are read there too. */
   let lastListed: any = raw;
   const lateListeners = new Set<() => void>();
-  /** Small files whose newest bytes no phone sent in time: nothing tells when they can be had, so a new peer does. */
-  const readOlder = new Set<string>();
   const versions = createReadableVersions(live, {
     ...(readOnly ? { copy: raw } : {}),
     onLate() {
@@ -477,21 +478,17 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
    * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
   async function readFrom(options: ReadFromOptions): Promise<any> {
-    const { need, waitMs = NEWEST_WAIT_MS, onFound } = options;
+    const { need, waitMs = NEWEST_WAIT_MS, keepsAsking } = options;
     if (live.core.writable || live.core.length === 0) return raw;
     const newest: number = raw.version;
-    const version = await versions.find({ need, waitMs });
-    onFound?.(version !== undefined && version >= newest);
+    const version = await versions.find({ need, waitMs, keepsAsking });
     if (version === undefined || version >= newest) return raw;
     return checkoutAt(version);
   }
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
   async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
-    const from = await readFrom({
-      ...options,
-      onFound: (isNewest) => (isNewest ? readOlder.delete(path) : readOlder.add(path)),
-    });
+    const from = await readFrom({ ...options, keepsAsking });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -542,7 +539,13 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     return options?.wait === false || readOnly ? raw : readFrom({ need: lastBlock(raw) });
   }
 
+  /** The blocks of the index that this drive is made of: those of an `openAt` copy end at its version. */
+  function indexEnd(): number {
+    return readOnly ? raw.version : live.core.length;
+  }
+
   async function closeReads(): Promise<void> {
+    mayKeepAsking = false;
     versions.forget();
     entries.forget();
     const old = [...behind.values()];
@@ -690,7 +693,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (live.core.writable) return true;
     const newest: number = raw.version;
     const need = smallFile(live, { path, maxBytes });
-    const version = await versions.find({ need, waitMs: timeoutMs });
+    const version = await versions.find({ need, waitMs: timeoutMs, keepsAsking });
     return version !== undefined && version >= newest;
   }
 
@@ -900,6 +903,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const blobs = await raw.getBlobs();
       const { blockOffset, blockLength } = blob;
       if (!(await blobs.core.has(blockOffset, blockOffset + blockLength))) return missing;
+      mayKeepAsking = false;
+      versions.forgetBytesBut(new Set([blockOffset]));
       if (blockOffset > 0) await blobs.core.clear(0, blockOffset);
       const end = blobs.core.length;
       if (end > blockOffset + blockLength) await blobs.core.clear(blockOffset + blockLength, end);
@@ -1029,6 +1034,8 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
           const cleared = await clearingBlobs(timeoutMs, async () => {
+            // Only now: a read this waited for can have asked as it gave up.
+            versions.forgetBytesBut(new Set(ranges.map(([from]) => from)));
             let at = 0;
             let bytes = 0;
             const clearGap = async (to: number) => {
@@ -1135,14 +1142,11 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       }
     },
     async fetchIndex({ timeoutMs, onMore }) {
-      const core = raw.core;
-      if (readOnly || core.contiguousLength === core.length) return "nothing";
+      const { core } = live;
+      const end = indexEnd();
+      if (core.contiguousLength >= end) return "nothing";
       // In order: a version can be listed once all before it is here, and in random order that is only at the end.
-      const range = core.download({
-        start: core.contiguousLength,
-        end: core.length,
-        linear: true,
-      });
+      const range = core.download({ start: core.contiguousLength, end, linear: true });
       let timer: ReturnType<typeof setTimeout> | undefined;
       let hearBlock = () => {};
       const timedOut = new Promise<"timedOut">((resolve) => {
@@ -1171,21 +1175,22 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       stream.on("close", uses.enter(path));
       return stream;
     },
-    /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
+    /**
+     * Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). An
+     * `openAt` copy never grows, but parts of it can still come.
+     */
     onChange(cb) {
-      if (readOnly) return () => {};
+      const { core } = live;
       function onPeer(): void {
-        const isIndexBehind = behind.size > 0 && raw.core.contiguousLength < raw.core.length;
-        if (isIndexBehind || readOlder.size > 0) cb();
+        if (behind.size > 0 && core.contiguousLength < indexEnd()) cb();
       }
-      raw.core.on("append", cb);
-      raw.core.on("truncate", cb);
-      raw.core.on("peer-add", onPeer);
+      const growth = readOnly ? [] : ["append", "truncate"];
+      for (const event of growth) core.on(event, cb);
+      core.on("peer-add", onPeer);
       lateListeners.add(cb);
       return () => {
-        raw.core.removeListener("append", cb);
-        raw.core.removeListener("truncate", cb);
-        raw.core.removeListener("peer-add", onPeer);
+        for (const event of growth) core.removeListener(event, cb);
+        core.removeListener("peer-add", onPeer);
         lateListeners.delete(cb);
       };
     },

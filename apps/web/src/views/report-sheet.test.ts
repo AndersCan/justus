@@ -5,6 +5,7 @@ const hoisted = vi.hoisted(() => ({
   send: vi.fn(),
   block: vi.fn(),
   toast: vi.fn(),
+  folders: [] as { id: string; ledByLostPhone?: "yours" | "theirs" }[],
   outputs: {} as Record<string, (e: { type: string; payload?: unknown }) => void>,
 }));
 vi.mock("../machines/report-machine", () => ({
@@ -13,6 +14,9 @@ vi.mock("../machines/report-machine", () => ({
 }));
 vi.mock("../machines/blocks-machine", () => ({
   blocks: { block: hoisted.block, unblock: vi.fn() },
+}));
+vi.mock("../machines/folders-machine", () => ({
+  foldersActor: { snapshot: () => ({ context: { folders: hoisted.folders } }) },
 }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
 vi.mock("@mantaq/sugar", () => ({
@@ -47,6 +51,7 @@ function done(): HTMLButtonElement {
 
 beforeEach(() => {
   document.body.innerHTML = "";
+  hoisted.folders = [{ id: "folder-1" }];
   hoisted.send.mockReset();
   hoisted.block.mockReset();
   hoisted.toast.mockReset();
@@ -120,6 +125,24 @@ describe("report sheet", () => {
     expect(href).not.toContain("photo-9");
     expect(href).not.toContain("ident-ana");
   });
+
+  test.each(["yours", "theirs"] as const)(
+    "without an Admin (%s) nothing is reported: the mail to support is left, and the block",
+    (ledByLostPhone) => {
+      hoisted.folders = [{ id: "folder-1", ledByLostPhone }];
+      openReportSheet(input);
+      expect(dialog().querySelector("[data-report-done], [data-report-note]")).toBeNull();
+      pick("violence");
+      const mails = dialog().querySelectorAll<HTMLAnchorElement>("[data-report-support]");
+      expect(mails).toHaveLength(1);
+      expect(mails[0].href).toMatch(/^mailto:.*&body=/);
+      mails[0].addEventListener("click", (e) => e.preventDefault());
+      mails[0].click();
+      expect(hoisted.send).not.toHaveBeenCalled();
+      expect(hoisted.block).toHaveBeenCalledWith("ident-ana", "Ana");
+      expect(document.querySelector("dialog")).toBeNull();
+    },
+  );
 
   test("toasts on REPORTED and REPORT_FAILED", () => {
     openReportSheet(input);

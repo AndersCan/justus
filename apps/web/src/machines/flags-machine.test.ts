@@ -133,7 +133,7 @@ describe("flags machine", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { actor, port, outputs } = await setup({
       flags: [flag("a")],
-      remove: async () => [Object.assign(new Error("locked"), { code: "too-soon" }), null] as never,
+      remove: async () => [new Error("locked"), null] as never,
     });
     actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removePhoto" } } as never);
     await actor.settled();
@@ -141,10 +141,7 @@ describe("flags machine", () => {
     expect(actor.state.name).toBe("flagsIdle");
     expect(ids(actor)).toEqual(["a"]);
     expect(outputs).toEqual([
-      expect.objectContaining({
-        type: "FLAG_ACTION_FAILED",
-        payload: { message: "locked", code: "too-soon", photoId: flag("a").about.photoId },
-      }),
+      expect.objectContaining({ type: "FLAG_ACTION_FAILED", payload: { message: "locked" } }),
     ]);
     errSpy.mockRestore();
   });

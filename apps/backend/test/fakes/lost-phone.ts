@@ -4,12 +4,12 @@ import { expect } from "vite-plus/test";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyIn } from "../p2p-scenarios.ts";
+import { smallPhoto } from "../small-photo.ts";
 import { type FakeStoreDeps, fakeStoreDeps, joinAsMember, restarted } from "./fake-store-deps.ts";
 import { createFakeHub, type FakeHub, setFakeNodeConnected } from "./fake-world.ts";
 
 export const WAIT = { timeout: 20_000, interval: 50 };
 const DAY_MS = 24 * 60 * 60_000;
-const PHOTO_BYTES = 50_000;
 
 export type Device = { deps: FakeStoreDeps; store: PhotoStore };
 
@@ -55,9 +55,7 @@ export type SavedAlbum = {
   shareKey: string;
   driveKey: string;
   invite?: { owner?: string };
-  adminWords?: unknown[];
   adminChain?: string[];
-  takeovers?: unknown[];
 };
 
 export function savedText({ deps }: Device): string {
@@ -99,9 +97,21 @@ export function phonesHeardOf(device: Device): HeardPhone[] {
   return phones;
 }
 
+interface ShutOutOptions {
+  computer: Device;
+}
+
+/** Whether the device heard that a person's computer is no longer theirs. */
+export function isToldShutOut(device: Device, options: ShutOutOptions): boolean {
+  const { fs, storageDir } = device.deps;
+  const text = String(fs.readFileSync(join(storageDir, "devices.json"), "utf8"));
+  const { people }: { people: { shutOut: string[] }[] } = JSON.parse(text);
+  return people.some(({ shutOut }) => shutOut.includes(identityOf(options.computer)));
+}
+
 /** Starts the device a day after it heard of the new phone. */
 export async function startNextDay(device: Device, options: StartOptions = {}): Promise<Device> {
-  await stop(device);
+  if (open.includes(device)) await stop(device);
   const phones = phonesHeardOf(device).map((phone) => {
     return { ...phone, heardAt: (phone.heardAt ?? Date.now()) - DAY_MS, followedAt: Date.now() };
   });
@@ -113,9 +123,7 @@ export async function startNextDay(device: Device, options: StartOptions = {}): 
 }
 
 export async function addPhoto(device: Device, name: string): Promise<void> {
-  const [first = 0, second = 0] = Buffer.from(name);
-  const bytes = new Uint8Array(PHOTO_BYTES).fill(first).fill(second, PHOTO_BYTES / 2);
-  const [error] = await device.store.addBytes(name, bytes);
+  const [error] = await device.store.addBytes(name, smallPhoto(...Buffer.from(name)));
   if (error) throw error;
 }
 
@@ -142,6 +150,12 @@ export async function peopleOn({ store }: Device): Promise<string[]> {
 export async function hasNoHelper({ store }: Device): Promise<boolean> {
   const { folders } = await store.folders();
   return folders.some((folder) => folder.hasNoHelper);
+}
+
+/** Whether the device says that the album's Admin was the lost phone it replaced. */
+export async function isLedByLostPhone({ store }: Device): Promise<boolean> {
+  const { folders } = await store.folders();
+  return folders[0]?.ledByLostPhone === "yours";
 }
 
 /** Long enough for anything that is on its way to arrive. */
@@ -218,16 +232,14 @@ export interface LostPhone {
 interface LostPhoneOptions {
   /** What happens in the album before the phone is lost, when the computer has everything. */
   beforeLost?(ada: Device, options: Pick<LostPhone, "hub">): Promise<void>;
-  /** False when the lost phone had handed the album on: nobody becomes Admin in its place. */
-  isLed?: boolean;
-  /** Changes what the new phone can do from the start on that can make it the Admin. */
-  limitFresh?(deps: FakeStoreDeps): void;
+  /** Ben has heard of the new phone, and is off since. */
+  benIsOff?: boolean;
 }
 
-/** The new phone is the Admin, and Ben's phone and the computer follow it. Everybody has "ada.jpg" and "ben.jpg". */
+/** Everybody follows the new phone, and nobody leads the album any more. Everybody has "ada.jpg" and "ben.jpg". */
 export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPhone> {
-  const { beforeLost, isLed = true, limitFresh } = options;
-  const hub = createFakeHub();
+  const { beforeLost } = options;
+  const hub = createFakeHub({ keepsOlderVersions: true });
   const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
   let mac = await start(fakeStoreDeps({ hub, deviceName: "Mac", isComputer: true }));
   const [failed] = await ada.store.createFolder("Shared");
@@ -251,13 +263,23 @@ export async function lostPhone(options: LostPhoneOptions = {}): Promise<LostPho
   await bring(fresh, { computer: mac });
   await expect.poll(() => savedAlbum(fresh)?.shareKey, WAIT).toBe(albumOf(ben).shareKey);
   await expect.poll(() => phonesHeardOf(ben).length, WAIT).toBe(1);
-  fresh = await startNextDay(fresh, { limit: limitFresh });
+  fresh = await startNextDay(fresh);
   mac = await startNextDay(mac);
-  ben = await startNextDay(ben);
-  if (isLed) await expect.poll(() => savedAlbum(fresh)?.role, WAIT).toBe("creator");
-  for (const device of isLed ? [ben, mac] : []) {
-    await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(fresh));
-  }
-  await expectPhotos([fresh, ben, mac], ["ada.jpg", "ben.jpg"]);
+  if (options.benIsOff) {
+    await stop(ben);
+    setFakeNodeConnected({ hub, node: ben.deps.node, connected: false });
+  } else ben = await startNextDay(ben);
+  const newPhone = fresh;
+  await expect.poll(() => isLedByLostPhone(newPhone), WAIT).toBe(true);
+  await expectPhotos([fresh, mac, ...(options.benIsOff ? [] : [ben])], ["ada.jpg", "ben.jpg"]);
   return { hub, ada, fresh, ben, mac };
+}
+
+/** An album the new phone made, with Ben in it and whoever else is let in. */
+export async function albumOfNewPhone(scene: LostPhone): Promise<{ id: string; shareKey: string }> {
+  const [failed, made] = await scene.fresh.store.createFolder("Again");
+  if (failed) throw failed;
+  const { id, shareKey } = made.folder;
+  await joinAsMember(scene.fresh.store, id, scene.ben.store, shareKey);
+  return { id, shareKey };
 }

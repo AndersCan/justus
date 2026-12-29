@@ -24,7 +24,7 @@ import {
   settledPhones,
   SILENCE_MS,
   standsFor,
-  tookPlaceOf,
+  saidYes,
   viewOf,
 } from "./new-phones";
 
@@ -199,22 +199,16 @@ describe("new phones", () => {
     expect(nextSilenceEnds(view())).toBeUndefined();
   });
 
-  it("knows whose place a phone took, also when others came between them", async () => {
-    const isIn = (phone: Device, before: Device) => {
-      return tookPlaceOf(view(), { phone: phone.identity, old: before.identity });
-    };
-    hear(await naming(fresh));
-    expect(isIn(fresh, old)).toBe(false);
+  it("knows that the lost phone itself said yes, and not only its silence", async () => {
+    const isAgreed = () => saidYes(view(), { phone: old.identity });
+    const news = await naming(fresh);
+    hear(news);
     pass(SILENCE_MS);
-    expect(isIn(fresh, old)).toBe(true);
-    expect(isIn(old, old)).toBe(false);
-    expect(isIn(ben, old)).toBe(false);
-    listed.add(both(fresh, mac));
-    hear(await naming(next, { replaces: fresh, counter: 2 }));
-    pass(SILENCE_MS);
-    expect(isIn(next, fresh)).toBe(true);
-    expect(isIn(next, old)).toBe(true);
-    expect(isIn(fresh, next)).toBe(false);
+    expect(speaker()).toBe(fresh.identity);
+    expect(isAgreed()).toBe(false);
+    hear({ ...news, answers: [await answer(old, { phone: fresh, says: "yes" })] });
+    expect(isAgreed()).toBe(true);
+    expect(saidYes(view(), { phone: ben.identity })).toBe(false);
   });
 
   it("knows whose a computer was by the person's first phone, and by the one that listed it", async () => {

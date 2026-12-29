@@ -1064,17 +1064,24 @@
     "screen": ""
   },
   "album.it_disappears_from_this_phone": {
-    "text": "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from {adminName}.",
+    "text": "It disappears from this phone, along with the photos and videos you added.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.it_disappears_from_this_phone_2": {
-    "text": "It disappears from this phone. To come back you need an invite link from {adminName}.",
-    "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, whenever they open an album's people",
+  "album.leave_no_way_back": {
+    "text": " You can't come back.",
+    "status": "draft",
+    "where": "Album › Leave dialog",
+    "who": "People leaving an album whose Admin has a new phone",
+    "screen": ""
+  },
+  "album.leave_led_by_lost_phone": {
+    "text": "It disappears from this phone, and from your computer after 30 days. You can't get it back.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone",
+    "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
   "album.and": {
@@ -2179,8 +2186,8 @@
   "albums.ask_to_join": {
     "text": "Join",
     "status": "approved",
-    "where": "Your albums › button; Album › ••• › New album with these people; Invite & join › text",
-    "who": "Everyone, every time they open Your albums; Anyone in an album with other people; Admins sending invites; people joining by a link",
+    "where": "Your albums › button; Invite & join › text",
+    "who": "Everyone, every time they open Your albums; Admins sending invites; people joining by a link",
     "screen": "welcome-start"
   },
   "albums.checking_the_link": {
@@ -3789,8 +3796,8 @@
   "invite.invite_people": {
     "text": "Invite people",
     "status": "approved",
-    "where": "Invite & join › heading",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › heading; Album › ••• › New album with these people",
+    "who": "Admins sending invites; people joining by a link; Anyone in an album with other people",
     "screen": "album"
   },
   "invite.ask_for_the_invite_link": {
@@ -3798,6 +3805,13 @@
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
+    "screen": ""
+  },
+  "invite.nobody_new_can_join": {
+    "text": "{admin} has a new phone. Nobody new can join this album.",
+    "status": "draft",
+    "where": "Album › People › text",
+    "who": "People in an album whose Admin has a new phone",
     "screen": ""
   },
   "invite.add_a_friend": {
@@ -8148,7 +8162,7 @@
     "screen": ""
   },
   "new_phone.old_phone_loses": {
-    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one.",
+    "text": "This phone replaces your old one after a day, or sooner if you say yes on the old one. Then you can only look in the albums you made.",
     "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
@@ -8190,16 +8204,23 @@
     "screen": ""
   },
   "new_phone.look_until": {
-    "text": "For now you can only look. You can add photos from {end}, or once you say yes on your old phone.",
+    "text": "For now you can only look. You can add photos to albums others made from {end}, or once you say yes on your old phone.",
     "status": "draft",
     "where": "Every page › notice on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.look_until_yes": {
-    "text": "For now you can only look. You can add photos once you say yes on your old phone.",
+    "text": "For now you can only look. You can add photos to albums others made once you say yes on your old phone.",
     "status": "draft",
     "where": "Every page › notice on a new phone",
+    "who": "Person whose phone was lost",
+    "screen": ""
+  },
+  "new_phone.was_admin": {
+    "text": "You were the Admin on your old phone. Here you can only look.",
+    "status": "approved",
+    "where": "Album › line on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   },
@@ -8239,7 +8260,7 @@
     "screen": ""
   },
   "new_phone.if_mine": {
-    "text": "This phone stops showing your albums.",
+    "text": "This phone stops showing your albums. In those you made, you can only look.",
     "status": "draft",
     "where": "Question on the old phone › under a button, what the tap does",
     "who": "The person whose computer gave their albums to a new phone",
@@ -8379,9 +8400,9 @@
     "screen": ""
   },
   "new_phone.cannot_yet": {
-    "text": "You can't {action} “{name}” in the first 30 days on a new phone, unless you say yes on the old one.",
+    "text": "You can't leave “{name}” in the first 30 days on a new phone, unless you say yes on the old one.",
     "status": "approved",
-    "where": "Photo, album and Reports › toast on a new phone",
+    "where": "Album › toast on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
   }

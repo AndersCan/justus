@@ -112,7 +112,7 @@ function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
         ?disabled=${isMaking}
       />
       ${albumKindChoice()}
-      <p class="ui-label mt-4">${t("albums.ask_to_join")}</p>
+      <p class="ui-label mt-4">${t("invite.invite_people")}</p>
       <ul class="max-h-[40vh] divide-y divide-line overflow-y-auto">
         ${draft.people.map((person) => personRow(person, draft.ticked.includes(person.identity)))}
       </ul>

@@ -81,3 +81,71 @@ it("a small file whose newest bytes came on no connection is told of again when 
   expect(told).toEqual([]);
   stop();
 }, 20_000);
+
+/** A phone with the whole index of `holder`'s drive and none of the bytes, connected to it for the index alone. */
+async function indexOnly() {
+  const [holder, reader] = [newStore(), newStore()];
+  const own = await holder.openOwn("album");
+  await own.put("/kept.json", Buffer.from("kept"));
+  await own.put("/lists.json", Buffer.from("lists"));
+  const index = holder.discoveryKeyOf(own.key);
+  const cut = connect({ holder, reader, mayOffer: (core) => core === index });
+  const [openErr, drive] = await reader.open(own.key, { timeoutMs: 5_000 });
+  if (openErr) throw openErr;
+  await expect.poll(() => drive.stats().length).toBe(own.version());
+  await drive.fetchIndex({ timeoutMs: 2_000 });
+  return { holder, reader, own, drive, cut };
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+it("a read that waits for no phone asks none", async () => {
+  const { holder, reader, drive, cut } = await indexOnly();
+  cut();
+  connect({ holder, reader });
+  await expect.poll(() => drive.stats().peers).toBeGreaterThan(0);
+  // The first bytes name the store of the others.
+  expect(await drive.readSmall("/kept.json", 100, { timeoutMs: 2_000 })).toBe("kept");
+  const readHere = () => drive.readSmall("/lists.json", 100, { timeoutMs: 1_000, wait: false });
+  expect(await readHere()).toBeUndefined();
+  await pause(1_000);
+  expect(await readHere()).toBeUndefined();
+}, 20_000);
+
+it("bytes that a read gave up on while they were cleared do not come back", async () => {
+  const { holder, reader, own, drive, cut } = await indexOnly();
+  const before = own.version();
+  const reading = drive.readSmall("/lists.json", 100, { timeoutMs: 1_500 });
+  await own.del("/lists.json");
+  await expect.poll(() => drive.version()).toBe(own.version());
+  await drive.fetchIndex({ timeoutMs: 1_000 });
+  const [clearErr] = await drive.clearDeleted({ timeoutMs: 5_000 });
+  expect(clearErr).toBeNull();
+  await reading;
+
+  cut();
+  connect({ holder, reader });
+  expect(await drive.readSmall("/kept.json", 100, { timeoutMs: 2_000 })).toBe("kept");
+  await pause(1_000);
+  const [copyErr, copy] = await reader.openAt(own.key, before, { timeoutMs: 2_000 });
+  if (copyErr) throw copyErr;
+  expect(await copy.has("/lists.json")).toBe(false);
+}, 20_000);
+
+it("a copy let go of during a read asks for nothing any more", async () => {
+  const { holder, reader, own, drive, cut } = await indexOnly();
+  const [copyErr, copy] = await reader.openAt(own.key, own.version(), { timeoutMs: 2_000 });
+  if (copyErr) throw copyErr;
+  const reading = copy.readSmall("/lists.json", 100, { timeoutMs: 500 }).catch(() => undefined);
+  await pause(100);
+  await reader.release(copy);
+  await reading;
+
+  cut();
+  connect({ holder, reader });
+  expect(await drive.readSmall("/kept.json", 100, { timeoutMs: 2_000 })).toBe("kept");
+  await pause(1_000);
+  expect(await drive.has("/lists.json")).toBe(false);
+}, 20_000);

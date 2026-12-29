@@ -2186,6 +2186,32 @@ describe("leave and delete copy", () => {
     );
   });
 
+  test("the list of photos is not read yet", () => {
+    expect(sheet(undefined)).toBe(
+      `It disappears from this phone, along with the photos and videos you added.${back}`,
+    );
+  });
+
+  test("nobody is sent to an Admin whose phone was replaced", () => {
+    const asked = { adminName: "Ada", mine: [], people } as const;
+    expect(leaveDetail({ ...asked, role: "reader", ledByLostPhone: "yours" })).toBe(
+      "It disappears from this phone, and from your computer after 30 days. You can't get it back.",
+    );
+    for (const role of ["reader", "member"] as const) {
+      expect(leaveDetail({ ...asked, role, ledByLostPhone: "theirs" })).toBe(
+        "It disappears from this phone. You can't come back.",
+      );
+    }
+  });
+
+  test("nobody loses them now by the Admin's old phone", () => {
+    const mine = [photo({ others: [ada], previews: [cy] })];
+    const asked = { role: "member", adminName: "Ada", mine, people } as const;
+    expect(leaveDetail({ ...asked, ledByLostPhone: "theirs" })).toBe(
+      `${base("1 photo")} Ada and Cy lose it the next time their phones connect. You can't come back.`,
+    );
+  });
+
   test("photos from others that nobody can get any more come first, on their own line", () => {
     const shown = { lastCopies: 2 };
     expect(leaveDetail({ role: "reader", adminName: "Ada", mine: undefined, people, shown })).toBe(

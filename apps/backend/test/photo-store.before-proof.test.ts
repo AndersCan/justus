@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { wireTextOf } from "../src/albums/keep-notes.ts";
 import { makeNote } from "../src/albums/membership-note.ts";
 import type { ChannelMessage } from "../src/membership/records.ts";
-import { type AdminWord, writeAdminDrive } from "../src/new-phone/admin-drive.ts";
 import { writeNewPhone } from "../src/new-phone/new-phone-texts.ts";
 import type { OpenResult } from "../src/ports/drive-store.ts";
 import { fakeStoreDeps } from "./fakes/fake-store-deps.ts";
@@ -125,16 +124,6 @@ describe("other messages sent before the proof", () => {
       computer: mac.identity,
       counter: 1,
     };
-    const word = valueOf<AdminWord>(
-      await writeAdminDrive(s.ada.sign, {
-        v: 1,
-        album: OTHER,
-        old: mac.identity,
-        from: OTHER,
-        phone: s.ada.identity,
-        drive: SHARE_KEY,
-      }),
-    );
     const messages: ChannelMessage[] = [
       { kind: "offer", code: OTHER, albumName: "Trip", ownerName: "Ada" },
       { kind: "copyDeleted", album: OTHER },
@@ -153,7 +142,6 @@ describe("other messages sent before the proof", () => {
         byPhone: valueOf(await writeNewPhone(fresh.sign, named)),
         answers: [],
       },
-      { kind: "adminDrive", ...word.signed },
     ];
     const heard = () => ({
       offer: phone.heard("offerSeen"),
@@ -163,7 +151,6 @@ describe("other messages sent before the proof", () => {
       devices: s.logged("devices.early"),
       computerClaim: phone.heard("computerIsYours"),
       newPhone: Number(s.checked.has(mac.identity)),
-      adminDrive: Number(s.checked.has(s.ada.identity)),
     });
     for (const message of messages) phone.say(message);
     await sleep(NEXT_LOOK_MS);
@@ -177,7 +164,6 @@ describe("other messages sent before the proof", () => {
       devices: 1,
       computerClaim: 1,
       newPhone: 1,
-      adminDrive: 1,
     });
     await s.ben.close();
   }, 30_000);

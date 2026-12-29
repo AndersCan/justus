@@ -223,6 +223,8 @@ export type FolderSummary = {
   keepAll?: KeepAll;
   /** Set on somebody's own computer, for an album it has because that person is in it. `endsAt` (ms): the person left or deleted the album, and the computer deletes it then. Also set on a new phone, for an album that came back, until it is decided that it is the person's phone: it can only be looked at. */
   keptForPerson?: { endsAt?: number };
+  /** Set for an album whose Admin's phone was replaced by a new one: nobody is Admin there any more. "yours" on the new phone itself: it can only look, and a new album takes its place. "theirs" for the others, who go on adding. */
+  ledByLostPhone?: "yours" | "theirs";
   /** Admin only: the device this phone named its helper, when it is a Collaborator in the album or a computer of this person. */
   helper?: AlbumHelper;
   /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */

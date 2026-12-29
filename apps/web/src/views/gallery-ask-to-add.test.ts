@@ -67,6 +67,13 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     }
   });
 
+  test("nobody is asked when the Admin's phone was replaced, also after an ask", () => {
+    for (const askedToAdd of [undefined, 5]) {
+      const host = draw({ album: { ledByLostPhone: "theirs", askedToAdd } });
+      expect(words(host)).toBe("You can see everything here but not add to it.");
+    }
+  });
+
   test("a tap asks for this album, and ask again asks too", () => {
     const send = vi.spyOn(folders, "askToAddPhotos").mockImplementation(() => undefined as never);
     ask(draw())!.click();
