@@ -8,7 +8,7 @@ import { RENDITION_EXT, type Role, type VideoRecord } from "@justus/core";
 import { deriveGallery, type DerivedPhoto, type DriveScan } from "../gallery-order";
 import { parseDeviceName, parseRemoved, type RemovedFile } from "../membership/records";
 import { errText, short, type P2pLog } from "../p2p-log.ts";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 
 export const DRIVE_PATH_PHOTOS = "/photos";
 /** Thumbnails, one per photo, at `/thumbs/<id>.jpg`. Kept out of `/photos` so
@@ -16,8 +16,6 @@ export const DRIVE_PATH_PHOTOS = "/photos";
 export const DRIVE_PATH_THUMBS = "/thumbs";
 export const DRIVE_PATH_REMOVED = "/removed.json";
 const DRIVE_PATH_DEVICE = "/device.json";
-/** Same cap as membership/join's MAX_PEER_JSON_BYTES: peers control these bytes. */
-const MAX_RECORD_BYTES = 1024 * 1024;
 
 export type GalleryLog = P2pLog;
 
@@ -194,7 +192,7 @@ export async function listGallery(
   let complete = true;
   let removedText: string | null = null;
   try {
-    const text = await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_RECORD_BYTES, {
+    const text = await removedFrom.readSmall(DRIVE_PATH_REMOVED, MAX_REMOVED_BYTES, {
       timeoutMs: SCAN_TIMEOUT_MS,
     });
     removedText = text ?? null;

@@ -445,6 +445,10 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       if (file?.clearedSize !== undefined && opts?.older === false) {
         throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
       }
+      const isTooLarge = file !== undefined && file.bytes.length > maxBytes;
+      if (isTooLarge && opts?.older === false) {
+        throw new Error(`${path} is larger than ${maxBytes} bytes`);
+      }
       if (!file || file.clearedSize !== undefined || file.bytes.length > maxBytes) return undefined;
       return Buffer.from(file.bytes).toString("utf8");
     },
@@ -649,6 +653,10 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     async update() {
       assertOpen();
     },
+    async updateFrom() {
+      assertOpen();
+      return drive.stats().peers > 0;
+    },
     version() {
       assertOpen();
       return replica.length;
@@ -756,6 +764,7 @@ function makeCopy(options: {
     writtenAt: async (path) => (files.has(path) ? live.writtenAt(path) : undefined),
     stats: () => ({ length: version, peers: live.stats().peers }),
     async update() {},
+    updateFrom: () => Promise.resolve(false),
   };
   return copy;
 }

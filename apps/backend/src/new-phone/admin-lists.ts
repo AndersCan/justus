@@ -9,6 +9,7 @@ import {
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
   MAX_PEER_JSON_BYTES,
+  MAX_REMOVED_BYTES,
 } from "../membership/join";
 import {
   type EarlierEntry,
@@ -51,7 +52,8 @@ interface PathOptions {
 /** The newest text, or undefined when the drive has none. Throws when it is not on a phone that is on. */
 function newest(drive: Drive, options: PathOptions): Promise<string | undefined> {
   const { path } = options;
-  return drive.readSmall(path, MAX_PEER_JSON_BYTES, { timeoutMs: READ_MS, older: false });
+  const maxBytes = path === DRIVE_PATH_REMOVED_PHOTOS ? MAX_REMOVED_BYTES : MAX_PEER_JSON_BYTES;
+  return drive.readSmall(path, maxBytes, { timeoutMs: READ_MS, older: false });
 }
 
 function errorOf(thrown: unknown): Error {

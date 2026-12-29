@@ -24,7 +24,7 @@ import {
 import { copyAlbumEntries } from "../rotate-album";
 import { liveOwed, type OwedOffers } from "../membership/offers";
 import { errText, type P2pLog } from "../p2p-log.ts";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 
 const DRIVE_PATH_DEVICE = "/device.json";
 const DRIVE_PATH_FOLDER = "/folder.json";
@@ -357,9 +357,11 @@ export async function rotateAlbum(
       .map((m) => ({ key: m.key, name: m.name }));
     const keys = new Set(earlier.map((e) => e.key));
     const removed = Object.fromEntries(
-      Object.entries(parseRemoved(await readRecord(old, { path: DRIVE_PATH_REMOVED, log }))).filter(
-        ([id]) => keys.has(id.split(":")[0]),
-      ),
+      Object.entries(
+        parseRemoved(
+          await readRecord(old, { path: DRIVE_PATH_REMOVED, log, maxBytes: MAX_REMOVED_BYTES }),
+        ),
+      ).filter(([id]) => keys.has(id.split(":")[0])),
     );
     await target.put(DRIVE_PATH_DEVICE, await device(target.key));
     await target.put(

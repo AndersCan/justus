@@ -47,6 +47,9 @@ function phoneDeps(hub: ReturnType<typeof createFakeHub>, deviceName: string, pu
   return deps;
 }
 
+/** The note comes a moment after the list that lacks the photo. */
+const isTold = (pushes: Push[]) => until(async () => deletedPushes(pushes).length > 0);
+
 const deletedPushes = (pushes: Push[]) => pushes.filter((p) => p.cause === "deleted");
 
 /** Anna (Admin) and Nils (Collaborator) in "Trip", with Cara as a second Collaborator when asked. */
@@ -113,6 +116,7 @@ describe("noticing photos someone else deleted", () => {
     await s.anna.list();
     await s.anna.remove(await photoId(s.anna, "sun.jpg"));
     await until(async () => !(await s.nils.list()).some((p) => p.name === "sun.jpg"));
+    await isTold(s.nilsPushes);
     expect({
       nils: deletedPushes(s.nilsPushes),
       anna: deletedPushes(s.annaPushes),
@@ -159,6 +163,7 @@ describe("noticing photos someone else deleted", () => {
     await s.anna.list();
     await s.nils.remove(await photoId(s.nils, "mine.jpg"));
     await until(async () => !(await s.anna.list()).some((p) => p.name === "mine.jpg"));
+    await isTold(s.annaPushes);
     expect({
       anna: deletedPushes(s.annaPushes).map((p) => p.deleted?.photos),
       nils: deletedPushes(s.nilsPushes),
@@ -191,6 +196,7 @@ describe("noticing photos someone else deleted", () => {
     await (s.nilsDeps.server as FakeLoopbackServer).getForTest(new URL(photo.thumbUrl!).pathname);
     await s.anna.remove(await photoId(s.anna, "p.jpg"));
     await until(async () => !(await s.nils.list()).some((p) => p.name === "p.jpg"));
+    await isTold(s.nilsPushes);
     expect(deletedPushes(s.nilsPushes).map((p) => p.deleted?.photos)).toEqual([
       [
         {
@@ -231,6 +237,7 @@ describe("noticing photos someone else deleted", () => {
     );
     await s.anna.remove(await photoId(s.anna, "c.jpg"));
     await until(async () => !(await s.nils.list()).some((p) => p.name === "c.jpg"));
+    await isTold(s.nilsPushes);
     expect(deletedPushes(s.nilsPushes).map((p) => p.deleted?.photos)).toEqual([
       [
         {
