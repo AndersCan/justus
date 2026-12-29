@@ -193,6 +193,8 @@ interface MenuItem {
   heading?: string;
   /** The first after a group, below a line. */
   isApart?: boolean;
+  /** Grey: a tap only says why it cannot be done yet. */
+  isHeld?: boolean;
 }
 
 interface MenuEntryOptions {
@@ -212,8 +214,12 @@ function menuEntry(item: MenuItem, options: MenuEntryOptions) {
     variant=${variant}
     ?disabled=${options.busy}
     .checked=${isTicked}
-    >${item.label}${hintBelow(item)}</wa-dropdown-item
+    >${labelOf(item)}${hintBelow(item)}</wa-dropdown-item
   >`;
+}
+
+function labelOf(item: MenuItem) {
+  return item.isHeld ? html`<span class="text-muted">${item.label}</span>` : item.label;
 }
 
 function lineAbove(item: MenuItem) {
@@ -564,6 +570,11 @@ interface AlbumMenuOptions {
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  const isLeaveHeld = leaveHeld(status.folder);
+  function heldBack(item: MenuItem): MenuItem {
+    if (item.value !== "leave" || !isLeaveHeld) return item;
+    return { ...item, danger: false, isApart: true, isHeld: true };
+  }
   // Nothing is copied from an Originals album to another album.
   const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
@@ -583,7 +594,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.notice?.kind === "removed" ? 0 : peopleToAsk(people, { blocked }).length,
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
-  const others = status.folder.keptForPerson ? [] : all;
+  const others = status.folder.keptForPerson ? [] : all.map(heldBack);
   const canPick = pickLabel !== undefined && !status.folder.pending;
   const pickItems: MenuItem[] = canPick
     ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]

@@ -298,6 +298,25 @@ describe("leaving an album the person led on a lost phone", () => {
       expect(sent()).toEqual([]);
     });
 
+    test("the Leave line is grey while held, and red once the hold has passed", async () => {
+      async function leaveLine(folder: object) {
+        const host = await menuWith([othersPhoto], shownWith(folder));
+        const line = host.querySelector('wa-dropdown-item[value="leave"]');
+        return {
+          variant: line?.getAttribute("variant"),
+          isGrey: line?.querySelector(".text-muted") !== null,
+        };
+      }
+      expect(await leaveLine(holdingUntil(Date.now() + 60_000))).toEqual({
+        variant: "default",
+        isGrey: true,
+      });
+      expect(await leaveLine(holdingUntil(Date.now() - 1))).toEqual({
+        variant: "danger",
+        isGrey: false,
+      });
+    });
+
     test("shows the sheet once the hold has passed", async () => {
       const folder = holdingUntil(Date.now() - 1);
       const host = await menuWith([othersPhoto], shownWith(folder));
