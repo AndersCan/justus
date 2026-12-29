@@ -18,6 +18,10 @@ on:
         description: "With production: submit iOS to App Review and keep Android on Play internal, to promote it by hand once iOS is public."
         type: boolean
         default: false
+      wait_for_statuses:
+        description: "Wait up to 90 minutes for this commit's mac/simulator and mac/testflight statuses, then fall back to GitHub's Macs."
+        type: boolean
+        default: false
       android_rollout:
         description: "Share of Play production users: 0.1 = 10%, 0.5 = 50%, 1 = 100%. Keep 1: phones sync only on equal PEER_PROTOCOL, so a partial rollout splits users."
         type: choice
@@ -89,41 +93,44 @@ jobs:
   mac-status:
     # A passed `mac/simulator` commit status on this commit means its simulator tests already ran
     # here, so the hosted Mac below is skipped. Any doubt (an API error, no status) leaves it to that Mac.
+    # With wait_for_statuses it waits for that status first.
     needs: preflight
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: ${{ inputs.wait_for_statuses && 100 || 5 }}
     permissions:
+      contents: read
       statuses: read
     outputs:
       passed: ${{ steps.check.outputs.passed }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
       - name: Read the newest mac/simulator status for this commit
         id: check
         env:
+          CONTEXT: mac/simulator
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           SHA: ${{ github.sha }}
-        run: |
-          passed=false
-          if row="$(gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" \
-              --jq '[.[] | select(.context == "mac/simulator")] | max_by(.created_at) // empty | [.state, (.creator.login // "")] | @tsv')"; then
-            IFS=$'\t' read -r state login <<< "$row" || true
-            echo "newest mac/simulator status: state=${state:-none} creator=${login:-none}"
-            if [ "$state" = success ] && [ -n "$login" ] && [ "${login,,}" = "${OWNER,,}" ]; then
-              passed=true
-            fi
-          else
-            echo "::warning::could not read the commit statuses; the hosted Mac runs"
-          fi
-          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}
+        run: node scripts/release-testflight/commit-status.ts
 
   testflight-status:
     # A passed `mac/testflight` commit status on this commit, for this version, means its build is already
     # on TestFlight, so the hosted `ios` below is skipped. Any doubt leaves the upload to `ios`.
+    # With wait_for_statuses it waits for that status first.
     needs: preflight
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: ${{ inputs.wait_for_statuses && 100 || 5 }}
     permissions:
       contents: read
       statuses: read
@@ -144,13 +151,15 @@ jobs:
       - name: Read the newest mac/testflight status for this commit
         id: check
         env:
+          CONTEXT: mac/testflight
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           SHA: ${{ github.sha }}
           VERSION: ${{ needs.preflight.outputs.version }}
           TEST_BUILD: ${{ inputs.test_build }}
-        run: node scripts/release-testflight/testflight-status.ts
+          WAIT_FOR_STATUSES: ${{ inputs.wait_for_statuses }}
+        run: node scripts/release-testflight/commit-status.ts
 
   mac:
     # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
