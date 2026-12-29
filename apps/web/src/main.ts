@@ -347,7 +347,7 @@ render(
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
         data-pull-page
       >
         ${pullSpinner()}
