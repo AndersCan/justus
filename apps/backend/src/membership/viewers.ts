@@ -27,9 +27,9 @@ export async function seatViewer(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
-    /** Keeps the time they were first let in, when they are only moving. */
+    /** Keeps the time they were first let in, for another drive of the same person. */
     addedAt?: number;
-    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
+    /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {
@@ -143,26 +143,24 @@ export async function makeMemberViewer(
     if (viewers.viewers[memberKey]) return [null, { viewers, registry, changed: false }];
     return [{ kind: "no-such-member", message: "No such member" }, null];
   }
-  let nextViewers = viewers;
-  if (!viewers.viewers[memberKey]) {
-    nextViewers = {
-      ...viewers,
-      viewers: {
-        ...viewers.viewers,
-        [memberKey]: {
-          key: memberKey,
-          name: member.name,
-          addedAt: member.addedAt,
-          keptVersion,
-          ...(member.color === undefined ? {} : { color: member.color }),
-        },
+  // An entry that is there is from a change that stopped halfway: they added photos since.
+  const nextViewers: ViewersFile = {
+    ...viewers,
+    viewers: {
+      ...viewers.viewers,
+      [memberKey]: {
+        key: memberKey,
+        name: member.name,
+        addedAt: member.addedAt,
+        keptVersion,
+        ...(member.color === undefined ? {} : { color: member.color }),
       },
-    };
-    try {
-      await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
-    } catch (thrown: unknown) {
-      return [{ kind: "write-failed", message: errText(thrown) }, null];
-    }
+    },
+  };
+  try {
+    await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
+  } catch (thrown: unknown) {
+    return [{ kind: "write-failed", message: errText(thrown) }, null];
   }
   const { [memberKey]: _moved, ...rest } = registry.members;
   const nextRegistry: RegistryFile = { ...registry, members: rest };

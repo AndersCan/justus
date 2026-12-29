@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { Whose } from "../devices/known-devices";
 import type { AlbumServing } from "./serve-rule";
 import {
   createServing,
@@ -26,6 +27,7 @@ interface AlbumOptions {
   /** Set only for a second record of an album. */
   shareKey?: string;
   isPutAway?: boolean;
+  isJoining?: true;
 }
 
 function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}): ServingAlbum {
@@ -35,6 +37,7 @@ function album(serving: Partial<AlbumServing> = {}, options: AlbumOptions = {}):
     id,
     shareKey: options.shareKey ?? id,
     isPutAway: options.isPutAway ?? false,
+    isJoining: options.isJoining,
     provenDrives: new Set(provenDrives),
     drives: new Set(drives),
     unknownHolders: new Set(unknownHolders),
@@ -66,6 +69,8 @@ function setUp(albums: ServingAlbum[]) {
     albums,
     placed: new Map<string, string>(),
     people: new Map<string, string>(),
+    /** Whose computer it was. */
+    former: new Map<string, string>(),
     refused: new Set<string>(),
     /** Old phone to the one that took its place. */
     phones: new Map<string, string>(),
@@ -88,6 +93,10 @@ function setUp(albums: ServingAlbum[]) {
     phoneNow: (identity) => known.phones.get(identity) ?? identity,
     isHolder: (identity, { drive }) => known.holders.get(drive) === identity,
     personOf: (identity) => known.people.get(identity) ?? identity,
+    formerlyOf(identity) {
+      const person = known.former.get(identity);
+      return person === undefined ? [] : [person];
+    },
     servingChanged(identity) {
       closed.push(identity);
       onClosed.run();
@@ -215,6 +224,18 @@ describe("which drive a core belongs to", () => {
     const people = { standings: { [OTHER]: standingOf("inAlbum") } };
     known.albums = [before, album(people)];
     expect(isServed(OTHER, { drive: SHARE })).toBe(true);
+  });
+
+  it("gives an album's drives to its members while the ask that brought it is not done yet", () => {
+    const names = { id: "ask/code", shareKey: "album", isJoining: true } as const;
+    const { known, isServed } = setUp([album({}, { ...names, drives: [SHARE] })]);
+    expect(isServed(ADMIN, { drive: SHARE })).toBe(true);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+    known.albums = [album(holder), album({}, { ...names, drives: [] })];
+    expect(isServed(BEN, { drive: SHARE })).toBe(true);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(false);
+    known.albums = [album({ standings: { [BEN]: standingOf("removed") } }), known.albums[1]];
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
   });
 
   it("gives a drive of an album put away twice when one of the records knows them", () => {
@@ -392,6 +413,22 @@ it("looks again at a person's computer when something changes for the person", (
   known.people.set(MAC, BEN);
   expect(isServed(MAC, { drive: SHARE })).toBe(true);
   known.albums = [album({ standings: { [BEN]: standingOf("removed") }, whose })];
+  serving.mayHaveChanged(BEN);
+  vi.advanceTimersByTime(SERVING_SETTLE_MS);
+  expect(closed).toEqual([MAC]);
+});
+
+it("looks again at a computer that was the person's before, when something changes for them", () => {
+  const MAC = "ee".repeat(32);
+  function whose(identity: string): Whose {
+    const own = { person: identity, isShutOut: false };
+    return identity === MAC ? { ...own, formerly: [BEN] } : own;
+  }
+  const mac = { [MAC]: standingOf("inAlbum") };
+  const { known, serving, closed, isServed } = setUp([album({ standings: mac, whose })]);
+  known.former.set(MAC, BEN);
+  expect(isServed(MAC, { drive: SHARE })).toBe(true);
+  known.albums = [album({ standings: { ...mac, [BEN]: standingOf("removed") }, whose })];
   serving.mayHaveChanged(BEN);
   vi.advanceTimersByTime(SERVING_SETTLE_MS);
   expect(closed).toEqual([MAC]);

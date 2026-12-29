@@ -6,7 +6,7 @@
  */
 import { inspectPhoto } from "../../../packages/core/src/photos/inspect-photo.ts";
 import type { Photo } from "../../../packages/core/src/photos/types.ts";
-import { readerOfDrive } from "../src/originals/format-check.ts";
+import { readerOfDrive } from "../src/originals/read-bytes.ts";
 import { createOriginalOpener } from "../src/originals/open-original.ts";
 import type { MayServe, PeerNetwork } from "../src/ports/peer-network.ts";
 import type { HostConvert } from "../src/originals/convert-port.ts";
@@ -14,8 +14,9 @@ import type { PhotoStore, PhotoStoreDeps } from "../src/photo-store.ts";
 import type { P2pEvent } from "../src/p2p-log.ts";
 import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import { PEER_PROTOCOL } from "../src/versions.ts";
-import { HEIC_AS_JPEG, HEIC_PHOTO } from "./heic-photo.ts";
+import { HEIC_PHOTO } from "./heic-photo.ts";
 import { photoOf } from "./originals-files.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 export type PhotoChanged = Parameters<PhotoStoreDeps["onChanged"]>[0];
 export type SyncStatus = Awaited<ReturnType<PhotoStore["status"]>>;
@@ -103,13 +104,14 @@ export type Net = {
       friends?: string[];
       offerReachMs?: number;
       enrolmentWaitMs?: number;
-      videoSwitch?: "on" | "off";
       isUnmetered?: boolean;
       pictures?: boolean;
       /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
       convert?: HostConvert;
       /** Told each swarm connection of this device. Node only. */
       onLine?: (line: Line) => void;
+      /** Whom this phone has blocked. */
+      isBlocked?: (identity: string) => boolean;
     },
   ): Promise<Peer>;
   /** Writes a file as the phone's own code does, and makes its folder. */
@@ -210,7 +212,7 @@ export async function sharedAlbum(net: Net, adminName = "Phone", joinerName = "D
   const { id: folderId, shareKey } = created[1].folder;
   const setA = await admin.store.setActive(folderId);
   if (setA[0]) throw setA[0];
-  const added = await admin.store.addBytes("a.jpg", new Uint8Array([211, 2, 3]));
+  const added = await admin.store.addBytes("a.jpg", smallPhoto(211, 2, 3));
   if (added[0]) throw added[0];
   await askToJoin(admin, folderId, joiner);
   const { requests } = await eventually(
@@ -507,10 +509,10 @@ export const scenarios: Scenario[] = [
       // The listing can show the photo before its blob has arrived, so wait for the bytes.
       const bytes = await eventually(
         () => adminDrive.readBytes(path),
-        (b) => b?.length === 3,
+        (b) => b?.length === smallPhoto(211, 2, 3).length,
         "the Member's copy of the photo's bytes",
       );
-      t.ok(bytes?.length === 3, "the Member holds the photo's bytes");
+      t.ok(bytes?.at(-1) === 3, "the Member holds the photo's bytes");
       const before = adminDrive.version();
       t.noErr(await admin.store.remove(photo.id), "remove");
       await eventually(
@@ -2159,14 +2161,9 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: "originals: a phone that cannot show HEIC gets the JPEG another phone made, not the original",
+    name: "originals: a phone that cannot show HEIC gets the original with Download all, and no JPEG from another phone",
     async run(net, t) {
-      const ada = await net.peer("Ada", undefined, {
-        convert({ out }) {
-          net.writeFile(out, HEIC_AS_JPEG);
-          return Promise.resolve("made");
-        },
-      });
+      const ada = await net.peer("Ada");
       const ben = await net.peer("Ben");
       const [failed, made] = await ada.store.createFolder("Trip", { kind: "originals" });
       if (failed) throw failed;
@@ -2198,19 +2195,12 @@ export const scenarios: Scenario[] = [
       await eventually(
         async () => {
           await ben.store.list({ all: true });
-          return pathsHere(drive, "/made");
+          return pathsHere(drive, "/photos");
         },
         (here) => here.length === 1,
-        "the JPEG on Ben's phone",
+        "the original on Ben's phone",
       );
-      t.eq(await pathsHere(drive, "/photos"), [], "originals on Ben's phone");
-      const [, keptAll] = await ben.store.emptyCache();
-      t.eq(keptAll?.freedBytes, 0, "bytes freed with Download all on");
-      t.noErr(await ben.store.setKeepAll({ ...change, isOn: false }), "Ben turns it off");
-      const [stuck, emptied] = await ben.store.emptyCache();
-      if (stuck) throw stuck;
-      t.eq(emptied.freedBytes, HEIC_AS_JPEG.length, "bytes freed");
-      t.eq(await pathsHere(drive, "/made"), [], "JPEGs after emptying");
+      t.eq(await pathsHere(drive, "/made"), [], "JPEGs on Ben's phone");
     },
   },
   {

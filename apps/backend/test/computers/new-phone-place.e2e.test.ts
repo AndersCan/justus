@@ -1,10 +1,10 @@
 /** Real phones: a new phone that took the lost one's place adds photos to somebody else's album. */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { SILENCE_MS } from "../../src/new-phone/new-phones.ts";
-import { type Peer, sharedAlbum } from "../p2p-scenarios.ts";
-import { type Net, realNet } from "../real-peers.ts";
+import { askToJoin, type Peer, sharedAlbum } from "../p2p-scenarios.ts";
+import { albumKeyOn, type Net, openWithHeldKey, realNet } from "../real-peers.ts";
 
 const WAIT = { timeout: 30_000, interval: 100 };
 /** A device that waits for a silence looks once a minute. */
@@ -67,6 +67,8 @@ async function peopleOn(device: Peer): Promise<(string | undefined)[]> {
 }
 
 interface SavedAlbum {
+  id: string;
+  driveKey: string;
   shareKey: string;
   role: string;
   ofPerson?: string;
@@ -81,12 +83,63 @@ function savedAlbums(device: Peer): SavedAlbum[] {
   return saved.folders;
 }
 
-/** As if the phone was named a day ago. */
-function aDayPassed(device: Peer): void {
+interface NamedPhone {
+  heardAt?: unknown;
+  followedAt?: unknown;
+}
+
+/** The named phones as the device has them on disk. */
+function namedPhones(device: Peer): NamedPhone[] {
   const file = join(device.storageDir, "new-phones.json");
-  const saved: { phones: { heardAt: number }[] } = JSON.parse(readFileSync(file, "utf8"));
-  for (const phone of saved.phones) phone.heardAt -= SILENCE_MS;
+  if (!existsSync(file)) return [];
+  const saved: { phones: NamedPhone[] } = JSON.parse(readFileSync(file, "utf8"));
+  return saved.phones;
+}
+
+/** Waits until each named phone has a heardAt; without one its silence never starts. */
+async function heardAtIsSaved(device: Peer): Promise<void> {
+  await expect.poll(() => allHeard(device), WAIT).toBe(true);
+}
+
+function allHeard(device: Peer): boolean {
+  return namedPhones(device).every((phone) => typeof phone.heardAt === "number");
+}
+
+interface DayOptions {
+  /** Whose device it is, for the error. */
+  who: string;
+}
+
+/** As if the phone was named a day ago. */
+function aDayPassed(device: Peer, options: DayOptions): void {
+  const file = join(device.storageDir, "new-phones.json");
+  const saved: { phones: NamedPhone[] } = JSON.parse(readFileSync(file, "utf8"));
+  for (const phone of saved.phones) {
+    if (typeof phone.heardAt !== "number") {
+      throw new Error(`${options.who}: a named phone has no heardAt, so its silence never started`);
+    }
+    phone.heardAt -= SILENCE_MS;
+  }
   writeFileSync(file, JSON.stringify(saved));
+}
+
+/** What a device has on disk about its named phones and its albums, for a failed poll. */
+function described(device: Peer): string {
+  const phones = namedPhones(device).map(({ heardAt, followedAt }) => ({ heardAt, followedAt }));
+  const file = join(device.storageDir, "justus.json");
+  const albums = existsSync(file)
+    ? savedAlbums(device).map(({ role, ofPerson, asPerson }) => ({ role, ofPerson, asPerson }))
+    : [];
+  return `${device.name}: phones ${JSON.stringify(phones)}, albums ${JSON.stringify(albums)}`;
+}
+
+/** Whom the device is connected with, for a failed poll: the two phones may never have met. */
+async function whoIsConnected(device: Peer): Promise<string> {
+  const { peers, members } = await device.store.status();
+  const shown = members.map((each: { name?: string; connected?: boolean }) => {
+    return `${each.name} ${each.connected ? "on" : "off"}`;
+  });
+  return `${peers} connected, people ${shown.join(", ")}`;
 }
 
 interface LostPhoneOptions {
@@ -118,14 +171,24 @@ async function newPhoneInPlace(options: LostPhoneOptions = {}) {
   await expect.poll(() => readFileSync(phonesFile, "utf8").length > 100, WAIT).toBe(true);
   expect(savedAlbums(fresh)[0]?.ofPerson).toBe(person);
 
+  await Promise.all([ada, fresh, mac].map(heardAtIsSaved));
   await Promise.all([ada, fresh, mac].map((device) => device.stop()));
-  for (const device of [ada, fresh, mac]) aDayPassed(device);
+  aDayPassed(ada, { who: "Ada" });
+  aDayPassed(fresh, { who: "Ben's new phone" });
+  aDayPassed(mac, { who: "Mac" });
   const [adaNow, freshNow, macNow] = await Promise.all([
     net.peer("Ada", ada.storageDir),
     net.peer("Ben's new phone", fresh.storageDir),
     net.peer("Mac", mac.storageDir, { isUnmetered: true }),
   ]);
-  await expect.poll(() => savedAlbums(freshNow)[0]?.asPerson, SLOW).toBe(person);
+  await expect
+    .poll(() => savedAlbums(freshNow)[0]?.asPerson, SLOW)
+    .toBe(person)
+    .catch(async (error: unknown) => {
+      const seen = await Promise.all([adaNow, freshNow].map(whoIsConnected));
+      const devices = [adaNow, freshNow].map((device, at) => `${described(device)}, ${seen[at]}`);
+      throw new Error(`asPerson never set. ${devices.join("; ")}`, { cause: error });
+    });
   return { net, ada: adaNow, ben, fresh: freshNow, mac: macNow, folderId, person };
 }
 
@@ -197,45 +260,94 @@ it("stays a Viewer until the Admin says more, gives a new computer the album, an
   expect(await peopleOn(ada)).toEqual([ada.store.identity()]);
   await expect.poll(() => savedAlbums(fresh)[0]?.notice?.kind, WAIT).toBe("removed");
 }, 300_000);
-
-interface MovingAlbum extends SavedAlbum {
-  id: string;
-  adminChain?: string[];
-  selfNs?: string;
+interface DriveOptions {
+  key: string;
 }
 
-/** As an earlier version left an album that was handed on: it goes on with a new key at the next start. */
-function getsNewKey(admin: Peer): void {
-  const file = join(admin.storageDir, "justus.json");
-  const saved: { folders: MovingAlbum[] } = JSON.parse(readFileSync(file, "utf8"));
-  for (const album of saved.folders) {
-    const { id, shareKey } = album;
-    Object.assign(album, { adminChain: [shareKey, shareKey], selfNs: `folder/${id}` });
-  }
-  writeFileSync(file, JSON.stringify(saved));
+/** Counts the bytes of the drive's photos that the device has, of the photos that are in it now, also later on. */
+async function photoBytesOn(device: Peer, options: DriveOptions) {
+  const { key } = options;
+  const [unopened, drive] = await openWithHeldKey(device, { key, timeoutMs: 10_000 });
+  if (unopened) throw unopened;
+  const paths: string[] = [];
+  for await (const { path } of drive.list("/photos")) paths.push(path);
+  for (const path of paths) await drive.download(path, { timeoutMs: 20_000 });
+  const version = drive.version();
+  return async (now: Peer): Promise<number> => {
+    const albumKey = albumKeyOn(now, savedAlbums(now)[0]?.shareKey ?? "");
+    const [error, then] = await now.drives.openAt(key, version, { timeoutMs: 10_000, albumKey });
+    if (error) throw error;
+    const sizes = await Promise.all(paths.map((path) => then.bytesHere(path)));
+    await now.drives.release(then);
+    return sizes.reduce((sum, size) => sum + size, 0);
+  };
 }
 
-function shareKeysOn(device: Peer): string[] {
-  return savedAlbums(device).map(({ shareKey }) => shareKey);
-}
-
-it("stays with an album's new key after a restart, though the computer gave it the old one", async () => {
-  const { net, ada, fresh, mac } = await newPhoneInPlace();
-  const [before] = shareKeysOn(ada);
-  await mac.stop();
+it("somebody who leaves an album whose Admin lost their phone takes their photos from everybody", async () => {
+  const net = await realNet();
+  nets.push(net);
+  const { admin: ada, joiner: ben, folderId } = await sharedAlbum(net, "Ada", "Ben");
+  const carol = await net.peer("Carol");
+  await askToJoin(ada, folderId, carol);
+  await expect.poll(async () => (await ada.store.requests()).requests.length, WAIT).toBe(1);
+  const { requesterKey } = (await ada.store.requests()).requests[0];
+  expect((await ada.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+  await addPhoto(ben, { name: "ben.jpg", content: 7 });
+  const both = ["a.jpg", "ben.jpg"];
+  for (const device of [ada, carol]) await expect.poll(() => photosOn(device), WAIT).toEqual(both);
+  const mac = await net.peer("Mac", undefined, { isUnmetered: true });
+  await addComputer(ada, { computer: mac });
+  await expect.poll(async () => (await mac.store.savedAlbums()).albums[0]?.left, WAIT).toBe(0);
   await ada.stop();
-  getsNewKey(ada);
-  const adaNow = await net.peer("Ada", ada.storageDir);
-  await expect.poll(() => shareKeysOn(adaNow)[0], WAIT).not.toBe(before);
-  const after = shareKeysOn(adaNow);
-  await expect.poll(() => shareKeysOn(fresh), SLOW).toEqual(after);
+  const fresh = await net.peer("Ada's new phone");
+  await bringBack(fresh, { computer: mac });
+  await expect.poll(() => photosOn(fresh), WAIT).toEqual(both);
+  for (const { storageDir } of [ben, carol]) {
+    const file = join(storageDir, "new-phones.json");
+    const hasHeard = () => existsSync(file) && readFileSync(file, "utf8").length > 100;
+    await expect.poll(hasHeard, WAIT).toBe(true);
+  }
 
-  await fresh.stop();
-  const given = readFileSync(join(fresh.storageDir, "computer-albums.json"), "utf8");
-  expect(given).toContain(before);
-  const freshNow = await net.peer("Ben's new phone", fresh.storageDir);
-  // Longer than it takes to open what a computer gave.
-  await new Promise((done) => setTimeout(done, 8_000));
-  expect(shareKeysOn(freshNow)).toEqual(after);
-  await expect.poll(async () => (await freshNow.store.status()).folder.role, WAIT).toBe("member");
-}, 400_000);
+  const devices = [ben, carol, fresh, mac];
+  await Promise.all(devices.map((device) => device.stop()));
+  const names = ["Ben", "Carol", "Ada's new phone", "Mac"];
+  for (const [at, device] of devices.entries()) aDayPassed(device, { who: names[at] });
+  const [benNow, carolNow, freshNow, macNow] = await Promise.all([
+    net.peer("Ben", ben.storageDir),
+    net.peer("Carol", carol.storageDir),
+    net.peer("Ada's new phone", fresh.storageDir),
+    net.peer("Mac", mac.storageDir, { isUnmetered: true }),
+  ]);
+  const ledBy = async ({ store }: Peer) => (await store.folders()).folders[0]?.ledByLostPhone;
+  await expect.poll(() => ledBy(freshNow), SLOW).toBe("yours");
+  for (const device of [benNow, carolNow]) {
+    await expect.poll(() => ledBy(device), SLOW).toBe("theirs");
+  }
+  const { id = "", driveKey: key = "" } = savedAlbums(benNow)[0] ?? {};
+  const holding = [carolNow, freshNow, macNow];
+  const [onCarol, onFresh, onMac] = await Promise.all(
+    holding.map((device) => photoBytesOn(device, { key })),
+  );
+  const size = 200_000;
+  expect([await onCarol(carolNow), await onFresh(freshNow), await onMac(macNow)]).toEqual([
+    size,
+    size,
+    size,
+  ]);
+
+  // Carol is off, and meets nobody but Ben later on, who was started again.
+  await carolNow.stop();
+  expect((await benNow.store.leaveAlbum(id))[0]).toBeNull();
+  for (const device of [freshNow, macNow]) {
+    await expect.poll(() => photosOn(device), WAIT).toEqual(["a.jpg"]);
+  }
+  await expect.poll(() => onFresh(freshNow), WAIT).toBe(0);
+  await expect.poll(() => onMac(macNow), WAIT).toBe(0);
+  // Only the Admin takes somebody off the lists.
+  expect(await peopleOn(freshNow)).toContain(ben.store.identity());
+  await Promise.all([benNow, freshNow, macNow].map((device) => device.stop()));
+  await net.peer("Ben", ben.storageDir);
+  const carolBack = await net.peer("Carol", carol.storageDir);
+  await expect.poll(() => photosOn(carolBack), SLOW).toEqual(["a.jpg"]);
+  await expect.poll(() => onCarol(carolBack), WAIT).toBe(0);
+}, 300_000);

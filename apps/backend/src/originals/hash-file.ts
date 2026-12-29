@@ -1,3 +1,4 @@
+import type { Drive } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
 
 export interface HashFileDeps {
@@ -6,6 +7,8 @@ export interface HashFileDeps {
 }
 
 const PIECE_BYTES = 1024 * 1024;
+/** The longest wait for a next part of a file whose bytes are all on this phone. */
+const LOCAL_READ_MS = 5_000;
 
 /** The sha256 of a whole file as 64 hex, read in pieces so that other work goes on between them. */
 export async function hashFile(path: string, deps: HashFileDeps): Promise<string> {
@@ -26,4 +29,19 @@ export async function hashFile(path: string, deps: HashFileDeps): Promise<string
   } finally {
     fs.closeSync(handle);
   }
+}
+
+export interface HashStoredOptions extends Pick<HashFileDeps, "createHash"> {
+  path: string;
+}
+
+/** The same of a file on a drive whose bytes are on this phone. Rejects when it cannot be read. */
+export async function hashStored(drive: Drive, options: HashStoredOptions): Promise<string> {
+  const { path, createHash } = options;
+  const range = { start: 0, end: Infinity, timeoutMs: LOCAL_READ_MS };
+  const found = await drive.readRange(path, range);
+  if (found.kind !== "open") throw new Error(`the photo is ${found.kind}`);
+  const hash = createHash();
+  for await (const piece of found.stream) hash.update(piece);
+  return hash.digest("hex");
 }

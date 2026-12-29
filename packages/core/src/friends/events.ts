@@ -1,5 +1,5 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
-import type { AcceptedFriendLink, Friend, FriendLink, FriendWords } from "./types";
+import type { AcceptedFriendLink, Friend, FriendLink, FriendsFull, FriendWords } from "./types";
 
 /** Local, never replicated: the names this device gave to people, keyed by
  * their identity key. Both calls are fast file reads or writes. */
@@ -49,13 +49,20 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.link",
     args: {} as Record<string, never>,
-    result: {} as { link: FriendLink },
+    result: {} as { link: FriendLink; full?: FriendsFull },
+  },
+  /** Who has this phone's link, by every identity of theirs: blocking one of them ends it. Nobody when there is no link, and none is made. */
+  linkHolders: {
+    pluginId: "justus.friends",
+    name: "friends.linkHolders",
+    args: {} as Record<string, never>,
+    result: {} as { heldBy: readonly string[] },
   },
   renewLink: {
     pluginId: "justus.friends",
     name: "friends.renewLink",
     args: {} as Record<string, never>,
-    result: {} as { link: FriendLink },
+    result: {} as { link: FriendLink; full?: FriendsFull },
   },
   acceptLink: {
     pluginId: "justus.friends",
@@ -73,13 +80,20 @@ export const friendSpecs = {
     pluginId: "justus.friends",
     name: "friends.newcomers",
     args: {} as Record<string, never>,
-    result: {} as { friends: readonly Friend[] },
+    result: {} as { friends: readonly Friend[]; full?: FriendsFull },
   },
   newcomerSeen: {
     pluginId: "justus.friends",
     name: "friends.newcomerSeen",
     args: {} as { identity: string },
     result: {} as Record<string, never>,
+  },
+  /** The friends this phone finds without an album. Empty on a new phone: the names came along, the ways to meet did not. */
+  met: {
+    pluginId: "justus.friends",
+    name: "friends.met",
+    args: {} as Record<string, never>,
+    result: {} as { identities: readonly string[] },
   },
   forgetAccept: {
     pluginId: "justus.friends",
@@ -113,6 +127,9 @@ export const friendEvents = {
   link() {
     return invokeEvent(friendSpecs.link, {}, null, LINK_TIMEOUT_MS);
   },
+  linkHolders() {
+    return invokeEvent(friendSpecs.linkHolders, {}, null, LINK_TIMEOUT_MS);
+  },
   /** Ends this phone's friend link and makes another. */
   renewLink() {
     return invokeEvent(friendSpecs.renewLink, {}, null, LINK_TIMEOUT_MS);
@@ -126,6 +143,9 @@ export const friendEvents = {
   /** Friends who came by this phone's link and were not shown to the person yet. */
   newcomers() {
     return invokeEvent(friendSpecs.newcomers, {}, null, LINK_TIMEOUT_MS);
+  },
+  met() {
+    return invokeEvent(friendSpecs.met, {}, null, LINK_TIMEOUT_MS);
   },
   newcomerSeen(identity: string) {
     return invokeEvent(friendSpecs.newcomerSeen, { identity }, null, LINK_TIMEOUT_MS);

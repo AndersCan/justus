@@ -11,7 +11,6 @@ import {
   albumSummary,
   createAlbumDrive,
   removeAlbumMember,
-  rotateAlbum,
   type AlbumSummarySource,
 } from "../../src/albums/albums.ts";
 import { isEnrolled, parseRegistry } from "../../src/membership/records.ts";
@@ -267,29 +266,6 @@ describe("list", () => {
     });
   });
 
-  it("a member reports who handed the album to whom; an Admin or a moved album does not", () => {
-    const adminChanged = { fromName: "Ada", toName: "Ben" };
-    const member = albumSummary(
-      { ...readerSource({ role: "member", notice: undefined }), adminChanged },
-      { ownIdentity: "me" },
-    );
-    expect(member.adminChanged, "Trip: list: member reports it").toEqual(adminChanged);
-    const creator = albumSummary(
-      { ...readerSource({ role: "creator", notice: undefined }), adminChanged },
-      { ownIdentity: "me" },
-    );
-    expect("adminChanged" in creator, "Trip: list: Admin has none").toBe(false);
-    const moved = albumSummary(
-      { ...readerSource({ role: "member", notice: { kind: "removed" } }), adminChanged },
-      { ownIdentity: "me" },
-    );
-    expect("adminChanged" in moved, "Trip: list: notice hides it").toBe(false);
-    const none = albumSummary(readerSource({ role: "member", notice: undefined }), {
-      ownIdentity: "me",
-    });
-    expect("adminChanged" in none, "Trip: list: unset when not followed").toBe(false);
-  });
-
   it("a reader shows no drive of its own unless it asked to write", () => {
     const members = new Map([["a", 1]]);
     const plain = albumSummary({ ...readerSource(), memberDrives: members }, { ownIdentity: "me" });
@@ -298,10 +274,11 @@ describe("list", () => {
     const pending = albumSummary(readerSource({ pending: true }), { ownIdentity: "me" });
     expect(pending.driveKey, "Trip: list: pending reader shows its drive").toBe("self");
     expect(pending.pending, "Trip: list: pending flag").toBe(true);
-    const moved = albumSummary(readerSource({ notice: { kind: "moved", ownerName: "Maya" } }), {
+    const removed = albumSummary(readerSource({ notice: { kind: "removed" } }), {
       ownIdentity: "me",
     });
-    expect(moved.notice, "Trip: list: notice kept").toEqual({ kind: "moved", ownerName: "Maya" });
+    const kept = { kind: "removed" };
+    expect(removed.notice, "Trip: list: notice kept").toEqual(kept);
   });
 });
 
@@ -370,9 +347,11 @@ describe("list: live invite links", () => {
 
   it("marks the links from before the last Remove", () => {
     const album = source("creator", links);
-    const removals = { ben: { name: "Ben", at: now - 4000 } };
-    const unknownRemovals = { key: { name: "Cy", at: now - 2000 } };
-    const record = { ...album.record, removals, unknownRemovals };
+    const removals = {
+      ben: { name: "Ben", at: now - 4000 },
+      cy: { name: "Cy", at: now - 2000 },
+    };
+    const record = { ...album.record, removals };
     const summary = albumSummary({ ...album, record }, { ownIdentity: "me" });
     expect(summary.invite?.links).toEqual([
       { madeAt: now - 1000, endsAt: now + 120_000 },
@@ -428,27 +407,6 @@ describe("list: Viewers are counted", () => {
 
   it("a key in both lists counts once", () => {
     expect(count(adminAlbum(["c"], ["c"]))).toBe(2);
-  });
-
-  it("people still moving count once each, whether or not their identity is known", () => {
-    const source = adminAlbum(["c"], []);
-    source.record = {
-      ...source.record,
-      earlier: [{ key: "old", name: "Nils" }],
-      moving: { i1: { key: "old" }, i2: { key: "ny" }, i3: { key: "c" } },
-      movingUnknown: { a: { key: "a" }, b: { key: "b" } },
-    };
-    // The Admin, "c", "old", "ny", "a" and "b".
-    expect(count(source)).toBe(6);
-  });
-
-  it("after a handover the Admin counted is the last one in the chain", () => {
-    const member: AlbumSummarySource = {
-      ...readerSource({ role: "member", shareKey: "ada", adminChain: ["ada", "ben"] }),
-      selfDrive: { key: "cy" },
-    };
-    expect(count(member)).toBe(2);
-    expect(count({ ...member, selfDrive: { key: "ben" } })).toBe(1);
   });
 });
 
@@ -507,204 +465,8 @@ describe("remove", () => {
   });
 });
 
-describe("rotate", () => {
-  const M = "1a".repeat(32);
-  const N = "1b".repeat(32);
-  const device = json({ name: "Maya" });
-
-  // A plain album from before album keys: rotateAlbum only migrates these.
-  async function oldAlbum(admin: ReturnType<typeof devices>[number]) {
-    const drive = await admin.drives.openOwn("folder/f1");
-    await drive.put("/photos/a.jpg", Buffer.from("photo-a"), { metadata: { sha256: "aa" } });
-    await drive.put("/thumbs/a.jpg", Buffer.from("thumb-a"));
-    await drive.put(
-      "/members.json",
-      json({
-        version: 1,
-        members: {
-          [M]: { key: M, name: "Ben", addedAt: 1 },
-          [N]: { key: N, name: "Cy", addedAt: 2 },
-        },
-      }),
-    );
-    await drive.put(
-      "/removed.json",
-      json({ version: 1, removed: { [`${M}:1`]: { at: 1 }, [`${"1c".repeat(32)}:1`]: { at: 2 } } }),
-    );
-    return drive;
-  }
-
-  const ports = (d: ReturnType<typeof devices>[number]) => ({
-    drives: d.drives,
-    log: d.log,
-    openTimeoutMs: 500,
-  });
-
-  it("an album moves to a new key and keeps its photos, members and tombstones", async () => {
-    const [admin] = devices(1);
-    const old = await oldAlbum(admin);
-    const [err, rotated] = await rotateAlbum(ports(admin), {
-      record: { id: "f1", name: "Trip", shareKey: old.key },
-      ownDrive: await admin.drives.openOwn(),
-      device: async () => device,
-      inviteCode: "code-1",
-      now: 42,
-    });
-    expect(err, "Trip: rotate: succeeds").toBeNull();
-    expect(rotated!.shareKey, "Trip: rotate: the album moves to a new key").not.toBe(old.key);
-    expect(Object.keys(rotated!), "Trip: rotate: result key order").toEqual([
-      "shareKey",
-      "driveKey",
-      "invite",
-      "earlier",
-      "notice",
-      "rotatedAt",
-    ]);
-    expect(rotated, "Trip: rotate: result").toMatchObject({
-      driveKey: rotated!.shareKey,
-      invite: { code: "code-1" },
-      earlier: [
-        { key: M, name: "Ben" },
-        { key: N, name: "Cy" },
-      ],
-      notice: { kind: "newKey" },
-      rotatedAt: 42,
-    });
-    const target = await admin.drives.openOwn("album/f1");
-    expect(target.key, "Trip: rotate: lands on album/<id>").toBe(rotated!.shareKey);
-    expect(await target.readSmall("/folder.json", 1e6), "Trip: rotate: names the album").toBe(
-      '{"version":1,"name":"Trip"}',
-    );
-    expect(await target.readSmall("/device.json", 1e6), "Trip: rotate: names the device").toBe(
-      device.toString(),
-    );
-    expect(
-      Buffer.from((await target.readBytes("/photos/a.jpg")) ?? []).toString(),
-      "Trip: rotate: photo",
-    ).toBe("photo-a");
-    expect(
-      Buffer.from((await target.readBytes("/thumbs/a.jpg")) ?? []).toString(),
-      "Trip: rotate: thumb",
-    ).toBe("thumb-a");
-  });
-
-  it("tombstones of people who are not earlier members are dropped", async () => {
-    const [admin] = devices(1);
-    const old = await oldAlbum(admin);
-    await rotateAlbum(ports(admin), {
-      record: { id: "f1", name: "Trip", shareKey: old.key },
-      ownDrive: await admin.drives.openOwn(),
-      device: async () => device,
-      inviteCode: "c",
-      now: 1,
-    });
-    const target = await admin.drives.openOwn("album/f1");
-    const removed = JSON.parse((await target.readSmall("/removed.json", 1e6)) ?? "{}");
-    expect(Object.keys(removed.removed), "Trip: rotate: only earlier members' tombstones").toEqual([
-      `${M}:1`,
-    ]);
-  });
-
-  it("an album on the identity drive moves without releasing it", async () => {
-    const [admin] = devices(1);
-    const own = await admin.drives.openOwn();
-    await own.put("/photos/a.jpg", Buffer.from("photo-a"));
-    let released = 0;
-    const counting: DriveStore = {
-      ...admin.drives,
-      release: async (d) => {
-        if (d.key === own.key) released++;
-        return admin.drives.release(d);
-      },
-    };
-    const [err, rotated] = await rotateAlbum(
-      { ...ports(admin), drives: counting },
-      {
-        record: { id: "f1", name: "Trip", shareKey: own.key },
-        ownDrive: own,
-        device: async () => device,
-        inviteCode: "c",
-        now: 1,
-      },
-    );
-    expect(err, "Trip: rotate: identity-drive album moves").toBeNull();
-    expect(rotated!.shareKey, "Trip: rotate: new key").not.toBe(own.key);
-    expect(released, "Trip: rotate: identity drive stays open").toBe(0);
-  });
-
-  it("a failed copy returns an error, and running it again finishes the move", async () => {
-    const [admin] = devices(1);
-    const old = await oldAlbum(admin);
-    const record = { id: "f1", name: "Trip", shareKey: old.key };
-    const own = await admin.drives.openOwn();
-    let failures = 1;
-    const flaky: DriveStore = {
-      ...admin.drives,
-      openOwn: async (ns) => {
-        const drive = await admin.drives.openOwn(ns);
-        if (ns !== "album/f1") return drive;
-        return {
-          ...drive,
-          key: drive.key,
-          put: async (...args: Parameters<Drive["put"]>) => {
-            if (failures-- > 0) throw new Error("disk full");
-            return drive.put(...args);
-          },
-        } as Drive;
-      },
-    };
-    const first = await rotateAlbum(
-      { ...ports(admin), drives: flaky },
-      { record, ownDrive: own, device: async () => device, inviteCode: "c", now: 1 },
-    );
-    expect(first, "Trip: rotate: failure is returned").toEqual([
-      { kind: "rotate-failed", message: "disk full" },
-      null,
-    ]);
-    expect(record.shareKey, "Trip: rotate: record is untouched").toBe(old.key);
-    const [err, rotated] = await rotateAlbum(ports(admin), {
-      record,
-      ownDrive: own,
-      device: async () => device,
-      inviteCode: "c",
-      now: 2,
-    });
-    expect(err, "Trip: rotate: second run succeeds").toBeNull();
-    const target = await admin.drives.openOwn("album/f1");
-    expect(rotated!.shareKey, "Trip: rotate: same new key").toBe(target.key);
-    expect(
-      Buffer.from((await target.readBytes("/photos/a.jpg")) ?? []).toString(),
-      "Trip: rotate: photo",
-    ).toBe("photo-a");
-  });
-
-  it("an old drive that cannot be opened is an error value", async () => {
-    const [admin] = devices(1);
-    const own = await admin.drives.openOwn();
-    const unreachable: DriveStore = {
-      ...admin.drives,
-      open: async () => [new Error("drive not ready"), null],
-    };
-    const [err, rotated] = await rotateAlbum(
-      { ...ports(admin), drives: unreachable },
-      {
-        record: { id: "f1", name: "Trip", shareKey: "ab".repeat(32) },
-        ownDrive: own,
-        device: async () => device,
-        inviteCode: "c",
-        now: 1,
-      },
-    );
-    expect(err, "Trip: rotate: open failure").toEqual({
-      kind: "rotate-failed",
-      message: "drive not ready",
-    });
-    expect(rotated, "Trip: rotate: nothing returned").toBeNull();
-  });
-});
-
 describe("device record", () => {
-  it("createAlbumDrive and rotateAlbum ask device() for the new drive's own key", async () => {
+  it("createAlbumDrive asks device() for the new drive's own key", async () => {
     const [admin] = devices(1);
     const asked: string[] = [];
     const device = async (key: string) => {
@@ -717,22 +479,7 @@ describe("device record", () => {
       albumKey,
       device,
     });
-    // rotateAlbum moves plain albums only, so the album it moves is plain.
-    const plain = await admin.drives.openOwn("folder/plain");
-    const [, rotated] = await rotateAlbum(
-      { drives: admin.drives, log: admin.log, openTimeoutMs: 500 },
-      {
-        record: { id: "f1", name: "Trip", shareKey: plain.key },
-        ownDrive: await admin.drives.openOwn(),
-        device,
-        inviteCode: "c",
-        now: 1,
-      },
-    );
-    expect(asked, "Trip: create then rotate: device() gets each new drive's key").toEqual([
-      drive!.key,
-      rotated!.shareKey,
-    ]);
+    expect(asked).toEqual([drive!.key]);
   });
 
   it("only the Admin's album names who left, and only when someone did", () => {

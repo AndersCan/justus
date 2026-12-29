@@ -13,7 +13,7 @@ import type { RegistryFile, ViewersFile } from "../membership/records.ts";
 import type { RespondOptions, RespondPorts } from "./respond.ts";
 import { DRIVE_PATH_REMOVED } from "../albums/removed-people.ts";
 import { PhotoError } from "../photo-error.ts";
-import { respond } from "./respond.ts";
+import { finishAccept, respond } from "./respond.ts";
 
 /** An Admin's Yes or No from a Collaborator-to-be on an album with a live invite link. */
 const base: RespondOptions = {
@@ -365,7 +365,7 @@ describe("respond", () => {
       ]);
     });
 
-    it("seats a Collaborator for a plain request with no identity, forgetting no one when the drive gives none", async () => {
+    it("seats a Collaborator for a plain request this phone did not see before, by the identity it was found under", async () => {
       const { world, ports } = await fakePorts();
       world.found = [
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
@@ -380,29 +380,6 @@ describe("respond", () => {
         "readRegistry",
         "seatFor:none",
         `loadMemberDrive:${KEY}:Nils`,
-        "forgetFormer:none",
-        `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
-      ]);
-    });
-
-    it("reads the identity from the new Collaborator's drive when the phone learned none", async () => {
-      const { world, ports } = await fakePorts();
-      world.found = [
-        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
-      ];
-      world.memberDrive = ports.folderDrive;
-      world.driveIdentity = DRIVE_IDENTITY;
-      const result = await respond(ports, {
-        ...base,
-        askedBy: DRIVE_IDENTITY,
-      });
-      expect(result).toEqual(ok({ ok: true }));
-      expect(world.calls).toEqual([
-        "readRequests",
-        "readRegistry",
-        "seatFor:none",
-        `loadMemberDrive:${KEY}:Nils`,
-        "identityOfDrive",
         `forgetFormer:${DRIVE_IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
       ]);
@@ -457,7 +434,38 @@ describe("respond", () => {
     });
   });
 
-  describe("start in the admission machine", () => {
+  describe("whose drive it is", () => {
+    it("refuses a Yes to a request nobody is known to have made, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      const result = await respond(ports, { ...base, askedBy: undefined });
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("refuses a Yes to an ask that names a drive of another album, writing nothing", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+      world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+      world.isOfAnotherAlbum = true;
+      const refused = err(PhotoError.INVALID_KEY, "The request names a drive of another album");
+      expect(await respond(ports, { ...base, askedBy: IDENTITY })).toEqual(refused);
+      const seat = { key: KEY, role: "member" } as const;
+      expect(await finishAccept(ports, { identity: IDENTITY, seat })).toEqual(refused);
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("takes a No to an ask that names a drive of another album", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+      world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+      world.isOfAnotherAlbum = true;
+      const result = await respond(ports, { ...base, askedBy: IDENTITY, approve: false });
+      expect(result).toEqual(ok({ ok: true }));
+      expect(world.calls).toContain(`recordAnswer:${IDENTITY}:declined`);
+    });
+  });
+
+  describe("where the requester stands", () => {
     it("answers a Yes for a key both listed and in the removed note as ALREADY_ENROLLED, since listed comes first", async () => {
       const { world, ports } = await fakePorts();
       world.registry = enrolledMember(KEY);

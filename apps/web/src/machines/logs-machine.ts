@@ -1,13 +1,10 @@
-import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
-import type { LogEntry, LogLevel } from "@justus/core";
-import { LOG_LEVELS } from "@justus/core";
+import { Actor, event, machine, state } from "@mantaq/core";
+import type { LogEntry } from "@justus/core";
 
-/** The live log tail: what was fetched and which filters are on. */
+/** The live log tail: what was fetched and how it is shown. */
 
 export type LogsContext = {
   entries: LogEntry[];
-  level: LogLevel | "all";
-  sources: string[];
   paused: boolean;
   /** Lines without plain words are shown too. */
   technical: boolean;
@@ -24,10 +21,6 @@ const loadingStarted = event("LOGS_FETCH_STARTED")();
 const loaded = event("LOGS_FETCHED")<{ entries: LogEntry[]; at: number }>();
 /** A fetch failed. */
 const loadFailed = event("LOAD_FAILED")<{ message: string }>();
-/** The minimum severity was changed. */
-const levelChosen = event("LEVEL_CHOSEN")<{ level: LogLevel | "all" }>();
-/** A source was switched on or off. */
-const sourceToggled = event("SOURCE_TOGGLED")<{ source: string }>();
 /** Live updates were paused or resumed. */
 const paused = event("PAUSED")<{ paused: boolean }>();
 /** The lines without plain words were shown or hidden. */
@@ -40,7 +33,7 @@ const downloadStarted = event("DOWNLOAD_STARTED")();
 /** The download is done, or failed. */
 const downloadEnded = event("DOWNLOAD_ENDED")();
 
-/** The tail is shown and can be filtered at any time. */
+/** The tail is shown. */
 const holdingLogs = state("holdingLogs")();
 
 export const logsMachine = machine("logs", {
@@ -50,8 +43,6 @@ export const logsMachine = machine("logs", {
         loadingStarted,
         loaded,
         loadFailed,
-        levelChosen,
-        sourceToggled,
         paused,
         technicalToggled,
         cleared,
@@ -64,8 +55,6 @@ export const logsMachine = machine("logs", {
       initial: holdingLogs,
       context: {
         entries: [],
-        level: "all",
-        sources: [],
         paused: false,
         technical: false,
         error: undefined,
@@ -100,25 +89,6 @@ export const logsMachine = machine("logs", {
           .on(loadFailed, {
             handler: (e, opts) => {
               opts.context.set({ ...opts.context.get(), loading: false, error: e.payload.message });
-              return {};
-            },
-          })
-          /** The severity filter changes. */
-          .on(levelChosen, {
-            handler: (e, opts) => {
-              opts.context.set({ ...opts.context.get(), level: e.payload.level });
-              return {};
-            },
-          })
-          /** A source filter is added or removed. */
-          .on(sourceToggled, {
-            handler: (e, opts) => {
-              const c = opts.context.get();
-              const { source } = e.payload;
-              const next = c.sources.includes(source)
-                ? c.sources.filter((s) => s !== source)
-                : [...c.sources, source];
-              opts.context.set({ ...c, sources: next });
               return {};
             },
           })
@@ -169,45 +139,12 @@ export const logsEvents = {
   loadingStarted,
   loaded,
   loadFailed,
-  levelChosen,
-  sourceToggled,
   paused,
   technicalToggled,
   cleared,
   downloadStarted,
   downloadEnded,
 };
-
-/** Origin sources present in the entries (backend / web / …). */
-export function collectSources(entries: LogEntry[]): string[] {
-  const set = new Set<string>();
-  for (const e of entries) set.add(e.source);
-  return [...set].sort();
-}
-
-/** Filter by minimum severity + selected sources. Empty source set = all sources. */
-export function filterLogEntries(
-  entries: LogEntry[],
-  level: LogLevel | "all",
-  sources: ReadonlySet<string>,
-): LogEntry[] {
-  const min = level === "all" ? -1 : LOG_LEVELS.indexOf(level);
-  return entries.filter((e) => {
-    if (min >= 0 && LOG_LEVELS.indexOf(e.level) < min) return false;
-    if (sources.size > 0 && !sources.has(e.source)) return false;
-    return true;
-  });
-}
-
-/** The entries that pass the current filters. */
-export function visibleEntries(s: Snapshot<LogsContext>): LogEntry[] {
-  return filterLogEntries(s.context.entries, s.context.level, new Set(s.context.sources));
-}
-
-/** The sources to offer as filters. */
-export function availableSources(s: Snapshot<LogsContext>): string[] {
-  return collectSources(s.context.entries);
-}
 
 /** One log line's identity: its sequence number and time, both set once by the backend. */
 export function logKey(e: LogEntry): string {

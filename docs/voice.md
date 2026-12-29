@@ -74,7 +74,7 @@ The same moment always gets the same words:
 - The message with an invite link ends "so I can let you in". It is the only text that says "let in"; everywhere else the Admin accepts.
 - Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
 - Failure: "Couldn't delete the photo. Try again." A video that did not go in: "Not added.", then the reason, then what to do.
-- Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.
+- Way out: **Keep** when the other button destroys something, **Cancel** in a form and where nothing is kept ("Block Ben?", "Turn off this link?"), **Close** on a sheet that only shows.
 - Coming back after leaving: "To come back you need an invite link from Ada." The link from before still works. After being removed: "a new invite link".
 - Copies outside the app: "Copies saved outside Justus stay."
 

@@ -17,7 +17,6 @@ async function after(...news: News[]) {
   return { name, isGiven: isGivenAlbum(name) };
 }
 
-const asks: News = { type: "askRead" };
 const accepted: News = { type: "acceptStarted", payload: SEAT };
 const seated: News = { type: "seated" };
 const removeTapped: News = { type: "removeStarted" };
@@ -28,14 +27,10 @@ function note(says: "in" | "out", options: { counter: number }): News {
   return { type: "noteHeard", payload: { says, counter: options.counter } };
 }
 
-const letIn = [asks, accepted, note("in", { counter: 1 }), seated];
+const letIn = [accepted, note("in", { counter: 1 }), seated];
 
-test("Ana asks, and gets no photo before Nils answers", async () => {
-  expect(await after(asks)).toEqual({ name: "asked", isGiven: false });
-});
-
-test("Nils says no to Ana", async () => {
-  expect(await after(asks, { type: "askGone" })).toEqual({ name: "unknown", isGiven: false });
+test("Ana asked, and gets no photo before Nils answers", async () => {
+  expect(await after()).toEqual({ name: "unknown", isGiven: false });
 });
 
 test("Nils lets Ana in", async () => {
@@ -44,7 +39,7 @@ test("Nils lets Ana in", async () => {
 
 test("Nils's yes to Ana cannot be written, so she waits again", async () => {
   const couldNotWrite: News = { type: "seatFailed" };
-  expect(await after(asks, accepted, couldNotWrite)).toEqual({ name: "asked", isGiven: false });
+  expect(await after(accepted, couldNotWrite)).toEqual({ name: "unknown", isGiven: false });
 });
 
 test("Nils removes Ana, and she gets nothing from the tap on", async () => {
@@ -66,7 +61,7 @@ test("Nils's Remove of Ana cannot be written, so she stays", async () => {
 
 test("Nils lets Ana in again after a Remove", async () => {
   const removed = [removeTapped, note("out", { counter: 2 })];
-  const back = [asks, accepted, note("in", { counter: 3 }), seated];
+  const back = [accepted, note("in", { counter: 3 }), seated];
   expect(await after(...letIn, ...removed, ...back)).toEqual({ name: "inAlbum", isGiven: true });
 });
 

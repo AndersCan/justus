@@ -8,7 +8,7 @@ import {
   type FakeWorldOptions,
 } from "../fakes/fake-world.ts";
 import type { DriveScan } from "../../src/gallery-order.ts";
-import { addPhoto, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
+import { addPhoto, asItIsHere, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
 
 /**
  * The drive, but `readSmall` of `paths` never answers, as when no peer serves them. Like the real
@@ -236,6 +236,194 @@ describe("listGallery", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  /** A list that brings a photo every 2 s, as from a slow disk. */
+  function slowDrive(drive: Drive, options: { photos: number }): Drive {
+    return {
+      ...drive,
+      async *list(dir, listOptions) {
+        for await (const entry of drive.list(dir, listOptions)) {
+          for (let n = 0; n < options.photos; n++) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 2_000));
+            yield { ...entry, path: `/photos/p${n}.jpg` };
+          }
+        }
+      },
+    };
+  }
+
+  describe("a list that comes late", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    interface SlowAlbumOptions {
+      asItIs: true;
+    }
+
+    async function slowAlbum(options?: SlowAlbumOptions) {
+      const [a] = devices(1);
+      const da = await a.drives.openOwn("a");
+      await photoAt(da, { id: "p", addedAt: 1000 });
+      const lastEntries = new Map<string, DriveScan["entries"]>();
+      const onLate = vi.fn();
+      /** Lists `photos` photos, one every 2 s, and answers with what is shown after 3 s. */
+      async function shown(photos: number) {
+        const slow = slowDrive(da, { photos });
+        const sources = [{ key: da.key, drive: options?.asItIs ? asItIsHere(slow) : slow }];
+        const listOptions = {
+          removedFrom: da,
+          memberName: () => "X",
+          log: a.log,
+          lastEntries,
+          onLate,
+        };
+        const pending = listGallery(sources, listOptions);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const { photos: listed, complete, unread } = await pending;
+        return { count: listed.length, complete, unread: unread.length };
+      }
+      return { shown, onLate, drive: da };
+    }
+
+    it("is shown the next time, as a whole one, and told of once", async () => {
+      const { shown, onLate } = await slowAlbum();
+      expect(await shown(10)).toEqual({ count: 0, complete: false, unread: 1 });
+      expect(onLate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(1);
+      // The same photos again: whoever lists when told would never end.
+      expect(await shown(10)).toEqual({ count: 10, complete: true, unread: 0 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(1);
+    });
+
+    it("is no whole one any more once the drive has a newer photo", async () => {
+      const { shown, drive } = await slowAlbum();
+      await shown(10);
+      await vi.advanceTimersByTimeAsync(17_000);
+      await photoAt(drive, { id: "q", addedAt: 2000 });
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+    });
+
+    it("is no whole one when a photo came while it was read", async () => {
+      const { shown, drive } = await slowAlbum();
+      await shown(10);
+      await photoAt(drive, { id: "q", addedAt: 2000 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+    });
+
+    it("is told of when it has the same photos, but the one shown was outdated", async () => {
+      const { shown, onLate, drive } = await slowAlbum();
+      await shown(10);
+      await vi.advanceTimersByTimeAsync(17_000);
+      await drive.put("/device.json", Buffer.from("{}"));
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect(await shown(10)).toEqual({ count: 10, complete: true, unread: 0 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+    });
+
+    it("of a drive as it is here never counts as whole, as it can be of an older version", async () => {
+      const { shown } = await slowAlbum({ asItIs: true });
+      await shown(10);
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+    });
+
+    it("is not dropped for one that was begun before it and also came late", async () => {
+      const { shown, onLate } = await slowAlbum();
+      await shown(10);
+      // A photo was added while the first list still ran.
+      await shown(11);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect(await shown(11)).toEqual({ count: 11, complete: true, unread: 0 });
+    });
+
+    it("does not replace one that was begun after it", async () => {
+      const { shown, onLate } = await slowAlbum();
+      await shown(10);
+      await shown(3);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect((await shown(3)).count).toBe(3);
+    });
+  });
+
+  it("keeps the whole list when an older part of it is read later", async () => {
+    const [a, b] = devices(2);
+    const da = await a.drives.openOwn("a");
+    const db = await b.drives.openOwn("b");
+    await photoAt(db, { id: "p1", addedAt: 1000 });
+    const lastEntries = new Map<string, DriveScan["entries"]>();
+    const lastPart = new Map<string, DriveScan["entries"]>();
+    const part = Promise.withResolvers<void>();
+    const filling: Drive = {
+      ...db,
+      async *list(_dir, options) {
+        if (!options?.older) throw new Error("BLOCK_NOT_AVAILABLE");
+        await part.promise;
+      },
+    };
+    async function shown(drive: Drive) {
+      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, lastPart };
+      const { photos } = await listGallery([{ key: db.key, drive }], options);
+      return photos.map(({ id }) => id);
+    }
+
+    const early = shown(filling);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await shown(db)).toEqual(["p1"]);
+    part.resolve();
+    expect(await early).toEqual(["p1"]);
+    expect(lastPart.size).toBe(0);
+  });
+
+  it("shows more of a drive while the rest of its list comes, and keeps that when a look takes too long", async () => {
+    const [a, b] = devices(2);
+    const da = await a.drives.openOwn("a");
+    const db = await b.drives.openOwn("b");
+    const lastEntries = new Map<string, DriveScan["entries"]>();
+    const lastPart = new Map<string, DriveScan["entries"]>();
+    let older: "here" | "never comes" = "here";
+    const filling: Drive = {
+      ...db,
+      async *list(dir, options) {
+        if (!options?.older) throw new Error("BLOCK_NOT_AVAILABLE");
+        if (older === "never comes") await new Promise<never>(() => {});
+        yield* db.list(dir);
+      },
+    };
+    async function shown(drive: Drive) {
+      const sources = [
+        { key: da.key, drive: da },
+        { key: db.key, drive },
+      ];
+      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, lastPart };
+      const { photos, unread } = await listGallery(sources, options);
+      return { ids: photos.map(({ id }) => id).toSorted(), unread: unread.length };
+    }
+
+    await photoAt(db, { id: "p1", addedAt: 1000 });
+    expect(await shown(db)).toEqual({ ids: ["p1"], unread: 0 });
+    await photoAt(db, { id: "p2", addedAt: 2000 });
+    expect(await shown(filling)).toEqual({ ids: ["p1", "p2"], unread: 1 });
+    vi.useFakeTimers();
+    try {
+      older = "never comes";
+      const pending = shown(filling);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await pending).toEqual({ ids: ["p1", "p2"], unread: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+    await photoAt(db, { id: "p3", addedAt: 3000 });
+    expect(await shown(db)).toEqual({ ids: ["p1", "p2", "p3"], unread: 0 });
+    expect(lastPart.size).toBe(0);
   });
 
   for (const how of ["fails", "never answers"] as const) {

@@ -844,12 +844,6 @@ describe("pendingJoinRequests after a decline", () => {
       }
       expect(listed({ requestedAt: REMOVED_AT })).toEqual([]);
     });
-
-    it("judges a person of unknown identity by their drive key", () => {
-      const unknown = { removals: undefined, unknownRemovals: { [key]: removal } };
-      expect(listed({ linkEnd: OLD_LINK.to }, unknown)).toEqual([]);
-      expect(listed({ linkEnd: NEW_LINK.to }, unknown)[0]?.removedEarlier).toEqual(removal);
-    });
   });
 
   it("lists a newer ask, hides the answered one, an unknown time and an accepted one", () => {

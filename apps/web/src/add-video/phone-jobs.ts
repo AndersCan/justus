@@ -5,6 +5,7 @@ import {
   type ShrinkVideoResult,
   type VideoIdArgs,
 } from "@justus/core";
+import { codeOf } from "../machines/actor-utils";
 
 /** A failed call as far as this file reads it. */
 export interface CallError {
@@ -54,7 +55,7 @@ export function createPhoneJobs(calls: PhoneCalls) {
         }
         const code = codeOf(failure);
         if (code !== ErrorCode.TRANSPORT_ERROR) {
-          return { error: "failed", detail: code };
+          return { error: "failed", detail: code || "no answer" };
         }
         await calls.wait(TRY_AGAIN_MS);
       }
@@ -69,8 +70,4 @@ export function createPhoneJobs(calls: PhoneCalls) {
       await stopped;
     },
   };
-}
-
-export function codeOf(failure: Either<CallError, unknown>[0]): string {
-  return failure?.code ?? "no answer";
 }

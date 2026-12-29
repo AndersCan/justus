@@ -491,7 +491,7 @@ describe("the app is closed while videos are added", () => {
 });
 
 /** Brings video a to each state in which it is still being added. */
-const states = ["shrinking", "saving", "restarting"] as const;
+const states = ["shrinking", "saving", "switched"] as const;
 async function bringTo(state: (typeof states)[number]) {
   const fake = fakeAddVideo();
   await fake.pick("home", [phoneClip("a"), phoneClip("b")]);
@@ -499,11 +499,11 @@ async function bringTo(state: (typeof states)[number]) {
     fake.lastShrink().answer(madeCopy("a"));
     await settle();
   }
-  if (state === "restarting") {
+  if (state === "switched") {
     fake.addVideo.chooseQuality({ id: "a", quality: "high" });
     await settle();
   }
-  expect(fake.lines()).toEqual([`a ${state}`, "b waiting"]);
+  expect(fake.lines()).toEqual([`a ${state === "switched" ? "checking" : state}`, "b waiting"]);
   return fake;
 }
 
@@ -513,7 +513,7 @@ describe("High", () => {
     const first = fake.lastShrink();
     fake.addVideo.chooseQuality({ id: "a", quality: "high" });
     await settle();
-    expect(fake.lines()).toEqual(["a restarting", "b waiting"]);
+    expect(fake.lines()).toEqual(["a checking", "b waiting"]);
     first.answer({ error: "cancelled" });
     await settle();
     await fake.finishOne();
@@ -535,6 +535,19 @@ describe("High", () => {
     expect(fake.events.slice(2)).toEqual(["remove entry-a from home", "shrink a 1080"]);
   });
 
+  test("the album's list still shows the entry that was taken out: High starts all the same", async () => {
+    const held: string[] = [];
+    const fake = fakeAddVideo({ held });
+    await fake.pick("home", [phoneClip("a")]);
+    fake.lastShrink().answer(madeCopy("a"));
+    await settle();
+    fake.addVideo.chooseQuality({ id: "a", quality: "high" });
+    held.push("home/sha-a");
+    fake.lastSave().answer({ id: "entry-a" });
+    await settle();
+    expect(fake.lines()).toEqual(["a shrinking"]);
+  });
+
   test("pressed while it waits, the video is made in High when its turn comes; after the end nothing changes", async () => {
     const fake = await bringTo("shrinking");
     fake.addVideo.chooseQuality({ id: "b", quality: "high" });
@@ -547,8 +560,8 @@ describe("High", () => {
     ]);
   });
 
-  test("back to the default while it restarts", async () => {
-    const fake = await bringTo("restarting");
+  test("back to the default before it starts again", async () => {
+    const fake = await bringTo("switched");
     fake.addVideo.chooseQuality({ id: "a", quality: "default" });
     fake.lastShrink().answer({ error: "cancelled" });
     await settle();

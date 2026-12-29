@@ -2,11 +2,17 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 
-const hoisted = vi.hoisted(() => ({ createFolder: vi.fn(), offerAlbum: vi.fn() }));
+const hoisted = vi.hoisted(() => ({
+  createFolder: vi.fn(),
+  offerAlbum: vi.fn(),
+  list: vi.fn(),
+  folders: vi.fn(),
+}));
 vi.mock("../gateway", () => ({ gateway: hoisted }));
 
 import { albumFromAlbum, albumFromAlbumActor } from "../machines/sharing/album-from-album";
 import { albumFromAlbumSheetView, peopleToAsk } from "./album-from-album-sheet";
+import { galleryView } from "./gallery";
 import type { Person } from "../utils/people";
 
 function person(overrides: Partial<Person>): Person {
@@ -52,8 +58,17 @@ test("Create makes the album with the typed name and asks only the ticked people
   if (name) name.value = " Hytta 2027 ";
   host.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await albumFromAlbumActor.settled();
-  expect(hoisted.createFolder).toHaveBeenCalledWith("Hytta 2027");
+  expect(hoisted.createFolder).toHaveBeenCalledWith("Hytta 2027", "originals");
   expect(hoisted.offerAlbum.mock.calls).toEqual([["new", "ben", "reader"]]);
   expect(location.pathname).toBe("/albums/new");
   expect(host.querySelector("dialog")).toBeNull();
+});
+
+test("on the album's page the sheet stands outside the column, whose gaps would push it down", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  render(galleryView({ kind: "album", id: "trip" }), host);
+  albumFromAlbum.start({ name: "Hytta", people: [] });
+  await vi.waitFor(() => expect(host.querySelector("[data-new-album-name]")).not.toBeNull());
+  expect(host.querySelector("dialog")?.closest(".space-y-5")).toBeNull();
 });

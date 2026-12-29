@@ -11,6 +11,9 @@ const CODE = {
   endsAt: Date.UTC(2027, 0, 27, 12, 15),
 };
 
+const NEEDS_SCREEN =
+  "To get the albums on a new phone or to start over, open Justus here. That needs a screen.";
+
 interface AlbumFacts extends Partial<SavedAlbum> {
   name: string;
 }
@@ -43,6 +46,7 @@ function setUp(options: SetUp = {}) {
   const ports: CommandPorts = {
     version: "2.0.0",
     hasWindow,
+    folder: "/home/ada/justus",
     computers: () =>
       Promise.resolve({
         read: () => summary,
@@ -96,6 +100,7 @@ test("status says whose computer it is and what is left to save", async () => {
     "2 albums, 121 photos.",
     "3 photos left to save.",
     "2 deleted photos, each kept here for 30 days after it was deleted.",
+    NEEDS_SCREEN,
   ]);
 });
 
@@ -106,6 +111,7 @@ test("status says when everything is saved, and when the computer is full", asyn
     "Anders's phone isn't connected.",
     "1 album, 1 photo.",
     "Had everything when last connected.",
+    NEEDS_SCREEN,
   ]);
 
   const albums = [
@@ -118,6 +124,7 @@ test("status says when everything is saved, and when the computer is full", asyn
     "1 photo left to save.",
     "1 album left to save.",
     "This computer is full. Free up space to save the rest.",
+    NEEDS_SCREEN,
   ]);
 });
 
@@ -159,6 +166,7 @@ test("status as JSON is one line with the same facts", async () => {
     photos: 121,
     photosLeft: 3,
     albumsLeft: 1,
+    originalsNotKept: 0,
     deletedPhotos: 0,
     full: false,
     freeBytes: 1000,
@@ -285,13 +293,30 @@ test("the code ends when nobody waits any more, but not a newer one", async () =
   expect(justus.summary().code).toBeDefined();
 });
 
+test("without a window, pair on somebody's computer says what needs a screen, and what to do without", async () => {
+  const justus = setUp({ summary: { owner: ANDERS }, hasWindow: false });
+  expect(await justus.ask("pair")).toBe(1);
+  expect(justus.said.slice(3)).toEqual([
+    "",
+    "To get the albums on a new phone, choose Show code there. A computer",
+    "without a screen can't show that code: connect a screen first.",
+    "",
+    "To start over without a screen, stop Justus and delete this folder:",
+    "/home/ada/justus",
+    "Photos and videos that are only there are gone for good.",
+  ]);
+  const removed = setUp({ summary: { owner: { ...ANDERS, isShutOut: true } }, hasWindow: false });
+  await removed.ask("pair");
+  expect(removed.said.join(" ")).not.toContain("new phone");
+});
+
 test("pair on somebody's computer shows no code", async () => {
-  const justus = setUp({ summary: { owner: ANDERS } });
+  const justus = setUp({ summary: { owner: ANDERS }, hasWindow: true });
   expect(await justus.ask("pair")).toBe(1);
   expect(justus.said).toEqual([
     "This is Anders's computer. It saves every album Anders is in.",
     "To add it to a phone again, open Justus here and choose",
-    "Settings › Your computers › Start over.",
+    "Settings › Your computers › Delete albums from this computer.",
   ]);
   expect(justus.summary().code).toBeUndefined();
   await justus.ask("pair --json");
@@ -321,7 +346,32 @@ test("a removed computer says what it never got, and one that has it all with it
   const albums = [album({ name: "Trip" })];
   const here = setUp({ albums, summary: { owner: ANDERS }, isPersonConnected: true });
   await here.ask("status");
-  expect(here.said.at(-1)).toBe("Has everything.");
+  expect(here.said.slice(-2)).toEqual(["Has everything.", NEEDS_SCREEN]);
+});
+
+test.each([
+  { notKept: 1, except: "except 1 original" },
+  { notKept: 3, except: "except 3 originals" },
+])("originals it does not fetch again are told: $notKept", async ({ notKept, except }) => {
+  const albums = [album({ name: "Trip", photos: 9, notKept }), album({ name: "Cabin" })];
+  const summary = { owner: ANDERS };
+  const here = setUp({ albums, summary, isPersonConnected: true });
+  await here.ask("status");
+  expect(here.said).toContain(`Has everything ${except}.`);
+  await here.ask("albums");
+  expect(here.said.at(-2)).toBe(`Trip   9 photos  has everything ${except}`);
+  await here.ask("status --json");
+  expect(JSON.parse(here.said.at(-1) ?? "")).toMatchObject({ originalsNotKept: notKept });
+  await here.ask("albums --json");
+  const [trip, cabin] = JSON.parse(here.said.at(-1) ?? "");
+  expect(trip).toMatchObject({ photosLeft: 0, originalsNotKept: notKept });
+  expect(cabin).not.toHaveProperty("originalsNotKept");
+  const away = setUp({ albums, summary });
+  await away.ask("status");
+  expect(away.said).toContain(`Had everything ${except} when last connected.`);
+  const stillSaving = setUp({ albums: [album({ name: "Trip", left: 2, notKept })], summary });
+  await stillSaving.ask("status");
+  expect(stillSaving.said).toContain("2 photos left to save.");
 });
 
 test("a Justus that is stopping says so to the next one", async () => {

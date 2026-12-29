@@ -71,7 +71,7 @@
         },
         {
           "kind": "event",
-          "event": "oneLinkEnded",
+          "event": "linksOff",
           "payload": {}
         },
         {
@@ -129,7 +129,7 @@
         },
         {
           "kind": "event",
-          "event": "oneLinkEnded",
+          "event": "linksOff",
           "payload": {}
         }
       ]
@@ -161,11 +161,8 @@
         },
         {
           "kind": "event",
-          "event": "linkOff",
-          "payload": {
-            "folderId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "code": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-          }
+          "event": "linksOff",
+          "payload": {}
         }
       ]
     },
@@ -266,7 +263,7 @@
         },
         {
           "kind": "event",
-          "event": "oneLinkEnded",
+          "event": "linksOff",
           "payload": {}
         },
         {

@@ -16,13 +16,18 @@ export const MAX_GIVEN_ALBUMS = 1_000;
 /** An album the phone's person left or deleted, until every computer of theirs heard so. */
 export type GoneAlbum = { id: string; shareKey: string; heardBy: readonly string[] };
 
+/** A number for each album, by computer and album id. At most MAX_GIVEN_ALBUMS of each computer. */
+type CountsByComputer = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
 export type GivenAlbums = {
   /** Computer: the newest word of the phone about each album. */
   given: readonly GivenAlbum[];
   /** Phone: albums the computers must still let go. */
   gone: readonly GoneAlbum[];
-  /** Phone: how many photos each computer lacks, by computer and album id. */
-  photosLeft: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Phone: how many photos each computer lacks. */
+  photosLeft: CountsByComputer;
+  /** Phone: how many originals each computer does not fetch again. An album without any is not named. */
+  notKept: CountsByComputer;
   /** Computer: the person's friends, for a new phone when theirs is lost. */
   friends: readonly NamedPerson[];
   /** Phone: friends the person took off their list. */
@@ -33,6 +38,7 @@ export const NO_GIVEN_ALBUMS: GivenAlbums = {
   given: [],
   gone: [],
   photosLeft: {},
+  notKept: {},
   friends: [],
   friendsGone: [],
 };
@@ -62,6 +68,14 @@ export function withoutGiven(albums: GivenAlbums, options: AlbumOptions): GivenA
   return { ...albums, given: albums.given.filter(({ id }) => id !== options.id) };
 }
 
+function withoutAlbum(counts: CountsByComputer, options: AlbumOptions): CountsByComputer {
+  return Object.fromEntries(
+    Object.entries(counts).map(([computer, { [options.id]: _gone, ...others }]) => {
+      return [computer, others];
+    }),
+  );
+}
+
 /** The album is gone from the phone: its computers have to hear so. */
 export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums {
   const { id, shareKey } = options;
@@ -69,11 +83,8 @@ export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums
   return {
     ...albums,
     gone: [...others, { id, shareKey, heardBy: [] }].slice(-MAX_GIVEN_ALBUMS),
-    photosLeft: Object.fromEntries(
-      Object.entries(albums.photosLeft).map(([computer, { [id]: _gone, ...left }]) => {
-        return [computer, left];
-      }),
-    ),
+    photosLeft: withoutAlbum(albums.photosLeft, { id }),
+    notKept: withoutAlbum(albums.notKept, { id }),
   };
 }
 
@@ -106,19 +117,37 @@ export function withGoneHeard(albums: GivenAlbums, options: HeardOptions): Given
   return { ...albums, gone };
 }
 
+interface WithLastOptions {
+  id: string;
+  count: number;
+}
+
+function withLast(
+  counts: Readonly<Record<string, number>>,
+  options: WithLastOptions,
+): Record<string, number> {
+  const last = [options.id, options.count] as const;
+  return Object.fromEntries([...Object.entries(counts), last].slice(-MAX_GIVEN_ALBUMS));
+}
+
 interface CountOptions {
   computer: string;
   id: string;
   photosLeft: number;
+  notKept?: number | undefined;
 }
 
+/** The counts said last stay: a stolen computer can name albums that do not exist. */
 export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbums {
-  const { computer, id, photosLeft } = options;
-  const before = albums.photosLeft[computer] ?? {};
-  if (before[id] === photosLeft) return albums;
+  const { computer, id, photosLeft, notKept } = options;
+  const { [id]: leftBefore, ...left } = albums.photosLeft[computer] ?? {};
+  const { [id]: notKeptBefore, ...others } = albums.notKept[computer] ?? {};
+  if (leftBefore === photosLeft && notKeptBefore === notKept) return albums;
+  const saidNotKept = notKept === undefined ? others : withLast(others, { id, count: notKept });
   return {
     ...albums,
-    photosLeft: { ...albums.photosLeft, [computer]: { ...before, [id]: photosLeft } },
+    photosLeft: { ...albums.photosLeft, [computer]: withLast(left, { id, count: photosLeft }) },
+    notKept: { ...albums.notKept, [computer]: saidNotKept },
   };
 }
 
@@ -176,18 +205,23 @@ function readCounts(value: unknown): Record<string, number> {
   return Object.fromEntries(counts);
 }
 
+function readCountsByComputer(value: Record<string, unknown>): CountsByComputer {
+  return Object.fromEntries(
+    Object.entries(value).map(([computer, counts]) => [computer, readCounts(counts)]),
+  );
+}
+
 /** The saved file; undefined when it has another shape. */
 export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
   if (!isTextJSON(parsed) || parsed.version !== 1) return undefined;
-  const { given, gone, photosLeft } = parsed;
+  const { given, gone, photosLeft, notKept } = parsed;
   if (!Array.isArray(given) || !Array.isArray(gone)) return undefined;
   if (!isTextJSON(photosLeft)) return undefined;
   return {
     given: given.flatMap((each: unknown) => readGivenAlbum(each) ?? []),
     gone: gone.flatMap(readGone),
-    photosLeft: Object.fromEntries(
-      Object.entries(photosLeft).map(([computer, counts]) => [computer, readCounts(counts)]),
-    ),
+    photosLeft: readCountsByComputer(photosLeft),
+    notKept: isTextJSON(notKept) ? readCountsByComputer(notKept) : {},
     friends: readNamedPeople(parsed.friends),
     friendsGone: readIdentities(parsed.friendsGone),
   };

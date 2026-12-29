@@ -1,4 +1,4 @@
-import type { FriendLink } from "@justus/core";
+import { type FriendLink, friendLinkOwnerText } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { kidModeActor } from "../../kid-mode/kid-mode";
@@ -7,7 +7,8 @@ import { gateway } from "../../gateway";
 import { parseComputerLink, parseNewPhoneLink } from "../../utils/computer-link";
 import { parseFriendLink } from "../../utils/friend-link";
 import { toast } from "../../views/toast";
-import { friends } from "../friends-machine";
+import { blocksActor, isBlocked } from "../blocks-machine";
+import { friends, friendsActor } from "../friends-machine";
 import { bringBack } from "../own-computer/new-phones";
 import { addComputer } from "../own-computer/own-computers";
 import { currentPage, open, pathFor } from "../router-machine";
@@ -33,7 +34,54 @@ import {
 } from "./share-friend-link-machine";
 
 export const shareFriendLinkActor = shareFriendLinkMachine.create({});
-export const answerFriendLinkActor = answerFriendLinkMachine.create({});
+export const answerFriendLinkActor = answerFriendLinkMachine.create({
+  port: {
+    acceptLink: (link) => gateway.friends.acceptLink(link),
+    words: (identity) => gateway.friends.words(identity),
+    isFriendsLink,
+    isBlockedPersonsLink,
+  },
+});
+
+async function sha256(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Only a friend this phone finds without an album counts: to the others the link brings that. Nor does one blocked here, whose link says so. */
+async function isFriendsLink(link: FriendLink): Promise<boolean> {
+  const [, met] = await gateway.friends.met();
+  const saved = friendsActor.snapshot().context.friends;
+  const known = (met?.identities ?? []).filter((identity) => {
+    return saved[identity] !== undefined && !isBlocked(blocksActor.snapshot(), identity);
+  });
+  return isMadeByOneOf(known, { link });
+}
+
+/** Under any phone the block covers. A link that starts the app comes before the list is read. */
+async function isBlockedPersonsLink(link: FriendLink): Promise<boolean> {
+  await blocksActor.settled();
+  const { blocked, otherPhones } = blocksActor.snapshot().context;
+  // The other phones of somebody unblocked can still be there.
+  const phones = Object.keys(blocked).flatMap((entry) => [entry, ...(otherPhones[entry] ?? [])]);
+  return isMadeByOneOf(phones, { link });
+}
+
+interface MadeByOptions {
+  link: FriendLink;
+}
+
+/** A link names its maker only by a fingerprint, so each person's has to be tried. */
+async function isMadeByOneOf(
+  identities: readonly string[],
+  options: MadeByOptions,
+): Promise<boolean> {
+  const { secret, owner } = options.link;
+  const made = await Promise.all(
+    identities.map((identity) => sha256(friendLinkOwnerText({ secret, identity }))),
+  );
+  return made.includes(owner);
+}
 
 export const shareFriendLink = {
   open: () => shareFriendLinkActor.send(openFriendLink.create()),
@@ -50,17 +98,38 @@ export const answerFriendLink = {
   takeBack: (secret: string) => answerFriendLinkActor.send(takeBackAccept.create({ secret })),
 };
 
-/** Reads who came by this phone's link, how the accepted links stand, and the friends. At the start, and when the backend says that one of them changed. */
+/** Only the answers to the last read count: an older one can say what changed since. */
+let lastRead = 0;
+
+/** The new friends and accepts that were put away, by identity or secret, oldest first. */
+const putAway: string[] = [];
+
+/**
+ * Reads who came by this phone's link, how the accepted links stand, and the friends. At the start, and when the
+ * backend says that one of them changed.
+ */
 export async function readFriendLinks(): Promise<void> {
-  const [accepts, came, saved] = await Promise.all([
-    gateway.friends.acceptedLinks(),
-    gateway.friends.newcomers(),
-    gateway.friends.list(),
-  ]);
-  // The list first: the sheets name people who are on it by now.
-  if (saved[1]) friends.listRead(saved[1].friends);
-  if (accepts[1]) answerFriendLinkActor.send(acceptsRead.create(accepts[1]));
-  if (came[1]) shareFriendLinkActor.send(newcomersRead.create(came[1]));
+  lastRead += 1;
+  const read = lastRead;
+  const putAwayBefore = putAway.length;
+  const links = Promise.all([gateway.friends.acceptedLinks(), gateway.friends.newcomers()]);
+  /**
+   * The list first: the sheets name people who are on it by now. It doesn't wait for the links, which answer only
+   * once the albums are open: the person can have changed it by then.
+   */
+  const [, saved] = await gateway.friends.list();
+  if (saved && read === lastRead) friends.listRead(saved.friends);
+  const [[, accepts], [, came]] = await links;
+  if (read !== lastRead) return;
+  const gone = new Set(putAway.slice(putAwayBefore));
+  if (accepts) {
+    const accepted = accepts.accepted.filter(({ secret }) => !gone.has(secret));
+    answerFriendLinkActor.send(acceptsRead.create({ accepted }));
+  }
+  if (came) {
+    const newcomers = came.friends.filter(({ identity }) => !gone.has(identity));
+    shareFriendLinkActor.send(newcomersRead.create({ ...came, friends: newcomers }));
+  }
 }
 
 /** Opens a link from outside the app: a friend link, one of a computer, or an invite to an album. */
@@ -75,7 +144,7 @@ export function openLinkFromOutside(text: string): void {
   } else if (computer !== undefined) {
     openBehindSheet("computers");
     addComputer.follow(computer);
-  } else join.openLink(text);
+  } else join.openLinkOnceListed(text);
 }
 
 /** The page the sheet is about shows behind it, unless the person is still being welcomed. */
@@ -99,14 +168,40 @@ async function removeFriendAgain(friend: NewFriend): Promise<void> {
   await readFriendLinks();
 }
 
+interface EndedAccept {
+  secret: string;
+  /** Whom the person stopped waiting for. They have to hear when that was not done: the two can still become friends. */
+  waitedFor?: string | undefined;
+}
+
+async function endAccept(accept: EndedAccept): Promise<void> {
+  const { secret, waitedFor } = accept;
+  const [error] = await gateway.friends.forgetAccept(secret);
+  if (!error || waitedFor === undefined) return;
+  const [, now] = await gateway.friends.acceptedLinks();
+  // An accept that was given up may never have been saved: then nobody is waited for.
+  const isOver = now?.accepted.every((each) => each.secret !== secret) === true;
+  const name = waitedFor || copy("friend_link.who_sent_it");
+  if (!isOver) toast(copy("friend_link.couldn_t_stop_waiting", { name }));
+  await readFriendLinks();
+}
+
 /** Does what the two machines tell the app to do, and shows what came in while the app was closed. */
 export function startFriendLinks(): void {
   onOutput(shareFriendLinkActor, (output) => {
-    if (newcomerSeen.is(output)) void gateway.friends.newcomerSeen(output.payload.identity);
-    if (dropFriend.is(output)) void removeFriendAgain(output.payload);
+    if (newcomerSeen.is(output)) {
+      putAway.push(output.payload.identity);
+      void gateway.friends.newcomerSeen(output.payload.identity);
+    }
+    if (dropFriend.is(output)) {
+      putAway.push(output.payload.identity);
+      void removeFriendAgain(output.payload);
+    }
   });
   onOutput(answerFriendLinkActor, (output) => {
-    if (forgetAccept.is(output)) void gateway.friends.forgetAccept(output.payload.secret);
+    if (!forgetAccept.is(output)) return;
+    putAway.push(output.payload.secret);
+    void endAccept(output.payload);
   });
   // The backend tells nothing about friends while Kid mode is on.
   onOutput(kidModeActor, (output) => {

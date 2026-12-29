@@ -13,7 +13,7 @@ const designs: InspectTarget[] = [
     source: { file: `${root}answer-friend-link-machine.ts`, root },
     payloads: {
       followFriendLink: [{ link }],
-      acceptsRead: (["waiting", "friends", "linkOff"] as const).map((state) => ({
+      acceptsRead: (["waiting", "friends", "linkOff", "blocked"] as const).map((state) => ({
         accepted: [{ ...link, state }],
       })),
     },

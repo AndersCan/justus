@@ -1,4 +1,4 @@
-import type { AskSummary, FolderSummary, JoinRequest } from "@justus/core";
+import type { AskSummary, FolderSummary, JoinRequest, OfferSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
@@ -8,7 +8,7 @@ import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
-import { askRow, joinBox, offerKey, offerRow } from "./albums";
+import { askRow, deadLinkSection, isWaiting, joinBox, offerKey, offerRow } from "./albums";
 import { avatarBadge } from "./avatar";
 import { errorBanner } from "./error-banner";
 import { requestLineText } from "./gallery";
@@ -22,7 +22,9 @@ type FoldersView = ReturnType<typeof foldersViewModel>;
 /** Renders `view` with the number of things waiting for this person: join requests to answer plus friends' invites to join. */
 export function waitingForYou<T>(view: (waiting: number) => T) {
   return watch(requestsActor, (q) =>
-    watch(foldersActor, (f) => view(q.context.requests.length + f.context.offers.length)),
+    watch(foldersActor, (f) =>
+      view(q.context.requests.length + unanswered(f.context.offers).length),
+    ),
   );
 }
 
@@ -65,16 +67,22 @@ interface WaitingSection {
   view: FoldersView;
 }
 
+/** The invites you did not say Join to yet. */
+function unanswered(offers: readonly OfferSummary[]) {
+  return offers.filter(({ asked }) => asked !== true);
+}
+
 /** What only you can answer: friends' invites to join, then who wants to join your albums, oldest first. */
 function waitingSection(options: WaitingSection) {
   const { requests, view } = options;
-  if (requests.length === 0 && view.offers.length === 0) return nothing;
+  const invites = unanswered(view.offers);
+  if (requests.length === 0 && invites.length === 0) return nothing;
   const albums = [...view.folders, ...view.archived];
   const oldestFirst = requests.toSorted((a, b) => a.requestedAt - b.requestedAt);
   return html`<section data-motion-key="section:waiting" aria-labelledby="waiting-for-you">
     <h2 class="ui-label mb-2" id="waiting-for-you">${t("sharing.waiting_for_you")}</h2>
     <ul class="space-y-3">
-      ${repeat(view.offers, offerKey, offerRow)}
+      ${repeat(invites, offerKey, offerRow)}
       ${repeat(oldestFirst, requestKey, (request) => requestItem(request, { albums }))}
     </ul>
   </section>`;
@@ -85,13 +93,18 @@ function openAsks(asks: readonly AskSummary[]) {
   return asks.filter((ask) => ask.status !== "linkOff" || !ask.closed);
 }
 
-/** Every album you want to join that is not yours yet, answered or not. */
-function askedSection(asks: readonly AskSummary[]) {
-  if (asks.length === 0) return nothing;
+interface AskedSectionOptions {
+  offers: readonly OfferSummary[];
+}
+
+/** Every album you want to join whose answer you wait for. */
+function askedSection(asks: readonly AskSummary[], options: AskedSectionOptions) {
+  const invites = options.offers.filter(({ asked }) => asked === true);
+  if (asks.length + invites.length === 0) return nothing;
   return html`<section data-motion-key="section:asked" aria-labelledby="asked-to-join">
     <h2 class="ui-label mb-2" id="asked-to-join">${t("albums.waiting_to_join")}</h2>
     <ul class="space-y-3">
-      ${repeat(asks, (ask) => ask.code, askRow)}
+      ${repeat(invites, offerKey, offerRow)} ${repeat(asks, (ask) => ask.code, askRow)}
     </ul>
   </section>`;
 }
@@ -102,7 +115,7 @@ function inviteRow(album: FolderSummary) {
       class="ui-focus flex min-h-13 items-center gap-3 py-3 text-fg"
       href="/sharing/${encodeURIComponent(album.id)}"
       data-invite-album
-      @click=${people.openToInvite}
+      @click=${people.openInvite}
     >
       <span class="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">${album.name}</span>
       <span class="shrink-0 text-muted" aria-hidden="true">›</span>
@@ -146,6 +159,8 @@ function whoseComputer(owner: ComputerOwner) {
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
+  const waiting = asks.filter(isWaiting);
+  const ended = asks.filter((ask) => !isWaiting(ask));
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),
@@ -154,7 +169,8 @@ function sharingSections(options: WaitingSection) {
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(waiting, view)}
+    ${deadLinkSection(ended)}
     ${inviteSection(view.folders)}
     <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;

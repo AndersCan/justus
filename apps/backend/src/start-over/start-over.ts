@@ -5,15 +5,24 @@
  * in docs/adr/0009-a-person-has-devices.md and docs/adr/0011-a-lost-phone.md.
  */
 import { SHARED_IN_DIR } from "@justus/core";
+import { isUnfinishedMove } from "../albums/unfinished-moves";
+import { isHexKey, isTextJSON } from "../membership/records";
 import type { Files, Paths } from "../ports/files";
 
 /** Its presence asks for it. It goes last, so a start that was cut off is done again. */
 const MARKER = "start-over";
 /** What goes is moved into such a folder first: that is quick, and all of it is done or none is open. */
 const LEFT = "started-over-";
+const LEFT_FOLDER = /^started-over-\d+$/;
 
 /** What Justus writes in its folder. Nothing else there goes: the folder can be one the person chose. */
-const FOLDERS = ["cache", "corestore", "deleted-photos", "profile-pictures", "video-adds"];
+const FOLDERS = ["cache", "corestore"];
+/** The person can have a folder of this name too, so only the files that Justus names so go. */
+const FILES_IN_FOLDER: Record<string, RegExp> = {
+  "deleted-photos": /^[0-9a-f]{32}\.[a-z0-9.]+$/,
+  "profile-pictures": /^(own|[0-9a-f]{64})\.jpg(\.tmp)?$/,
+  "video-adds": /^[0-9a-f]{64}-/,
+};
 const JSON_FILES = [
   "blocked",
   "cleared",
@@ -31,13 +40,33 @@ const JSON_FILES = [
   "helping",
   "justus",
   "new-phones",
+  "no-helper-notice",
   "presence",
   "said-yes",
   "seen",
 ];
 
-/** Named after the version of the app. */
-const CRASH_NOTE = /^convert-crash-.*\.json$/;
+/**
+ * Names that a file of the person can have too, and the field that is in each one Justus writes. The other
+ * names are nobody else's.
+ */
+const FIELD_IN: Record<string, string> = {
+  blocked: "blocked",
+  cleared: "groups",
+  "deleted-photos": "photos",
+  devices: "people",
+  friends: "friends",
+  handoff: "bootstrap",
+  helper: "answeredAt",
+  helping: "admins",
+  seen: "known",
+};
+
+/** Also "justus.json.last", "justus.json.last.tmp" and "justus.json.damaged-1766900000000", which hold album keys too, but no copy a person made. */
+const JSON_FILE = /^([^.]+)\.json(\.last|\.fresh)?(\.tmp|\.damaged-\d+)?$/;
+
+/** Named after the version of the app. Ends in ".tmp" when the app ended while writing it. */
+const CRASH_NOTE = /^convert-crash-.*\.json(\.tmp)?$/;
 
 /** What Justus writes in a phone's cache folder. The app empties the other folders there at each start, and Bare has its own in use. */
 const CACHE_FOLDERS = ["converting", "photos", "saved-logs", "shared-out", "uploads"];
@@ -49,11 +78,33 @@ function isInCache(name: string): boolean {
 
 /** Whether Justus saved this in its folder. The lock, the log and the socket of the running program are not saved for anybody. */
 export function isSaved(name: string): boolean {
-  if (CRASH_NOTE.test(name)) return true;
-  // Also "justus.json.tmp" and "justus.json.damaged-1766900000000".
-  const [file, ending] = name.split(".", 2);
-  if (ending === undefined) return FOLDERS.includes(name);
-  return ending === "json" && file !== undefined && JSON_FILES.includes(file);
+  if (CRASH_NOTE.test(name) || isUnfinishedMove(name)) return true;
+  if (FOLDERS.includes(name)) return true;
+  const file = jsonFileOf(name);
+  return file !== undefined && JSON_FILES.includes(file);
+}
+
+/** "friends" for "friends.json" and for each copy of it. */
+function jsonFileOf(name: string): string | undefined {
+  return JSON_FILE.exec(name)?.[1];
+}
+
+interface WrittenOptions {
+  /** What `jsonFileOf` says. */
+  file: string;
+}
+
+/** Whether Justus can have written this, going by what is in it. */
+function isWrittenByJustus(json: unknown, options: WrittenOptions): boolean {
+  const { file } = options;
+  if (file === "converted") {
+    return Array.isArray(json) && json.every((each) => isTextJSON(each) && "driveKey" in each);
+  }
+  if (file === "presence") {
+    return isTextJSON(json) && !Array.isArray(json) && Object.keys(json).every(isHexKey);
+  }
+  const field = FIELD_IN[file];
+  return field === undefined || (isTextJSON(json) && field in json);
 }
 
 export interface StartOverOptions {
@@ -62,7 +113,13 @@ export interface StartOverOptions {
   cacheDir?: string;
   files: Pick<
     Files,
-    "existsSync" | "mkdirSync" | "readdirSync" | "renameSync" | "rmSync" | "writeFileSync"
+    | "existsSync"
+    | "mkdirSync"
+    | "readFileSync"
+    | "readdirSync"
+    | "renameSync"
+    | "rmSync"
+    | "writeFileSync"
   >;
   paths: Pick<Paths, "join">;
 }
@@ -117,6 +174,27 @@ export function createStartOver(options: StartOverOptions): StartOver {
     for (const name of ours) files.renameSync(paths.join(dir, name), paths.join(left, name));
   }
 
+  /** A file that is damaged counts as Justus's: it can hold names and keys, and a start over must leave none. */
+  function isOurs(name: string): boolean {
+    if (!isSaved(name)) return false;
+    const file = jsonFileOf(name);
+    if (file === undefined) return true;
+    let json: unknown;
+    try {
+      json = JSON.parse(String(files.readFileSync(paths.join(storageDir, name), "utf8")));
+    } catch {
+      return true;
+    }
+    return isWrittenByJustus(json, { file });
+  }
+
+  function putFilesAway(folder: string): void {
+    const names = FILES_IN_FOLDER[folder];
+    if (names === undefined) return;
+    const dir = paths.join(storageDir, folder);
+    putAway(dir, { into: storageDir, isOurs: (name) => names.test(name) });
+  }
+
   function putCacheAway(dir: string): void {
     putAway(dir, { into: dir, isOurs: isInCache });
     // The app made this folder for photos shared to Justus, and can be writing one with a dot in front.
@@ -134,13 +212,14 @@ export function createStartOver(options: StartOverOptions): StartOver {
     },
     finish() {
       if (!isAsked()) return;
-      putAway(storageDir, { into: storageDir, isOurs: isSaved });
+      putAway(storageDir, { into: storageDir, isOurs });
+      for (const folder of Object.keys(FILES_IN_FOLDER)) putFilesAway(folder);
       if (cacheDir !== undefined) putCacheAway(cacheDir);
       files.rmSync(marker, { force: true });
     },
     clearLeft() {
       for (const dir of cacheDir === undefined ? [storageDir] : [storageDir, cacheDir]) {
-        for (const name of namesIn(dir).filter((each) => each.startsWith(LEFT))) {
+        for (const name of namesIn(dir).filter((each) => LEFT_FOLDER.test(each))) {
           files.rmSync(paths.join(dir, name), { recursive: true, force: true });
         }
       }

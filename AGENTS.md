@@ -10,6 +10,17 @@ Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.de
 
 `vp <name>` runs a built-in command. `vp run <name>` runs a `package.json` script or a `vite.config.ts` task. Scripts cannot overwrite built-ins, so `vp dev` and `vp run dev` may do different things. Check `package.json` and `vite.config.ts` first, and run `vp run <name>` when the project defines a script or task with that name.
 
+## Running Scripts
+
+Run TypeScript and JavaScript files with `vpx <file>`, for example `vpx ./scripts/seed.ts --dry-run`. It handles enums, decorators, JSX, and tsconfig `paths`, so do not add `tsx` or `ts-node` to run scripts. `vpx --watch <file>` reruns the file when a file it uses changes, in place of `tsx watch`. `vp node <file>` runs plain Node.js.
+
+## Tool Versions
+
+Run `vp toolchain` to show versions and relationships in the active Vite+
+release. Add a tool name to select part of the graph. For example, run
+`vp toolchain vite`. Use `--global` to ignore the local `vite-plus` package. Use
+`vp why <package>` to show the package-manager dependency graph.
+
 ## Review Checklist
 
 - [ ] Run `vp install` after pulling remote changes and before getting started.
@@ -116,7 +127,7 @@ Both `store:*` commands run design's `npm run store`. They need design cloned at
 - **UnoCSS only scans what `uno.config.ts` includes.** lit-html lives in `.ts`;
   keep the pipeline `include` covering it and keep `import "uno.css"` in `main.ts`.
 - **mantaq `send()` is a no-op after `__error`.** Distinguish a dead machine
-  (offer Reload) from a failed one (offer Retry). Effects must `return runInvoke(...)`.
+  (offer Reload) from a failed one (offer Retry). Effects must `return askBackend(...)`.
 - **Worklet boot must not await swarm/DHT before `runtime.start()`.** Joins are
   fire-and-forget. Give spool/network invokes explicit timeouts.
 - **A shape change ripples.** When a shared type or push payload changes, grep
@@ -167,7 +178,6 @@ span carrying `data-copy-id`) or `copy("id", params)` (a string, for toasts,
 aria-labels, titles). New text is added as `status: "draft"`. Set `approved`
 once someone who did not write it has read it against `docs/voice.md` and checked it is true in every
 state the code shows it in. Do not ask the owner about wording. Dev builds underline draft text (`data-copy-draft`).
-`pnpm dev:copy` turns on edit mode: Alt+E, click a sentence, type, Enter saves to `.copy-edits.json`. `pnpm copy:pr` opens one approval PR from those edits (an edit the owner makes there is approved as typed).
 Placeholders: `{name}`, and `{n?one:other}` for plurals. `copy/catalogue.test.ts`
 fails on a literal English sentence in views, machines or utils, an unknown id,
 an unused id, or params that do not match the text.

@@ -122,3 +122,23 @@ test("sends a live link again: the main button shares the newest link, and its r
   const textBox = (await row.locator("span").first().boundingBox())!;
   expect(textBox.width).toBeGreaterThanOrEqual(160);
 });
+
+test("on a phone, the toast after Copy stands clear of the invite sheet", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/albums");
+  await page.locator("[data-album-card]").first().click();
+  await openPeople(page);
+  await openInviteSheet(page);
+  await page.locator("[data-send-link] button").first().click();
+  const toast = page.locator(".justus-toast");
+  await expect(toast).toHaveText(copyText("invite.invite_link_copied"));
+  const toastBox = await toast.boundingBox();
+  const sheetBox = await page.locator("dialog[open] .ui-sheet").boundingBox();
+  expect(toastBox).not.toBeNull();
+  expect(sheetBox).not.toBeNull();
+  expect((toastBox?.y ?? 0) + (toastBox?.height ?? 0)).toBeLessThanOrEqual(sheetBox?.y ?? 0);
+});

@@ -19,7 +19,7 @@ vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders, foldersActor } from "../machines/folders-machine";
 import { photoAddActor } from "../machines/photo-add-machine";
-import { prefs } from "../machines/prefs-machine";
+import { newAlbumKind } from "../machines/new-album-kind-machine";
 import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { onlyOnPhone } from "../utils/holders";
 import { leaveDetail } from "./album-menu";
@@ -64,28 +64,58 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  prefs.switchOriginals(false);
+  newAlbumKind.forget();
   Reflect.deleteProperty(window, "BareShell");
   document.body.replaceChildren();
   localStorage.clear();
   vi.clearAllMocks();
 });
 
-test("a new album asks what it holds only when the switch is on", async () => {
-  void startAlbum("Create", { mayHoldOriginals: true });
-  expect(document.querySelector("[data-album-kinds]")).toBeNull();
-  document.body.replaceChildren();
-  prefs.switchOriginals(true);
-  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
-  const starting = startAlbum("Create", { mayHoldOriginals: true });
-  const choices = document.querySelectorAll<HTMLElement>("[data-album-kinds] [role=radio]");
-  choices[1].click();
-  expect(choices[1].getAttribute("aria-checked")).toBe("true");
+function kindCards() {
+  return [...document.querySelectorAll<HTMLElement>("[data-album-kinds] [role=radio]")];
+}
+
+function createTrip() {
   const field = document.querySelector("input");
   if (field) field.value = "Trip";
   document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+}
+
+test("a new album holds originals, unless the person picks smaller copies", async () => {
+  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
+  const first = startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  createTrip();
+  await first;
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip", "originals");
+  const second = startAlbum("Create", { mayHoldOriginals: true });
+  kindCards()[1]?.click();
+  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  createTrip();
+  await second;
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip");
+  void startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards()[0]?.getAttribute("aria-checked")).toBe("true");
+});
+
+test("an album that could not be made is tried again with the kind that was picked", async () => {
+  hoisted.createFolder.mockResolvedValueOnce([new Error("disk full"), null]);
+  const first = startAlbum("Create", { mayHoldOriginals: true });
+  kindCards()[1]?.click();
+  createTrip();
+  expect(await first).toBeNull();
+  void startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards()[1]?.getAttribute("aria-checked")).toBe("true");
+  document.querySelector<HTMLElement>("[data-dismiss]")?.click();
+});
+
+test("an album made for photos that are copies already is not asked about, and holds copies", async () => {
+  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
+  const starting = startAlbum("Create");
+  expect(kindCards()).toEqual([]);
+  createTrip();
   await starting;
-  expect(hoisted.createFolder).toHaveBeenCalledWith("Trip", "originals");
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip");
 });
 
 test("an album of a newer kind or not read yet takes no photos and says why", () => {
@@ -135,9 +165,9 @@ test("a yes to adding originals counts for later adds to that album, and a no do
   expect(hoisted.confirmAction).toHaveBeenCalledTimes(3);
 });
 
-test("shared and copied photos are offered only albums of smaller copies", () => {
+test("shared photos are offered albums of originals too, but none of a kind this phone cannot tell", () => {
   const home: FolderSummary = { ...album, id: "home", name: "Home" };
-  expect(addableAlbums([trip, later, early, home])).toEqual([home]);
+  expect(addableAlbums([trip, later, early, home])).toEqual([trip, home]);
 });
 
 test("the camera in the app adds nothing to an Originals album", async () => {
@@ -183,10 +213,19 @@ test("an original without a grid picture shows its name in the grid and is not l
   expect(host.querySelector("[data-no-picture]")?.textContent).toContain("beach.heic");
 });
 
+test("somebody else's photo without a grid picture asks for a small one, over its name", () => {
+  const host = document.createElement("div");
+  const { original: _facts, ...old } = original;
+  render(photoTile(old, [old]), host);
+  expect(host.querySelector("img")?.getAttribute("src")).toBe("/full/beach?for=grid");
+  expect(host.querySelector("[data-no-picture]")?.textContent).toContain("beach.heic");
+  render(photoTile({ ...old, mine: true }, [old]), host);
+  expect(host.querySelector("img")?.getAttribute("src")).toBe("/full/beach");
+});
+
 test.each([
-  ["waitingForFormat", "Getting a copy from another phone"],
-  ["nobodyCanOpen", "Waiting for a phone that can"],
   ["nobodyHasIt", "No phone with this photo"],
+  ["cannotShow", "Couldn't show the full photo. Open it again."],
   ["cannotOpen", "Justus can't open"],
 ] satisfies [FullPhotoState, string][])("the viewer says it when a photo is %s", (now, text) => {
   const host = document.createElement("div");
@@ -199,6 +238,35 @@ test.each([
   expect(host.querySelector("[data-small-copy]")?.textContent).toContain(text);
 });
 
+test("a photo this phone never can show does not say to open it again", () => {
+  const host = document.createElement("div");
+  const photo: Photo = { ...original, originalState: "cannotShow" };
+  const fullPhoto = {
+    drawn: () => {},
+    failed: () => {},
+    withState: (draw: (state: FullPhotoState) => unknown) => draw("cannotShow"),
+  };
+  render(viewerSlides(photo, { sequence: [photo], player: undefined, fullPhoto }), host);
+  const label = host.querySelector("[data-small-copy]")?.textContent;
+  expect(label).toBe("Can't show the full photo here.");
+});
+
+test("an original that could not be shown is loaded again when it is opened again", () => {
+  const host = document.createElement("div");
+  const cake: Photo = { ...original, id: "cake", url: "/full/cake" };
+  const sequence = [original, cake];
+  function open(photo: Photo) {
+    render(viewerSlides(photo, { sequence, player: undefined }), host);
+    return host.querySelector("[data-open-photo]");
+  }
+  const failed = open(original);
+  open(cake);
+  // A new image element asks for the photo anew.
+  const isNew = open(original) !== failed;
+  const loaded = [...host.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+  expect({ isNew, loaded }).toEqual({ isNew: true, loaded: ["/full/beach"] });
+});
+
 test("a Viewer who leaves hears of originals that are on no other phone", () => {
   const detail = leaveDetail({
     role: "reader",
@@ -207,7 +275,7 @@ test("a Viewer who leaves hears of originals that are on no other phone", () => 
     people: [],
     shown: { lastCopies: 1 },
   });
-  expect(detail).toContain("1 photo from others is only on this phone");
+  expect(detail).toContain("1 photo from others may be only on this phone");
 });
 
 test("a person who leaves hears that Justus could not check for last copies, and what to do", () => {
@@ -226,7 +294,7 @@ const nobody = {
   left: [],
 };
 const ben = { key: "ben", name: "Ben", connected: false };
-const eva = { key: "eva", name: "Eva", connected: false };
+const eva = { key: "eva", name: "Eva", connected: false, lastSeenAt: 1 };
 
 function originalWith(holders: Partial<InAlbumHolders>): Photo {
   return {
@@ -239,6 +307,7 @@ test.each([
   ["nobody else is in the album", {}],
   ["somebody else has its grid picture", { previews: [eva] }],
   ["somebody else's phone has not said what it has", { unsure: [eva] }],
+  ["the other phone that has it was not seen for 30 days", { quiet: [eva] }],
 ] satisfies [string, Partial<InAlbumHolders>][])(
   "an original on one phone counts as only there when %s",
   (_when, holders) => {
@@ -246,6 +315,12 @@ test.each([
     expect(onlyOnPhone([alone], "ben")).toEqual([alone]);
   },
 );
+
+test("an original counts as only on a phone when the other one that has it was never seen", () => {
+  const stranger = { key: "cy", name: "Cy", connected: false };
+  const photo = originalWith({ quiet: [{ ...ben, lastSeenAt: 1 }], others: [stranger] });
+  expect(onlyOnPhone([photo], "ben")).toEqual([photo]);
+});
 
 test("an original on two phones, on this one, or in an album of smaller copies is not counted", () => {
   const copyOnly = { ...originalWith({ others: [ben] }), original: undefined };
@@ -273,7 +348,7 @@ test("leaving tells of the last copies while the list of photos is read again", 
     people: [],
     shown: { lastCopies: 1 },
   });
-  expect(detail).toContain("1 photo from others is only on this phone");
+  expect(detail).toContain("1 photo from others may be only on this phone");
 });
 
 test("a phone that takes no photos until Justus was reopened says so once, in any album", () => {
@@ -295,4 +370,28 @@ test("a refused original says why, once for each reason", () => {
     "2 photos not added. This phone is out of space.",
     "1 file not added. Justus can't open it.",
   ]);
+});
+
+test("the choice and the question before the first add both say that everybody can save the original, with its place", async () => {
+  const canSave = /can save or share/;
+  const place = /can include where they were taken/;
+  void startAlbum("Create", { mayHoldOriginals: true });
+  const [originals, copies] = document.querySelectorAll("[data-album-kinds] [role=radio]");
+  expect(copies.textContent).not.toMatch(canSave);
+  expect(originals.textContent).toMatch(canSave);
+  expect(originals.textContent).toMatch(place);
+  hoisted.confirmAction.mockResolvedValueOnce(false);
+  await agreeToAddOriginals("trip");
+  const { detail } = hoisted.confirmAction.mock.calls[0][0];
+  expect(detail).toMatch(canSave);
+  expect(detail).toMatch(place);
+});
+
+test("an original that nothing can open is added, and the person is told", async () => {
+  const unopened = { ...original, id: "raw", originalState: "cannotOpen" };
+  hoisted.uploadOriginal.mockResolvedValue([null, { photo: unopened }]);
+  addFiles("trip", { images: [new File(["x"], "raw.jpg", { type: "image/jpeg" })], videos: [] });
+  await photoAddActor.settled();
+  const said = hoisted.toast.mock.calls.map(([text]) => String(text));
+  expect(said).toContain("1 photo added, but Justus can't open it.");
 });

@@ -9,16 +9,16 @@ Anders has a phone and a computer, Home Mac. Maya is the Admin of an album he jo
 
 ## Add a computer
 
-| Moment                              | On Home Mac                                                                                    | On Anders's phone                                                                                           |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Anders opens Your computers on both | "Save your phone's albums here", with Show code `computerCode.noComputerCode`                  | The list, with "Add a computer" `addComputer.noAddComputerSheet`                                            |
-| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes `computerCode.showingCode`                 | Nothing                                                                                                     |
-| He scans it with the phone's camera | The same                                                                                       | Justus opens and asks first: "Add Home Mac?" `addComputer.confirmingComputer`                               |
-| He agrees                           | "This is Anders's computer. It saves every album Anders is in." `computerCode.belongsToPerson` | "Looking for Home Mac" `addComputer.reachingComputer`, then "Added Home Mac" `addComputer.computerIsAdded`  |
-| Home Mac saves his albums           | The same                                                                                       | "42 photos left to save", then "Has everything" `ownComputers.showingComputer`                              |
-| The code ran out before he came     | "The code ran out.", and a button for a new one `computerCode.codeRanOut`                      | "This code no longer works. Show a new one on the computer." `addComputer.computerNotAdded`                 |
-| Somebody else was first             | "This is Kim's computer." `computerCode.belongsToPerson`                                       | "This computer already belongs to someone else." `addComputer.computerNotAdded`                             |
-| Home Mac doesn't answer             | Nothing                                                                                        | "Couldn't find Home Mac yet" after 30 seconds, and the phone keeps looking `addComputer.computerNotReached` |
+| Moment                              | On Home Mac                                                                                     | On Anders's phone                                                                                                                                         |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anders opens Your computers on both | "Save your phone's albums here", with Show code `shownCode.noCode`                              | The list, with "Add a computer" `bringCode.noCodeSheet`                                                                                                   |
+| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes `shownCode.showingCode`                     | Nothing                                                                                                                                                   |
+| He scans it with the phone's camera | The same                                                                                        | Justus opens and asks first: "Add Home Mac?" `bringCode.confirmingComputer`                                                                               |
+| He agrees                           | "This is Anders's computer. It saves every album Anders is in." `ownComputers.listingComputers` | "Looking for Home Mac" `bringCode.reachingComputer`, then "Added Home Mac" `bringCode.codeWorked`                                                         |
+| Home Mac saves his albums           | The same                                                                                        | "42 photos left to save", then "Has everything", or "Has everything except 3 originals" once some were cleared on Home Mac `ownComputers.showingComputer` |
+| The code ran out before he came     | "The code ran out.", and a button for a new one `shownCode.codeRanOut`                          | "This code no longer works. Show a new one on the computer." `bringCode.codeRefused`                                                                      |
+| Somebody else was first             | "This is Kim's computer." `ownComputers.listingComputers`                                       | "This computer already belongs to someone else." `bringCode.codeRefused`                                                                                  |
+| Home Mac doesn't answer             | Nothing                                                                                         | "Couldn't find Home Mac yet" after 30 seconds, with what to do, and the phone keeps looking `bringCode.computerNotReached`                                |
 
 While Home Mac is off, the phone says "Had everything when last connected": it can't know about photos Home Mac hasn't heard of.
 
@@ -26,11 +26,11 @@ Home Mac shows his albums and nothing to start, join, add to or leave: he does t
 
 The phone asks before it adds a computer because anybody can send a link: the computer behind it could belong to somebody else.
 
-- [Anders adds Home Mac with its code, and it starts saving all his albums](?machine=addComputer&machine=computerCode&run=Anders%20adds%20Home%20Mac%20with%20its%20code%2C%20and%20it%20starts%20saving%20all%20his%20albums)
-- [The code on Home Mac ran out, and Anders uses a new one](?machine=addComputer&machine=computerCode&run=The%20code%20on%20Home%20Mac%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
-- [Somebody else used the code on Home Mac first](?machine=addComputer&run=Somebody%20else%20used%20the%20code%20on%20Home%20Mac%20first)
-- [Home Mac doesn't answer within 30 seconds, and its late answer still counts](?machine=addComputer&run=Home%20Mac%20doesn't%20answer%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
-- [Somebody sends Anders the link of their computer, and he doesn't add it](?machine=addComputer&run=Somebody%20sends%20Anders%20the%20link%20of%20their%20computer%2C%20and%20he%20doesn't%20add%20it)
+- [Anders adds Home Mac with its code, and it starts saving all his albums](?machine=bringCode&machine=shownCode&run=Anders%20adds%20Home%20Mac%20with%20its%20code%2C%20and%20it%20starts%20saving%20all%20his%20albums)
+- [The code on Home Mac ran out, and Anders uses a new one](?machine=bringCode&machine=shownCode&run=The%20code%20on%20Home%20Mac%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
+- [Somebody else used the code on Home Mac first](?machine=bringCode&run=Somebody%20else%20used%20the%20code%20on%20Home%20Mac%20first)
+- [Home Mac doesn't answer within 30 seconds, and its late answer still counts](?machine=bringCode&run=Home%20Mac%20doesn't%20answer%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
+- [Somebody sends Anders the link of their computer, and he doesn't add it](?machine=bringCode&run=Somebody%20sends%20Anders%20the%20link%20of%20their%20computer%2C%20and%20he%20doesn't%20add%20it)
 
 ## Without a window
 
@@ -48,11 +48,18 @@ Home Mac can also save his albums with no window open. In a terminal, Anders typ
 
 When he opens Justus while `start` runs, the window takes over. When he closes it, `start` goes on.
 
-On Linux the commands need neither GTK nor WebKitGTK, so a computer without a screen can save his albums too.
+On Linux the commands need neither GTK nor WebKitGTK, so a computer without a screen can save his albums too. Two things need the window, and with it a screen:
+
+- **The code for a new phone.** A computer without a screen can't show it. When Anders loses his phone, he connects a screen to Home Mac and opens Justus there, on Linux with GTK and WebKitGTK. Copying Justus's folder to another computer doesn't work: Justus doesn't open a copied folder. So he adds a second computer, one with a screen, before he needs it.
+- **Delete albums from this computer.** Without a screen he stops Justus and deletes its folder instead. `pair` says which one. Photos and videos that are only there are gone for good.
 
 ## An album somebody else made
 
 Maya accepts Anders, as today. Anders's phone gives Home Mac the album, and Home Mac proves to the phones in it that it is Anders's. Nobody asks Maya. When Maya removes Anders, the phones give nothing more to his phone or to Home Mac. Home Mac keeps what it saved. When Anders leaves an album or deletes it, Home Mac keeps it for 30 days more.
+
+## Join requests while the phone is off
+
+When Anders is the Admin of an album, the sheet of Home Mac has the switch "Take join requests while your phone is off". It is the same choice as "This is my computer" on a person's sheet ([Invite someone](../invite-someone/)), and holds for all albums he is Admin of. It ends when he removes Home Mac.
 
 ## A photo Anders deleted
 
@@ -64,34 +71,34 @@ A photo or video that Anders added and then deleted goes from every phone, and f
 
 ## Remove a computer
 
-Home Mac is stolen. Anders taps it in the list, then "Remove Home Mac", and is asked first: "It gets nothing new from your albums. What it has saved stays on it." Each phone in his albums refuses it as soon as it has heard. No album gets a new key, as after a Remove. When Home Mac hears it, it says "Anders removed this computer." `computerCode.shutOutByPerson`.
+Home Mac is stolen. Anders taps it in the list, then "Remove Home Mac", and is asked first: "It gets nothing new from your albums. What it has saved stays on it." Each phone in his albums refuses it as soon as it has heard. No album gets a new key, as after a Remove. When Home Mac hears it, it says "Anders removed this computer." `ownComputers.listingComputers`.
 
-To use Home Mac again, also for somebody else, he chooses Start over on it. It asks first, because photos and videos that are only on Home Mac are gone for good. Until Justus is opened again he can still keep everything `computerCode.waitingToReopen`. Then it deletes all it saved, and shows a code like a new computer. His phone lists the old one, with everything left to save, until he removes it.
+To use Home Mac again, also for somebody else, he chooses "Delete albums from this computer" on it. It asks first, because photos and videos that are only on Home Mac are gone for good. Until Justus is opened again he can still keep everything. Then it deletes all it saved, and shows a code like a new computer. His phone lists the old one, with everything left to save, until he removes it.
 
 - [Anders removes Home Mac, and its sheet closes](?machine=ownComputers&run=Anders%20removes%20Home%20Mac%2C%20and%20its%20sheet%20closes)
-- [Home Mac is stolen, and Anders shuts it out from his phone](?machine=computerCode&run=Home%20Mac%20is%20stolen%2C%20and%20Anders%20shuts%20it%20out%20from%20his%20phone)
+- [Home Mac is stolen, and Anders shuts it out from his phone](?machine=ownComputers&run=Home%20Mac%20is%20stolen%2C%20and%20Anders%20shuts%20it%20out%20from%20his%20phone)
 
-- [Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again](?machine=computerCode&run=Anders%20starts%20Home%20Mac%20over%20after%20he%20shut%20it%20out%2C%20and%20it%20shows%20a%20new%20code%20once%20it%20opened%20again)
+- [Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again](?machine=ownComputers&machine=shownCode&run=Anders%20starts%20Home%20Mac%20over%20after%20he%20shut%20it%20out%2C%20and%20it%20shows%20a%20new%20code%20once%20it%20opened%20again)
 
-- [Somebody asks to start Home Mac over by mistake, and keeps everything](?machine=computerCode&run=Somebody%20asks%20to%20start%20Home%20Mac%20over%20by%20mistake%2C%20and%20keeps%20everything)
+- [Somebody asks to start Home Mac over by mistake, and keeps everything](?machine=ownComputers&run=Somebody%20asks%20to%20start%20Home%20Mac%20over%20by%20mistake%2C%20and%20keeps%20everything)
 
 ## A lost phone
 
 Home Mac has all his albums, so it can show them on a new phone.
 
-| Moment                         | On Home Mac                                                                            | On the new phone                                                                                               | On the old phone                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Anders lost his phone          | "Lost your phone?" with Show code `newPhoneCode.noNewPhoneCode`                        | The start of Justus, with "I had Justus before"                                                                | Nothing                                                                                                        |
-| He asks Home Mac for a code    | A QR code and a link that work once, for 15 minutes `newPhoneCode.showingNewPhoneCode` | How to scan the code, and a box for the link `newPhone.enteringNewPhoneCode`                                   | Nothing                                                                                                        |
-| He scans it with the new phone | The same                                                                               | "Get your albums from Home Mac?" `newPhone.confirmingNewPhone`                                                 | Nothing                                                                                                        |
-| He agrees                      | The code goes, and the new phone waits `newPhoneCode.noNewPhoneCode`                   | It looks for Home Mac `newPhone.reachingOwnComputer`, then has his albums, to look at `newPhone.albumsAreBack` | Once it is connected, it asks "Is the new phone yours?" `phonePlace.askingAboutNewPhone`                       |
-| He says yes on the old phone   | The new phone is his phone                                                             | The same                                                                                                       | Asks for the phone's unlock first. Then it gets nothing more, and shows only that `phonePlace.movedToNewPhone` |
-| He says no on the old phone    | It is removed `computerCode.shutOutByPerson`                                           | It gets nothing more, and shows only that `phonePlace.refusedByOldPhone`                                       | His phone, as before `phonePlace.beingTheirPhone`                                                              |
-| Nobody answers for 24 hours    | The new phone is his phone                                                             | The same                                                                                                       | It gets nothing more. When he finds it, it still asks, and a no still counts `phonePlace.askingAboutNewPhone`  |
-| Nobody uses the code in time   | It says so, with a way to a new one `newPhoneCode.newPhoneCodeRanOut`                  | The code is too old `newPhone.albumsNotBack`                                                                   | Nothing                                                                                                        |
-| Home Mac doesn't answer        | Nothing                                                                                | What to check, after 30 seconds. The phone keeps looking `newPhone.ownComputerNotReached`                      | Nothing                                                                                                        |
+| Moment                         | On Home Mac                                                                 | On the new phone                                                                                           | On the old phone                                                                                               |
+| ------------------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Anders lost his phone          | "Lost your phone?" with Show code `shownCode.noCode`                        | The start of Justus, with "I had Justus before"                                                            | Nothing                                                                                                        |
+| He asks Home Mac for a code    | A QR code and a link that work once, for 15 minutes `shownCode.showingCode` | How to scan the code, and a box for the link `bringCode.enteringCode`                                      | Nothing                                                                                                        |
+| He scans it with the new phone | The same                                                                    | "Get your albums from Home Mac?" `bringCode.confirmingComputer`                                            | Nothing                                                                                                        |
+| He agrees                      | The code goes, and the new phone waits `shownCode.noCode`                   | It looks for Home Mac `bringCode.reachingComputer`, then has his albums, to look at `bringCode.codeWorked` | Once it is connected, it asks "Is the new phone yours?" `phonePlace.askingAboutNewPhone`                       |
+| He says yes on the old phone   | The new phone is his phone                                                  | The same                                                                                                   | Asks for the phone's unlock first. Then it gets nothing more, and shows only that `phonePlace.movedToNewPhone` |
+| He says no on the old phone    | It is removed `ownComputers.listingComputers`                               | It gets nothing more, and shows only that `phonePlace.refusedByOldPhone`                                   | His phone, as before `phonePlace.beingTheirPhone`                                                              |
+| Nobody answers for 24 hours    | The new phone is his phone                                                  | The same                                                                                                   | It gets nothing more. When he finds it, it still asks, and a no still counts `phonePlace.askingAboutNewPhone`  |
+| Nobody uses the code in time   | It says so, with a way to a new one `shownCode.codeRanOut`                  | The code is too old `bringCode.codeRefused`                                                                | Nothing                                                                                                        |
+| Home Mac doesn't answer        | Nothing                                                                     | What to check, after 30 seconds. The phone keeps looking `bringCode.computerNotReached`                    | Nothing                                                                                                        |
 
-The new phone must be new: one that is in an album or has a computer is refused `newPhone.albumsNotBack`. It asks first because anybody can send a link.
+The new phone must be new: one that is in an album or has a computer is refused as soon as it opens the link `bringCode.codeRefused`. It asks first because anybody can send a link.
 
 Every device in the albums waits the 24 hours by itself, from when it first heard of the new phone and by its own clock. When two of his computers name different phones, silence decides for neither, and Anders has to answer. He can put the question away and answer later `phonePlace.answeringLater`.
 
@@ -99,40 +106,38 @@ A no always wins, however late: the old phone is his phone again everywhere, and
 Until it is decided, Anders can only look at his albums on the new phone. It offers nothing to add, invite, leave or delete in them. After that it is his phone:
 
 - **Albums of others.** He adds photos again once the phone of the album's Admin has let the new phone in, which it does by itself when both have Justus open. In an album where he could only look, he still only looks.
-- **His own albums.** He is Admin again, also of the photos and people from before.
+- **His own albums.** Nobody is their Admin any more. He sees the album and what the others add, and can't add to it himself. A line says so, with "New album with these people" ([Make an album](../make-an-album/)): he is the Admin of the new one. The others keep the old album and go on adding to it, but nobody can be accepted, removed or given another role there, and nobody can delete it for everyone.
 - **People.** The others see him once, with the photos from both phones.
 - **Links.** The invite links and the friend link of the lost phone end. He makes new ones on the new phone.
-- **Deleting.** For 30 days after a silence the new phone can't delete an album or somebody else's photo, or leave an album that came back. It says so when he tries. After a yes there is no such wait. A photo he added from the new phone he can delete at once.
+- **Friends.** They are on his list again. Under a friend he shares no album with, Settings says "Ben needs your friend link to get album invites."
+- **Leaving and deleting.** For 30 days after a silence the new phone can't leave an album that came back. It says so when he tries. In an album he makes on it, the other phones delete nothing at its word for as long. After a yes there is no such wait. A photo he added from the new phone he can delete at once.
 
 When the old phone says no after all, all of this is undone: the old phone is Admin again, its links work again, and the photos the new phone added are gone from the albums.
 
-A phone that was replaced or refused can start over. It deletes everything saved on it when Justus is opened again, and until then Anders can still keep it.
+A phone that was replaced or refused has "Delete albums from this phone". It deletes everything saved on it when Justus is opened again, and until then Anders can still keep it.
 
 Photos the lost phone never sent to anybody are gone.
 
-- [Anders lost his phone, and a new one shows his albums through Home Mac](?machine=newPhone&machine=newPhoneCode&run=Anders%20lost%20his%20phone%2C%20and%20a%20new%20one%20shows%20his%20albums%20through%20Home%20Mac)
-- [The code for the new phone ran out, and Anders uses a new one](?machine=newPhone&machine=newPhoneCode&run=The%20code%20for%20the%20new%20phone%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
-- [Home Mac doesn't answer the new phone within 30 seconds, and its late answer still counts](?machine=newPhone&run=Home%20Mac%20doesn't%20answer%20the%20new%20phone%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
-- [Somebody sends Anders a link for a new phone, and he doesn't use it](?machine=newPhone&run=Somebody%20sends%20Anders%20a%20link%20for%20a%20new%20phone%2C%20and%20he%20doesn't%20use%20it)
-- [The phone Anders scans the code with isn't new](?machine=newPhone&run=The%20phone%20Anders%20scans%20the%20code%20with%20isn't%20new)
+- [Anders lost his phone, and a new one shows his albums through Home Mac](?machine=bringCode&machine=shownCode&run=Anders%20lost%20his%20phone%2C%20and%20a%20new%20one%20shows%20his%20albums%20through%20Home%20Mac)
+- [The code for the new phone ran out, and Anders uses a new one](?machine=bringCode&machine=shownCode&run=The%20code%20for%20the%20new%20phone%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
+- [Home Mac doesn't answer the new phone within 30 seconds, and its late answer still counts](?machine=bringCode&run=Home%20Mac%20doesn't%20answer%20the%20new%20phone%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
+- [Somebody sends Anders a link for a new phone, and he doesn't use it](?machine=bringCode&run=Somebody%20sends%20Anders%20a%20link%20for%20a%20new%20phone%2C%20and%20he%20doesn't%20use%20it)
+- [The phone Anders scans the code with isn't new](?machine=bringCode&run=The%20phone%20Anders%20scans%20the%20code%20with%20isn't%20new)
+- [A phone with albums opens the link for a new phone, and hears at once that it can't](?machine=bringCode&run=A%20phone%20with%20albums%20opens%20the%20link%20for%20a%20new%20phone%2C%20and%20hears%20at%20once%20that%20it%20can't)
 - [Anders has both phones and says the new one is his](?machine=phonePlace&run=Anders%20has%20both%20phones%20and%20says%20the%20new%20one%20is%20his)
 - [Anders says yes but doesn't unlock his phone, and nothing is answered](?machine=phonePlace&run=Anders%20says%20yes%20but%20doesn't%20unlock%20his%20phone%2C%20and%20nothing%20is%20answered)
-- [A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his](?machine=phonePlace&machine=newPhoneCode&run=A%20thief%20brings%20in%20a%20phone%20with%20the%20stolen%20Home%20Mac%2C%20and%20Anders%20says%20it%20isn't%20his)
+- [A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his](?machine=phonePlace&machine=shownCode&run=A%20thief%20brings%20in%20a%20phone%20with%20the%20stolen%20Home%20Mac%2C%20and%20Anders%20says%20it%20isn't%20his)
 - [Anders finds the lost phone after the new one took over, and says it isn't his](?machine=phonePlace&run=Anders%20finds%20the%20lost%20phone%20after%20the%20new%20one%20took%20over%2C%20and%20says%20it%20isn't%20his)
 - [The old phone says no, and the new phone gets nothing more](?machine=phonePlace&run=The%20old%20phone%20says%20no%2C%20and%20the%20new%20phone%20gets%20nothing%20more)
 
 ## The machines
 
-<Machine src="apps/web/src/machines/own-computer/add-computer-machine.ts" />
+<Machine src="apps/web/src/machines/own-computer/bring-code-machine.ts" />
 
-<Machine src="apps/web/src/machines/own-computer/computer-code-machine.ts" />
+<Machine src="apps/web/src/machines/own-computer/shown-code-machine.ts" />
 
 <Machine src="apps/web/src/machines/own-computer/own-computers-machine.ts" />
 
 <Machine src="apps/web/src/machines/deleted-photos/deleted-photos-machine.ts" />
-
-<Machine src="apps/web/src/machines/own-computer/new-phone-machine.ts" />
-
-<Machine src="apps/web/src/machines/own-computer/new-phone-code-machine.ts" />
 
 <Machine src="apps/web/src/machines/own-computer/phone-place-machine.ts" />

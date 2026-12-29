@@ -13,7 +13,6 @@ const invite = {
 };
 const nothing = () => {};
 const actions = {
-  dismissExpired: nothing,
   closeStoppedLink: nothing,
   notNow: nothing,
   askToJoin: nothing,
@@ -33,7 +32,7 @@ test("sending the request keeps the open dialog: it does not close and reopen", 
   const asking = host.querySelector("dialog");
   let closed = 0;
   asking?.addEventListener("close", () => closed++);
-  draw("waitingForAdminToAccept");
+  draw("waitingToJoin");
   await Promise.resolve();
   expect(host.querySelector("dialog")).toBe(asking);
   expect(closed).toBe(0);

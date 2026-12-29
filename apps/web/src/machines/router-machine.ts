@@ -19,6 +19,7 @@ export const ROUTES = {
   help: "/help",
   settings: "/settings",
   comparePhoto: "/settings/compare",
+  logs: "/settings/log",
   storage: "/settings/storage",
   computers: "/settings/computers",
   welcome: "/welcome",
@@ -102,6 +103,19 @@ export const routerActor = routerMachine.create({
 
 export function currentPage(): AppPage | undefined {
   return routerActor.snapshot().context.page;
+}
+
+/** The album's People page is on screen. */
+export function isPeoplePage(folderId: string): boolean {
+  const page = currentPage();
+  return page?.route === "album" && page.params.id === folderId;
+}
+
+/** The album is on screen: its photos or its People page. */
+export function isAlbumOpen(folderId: string): boolean {
+  const page = currentPage();
+  const isAlbumPage = page?.route === "album" || page?.route === "photoAlbum";
+  return isAlbumPage && page.params.id === folderId;
 }
 
 let shownHref = hasWindow ? location.href : "";

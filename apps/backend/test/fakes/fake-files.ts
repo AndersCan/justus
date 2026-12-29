@@ -339,8 +339,8 @@ export function createFakeFiles(): FakeFiles {
       entries.set(key, fileNode(bytes));
     },
 
-    /** The modes the backend uses: "r" for a file that exists, "w" for a new or emptied one. */
-    openSync(filePath: string, mode: "r" | "w" = "r") {
+    /** The modes the backend uses: "r" and "r+" for a file that exists, "w" for a new or emptied one. */
+    openSync(filePath: string, mode: "r" | "r+" | "w" = "r") {
       const key = keyOf(filePath, { syscall: "open", followLast: true });
       const node =
         mode === "w"
@@ -352,6 +352,11 @@ export function createFakeFiles(): FakeFiles {
       lastHandle += 1;
       openFiles.set(lastHandle, { node, position: 0 });
       return lastHandle;
+    },
+
+    /** Memory has no disk to wait for. */
+    fsyncSync(handle: number) {
+      requireOpen(handle, { syscall: "fsync" });
     },
 
     closeSync(handle: number) {

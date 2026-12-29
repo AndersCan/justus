@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { eventually } from "./real-peers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 export interface ClearedOptions {
   why: string;
@@ -21,8 +22,8 @@ export async function addPhoto(peer: Peer, folderId: string, name: string, seed:
   mkdirSync(cache, { recursive: true });
   const display = join(cache, `${name}-display.jpg`);
   const thumb = join(cache, `${name}-thumb.jpg`);
-  writeFileSync(display, new Uint8Array([seed, seed + 1, seed + 2]));
-  writeFileSync(thumb, new Uint8Array([seed + 10, seed + 11]));
+  writeFileSync(display, smallPhoto(seed, seed + 1, seed + 2));
+  writeFileSync(thumb, smallPhoto(seed + 10, seed + 11));
   await ok(peer.store.add(display, name, folderId, { thumb }));
 }
 

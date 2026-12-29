@@ -7,6 +7,7 @@ import { people, peopleActor } from "../machines/people-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { foldersActor } from "../machines/folders-machine";
 import { gateway } from "../gateway";
+import { open } from "../machines/router-machine";
 
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("../gateway", () => ({
@@ -55,7 +56,8 @@ beforeEach(() => {
   putAskAway.mockReset().mockResolvedValue([null, { ok: true }] as never);
 });
 afterEach(() => {
-  people.close();
+  people.leavePage("f1");
+  open("/");
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -108,18 +110,16 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     );
   });
 
-  test("Not now closes the sheet and, while saving, the card's buttons wait", async () => {
+  test("while Not now saves, the card's buttons wait", async () => {
     let answer!: (r: never) => void;
     putAskAway.mockReturnValue(new Promise((r) => (answer = r)) as never);
-    people.open();
     const host = draw();
     (document.querySelector('[data-ask-not-now="k1"]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway"));
-    expect(peopleActor.snapshot().path[0]).toBe("puttingAskAway");
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("savingChange"));
     expect(button(host, "k2").disabled).toBe(true);
     expect(host.querySelector<HTMLButtonElement>('[data-ask-not-now="k2"]')?.disabled).toBe(true);
     answer([null, { ok: true }] as never);
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("peopleSheetClosed"));
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("resting"));
   });
 
   test("a failed Not now says so and the card stays", async () => {
@@ -132,16 +132,15 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     expect(host.querySelector('[data-add-ask="k1"]')).not.toBeNull();
   });
 
-  test("one tap lets them, even with the sheet left open, and the buttons wait", async () => {
+  test("one tap lets them, and the buttons wait", async () => {
     let answer!: (r: never) => void;
     makeMember.mockReturnValue(new Promise((r) => (answer = r)) as never);
-    people.open();
     const host = draw();
     button(host).click();
     expect(makeMember).toHaveBeenCalledWith("f1", "k1");
     await vi.waitFor(() => expect(button(host, "k2").disabled).toBe(true));
     answer([null, { ok: true }] as never);
-    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("peopleSheetClosed"));
+    await vi.waitFor(() => expect(peopleActor.snapshot().path[0]).toBe("resting"));
     expect(vi.mocked(toast).mock.calls).toEqual([]);
     expect(button(host).disabled).toBe(false);
   });
@@ -153,12 +152,27 @@ describe("album page: a Viewer asks to add photos and videos", () => {
       context: { ...snap.context, folders: [album] },
     } as never);
     makeMember.mockResolvedValue([new Error("disk full"), null] as never);
-    people.open();
     button(draw()).click();
     await vi.waitFor(() =>
       expect(vi.mocked(toast).mock.calls).toEqual([
         ["Couldn't let Ben add photos and videos to “Summer”. Try again."],
       ]),
     );
+    expect(peopleActor.snapshot().path[0]).toBe("resting");
+  });
+
+  test.each([
+    { left: "/sharing/f2", toasts: 1, state: "resting" },
+    { left: "/sharing/f1", toasts: 0, state: "changeNotSaved" },
+  ])("a failure that comes on $left says so in $toasts toasts", async ({ left, toasts, state }) => {
+    let answer!: (r: never) => void;
+    makeMember.mockReturnValue(new Promise((r) => (answer = r)) as never);
+    open("/sharing/f1");
+    people.letViewerAddPhotos("f1", "k1", "Ben");
+    open(left);
+    answer([new Error("disk full"), null] as never);
+    await peopleActor.settled();
+    expect(vi.mocked(toast).mock.calls).toHaveLength(toasts);
+    expect(peopleActor.snapshot().path[0]).toBe(state);
   });
 });

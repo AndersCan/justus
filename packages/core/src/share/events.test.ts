@@ -17,6 +17,14 @@ describe("justusShareEvents.share.sendFiles", () => {
   });
 });
 
+describe("justusShareEvents.share.saveFiles", () => {
+  it("targets justus.share with the batch and names, and waits for many files", () => {
+    const envelope = justusShareEvents.share.saveFiles({ batch: "one", names: ["a.heic"] });
+    expect(envelope).toMatchObject({ pluginId: "justus.share", event: "share.save_files" });
+    expect(envelope.args).toEqual({ batch: "one", names: ["a.heic"] });
+  });
+});
+
 describe("justusShareEvents.share.sendLogs", () => {
   it("names the saved file and nothing else", () => {
     const envelope = justusShareEvents.share.sendLogs("justus-logs-1.txt");

@@ -237,3 +237,27 @@ test("Stop keeps the keyboard in the page: the focus goes to the add button", as
     expect(document.activeElement?.closest("[data-add-photos]")).not.toBeNull(),
   );
 });
+
+function retryButton() {
+  return host.querySelector(`button[aria-label="${copy("error_banner.retry")}"]`);
+}
+
+test("an empty file is refused with a reason, and without Retry", async () => {
+  render(addProgress({ albums: [summer] }), host);
+  photoAdd.addMany([{ kind: "file", file: new File([], "empty.jpg") }], "summer", "library");
+  await vi.waitFor(() => expect(host.textContent).toContain("empty.jpg"));
+  expect(host.textContent).toContain("1 file not added. Justus can't open it.");
+  expect(retryButton()).toBeNull();
+  expect(hoisted.gateway.upload).not.toHaveBeenCalled();
+});
+
+test("Retry stays while one of the failed photos can still go in", async () => {
+  const refused = Object.assign(new Error("no"), { code: "justus.photos/original-not-a-photo" });
+  hoisted.gateway.add
+    .mockResolvedValueOnce([refused, null])
+    .mockResolvedValueOnce([new Error("timed out"), null]);
+  render(addProgress({ albums: [summer] }), host);
+  photoAdd.addMany(many(2), "summer", "library");
+  await vi.waitFor(() => expect(host.textContent).toContain("p0.jpg"));
+  expect(retryButton()).not.toBeNull();
+});

@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 import { render } from "lit-html";
 import type { SyncStatus } from "@justus/core";
 import { gateway } from "../gateway";
+import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { sharePhotos, sharePhotosActor } from "../machines/share-photos/share-photos";
 import { albumMenu } from "./album-menu";
+import { confirmAction } from "./confirm";
 
 vi.mock("../gateway", () => ({
-  gateway: { list: vi.fn(), requests: vi.fn(), folders: vi.fn() },
+  gateway: { list: vi.fn(), requests: vi.fn(), folders: vi.fn(), leaveAlbum: vi.fn() },
 }));
 vi.mock("./toast", () => ({ toast: vi.fn() }));
 vi.mock("./confirm", () => ({ confirmAction: vi.fn(async () => true) }));
@@ -51,12 +53,19 @@ describe("album menu offers sharing photos out", () => {
   afterEach(() => {
     sharePhotos.cancel();
     Reflect.deleteProperty(window, "BareShell");
+    Reflect.deleteProperty(window, "__ekrooh");
     vi.restoreAllMocks();
   });
 
   test("offered in a phone app, when the person added photos to the album", async () => {
     Object.assign(window, { BareShell: true });
     const host = await menuWith([ownPhoto]);
+    expect(shareItem(host)).not.toBeNull();
+  });
+
+  test("offered for photos the person added on the phone this one replaced", async () => {
+    Object.assign(window, { BareShell: true });
+    const host = await menuWith([{ ...othersPhoto, fromOldPhone: true }]);
     expect(shareItem(host)).not.toBeNull();
   });
 
@@ -69,6 +78,73 @@ describe("album menu offers sharing photos out", () => {
     Object.assign(window, { BareShell: true });
     const host = await menuWith([othersPhoto]);
     expect(shareItem(host)).toBeNull();
+  });
+
+  test("offered in an album that can only be looked at, which nothing can be added to", async () => {
+    Object.assign(window, { BareShell: true });
+    const folder = { ...status.folder, role: "reader", notice: { kind: "oldVersion" } };
+    const ben = { key: "k1", name: "Ben", identity: "ben", connected: false, color: 1 };
+    const members = [...status.members, ben];
+    const old = { ...status, folder, members } as unknown as SyncStatus;
+    const host = await menuWith([ownPhoto, othersPhoto], old);
+    const items = [...host.querySelectorAll("wa-dropdown-item")];
+    const values = items.map((each) => each.getAttribute("value"));
+    expect(values).toContain("sharePhotos");
+    expect(values).toContain("newAlbum");
+  });
+
+  describe("in an Originals album", () => {
+    const originals = {
+      ...status,
+      folder: { ...status.folder, kind: "originals" },
+    } as unknown as SyncStatus;
+    const labelOf = (host: HTMLElement) => shareItem(host)?.textContent?.trim();
+
+    test("a phone shares or saves photos of others too, and copies none", async () => {
+      Object.assign(window, { BareShell: true });
+      const host = await menuWith([ownPhoto, othersPhoto], originals);
+      expect(labelOf(host)).toBe("Share or save photos");
+      expect(host.querySelector("wa-dropdown-item[value='copyPhotos']")).toBeNull();
+      const onlyTheirs = await menuWith([othersPhoto], originals);
+      expect(labelOf(onlyTheirs)).toBe("Share or save photos");
+    });
+
+    test("a computer saves them, and a page in a browser does not", async () => {
+      expect(shareItem(await menuWith([ownPhoto], originals))).toBeNull();
+      Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+      expect(labelOf(await menuWith([othersPhoto], originals))).toBe("Save photos");
+    });
+
+    test("offered with a video from the person's old phone", async () => {
+      Object.assign(window, { BareShell: true });
+      const video = { ...othersPhoto, video: {}, fromOldPhone: true };
+      expect(shareItem(await menuWith([video], originals))).not.toBeNull();
+    });
+
+    test("somebody who was removed is offered it for their own photos only", async () => {
+      Object.assign(window, { BareShell: true });
+      const folder = { ...originals.folder, role: "reader", notice: { kind: "removed" } };
+      const removed = { ...originals, folder } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], removed))).toBeNull();
+      expect(labelOf(await menuWith([ownPhoto, othersPhoto], removed))).toBe(
+        "Share or save photos",
+      );
+    });
+
+    test("a computer offers none in an album its person left, which it keeps for 30 days", async () => {
+      Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+      const folder = { ...originals.folder, role: "reader", keptForPerson: {} };
+      const kept = { ...originals, folder } as unknown as SyncStatus;
+      expect(labelOf(await menuWith([othersPhoto], kept))).toBe("Save photos");
+      const left = { ...folder, keptForPerson: { endsAt: 9 } };
+      const ending = { ...originals, folder: left } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], ending))).toBeNull();
+    });
+
+    test("not offered with only videos of others", async () => {
+      Object.assign(window, { BareShell: true });
+      expect(shareItem(await menuWith([{ ...othersPhoto, video: {} }], originals))).toBeNull();
+    });
   });
 
   test("choosing it puts the actor in pickingPhotos for that album", async () => {
@@ -101,5 +177,88 @@ describe("album menu on somebody's own computer", () => {
   test("is not there while the album has no photos", async () => {
     const host = await menuWith([], kept);
     expect(host.querySelector("wa-dropdown")).toBeNull();
+  });
+});
+
+describe("leaving an album the person led on a lost phone", () => {
+  const led = {
+    ...status,
+    folder: { ...status.folder, role: "reader", kind: "originals", ledByLostPhone: "yours" },
+  } as unknown as SyncStatus;
+  const nobody = { quiet: [], unsure: [], waiting: [], previews: [], former: [], left: [] };
+  const holds = { kind: "inAlbum", here: false, previewHere: false, others: [], ...nobody };
+
+  const ben = { key: "ben", name: "Ben", connected: true };
+  const neverOpened = { ...othersPhoto, holders: holds };
+  const lastHere = {
+    ...othersPhoto,
+    id: "c",
+    holders: { ...holds, here: true },
+    mark: "onlyHere",
+  };
+  const benHasIt = { ...othersPhoto, id: "d", holders: { ...holds, others: [ben] } };
+  const rest =
+    "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.";
+  const only = (count: string) =>
+    `${count} may be only on this phone or your computer, and gone for everyone after you leave.\n${rest}`;
+  const unchecked = `Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.\n${rest}`;
+
+  const said = () => vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => detail);
+  const sent = () => vi.mocked(gateway.leaveAlbum).mock.calls.map(([, shown]) => shown);
+
+  /** Taps Leave album; the person says yes to every question. The phone answers in turn with `answers`. */
+  async function leaveWith(host: HTMLElement, answers: object[]): Promise<void> {
+    vi.mocked(gateway.requests).mockResolvedValue([null, { requests: [] }] as never);
+    vi.mocked(gateway.folders).mockResolvedValue([null, { folders: [led.folder] }] as never);
+    folders.refresh();
+    await foldersActor.settled();
+    vi.mocked(confirmAction).mockReset().mockResolvedValue(true);
+    vi.mocked(gateway.leaveAlbum).mockReset();
+    for (const answer of answers) {
+      vi.mocked(gateway.leaveAlbum).mockResolvedValueOnce([null, answer] as never);
+    }
+    const chosen = { detail: { item: { value: "leave" } } };
+    host.querySelector("wa-dropdown")!.dispatchEvent(new CustomEvent("wa-select", chosen));
+    await vi.waitFor(() => expect(gateway.leaveAlbum).toHaveBeenCalledTimes(answers.length));
+    await foldersActor.settled();
+  }
+
+  test("tells of photos never opened here that no other phone has", async () => {
+    const host = await menuWith([neverOpened, lastHere, benHasIt], led);
+    await leaveWith(host, [{ ok: true }]);
+    expect(said()).toEqual([only("2 photos")]);
+    // Only what the phone counts itself is compared with its count.
+    expect(sent()).toEqual([{ lastCopies: 1, isUnchecked: false }]);
+  });
+
+  test("asks again with one more when Ben cleared his meanwhile, however many were never opened", async () => {
+    const more = ["e", "f"].map((id) => ({ ...neverOpened, id }));
+    const host = await menuWith([neverOpened, ...more, lastHere, benHasIt], led);
+    await leaveWith(host, [{ ok: false, lastCopies: 2 }, { ok: true }]);
+    expect(said()).toEqual([only("4 photos"), only("5 photos")]);
+    expect(sent().map((shown) => shown?.lastCopies)).toEqual([1, 2]);
+  });
+
+  test("says it could not check while it is not known who has a photo", async () => {
+    const host = await menuWith([neverOpened, othersPhoto], led);
+    await leaveWith(host, [{ ok: false, lastCopies: 1 }, { ok: true }]);
+    expect(said()).toEqual([unchecked, unchecked]);
+  });
+
+  test("says it could not check while the album's photos have not come to the new phone", async () => {
+    const host = await menuWith([{ ...neverOpened, folderId: "f2" }], led);
+    await leaveWith(host, [{ ok: true }]);
+    expect(said()).toEqual([unchecked]);
+  });
+
+  test("says it could not check while the photos are not read", async () => {
+    const host = await menuWith([neverOpened, lastHere], led);
+    vi.mocked(gateway.list).mockResolvedValueOnce([new Error("no answer"), null] as never);
+    gallery.load();
+    await vi.waitFor(() =>
+      expect(galleryViewModel(galleryActor.snapshot(), null).state).toBe("couldNotLoadPhotos"),
+    );
+    await leaveWith(host, [{ ok: true }]);
+    expect(said()).toEqual([unchecked]);
   });
 });

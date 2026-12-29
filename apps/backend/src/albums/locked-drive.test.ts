@@ -38,6 +38,14 @@ describe("locked drive", () => {
     await expect(albumDrive.update()).resolves.toBeUndefined();
   });
 
+  it("has nothing for a peer, deleted nothing and clears nothing", async () => {
+    const albumDrive = lockedAlbumDrive();
+    const wait = { timeoutMs: 1 };
+    expect(await albumDrive.heldByPeer("a.jpg", wait)).toBe("unknown");
+    expect(await albumDrive.deletedSince(0, { dir: "/photos", ...wait })).toEqual([]);
+    expect(await albumDrive.clearEveryVersion(["a"], wait)).toEqual([null, { cleared: 0 }]);
+  });
+
   it("refuses every write with the invalid key error", async () => {
     const albumDrive = lockedAlbumDrive();
     const otherDrive = lockedAlbumDrive();

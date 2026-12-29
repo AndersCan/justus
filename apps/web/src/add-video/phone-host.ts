@@ -5,8 +5,9 @@ import {
   justusMediaEvents,
   type VideoProgress,
 } from "@justus/core";
+import { codeOf } from "../machines/actor-utils";
 import { saveReason } from "./failure-reasons";
-import { type CallError, codeOf, createPhoneJobs, type PhoneCalls } from "./phone-jobs";
+import { type CallError, createPhoneJobs, type PhoneCalls } from "./phone-jobs";
 import type { LandedSave, SaveRequest, VideoHost } from "./video-host";
 
 /** The backend's two calls for videos. */
@@ -37,7 +38,7 @@ export function createPhoneHost(options: PhoneHostOptions): VideoHost {
         }),
       );
       if (!result) {
-        return { failure: codeOf(failure) };
+        return { failure: codeOf(failure) || "no answer" };
       }
       // A phone still reading a pick answers `busy` without items.
       return isVideoEncoderFailure(result) ? { failure: result.error } : result;

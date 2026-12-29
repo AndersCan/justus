@@ -14,6 +14,8 @@ export type ServingAlbum = {
   shareKey: string;
   /** This phone put the album away, and only owes its people some news. */
   isPutAway: boolean;
+  /** An accepted ask, kept until joining ends. It knows only who accepted. */
+  isJoining?: true;
   /** Every drive of the album, also earlier ones and this phone's own. Other drives come as another set: one is never changed. */
   drives: ReadonlySet<string>;
   /** The drives among them that this phone made for this album. No other album can have them. */
@@ -23,6 +25,12 @@ export type ServingAlbum = {
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
   serving: AlbumServing;
+  /**
+   * Whether they get this drive though they are not served: it can be theirs, and then its first bytes from their
+   * phone tell so, or their phone needs it to open theirs. When it is somebody else's after all, whoever left or was
+   * removed can get what this phone has of that drive, until its owner's phone names it.
+   */
+  mayBringName?(identity: string, options: HolderOptions): boolean;
 };
 
 interface HolderOptions {
@@ -45,6 +53,8 @@ export type ServingPorts = {
   isHolder(identity: string, options: HolderOptions): boolean;
   /** Whose device this is: news about a person is news about each of their computers. */
   personOf(identity: string): string;
+  /** Whose computer this was, when it is nobody's now: news about them is news about it too. */
+  formerlyOf?(identity: string): readonly string[];
   /** Closes the connections with this identity, so they open again under the new answers. */
   servingChanged(identity: string): void;
   log: P2pLog;
@@ -170,10 +180,20 @@ export function createServing(ports: ServingPorts): Serving {
     return albums.filter(({ id }) => ids?.has(id));
   }
 
+  /**
+   * Once the album is saved, it decides instead of the ask that brought it. Joining can wait for what only
+   * another member has, and the ask would refuse them.
+   */
+  function withoutSavedAsks(holding: ServingAlbum[]): ServingAlbum[] {
+    const saved = holding.filter(({ isPutAway, isJoining }) => !isPutAway && !isJoining);
+    const isSaved = new Set(saved.map(({ shareKey }) => shareKey));
+    return holding.filter(({ isJoining, shareKey }) => !isJoining || !isSaved.has(shareKey));
+  }
+
   function holdingOf(drive: string, look: Look): ServingAlbum[] {
     const known = look.holding.get(drive);
     if (known) return known;
-    const holding = holdingAmong(look.albums, { drive });
+    const holding = withoutSavedAsks(holdingAmong(look.albums, { drive }));
     look.holding.set(drive, holding);
     return holding;
   }
@@ -184,8 +204,14 @@ export function createServing(ports: ServingPorts): Serving {
    * can name anybody as the next one. Only the records of one album count as one. There the album this phone has
    * now decides; of those it put away not each knows the people, so one yes is enough.
    */
-  function isServedByAll(identity: string | undefined, holding: readonly ServingAlbum[]): boolean {
-    const says = ({ serving }: ServingAlbum) => decideServing(identity, serving).isServed;
+  function isServedByAll(
+    identity: string | undefined,
+    { drive, holding }: HolderOptions & { holding: readonly ServingAlbum[] },
+  ): boolean {
+    function says(album: ServingAlbum): boolean {
+      if (decideServing(identity, album.serving).isServed) return true;
+      return identity !== undefined && album.mayBringName?.(identity, { drive }) === true;
+    }
     const isHeld = new Set(holding.flatMap((each) => (each.isPutAway ? [] : [each.shareKey])));
     const putAway = new Map<string, boolean>();
     for (const each of holding) {
@@ -227,7 +253,10 @@ export function createServing(ports: ServingPorts): Serving {
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, look);
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
-    return !mayBeInAnother(drive, look) && isServedByAll(standInFor(identity, { drive }), holding);
+    return (
+      !mayBeInAnother(drive, look) &&
+      isServedByAll(standInFor(identity, { drive }), { drive, holding })
+    );
   }
 
   /**
@@ -287,7 +316,8 @@ export function createServing(ports: ServingPorts): Serving {
     const people = new Set<string>();
     for (const each of changed) if (each !== EVERYBODY) people.add(ports.personOf(each));
     const identities = [...given.keys()].filter((each) => {
-      return isEverybody || changed.has(each) || people.has(ports.personOf(each));
+      const theirs = [ports.personOf(each), ...(ports.formerlyOf?.(each) ?? [])];
+      return isEverybody || changed.has(each) || theirs.some((person) => people.has(person));
     });
     changed.clear();
     reopenThose(identities, { mustReopen: hasNewAnswer });

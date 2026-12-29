@@ -22,6 +22,7 @@ function stubDrive(opts: {
       if (opts.fail) return [new Error("index not here"), null];
       return [null, { paths: new Set(opts.paths ?? []) }];
     },
+    clearEveryVersion: () => Promise.resolve([null, { cleared: 0 }]),
     async *list() {
       for (const path of opts.live ?? []) yield { path, size: 1, metadata: {} };
     },

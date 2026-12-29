@@ -29,7 +29,6 @@ describe("device prefs across launches", () => {
     first.prefs.setTheme("dark");
     first.prefs.setSort("taken");
     first.prefs.setDensity("compact");
-    first.prefs.switchOriginals(true);
     (await import("../views/welcome")).markWelcomeSeen();
 
     const second = await launch(phone);
@@ -38,7 +37,6 @@ describe("device prefs across launches", () => {
       theme: "dark",
       sort: "taken",
       density: "compact",
-      offersOriginals: true,
     });
     expect((await import("../views/welcome")).hasSeenWelcome()).toBe(true);
   });
@@ -53,6 +51,18 @@ describe("device prefs across launches", () => {
 });
 
 describe("loadDevicePrefs", () => {
+  test("a choice an earlier version saved and this one no longer has changes nothing", async () => {
+    localStorage.setItem("justus:originals-albums", "on");
+    const saved = { theme: "dark", "originals-albums": "on" } as DevicePrefValues;
+    const { prefsActor } = await launch(saved);
+    expect(prefsActor.snapshot().context).toEqual({
+      termsAccepted: undefined,
+      theme: "dark",
+      sort: "added",
+      density: "comfortable",
+    });
+  });
+
   test("the phone's choice wins, and one only the page has is sent to the phone", async () => {
     const { connectDevicePrefs, loadDevicePrefs } = await import("./device-prefs");
     const sent: DevicePrefChange[] = [];

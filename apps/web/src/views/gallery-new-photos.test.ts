@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 
-vi.mock("./looked-at", () => ({ lookedAt: vi.fn(), flushLooked: vi.fn() }));
 vi.mock("../gateway", () => ({
   gateway: {
     list: vi.fn(),
@@ -16,9 +15,7 @@ vi.mock("../gateway", () => ({
   },
 }));
 
-const { albumGridBody, photoTile, scopePhotos } = await import("./gallery");
-const { galleryActor } = await import("../machines/gallery-machine");
-const { lookedAt } = await import("./looked-at");
+const { albumGridBody, photoTile } = await import("./gallery");
 const { seen, seenActor, seenReady } = await import("../machines/seen-machine");
 
 const photo = (id: string, mine = false) => ({
@@ -142,36 +139,14 @@ describe("new photo marks", () => {
     expect(count("f2")).toBeUndefined();
   });
 
-  it("looking keeps the mark until the visit ends", async () => {
+  it("opening the album keeps the mark until the visit ends", async () => {
     await ready();
     const host = draw(photoTile(photo("b") as never, photos as never));
     const marks = () => host.querySelectorAll('[data-copy-id="gallery.new_photo"]').length;
-    seen.photosLooked([{ albumId: "f1", photoId: "b" }]);
+    seen.albumOpened("f1", ["a", "b"]);
     expect(marks()).toBe(1);
     seen.visitEnded();
     expect(marks()).toBe(0);
-  });
-});
-
-describe("looks", () => {
-  it("the album page counts looks and Photos > All does not", () => {
-    vi.spyOn(galleryActor, "snapshot").mockReturnValue({
-      context: { photos, heldRemoves: [] },
-    } as never);
-    const drawScope = (scope: never) =>
-      draw(
-        scopePhotos(galleryActor, {
-          scope,
-          sort: "added",
-          density: "comfortable" as never,
-          empty: () => "",
-        }),
-      );
-    vi.mocked(lookedAt).mockClear();
-    drawScope({ kind: "all" } as never);
-    expect(lookedAt).not.toHaveBeenCalled();
-    drawScope({ kind: "album", id: "f1" } as never);
-    expect(lookedAt).toHaveBeenCalled();
   });
 });
 
@@ -192,7 +167,7 @@ describe("unreadable seen file", () => {
 describe("the album's new photos line after the visit", () => {
   it("is gone once the visit ends", async () => {
     await ready();
-    seen.photosLooked([{ albumId: "f1", photoId: "b" }]);
+    seen.albumOpened("f1", ["a", "b"]);
     seen.visitEnded();
     expect(await line([by("a", ada), by("b", ada)])).toBeUndefined();
   });

@@ -161,10 +161,6 @@ describe("who joined after me", () => {
     setFakeNodeConnected({ hub: s.hub, node: s.vera.node, connected: true });
     await until(() => onMoved(s.vera));
     expect(await onMoved(s.vera)).toBe(true);
-    const annaMoving = () =>
-      (savedRecord(s.anna, s.folderId) as { moving?: object }).moving === undefined;
-    await until(annaMoving);
-    expect(annaMoving(), "Vera is seated again").toBe(true);
     await s.nils.store.close();
     const nils = createPhotoStore(restarted(s.nils.deps));
     await nils.ready();

@@ -5,7 +5,7 @@ import java.io.File
 private val sharedOutBatch = Regex("[a-z0-9-]{1,64}")
 private val sharedOutName = Regex("justus-[a-z0-9-]+\\.[a-z0-9]+")
 private const val SHARED_OUT_MAX_FILES = 200
-private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "heic")
+private val imageExtensions = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "avif", "dng")
 
 /** The files of one share, in the order given, or null when the batch or a name is not one the worklet
  * gives, the list is empty or longer than 200, or a file is not there. Mirrors `SHARED_OUT_DIR` in

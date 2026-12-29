@@ -1,10 +1,12 @@
-import type { ClearProgress, ClearResult, EmptyResult, KeptWhy } from "@justus/core";
+import type { ClearProgress, ClearResult, KeptWhy } from "@justus/core";
 import type { Clock } from "@mantaq/core";
 import type { Drive, WholeHere } from "../ports/drive-store.ts";
-import { clearPhotosMachine, type ClearRoundPort } from "./clear-photos-machine.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
-import { type HoldAnswer, type HoldAsk, MAX_ASKED_IDS } from "./hold-messages.ts";
+import { type AskedPhoto, type HoldAnswer, type HoldAsk, MAX_ASKED_IDS } from "./hold-messages.ts";
+import { createRealClock } from "./real-clock.ts";
 
+/** How long the other phones have to say that they keep the photos. */
+export const HOLD_ANSWER_MS = 10_000;
 /** A phone that was sent a part of a photo this recently may be fetching the rest. */
 const SENT_LATELY_MS = 10_000;
 /** How long the reads of one photo have to end. */
@@ -41,12 +43,15 @@ export interface ClearPhotosDeps extends CopiesPort {
   clock?: Clock | undefined;
   /** The discovery key of the album's key, as the ask names it. */
   album: string;
+  /** Of the drive with that key, as the ask names it. */
+  discoveryKeyOf(driveKey: string): string;
   /** Never the same twice, also after a restart: an answer to an old ask must not count. */
   newAskId(): string;
   /** The phones connected now. Asked again when an answer counts, so it must not be remembered. */
   phones(): AskablePhone[];
   /** What it returns says nothing about arrival: only an answer counts. */
-  send(conn: number, ask: HoldAsk): void;
+  /** False when it did not go out: then that phone is not waited for. */
+  send(conn: number, ask: HoldAsk): boolean;
   /** Calls `listener` with each answer and the connection it came over. Returns a stop function. */
   onAnswer(listener: (answer: HoldAnswer, conn: number) => void): () => void;
   onProgress(progress: ClearProgress): void;
@@ -130,9 +135,13 @@ async function giveSpaceBack(
   }
 }
 
-/** One ask and what follows from its answers, for at most `MAX_ASKED_IDS` photos with different ids. */
+/**
+ * One ask and what follows from its answers, for at most `MAX_ASKED_IDS` photos with different ids. A photo is
+ * deleted only after another phone said yes in this round. When the app is closed on the way, the next start keeps
+ * every photo that is still whole, and deletes what is left of the others.
+ */
 async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Promise<RoundEnd> {
-  const { cleared, album } = deps;
+  const { cleared, album, clock = createRealClock() } = deps;
   const byId = new Map(refs.map((ref) => [ref.id, ref]));
   const ask = deps.newAskId();
   const asked = new Map<number, string>();
@@ -141,8 +150,13 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
   const yes = new Map<string, Set<number>>();
   const end: RoundEnd = { cleared: 0, freedBytes: 0, inUse: 0 };
 
-  function refsOf(ids: readonly string[]): ClearedRef[] {
-    return ids.flatMap((id) => byId.get(id) ?? []);
+  function askedAs(ref: ClearedRef): AskedPhoto {
+    return { drive: deps.discoveryKeyOf(ref.driveKey), id: ref.id };
+  }
+
+  function wasAsked(photo: AskedPhoto): boolean {
+    const ref = byId.get(photo.id);
+    return ref !== undefined && askedAs(ref).drive === photo.drive;
   }
 
   /** The phone that was asked is still connected, as the same person, and in the album. */
@@ -159,10 +173,10 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     return file === undefined || (await file.drive.sentWithin(file.path, SENT_LATELY_MS));
   }
 
-  async function clearBytes(ids: readonly string[]): Promise<string[]> {
+  async function clearBytes(confirmed: readonly ClearedRef[]): Promise<ClearedRef[]> {
     /** Not to be listed as held again: the photos that are gone, and those of which that is not known. */
-    const notHeld: string[] = [];
-    for (const ref of refsOf(ids)) {
+    const notHeld: ClearedRef[] = [];
+    for (const ref of confirmed) {
       const isInUse = await wasSentLately(ref).catch(() => true);
       if (isInUse || (await lookFor(ref, deps)) === "unknown") {
         end.inUse++;
@@ -171,7 +185,7 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
       // Looked at right before each one: the phone that said yes may be gone by now, or out of the album.
       if (!hasYes(ref)) continue;
       const copy = await deleteCopy(ref, deps);
-      if (copy.kind !== "inUse") notHeld.push(ref.id);
+      if (copy.kind !== "inUse") notHeld.push(ref);
       if (copy.kind === "gone") {
         end.cleared++;
         end.freedBytes += copy.freedBytes;
@@ -182,49 +196,61 @@ async function runRound(refs: readonly ClearedRef[], deps: ClearPhotosDeps): Pro
     return notHeld;
   }
 
-  const port: ClearRoundPort = {
-    async withdrawNotes(ids) {
-      cleared.add(refsOf(ids));
-      for (const ref of refsOf(ids)) await deps.withdrawNote(ref);
-    },
-    askPhones(ids) {
-      for (const phone of deps.phones()) asked.set(phone.conn, phone.identity);
-      for (const conn of asked.keys()) {
-        deps.send(conn, { kind: "holdAsk", album, ask, ids: [...ids] });
-      }
-      if (asked.size === 0) void Promise.resolve().then(endWait);
-    },
-    clearBytes,
-    putNotesBack: (ids) => keepCopies(refsOf(ids), deps),
-  };
+  let endWait = (): void => {};
+  /** Ends once each photo has a yes, once every phone that was asked has answered, or when the time is over. */
+  const waited = new Promise<void>((resolve) => {
+    endWait = resolve;
+  });
+  function endWaitIfSettled(): void {
+    if (yes.size === byId.size || answered.size === asked.size) endWait();
+  }
+
+  function askPhones(): void {
+    for (const phone of deps.phones()) asked.set(phone.conn, phone.identity);
+    const photos = refs.map(askedAs);
+    for (const conn of [...asked.keys()]) {
+      const isSent = deps.send(conn, { kind: "holdAsk", album, ask, photos });
+      if (!isSent) asked.delete(conn);
+    }
+    endWaitIfSettled();
+  }
+
+  /** The photos another phone said yes to in time. Nobody is asked before all notes are off this phone's drive: two phones clearing at once must not count on each other. */
+  async function findConfirmed(): Promise<ClearedRef[]> {
+    cleared.add(refs);
+    for (const ref of refs) await deps.withdrawNote(ref);
+    askPhones();
+    const timer = clock.setTimeout(HOLD_ANSWER_MS, { cb: endWait });
+    await waited;
+    clock.clearTimeout(timer);
+    return refs.filter((ref) => yes.has(ref.id));
+  }
 
   cleared.hold(refs);
-  const actor = clearPhotosMachine.create({
-    clock: deps.clock,
-    port,
-    ids: refs.map((ref) => ref.id),
-  });
-  function endWait(): void {
-    actor.send({ type: "everyoneAnswered" });
-  }
   const stopListening = deps.onAnswer((answer, conn) => {
     const isForThisAsk = answer.ask === ask && answer.album === album;
     if (!isForThisAsk || !isInAlbumNow(conn)) return;
-    const ids = answer.ids.filter((id) => byId.has(id));
-    for (const id of ids) yes.set(id, (yes.get(id) ?? new Set()).add(conn));
+    for (const { id } of answer.photos.filter(wasAsked)) {
+      yes.set(id, (yes.get(id) ?? new Set()).add(conn));
+    }
     answered.add(conn);
-    actor.send({ type: "phoneConfirmed", payload: { ids } });
-    if (answered.size === asked.size) endWait();
+    endWaitIfSettled();
   });
-  await new Promise<void>((resolve) => {
-    actor.on("done", { fn: resolve });
-  });
+  // Without the notes taken back, or without an ask, everything stays.
+  const confirmed = await findConfirmed().catch((): ClearedRef[] => []);
+  // After a failure they stay on the list, and the next start settles them.
+  const notHeld = await clearBytes(confirmed).catch(() => confirmed);
+  // After a failure the next start writes the notes.
+  await keepCopies(
+    refs.filter((ref) => !notHeld.includes(ref)),
+    deps,
+  ).catch(() => undefined);
   stopListening();
   cleared.letGo(refs);
   return end;
 }
 
-/** The photos an ask can name: a yes names only an id, so of two photos with one id neither can be asked for. */
+/** The photos an ask can name: a note names only an id, so of two photos with one id neither can be asked for. */
 function askableOf(refs: readonly ClearedRef[], deps: ClearPhotosDeps): ClearedRef[] {
   const perId = new Map<string, number>();
   for (const { id } of refs) perId.set(id, (perId.get(id) ?? 0) + 1);
@@ -267,7 +293,7 @@ async function clearInRounds(
 }
 
 /**
- * Takes originals of one album off this phone, in rounds of `MAX_ASKED_IDS`, each run by `clearPhotosMachine`.
+ * Takes originals of one album off this phone, in rounds of `MAX_ASKED_IDS`.
  * A photo goes only after another phone said yes in this round. One sent in the last 10 s or still read is kept as
  * `inUse`, one without a yes as `nobodyConfirmed`. One on the list already is left out. A second call waits.
  */
@@ -276,23 +302,6 @@ export function clearPhotos(
   deps: ClearPhotosDeps,
 ): Promise<ClearResult> {
   return inTurn(deps.cleared, () => clearInRounds(refs, deps));
-}
-
-export interface EmptyOptions {
-  /** Deletes the files, and answers with their bytes. */
-  empty(): Promise<number>;
-}
-
-/** Deletes files that no photo needs, and gives their space back at once, as `clearPhotos` does. Waits for a clear. */
-export function emptyAndGiveBack(
-  port: Pick<CopiesPort, "cleared" | "giveSpaceBack">,
-  options: EmptyOptions,
-): Promise<EmptyResult> {
-  return inTurn(port.cleared, async () => {
-    const freedBytes = await options.empty();
-    const isBack = freedBytes === 0 || (await giveSpaceBack(port));
-    return isBack ? { freedBytes } : { freedBytes: 0, isSpaceOwed: true };
-  });
 }
 
 /** What became of a photo that an earlier run left on the list. */

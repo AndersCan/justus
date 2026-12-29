@@ -93,6 +93,11 @@ export type ListOptions = { wait?: boolean; older?: false } | { wait: false; old
 export interface ReadSmallOptions {
   timeoutMs: number;
   older?: false;
+  /**
+   * Asks no other phone: the file as this device has it. One it knows nothing of reads as missing, or throws. One that
+   * is here and did not come in time throws.
+   */
+  wait?: false;
 }
 
 export interface ClearDeletedOptions {
@@ -143,7 +148,7 @@ export type Drive = {
   /**
    * True when every byte of `path` is on this device. Never waits for a peer. Throws a timeout (see
    * `isTimeout`) when that could not be found out in time. False does not mean "not here": a file that is whole
-   * reads as false while the newest part of its drive's index is on its way. Ask `wholeHere` where that matters.
+   * reads as false while a part of its drive's index can still be on its way. Ask `wholeHere` where that matters.
    */
   has(path: string): Promise<boolean>;
   /**
@@ -163,6 +168,7 @@ export type Drive = {
    * Opens part of a file once its first bytes are on this device, never holding the whole file.
    * The stream gives an error when a later part takes longer than `timeoutMs`.
    * It counts as a read under way until it ends or is destroyed.
+   * When the newest version cannot be looked up, the newest entry of the file on this device is read.
    * `patient`, for a picture a page loads: reads the version the last `list` read, `timeoutMs` ends
    * only the wait for the first bytes, and it never counts as under way.
    */
@@ -203,11 +209,11 @@ export type Drive = {
    */
   sentWithin(path: string, ms: number): Promise<boolean>;
   /**
-   * Optional. Whether a phone connected now says it has all of `path`; fetches nothing. "yes" and "no" come
+   * Whether a phone connected now says it has all of `path`; fetches nothing. "yes" and "no" come
    * within one answer of the phones, at most `timeoutMs`. "unknown": the file's entry is not on this device, or a
    * phone that has the drive did not say in time what it has. "no" with nobody connected.
    */
-  heldByPeer?(path: string, opts: { timeoutMs: number }): Promise<HeldByPeer>;
+  heldByPeer(path: string, opts: { timeoutMs: number }): Promise<HeldByPeer>;
   /**
    * Keeps this device's copy of `path` and of the drive's file index, now and as the drive
    * grows, so this device can serve `path` while the owner is away; deletes this device's
@@ -230,20 +236,20 @@ export type Drive = {
    */
   clearDeleted(opts: ClearDeletedOptions): Promise<OpenResult<ClearedDeleted>>;
   /**
-   * Optional. Deletes this device's copy of the bytes of every version of the photos `ids` name
-   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs` and `/made`), except bytes a live entry
+   * Deletes this device's copy of the bytes of every version of the photos `ids` name
+   * (`/photos/<id>.` or `/photos/<id>/`, and the same under `/thumbs`), except bytes a live entry
    * of another id uses. When part of the drive's index is on no phone that answers it clears what
    * it can find, and the next call looks for the rest. Returns bytes cleared.
    */
-  clearEveryVersion?(
+  clearEveryVersion(
     ids: readonly string[],
     opts: { timeoutMs: number },
   ): Promise<OpenResult<{ cleared: number }>>;
   /**
-   * Optional. The files in `dir` that were deleted after `version`, oldest first, also those that were added after it.
+   * The files in `dir` that were deleted after `version`, oldest first, also those that were added after it.
    * Some of them can be there again. What is on no phone that answers is left out.
    */
-  deletedSince?(version: number, opts: DeletedSinceOptions): Promise<DeletedEntry[]>;
+  deletedSince(version: number, opts: DeletedSinceOptions): Promise<DeletedEntry[]>;
   /**
    * `wait: false` throws for an entry whose block is not on this device instead of waiting for a peer.
    * With `older` it then lists the newest version whose list is all on this device, if there is one.
@@ -251,12 +257,20 @@ export type Drive = {
   list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
-   * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
+   * known now, or the version of an `openAt` copy. "nothing": none were missing. "fetched": all arrived.
    * "timedOut": not all came within `timeoutMs`; what came is kept.
+   * With `onMore`, called for each part that came, the time starts again at each. When it answers
+   * false the fetch ends, as if the time were over.
    */
-  fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
+  fetchIndex(opts: {
+    timeoutMs: number;
+    onMore?: () => boolean;
+  }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
-  /** Fires on a local write and on a replicated append. Returns an unsubscribe. */
+  /**
+   * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`
+   * copy has only the last. Returns an unsubscribe.
+   */
   onChange(cb: () => void): () => void;
   stats(): { length: number; peers: number };
   /** The drive's version now: the length of its file index. */
@@ -265,6 +279,11 @@ export type Drive = {
   writtenAt(path: string): Promise<number | undefined>;
   /** Asks peers for newer data. Resolves quietly when there is none or nobody to ask. */
   update(): Promise<void>;
+  /**
+   * Waits until this phone told what it has of the drive, and takes the newest version it has. False when that
+   * took longer than `timeoutMs`: a newer version can then be there without anybody here knowing.
+   */
+  updateFrom(peerKey: string, options: { timeoutMs: number }): Promise<boolean>;
 };
 
 export type OpenResult<T> = [Error, null] | [null, T];
@@ -339,6 +358,8 @@ export type DriveStore = {
    * A read-only copy of the drive with this key as it was at `version`. Its `put`, `del` and
    * `clear` throw. Waits up to `timeoutMs` for the copy to reach that version; an error value when
    * it does not. Release it like any other drive; releasing it never closes the live drive.
+   * When part of that version is on no phone that answers, reads go through the newest one before it that is here.
+   * A `list` does so only with `older`.
    */
   openAt(
     key: string,

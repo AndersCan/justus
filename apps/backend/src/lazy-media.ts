@@ -1,3 +1,4 @@
+import { FOR_GRID } from "@justus/core";
 import { servedPictureMime } from "./mime";
 import type { RangeStream } from "./ports/drive-store";
 
@@ -15,9 +16,15 @@ export type StreamedMedia = {
  * stream from the drive. */
 export type MediaSource = {
   mime: string;
-  /** `isWanted`: false once the page that asked has gone away. */
-  open(asked: { isWanted(): boolean }): Promise<string | StreamedMedia>;
+  open(asked: AskedMedia): Promise<string | StreamedMedia>;
 };
+
+export interface AskedMedia {
+  /** False once the page that asked has gone away. */
+  isWanted(): boolean;
+  /** The page draws it small, among many others. */
+  isForGrid: boolean;
+}
 
 /** The part of a response the route writes. */
 export type MediaResponse = {
@@ -33,7 +40,7 @@ export type RouteServer = {
   registerRoute(
     method: string,
     route: string,
-    handler: (req: unknown, res: MediaResponse) => void,
+    handler: (req: { url?: string }, res: MediaResponse) => void,
   ): void;
 };
 
@@ -77,7 +84,7 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
       sources.set(route, source);
       if (registered.has(route)) return;
       registered.add(route);
-      server.registerRoute("GET", route, (_req, res) => {
+      server.registerRoute("GET", route, (req, res) => {
         void (async () => {
           let fromDrive: RangeStream | undefined;
           try {
@@ -96,7 +103,10 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
             let opened: string | StreamedMedia;
             let size: number;
             try {
-              opened = await current.open({ isWanted: () => isWanted });
+              opened = await current.open({
+                isWanted: () => isWanted,
+                isForGrid: req.url?.endsWith(FOR_GRID) ?? false,
+              });
               if (typeof opened === "string") {
                 size = fs.statSync(opened).size;
               } else {
@@ -120,7 +130,8 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               "Content-Type": servedPictureMime(mime),
               "Content-Security-Policy": "default-src 'none'; sandbox",
               "X-Content-Type-Options": "nosniff",
-              "Content-Length": String(size),
+              // In lower case: bare-http1 sets it by that name for a file it sends in one go, and would send it twice.
+              "content-length": String(size),
               // The web view keeps no copy: a deleted photo or a left album must not stay on disk.
               "Cache-Control": "no-store",
             });

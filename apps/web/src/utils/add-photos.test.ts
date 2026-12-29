@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { FolderSummary, SyncStatus } from "@justus/core";
-import { batchSummary, imageFiles, planAdd } from "./add-photos";
+import { batchSummary, imageFiles, otherFiles, planAdd, videoFiles } from "./add-photos";
 
 const album = (id: string, extra: Partial<FolderSummary> = {}) =>
   ({ id, name: id, role: "member", members: 1, ...extra }) as FolderSummary;
@@ -15,6 +15,17 @@ describe("planAdd", () => {
     expect(planAdd("a", [viewer], null)).toEqual({ kind: "viewer", album: viewer });
     const pending = album("p", { pending: true });
     expect(planAdd("p", [pending], null)).toEqual({ kind: "pending", album: pending });
+  });
+
+  test("an album the lost phone led cannot take photos on the new one", () => {
+    const led = album("a", {
+      role: "reader",
+      ledByLostPhone: "yours",
+      invite: { code: "c", owner: "o" },
+    });
+    expect(planAdd("a", [led], null)).toEqual({ kind: "viewer", album: led });
+    const theirs = album("a", { role: "member", ledByLostPhone: "theirs" });
+    expect(planAdd("a", [theirs], null).kind).toBe("direct");
   });
 
   describe("a reader who joined through an ask", () => {
@@ -72,4 +83,21 @@ test("imageFiles keeps only images", () => {
     new File(["x"], "notes.txt", { type: "text/plain" }),
   ];
   expect(imageFiles(files).map((f) => f.name)).toEqual(["a.jpg"]);
+});
+
+describe("telling photos and videos from other files", () => {
+  const file = (name: string, type = "") => new File(["x"], name, { type });
+
+  test("a file whose type the browser does not know goes by its name", () => {
+    const files = [file("IMG_1.HEIC"), file("clip.MOV"), file("a.jpg", "application/octet-stream")];
+    expect(imageFiles(files).map(({ name }) => name)).toEqual(["IMG_1.HEIC", "a.jpg"]);
+    expect(videoFiles(files).map(({ name }) => name)).toEqual(["clip.MOV"]);
+    expect(otherFiles(files)).toEqual([]);
+  });
+
+  test("what is neither is an other file, whatever its name says", () => {
+    const files = [file("notes.txt", "text/plain"), file("folder"), file("page.jpg", "text/html")];
+    expect([...imageFiles(files), ...videoFiles(files)]).toEqual([]);
+    expect(otherFiles(files)).toEqual(files);
+  });
 });

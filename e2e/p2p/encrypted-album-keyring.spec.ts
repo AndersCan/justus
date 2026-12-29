@@ -151,7 +151,7 @@ test("B joins an encrypted album and reads the photo; A's keyring holds only cip
   expect(kept?.entries.filter((entry) => memberPaths.includes(entry.path))).toEqual([]);
 
   // B is told it is no longer in the album, and A's later photo never reaches B.
-  await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: ALBUM }))).toBeVisible({
+  await expect(b.getByText(copyText("gallery.you_re_no_longer_in"))).toBeVisible({
     timeout: 60_000,
   });
   await openAlbum(a);

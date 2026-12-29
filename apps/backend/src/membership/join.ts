@@ -35,6 +35,8 @@ export const DRIVE_PATH_REQUESTS = "/requests.json";
  * topic for `/requests.json`, controls these bytes; without a cap one file can
  * exhaust memory. 1 MiB holds thousands of members. */
 export const MAX_PEER_JSON_BYTES = 1024 * 1024;
+/** For the list of deleted photos, which only grows: about 80,000 of them. Only the Admin writes it. */
+export const MAX_REMOVED_BYTES = 16 * 1024 * 1024;
 
 /** A peer record that is not on this device and cannot be fetched (the peer left) reads as missing after this long; the next poll retries. */
 const PEER_READ_TIMEOUT_MS = 5_000;
@@ -79,16 +81,16 @@ export type FoundJoinRequests = {
 };
 
 /** Reads a small text record, or null when missing, unreadable, or larger
- * than {@link MAX_PEER_JSON_BYTES}. */
+ * than `maxBytes` ({@link MAX_PEER_JSON_BYTES} when it is not given). */
 export async function readRecord(
   drive: Drive,
-  options: { path: string; log: JoinLog; timeoutMs?: number },
+  options: { path: string; log: JoinLog; timeoutMs?: number; maxBytes?: number },
 ): Promise<string | null> {
-  const { path, log, timeoutMs } = options;
+  const { path, log, timeoutMs, maxBytes = MAX_PEER_JSON_BYTES } = options;
   try {
     const text = await drive.readSmall(
       path,
-      MAX_PEER_JSON_BYTES,
+      maxBytes,
       timeoutMs === undefined ? undefined : { timeoutMs },
     );
     return text ?? null;
@@ -510,14 +512,11 @@ export function isRefusedReturn(
   f: FoundJoinRequest,
   options: {
     removals?: Readonly<Record<string, Removal>>;
-    /** People removed before this phone knew who they are, by drive key. */
-    unknownRemovals?: Readonly<Record<string, Removal>>;
     invited?: ReadonlySet<string>;
     linkTimes?: readonly LinkTime[];
   },
 ): boolean {
-  const removal =
-    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
+  const removal = options.removals?.[f.identity];
   if (!removal || options.invited?.has(f.identity)) return false;
   if (!f.viaInvite || f.held) return true;
   const links = options.linkTimes ?? [];
@@ -581,13 +580,10 @@ export function pendingJoinRequests(
     checkCodeOf?: (identity: string) => string;
     /** Who this album's Admins removed, by identity: a request from one is refused (`isRefusedReturn`) or marked `removedEarlier`. */
     removals?: Readonly<Record<string, Removal>>;
-    /** People removed before this phone knew who they are, by drive key. */
-    unknownRemovals?: Readonly<Record<string, Removal>>;
   },
 ): JoinRequest[] {
   const enrolled = new Set(Object.values(options.registry.members).map((m) => m.key));
-  const removalOf = (f: FoundJoinRequest) =>
-    options.removals?.[f.identity] ?? options.unknownRemovals?.[f.request.requesterKey];
+  const removalOf = (f: FoundJoinRequest) => options.removals?.[f.identity];
   return found
     .filter((f) => {
       const key = f.request.requesterKey;
@@ -629,9 +625,9 @@ export async function acceptJoinRequest(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
-    /** Keeps the time they were first let in, when they are only moving. */
+    /** Keeps the time they were first let in, for another drive of the same person. */
     addedAt?: number;
-    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
+    /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
   },
 ): Promise<JoinResult<{ registry: RegistryFile; member: RegistryFile["members"][string] }>> {

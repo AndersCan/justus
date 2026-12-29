@@ -238,7 +238,7 @@ describe("folders factory", () => {
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotLoadAlbums"));
     expect(ctx(actor).error).toBe("offline");
     fail.mockResolvedValue([null, { folders: [], activeFolderId: null }]);
-    send(actor, "RETRY");
+    send(actor, "REFRESH");
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(ctx(actor).error).toBeNull();
   });
@@ -487,7 +487,6 @@ describe("album lifecycle in the folders machine", () => {
       dismissAlbumNotice: ok(),
       dismissWhoLeft: ok(),
       dismissWhoJoined: ok(),
-      dismissAdminChanged: ok(),
       askToAddPhotos: ok(),
       setKeepAll: ok(),
       setHelper: ok(),
@@ -506,8 +505,8 @@ describe("album lifecycle in the folders machine", () => {
 
   test("archiving lists the album under archived", async () => {
     const { actor, gw } = await loaded();
-    send(actor, "ARCHIVE_ALBUM", trip);
-    expect(path(actor)).toBe("archivingAlbum");
+    send(actor, "CHANGE_ALBUM", { kind: "archive", ...trip });
+    expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.archiveAlbum).toHaveBeenCalledWith("f1");
@@ -518,18 +517,17 @@ describe("album lifecycle in the folders machine", () => {
   });
 
   test.each([
-    ["RESTORE_ALBUM", "restoringAlbum", "restoreAlbum"],
-    ["LEAVE_ALBUM", "leavingAlbum", "leaveAlbum"],
-    ["DELETE_ALBUM", "deletingAlbum", "deleteAlbum"],
-    ["DISMISS_DELETED_NOTICE", "dismissingDeletedNotice", "dismissAlbumNotice"],
-    ["DISMISS_WHO_LEFT", "dismissingWhoLeft", "dismissWhoLeft"],
-    ["DISMISS_WHO_JOINED", "dismissingWhoJoined", "dismissWhoJoined"],
-    ["DISMISS_ADMIN_CHANGED", "dismissingAdminChanged", "dismissAdminChanged"],
-    ["ASK_TO_ADD_PHOTOS", "askingToAddPhotos", "askToAddPhotos"],
-  ] as const)("%s is busy in %s and calls %s", async (type, busy, call) => {
+    ["restore", "restoreAlbum"],
+    ["leave", "leaveAlbum"],
+    ["delete", "deleteAlbum"],
+    ["dismiss", "dismissAlbumNotice"],
+    ["dismissWhoLeft", "dismissWhoLeft"],
+    ["dismissWhoJoined", "dismissWhoJoined"],
+    ["askToAdd", "askToAddPhotos"],
+  ] as const)("%s is busy and calls %s", async (kind, call) => {
     const { actor, gw } = await loaded();
-    send(actor, type, trip);
-    expect(path(actor)).toBe(busy);
+    send(actor, "CHANGE_ALBUM", { kind, ...trip });
+    expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect((gw as any)[call].mock.calls[0][0]).toBe("f1");
@@ -538,8 +536,8 @@ describe("album lifecycle in the folders machine", () => {
   test("keeping everything in an album passes the whole setting on", async () => {
     const { actor, gw } = await loaded();
     const change = { folderId: "f1", isOn: true, mobileData: false };
-    send(actor, "SET_KEEP_ALL", { ...change, name: "Trip" });
-    expect(path(actor)).toBe("settingKeepAll");
+    send(actor, "CHANGE_ALBUM", { kind: "keepAll", ...change, name: "Trip" });
+    expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setKeepAll).toHaveBeenCalledWith(change);
@@ -547,12 +545,12 @@ describe("album lifecycle in the folders machine", () => {
 
   test("choosing a computer passes the identity on, and null for nobody's", async () => {
     const { actor, gw } = await loaded();
-    send(actor, "CHOOSE_COMPUTER", { identity: "a1", name: "Home" });
-    expect(path(actor)).toBe("choosingComputer");
+    send(actor, "CHANGE_ALBUM", { kind: "computer", identity: "a1", name: "Home" });
+    expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setHelper).toHaveBeenLastCalledWith("a1");
-    send(actor, "CHOOSE_COMPUTER", { identity: null, name: "Home" });
+    send(actor, "CHANGE_ALBUM", { kind: "computer", identity: null, name: "Home" });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setHelper).toHaveBeenLastCalledWith(null);
   });
@@ -561,7 +559,13 @@ describe("album lifecycle in the folders machine", () => {
     const { actor } = await loaded({
       setKeepAll: vi.fn().mockResolvedValue([new Error("disk full"), null]),
     });
-    send(actor, "SET_KEEP_ALL", { folderId: "f1", isOn: true, mobileData: false, name: "Trip" });
+    send(actor, "CHANGE_ALBUM", {
+      kind: "keepAll",
+      folderId: "f1",
+      isOn: true,
+      mobileData: false,
+      name: "Trip",
+    });
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
     expect(actor.snapshot().context.folders.map((f) => f.id)).toEqual(["f1"]);
   });
@@ -570,7 +574,7 @@ describe("album lifecycle in the folders machine", () => {
     const { actor } = await loaded({
       deleteAlbum: vi.fn().mockResolvedValue([new Error("NOT_CREATOR"), null]),
     });
-    send(actor, "DELETE_ALBUM", trip);
+    send(actor, "CHANGE_ALBUM", { kind: "delete", ...trip });
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
     const context = actor.snapshot().context;
     expect(context.folders.map((f) => f.id)).toEqual(["f1"]);
@@ -583,7 +587,7 @@ describe("album lifecycle in the folders machine", () => {
     const { actor } = await loaded({
       dismissWhoLeft: vi.fn().mockResolvedValue([new Error("NOT_CREATOR"), null]),
     });
-    send(actor, "DISMISS_WHO_LEFT", trip);
+    send(actor, "CHANGE_ALBUM", { kind: "dismissWhoLeft", ...trip });
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
     expect(actor.snapshot().context.pendingChange).toEqual({ kind: "dismissWhoLeft", ...trip });
   });
@@ -598,7 +602,7 @@ describe("album lifecycle in the folders machine", () => {
           { folders: [{ ...folder("f1", "Trip"), askedToAdd: 5 }], activeFolderId: "f1" },
         ]),
     });
-    send(actor, "ASK_TO_ADD_PHOTOS", trip);
+    send(actor, "CHANGE_ALBUM", { kind: "askToAdd", ...trip });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context.folders[0]?.askedToAdd).toBe(5);
   });
@@ -607,7 +611,7 @@ describe("album lifecycle in the folders machine", () => {
     const { actor } = await loaded({
       askToAddPhotos: vi.fn().mockResolvedValue([new Error("disk full"), null]),
     });
-    send(actor, "ASK_TO_ADD_PHOTOS", trip);
+    send(actor, "CHANGE_ALBUM", { kind: "askToAdd", ...trip });
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
     expect(actor.snapshot().context.pendingChange).toEqual({ kind: "askToAdd", ...trip });
   });
@@ -619,20 +623,20 @@ describe("album lifecycle in the folders machine", () => {
         .mockResolvedValueOnce([null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }])
         .mockResolvedValue([new Error("offline"), null]),
     });
-    send(failing.actor, "ARCHIVE_ALBUM", trip);
+    send(failing.actor, "CHANGE_ALBUM", { kind: "archive", ...trip });
     await vi.waitFor(() => expect(path(failing.actor)).toBe("couldNotChangeAlbum"));
   });
 
   test("dismissing removes the notice", async () => {
     const { actor } = await loaded();
-    send(actor, "DISMISS_DELETED_NOTICE", { folderId: "f2", name: "Hytta" });
+    send(actor, "CHANGE_ALBUM", { kind: "dismiss", folderId: "f2", name: "Hytta" });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context.deleted).toEqual([notice]);
   });
 
   test("leaving as a removed person keeps removed on the change", async () => {
     const { actor, gw } = await loaded();
-    send(actor, "LEAVE_ALBUM", { ...trip, removed: true });
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, removed: true });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.leaveAlbum).toHaveBeenCalledWith("f1", { lastCopies: undefined });
     expect(actor.snapshot().context.pendingChange).toEqual({
@@ -642,16 +646,6 @@ describe("album lifecycle in the folders machine", () => {
     });
   });
 
-  test("a finished leave keeps the album left, a removed person's does not", async () => {
-    const { actor } = await loaded();
-    send(actor, "LEAVE_ALBUM", { ...trip, removed: true });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
-    send(actor, "LEAVE_ALBUM", trip);
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
-  });
-
   test("leaving stops when more photos may be only here than the sheet said, and goes on with the new number", async () => {
     const { actor, gw } = await loaded({
       leaveAlbum: vi
@@ -659,18 +653,17 @@ describe("album lifecycle in the folders machine", () => {
         .mockResolvedValueOnce([null, { ok: false, lastCopies: 2 }])
         .mockResolvedValue([null, { ok: true }]),
     });
-    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 0 });
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, lastCopies: 0 });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context).toMatchObject({
       lastCopies: { lastCopies: 2 },
       pendingChange: null,
     });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
-    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 2 });
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, lastCopies: 2 });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { lastCopies: 2 });
     expect(actor.snapshot().context.lastCopies).toBeUndefined();
-    expect(foldersViewModel(actor.snapshot()).youLeft).toEqual(trip);
+    expect(actor.snapshot().context.pendingChange).toMatchObject({ kind: "leave", ...trip });
   });
 
   test("leaving stops when nobody could check what is only here, and goes on once the person was told", async () => {
@@ -680,55 +673,20 @@ describe("album lifecycle in the folders machine", () => {
         .mockResolvedValueOnce([null, { ok: false, isUnchecked: true }])
         .mockResolvedValue([null, { ok: true }]),
     });
-    send(actor, "LEAVE_ALBUM", { ...trip, lastCopies: 0 });
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, lastCopies: 0 });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context.lastCopies).toEqual({ isUnchecked: true });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toBeUndefined();
-    send(actor, "LEAVE_ALBUM", { ...trip, isUnchecked: true });
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip, isUnchecked: true });
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.leaveAlbum).toHaveBeenLastCalledWith("f1", { isUnchecked: true });
-    expect(foldersViewModel(actor.snapshot()).youLeft).toMatchObject(trip);
-  });
-
-  test("a failed leave keeps no line, the next leave replaces it, dismissing clears it", async () => {
-    const { actor, gw } = await loaded({
-      leaveAlbum: vi
-        .fn()
-        .mockResolvedValueOnce([new Error("nope"), null])
-        .mockResolvedValue([null, { ok: true }]),
-    });
-    send(actor, "LEAVE_ALBUM", trip);
-    await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    send(actor, "LEAVE_ALBUM", trip);
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    send(actor, "LEAVE_ALBUM", { folderId: "f9", name: "Other" });
-    await vi.waitFor(() => expect(gw.leaveAlbum).toHaveBeenCalledTimes(3));
-    await vi.waitFor(() => expect(actor.snapshot().context.youLeft?.name).toBe("Other"));
-    send(actor, "DISMISS_YOU_LEFT");
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    expect(path(actor)).toBe("showingAlbums");
-  });
-
-  test("archiving, restoring or deleting another album keeps the line and never writes one", async () => {
-    const { actor } = await loaded();
-    send(actor, "ARCHIVE_ALBUM", { folderId: "f9", name: "Other" });
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    expect(actor.snapshot().context.youLeft).toBeUndefined();
-    send(actor, "LEAVE_ALBUM", trip);
-    await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-    for (const kind of ["ARCHIVE_ALBUM", "RESTORE_ALBUM", "DELETE_ALBUM"]) {
-      send(actor, kind, { folderId: "f9", name: "Other" });
-      await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
-      expect(actor.snapshot().context.youLeft).toEqual(trip);
-    }
+    expect(actor.snapshot().context.pendingChange).toMatchObject({ kind: "leave", ...trip });
   });
 
   test("busy while leaving", async () => {
     const { actor } = await loaded({ leaveAlbum: vi.fn(() => new Promise(() => {})) });
-    send(actor, "LEAVE_ALBUM", trip);
-    send(actor, "ARCHIVE_ALBUM", trip);
-    expect(path(actor)).toBe("leavingAlbum");
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
+    send(actor, "CHANGE_ALBUM", { kind: "archive", ...trip });
+    expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot())).toMatchObject({ busy: true, settled: false });
   });
 
@@ -736,10 +694,10 @@ describe("album lifecycle in the folders machine", () => {
     const { actor } = await loaded({
       archiveAlbum: vi.fn().mockResolvedValue([new Error("nope"), null]),
     });
-    send(actor, "ARCHIVE_ALBUM", trip);
+    send(actor, "CHANGE_ALBUM", { kind: "archive", ...trip });
     await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
-    send(actor, "LEAVE_ALBUM", trip);
-    expect(path(actor)).toBe("leavingAlbum");
+    send(actor, "CHANGE_ALBUM", { kind: "leave", ...trip });
+    expect(path(actor)).toBe("changingAlbum");
     expect(actor.snapshot().context.error).toBeNull();
   });
 
@@ -750,11 +708,12 @@ describe("album lifecycle in the folders machine", () => {
       }),
       payloads: {
         ALBUMS_LOADED: [{ folders: [], asks: [], offers: [], activeId: null }],
-        ARCHIVE_ALBUM: [trip],
-        RESTORE_ALBUM: [trip],
-        LEAVE_ALBUM: [trip],
-        DELETE_ALBUM: [trip],
-        DISMISS_DELETED_NOTICE: [trip],
+        CHANGE_ALBUM: [{ kind: "leave", ...trip }],
+        ALBUM_CHANGE_FAILED: [{ message: "disk full", code: "" }],
+        LOAD_FAILED: [{ message: "offline" }],
+        CREATE_FOLDER: [{ name: "Trip" }],
+        SET_ACTIVE: [{ folderId: "f1" }],
+        SET_NAME: [{ name: "Maya" }],
         NAME_SEEN: [{ name: "Summer" }],
       },
     } as any);
@@ -788,21 +747,21 @@ describe("actions sent while a known list reloads", () => {
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     send(actor, "REFRESH");
     expect(path(actor)).toBe("loadingAlbums");
-    send(actor, "ARCHIVE_ALBUM", { folderId: "f1", name: "Trip" });
-    expect(path(actor)).toBe("archivingAlbum");
+    send(actor, "CHANGE_ALBUM", { kind: "archive", folderId: "f1", name: "Trip" });
+    expect(path(actor)).toBe("changingAlbum");
     answerStale([null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }]);
     await new Promise((r) => setTimeout(r, 20));
-    expect(path(actor)).toBe("archivingAlbum");
+    expect(path(actor)).toBe("changingAlbum");
     finishArchive([null, { ok: true }]);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(actor.snapshot().context.archived.map((f) => f.id)).toEqual(["f1"]);
   });
 
   test.each([
-    ["LEAVE_ALBUM", "leavingAlbum", "leaveAlbum"],
-    ["DELETE_ALBUM", "deletingAlbum", "deleteAlbum"],
-    ["RESTORE_ALBUM", "restoringAlbum", "restoreAlbum"],
-  ])("%s sent while a known list reloads is not dropped", async (type, inFlight, call) => {
+    ["leave", "leaveAlbum"],
+    ["delete", "deleteAlbum"],
+    ["restore", "restoreAlbum"],
+  ])("%s sent while a known list reloads is not dropped", async (kind, call) => {
     let answer: (v: unknown) => void = () => {};
     const listed = vi
       .fn()
@@ -820,19 +779,18 @@ describe("actions sent while a known list reloads", () => {
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     send(actor, "REFRESH");
     expect(path(actor)).toBe("loadingAlbums");
-    send(actor, type, { folderId: "f1", name: "Trip", memberKey: "ben" });
-    expect(path(actor)).toBe(inFlight);
+    send(actor, "CHANGE_ALBUM", { kind, folderId: "f1", name: "Trip", memberKey: "ben" });
+    expect(path(actor)).toBe("changingAlbum");
     await vi.waitFor(() => expect((gw as any)[call]).toHaveBeenCalled());
     answer([null, { folders: [], activeFolderId: null }]);
   });
 
   test.each([
-    ["DISMISS_DELETED_NOTICE", "dismissAlbumNotice"],
-    ["DISMISS_WHO_LEFT", "dismissWhoLeft"],
-    ["DISMISS_WHO_JOINED", "dismissWhoJoined"],
-    ["DISMISS_ADMIN_CHANGED", "dismissAdminChanged"],
-    ["ASK_TO_ADD_PHOTOS", "askToAddPhotos"],
-  ])("%s sent while a known list reloads reaches the phone's storage", async (type, call) => {
+    ["dismiss", "dismissAlbumNotice"],
+    ["dismissWhoLeft", "dismissWhoLeft"],
+    ["dismissWhoJoined", "dismissWhoJoined"],
+    ["askToAdd", "askToAddPhotos"],
+  ])("%s sent while a known list reloads reaches the phone's storage", async (kind, call) => {
     const list = [null, { folders: [folder("f1", "Trip")], activeFolderId: "f1" }];
     const listed = vi
       .fn()
@@ -847,7 +805,7 @@ describe("actions sent while a known list reloads", () => {
     send(actor, "REFRESH");
     expect(path(actor)).toBe("loadingAlbums");
     expect(foldersViewModel(actor.snapshot()).canChange).toBe(true);
-    send(actor, type, { folderId: "f1", name: "Trip" });
+    send(actor, "CHANGE_ALBUM", { kind, folderId: "f1", name: "Trip" });
     expect(foldersViewModel(actor.snapshot()).canChange).toBe(false);
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(change).toHaveBeenCalledTimes(1);

@@ -15,10 +15,10 @@ final class JpegConversionTests: XCTestCase {
     try? FileManager.default.removeItem(at: dir)
   }
 
-  private func convert(_ photo: Data, hdr: Bool, deadline: Date = .distantFuture) throws -> Data {
+  private func convert(_ photo: Data, deadline: Date = .distantFuture) throws -> Data {
     let source = dir.appendingPathComponent("photo")
     try photo.write(to: source)
-    try JpegConversion.make(from: source, to: out, hdr: hdr, deadline: deadline)
+    try JpegConversion.make(from: source, to: out, deadline: deadline)
     return try Data(contentsOf: out)
   }
 
@@ -48,42 +48,14 @@ final class JpegConversionTests: XCTestCase {
     XCTAssertEqual(seen.firstIndex(of: seen.max()!), 2, "\(seen)", file: file, line: line)
   }
 
-  func testAnIsoLayerIsKeptAndBothPicturesAreUpright() throws {
-    guard #available(iOS 18.0, *) else { throw XCTSkip("no ISO layers before iOS 18") }
-    let made = try convert(HdrPictures.isoHeic, hdr: true)
-    let layer = try XCTUnwrap(HdrJpeg.layer(of: made))
-    XCTAssertEqual(layer.numbers.iso, HdrPictures.numbers)
-    try assertUpright(made)
-    try assertUpright(layer.map)
-    XCTAssertNil(made.range(of: Data("Exif".utf8)))
-  }
-
-  func testApplesOwnLayerIsRewritten() throws {
-    let made = try convert(HdrPictures.appleHeic, hdr: true)
-    let layer = try XCTUnwrap(HdrJpeg.layer(of: made))
-    XCTAssertEqual(layer.numbers.headroom, 2.65, accuracy: 1e-6)
-    try assertUpright(made)
-    try assertUpright(layer.map)
-    XCTAssertNil(made.range(of: Data("Exif".utf8)))
-  }
-
-  func testWithoutAskingForHdrThereIsOnePlainPicture() throws {
-    let made = try convert(HdrPictures.isoHeic, hdr: false)
-    XCTAssertEqual(JpegFile(made)?.size, made.count)
-    try assertUpright(made)
-    XCTAssertNil(made.range(of: Data("Exif".utf8)))
-  }
-
-  func testAPhotoWithoutALayerIsRefusedAndLeavesNoFile() throws {
-    try Data([1]).write(to: out)
-    XCTAssertThrowsError(try convert(HdrPictures.photo, hdr: true)) {
-      XCTAssertEqual($0 as? JpegConversion.Refusal, .noLayer("none"))
+  func testAPhotoWithEitherLayerBecomesOneUprightPicture() throws {
+    for photo in [HdrPictures.isoHeic, HdrPictures.appleHeic] {
+      try assertUpright(try convert(photo))
     }
-    XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
   }
 
   func testAPhotoFinishedTooLateLeavesNoFile() {
-    XCTAssertThrowsError(try convert(HdrPictures.photo, hdr: false, deadline: .distantPast)) {
+    XCTAssertThrowsError(try convert(HdrPictures.photo, deadline: .distantPast)) {
       XCTAssertEqual($0 as? JpegConversion.Refusal, .late)
     }
     XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
@@ -94,11 +66,10 @@ final class JpegConversionTests: XCTestCase {
     XCTAssertTrue(JpegConversion.isPassing(full))
     XCTAssertTrue(JpegConversion.isPassing(JpegConversion.Refusal.late))
     XCTAssertFalse(JpegConversion.isPassing(JpegConversion.Refusal.unreadable))
-    XCTAssertFalse(JpegConversion.isPassing(JpegConversion.Refusal.noLayer("none")))
   }
 
   func testAFileThatIsNoPictureIsRefused() {
-    XCTAssertThrowsError(try convert(Data("not a picture".utf8), hdr: false))
+    XCTAssertThrowsError(try convert(Data("not a picture".utf8)))
     XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
   }
 }

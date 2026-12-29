@@ -2,6 +2,7 @@ import { Actor, event, machine, type Snapshot, state } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import type { Photo, PickedMedia } from "@justus/core";
 import { gateway } from "../gateway";
+import { codeOf } from "./actor-utils";
 import { galleryActor, type galleryMachine } from "./gallery-machine";
 
 /**
@@ -51,6 +52,8 @@ export type AddBatch = {
   added: number;
   duplicates: number;
   failed: FailedPhoto[];
+  /** Added, but of a kind Justus cannot show. Unset while there are none. */
+  unopened?: number;
   /** Ids this batch has added, to tell the same photo picked twice. */
   addedIds: string[];
   /** Picked, not begun; next one first. */
@@ -213,11 +216,6 @@ function isPhoto(value: unknown): value is Photo {
   );
 }
 
-function codeOf(error: unknown): string | undefined {
-  const hasCode = typeof error === "object" && error !== null && "code" in error;
-  return hasCode && typeof error.code === "string" ? error.code : undefined;
-}
-
 /** What a worklet call for one photo came back with. */
 interface AddAnswer {
   error: unknown;
@@ -243,6 +241,10 @@ async function addOneOriginal(port: PhotoAddPort, options: AddOneOptions): Promi
  * triggers brings the full photo in on the reload after the batch. */
 async function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<AddAnswer> {
   const { source, folderId } = options;
+  if (source.kind === "file" && source.file.size === 0) {
+    const code = "justus.photos/original-not-a-photo";
+    return { error: Object.assign(new Error("empty"), { code }), photo: undefined };
+  }
   const isOriginal = source.kind === "file" ? source.isOriginal : source.untouched;
   if (isOriginal) return addOneOriginal(port, options);
   if (source.kind === "file") {
@@ -262,22 +264,23 @@ async function addOne(port: PhotoAddPort, options: AddOneOptions): Promise<AddAn
  * duplicate if the album held it before the call. */
 async function tryAdd(port: PhotoAddPort, options: TryAddOptions): Promise<PhotoOutcome> {
   const { source, folderId, before } = options;
-  const answer = await addOne(port, { source, folderId }).catch(
-    (e: unknown): AddAnswer => ({ error: e, photo: undefined }),
-  );
+  const answer = await addOne(port, { source, folderId }).catch((e: unknown): AddAnswer => ({
+    error: e,
+    photo: undefined,
+  }));
   const { error: err, photo: value } = answer;
   if (err) {
     const code = codeOf(err);
     const message = err instanceof Error ? err.message : "unknown error";
-    return { ok: false, message, ...(code === undefined ? {} : { code }) };
+    return { ok: false, message, ...(code === "" ? {} : { code }) };
   }
   if (!isPhoto(value)) return { ok: false, message: "add returned no photo" };
   const photoRef = { id: value.id, folderId: value.folderId ?? folderId };
   const duplicate =
     answer.wasHere === true ||
     before.some((p) => p.id === photoRef.id && p.folderId === photoRef.folderId);
-  // A path add answers with the photo; an upload with its id only.
-  return source.kind === "path"
+  // A path add and an original answer with the photo; an upload of a copy with its id only.
+  return source.kind === "path" || source.isOriginal
     ? { ok: true, item: photoRef, photo: value, duplicate }
     : { ok: true, item: photoRef, duplicate };
 }
@@ -417,10 +420,12 @@ export const photoAddMachine = machine("photoAdd", {
                 folderId,
                 change: (batch) => {
                   const isNew = !duplicate && !batch.addedIds.includes(item.id);
+                  const isUnopened = isNew && photo?.originalState === "cannotOpen";
                   return {
                     added: batch.added + (isNew ? 1 : 0),
                     duplicates: batch.duplicates + (isNew ? 0 : 1),
                     addedIds: [...batch.addedIds, item.id],
+                    ...(isUnopened ? { unopened: (batch.unopened ?? 0) + 1 } : {}),
                   };
                 },
               });

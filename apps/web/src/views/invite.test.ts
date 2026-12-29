@@ -46,10 +46,25 @@ vi.mock("../machines/sharing/join-request", async (orig) => ({
   ...(await orig<object>()),
   joinActor: { snapshot: () => ({ path: ["noInvite"], context: {} }), on: () => () => {} },
   joinViewOf: () => ({
-    state: "waitingForAdminToAccept",
-    invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+    state: "waitingToJoin",
+    invite: { step: "adminToAccept", code: "c1", album: "Lisbon", ownerName: "Anna" },
     error: "",
   }),
+}));
+const { takeBack, openInvite, closeInvite } = vi.hoisted(() => ({
+  takeBack: vi.fn(),
+  openInvite: vi.fn(),
+  closeInvite: vi.fn(),
+}));
+vi.mock("../machines/people-machine", async (orig) => ({
+  ...(await orig<object>()),
+  people: {
+    takeBackInvite: takeBack,
+    openInvite,
+    closeInvite,
+    showQr: vi.fn(),
+    linkCopied: vi.fn(),
+  },
 }));
 
 const folder = (role: string) =>
@@ -260,21 +275,6 @@ describe("waiting invites line", () => {
 
 describe("invited friends list", () => {
   afterEach(() => document.body.replaceChildren());
-  const { takeBack, openInvite, closeInvite } = vi.hoisted(() => ({
-    takeBack: vi.fn(),
-    openInvite: vi.fn(),
-    closeInvite: vi.fn(),
-  }));
-  vi.mock("../machines/people-machine", async (orig) => ({
-    ...(await orig<object>()),
-    people: {
-      takeBackInvite: takeBack,
-      openInvite,
-      closeInvite,
-      showQr: vi.fn(),
-      linkCopied: vi.fn(),
-    },
-  }));
 
   const mountInvited = (
     role: string,
@@ -456,12 +456,27 @@ describe("invited friends list", () => {
 
   test("an album that is only to look at says nothing about inviting", () => {
     const host = document.createElement("div");
-    const kept: FolderSummary = { ...folder("reader"), keptForPerson: {} };
-    render(
-      inviteSection(kept, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
-      host,
-    );
-    expect(host.textContent?.trim()).toBe("");
+    const old = { notice: { kind: "oldVersion" } } as const;
+    for (const why of [{ keptForPerson: {} }, { ledByLostPhone: "yours" }, old] as const) {
+      const shown: FolderSummary = { ...folder("reader"), ...why };
+      render(
+        inviteSection(shown, { admin: "Nils", memberIdentities: [], friends: {}, busy: false }),
+        host,
+      );
+      expect(host.textContent?.trim()).toBe("");
+    }
+  });
+
+  test("nobody is sent to an Admin whose phone was replaced", () => {
+    const host = document.createElement("div");
+    const shown: FolderSummary = { ...folder("member"), ledByLostPhone: "theirs" };
+    const options = { memberIdentities: [], friends: {}, busy: false };
+    function linesFor(admin: string) {
+      render(inviteSection(shown, { admin, ...options }), host);
+      return host.textContent?.trim();
+    }
+    expect(linesFor("Nils")).toBe("Nils has a new phone. Nobody new can join this album.");
+    expect(linesFor("the Admin")).toMatch(/^The person who invited you has a new phone\./);
   });
 
   test("a failed Cancel invite still shows its alert once no row is left", () => {
@@ -484,8 +499,8 @@ describe("joinSheet update screen", () => {
   test("renders as the waiting sheet, not the decline sheet", async () => {
     const mod = await import("../machines/sharing/join-request");
     const spy = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-      state: "waitingForYouToUpdate",
-      invite: { code: "c1", album: "Lisbon", ownerName: "Anna" },
+      state: "waitingToJoin",
+      invite: { step: "youToUpdate", code: "c1", album: "Lisbon", ownerName: "Anna" },
       error: "",
     } as ReturnType<typeof mod.joinViewOf>);
     const host = document.createElement("div");
@@ -499,43 +514,33 @@ describe("joinSheet update screen", () => {
       "Your request isn't sent yet. It's saved on this phone and goes to Anna after you update Justus and open it.",
     );
     expect(text).toContain("Cancel request");
-    expect(text).toContain("Close");
+    expect(text).toContain("OK");
   });
 
   describe("a stopped link", () => {
     const STATES = [
       [
-        "linkEndedByAdmin",
+        "ended",
         "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
       [
-        "linkTurnedOffByAdmin",
+        "turnedOff",
         "Anna turned off this link.",
         "Ask Anna for a new link if you still want to join.",
         true,
       ],
-      ["linkReplacedByAdmin", "Anna turned off this link.", "Ask Anna for the new link.", true],
-      [
-        "albumDeletedByAdmin",
-        "Anna deleted this album.",
-        "There is nothing to join any more.",
-        false,
-      ],
-      [
-        "linkStoppedForUnknownReason",
-        "This invite link no longer works.",
-        "Ask Anna for a new one.",
-        false,
-      ],
+      ["replaced", "Anna turned off this link.", "Ask Anna for the new link.", true],
+      ["albumDeleted", "Anna deleted this album.", "There is nothing to join any more.", false],
+      [undefined, "This invite link no longer works.", "Ask Anna for a new one.", false],
     ] as const;
 
-    async function draws(state: string) {
+    async function draws(why: string | undefined) {
       const mod = await import("../machines/sharing/join-request");
       const spy = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-        state,
-        invite: { code: "c9", album: "Lisbon", ownerName: "Anna" },
+        state: "linkStopped",
+        invite: { why, code: "c9", album: "Lisbon", ownerName: "Anna" },
         error: "",
       } as ReturnType<typeof mod.joinViewOf>);
       const draw = () => {
@@ -567,8 +572,8 @@ describe("joinSheet update screen", () => {
     test("the Close button and the backdrop both close the stopped link", async () => {
       const mod = await import("../machines/sharing/join-request");
       const view = vi.spyOn(mod, "joinViewOf").mockReturnValue({
-        state: "linkTurnedOffByAdmin",
-        invite: { code: "c9", album: "Lisbon", ownerName: "Anna" },
+        state: "linkStopped",
+        invite: { why: "turnedOff", code: "c9", album: "Lisbon", ownerName: "Anna" },
         error: "",
       } as ReturnType<typeof mod.joinViewOf>);
       const close = vi.spyOn(mod.join, "closeStoppedLink").mockImplementation(() => {});
@@ -589,8 +594,8 @@ describe("joinSheet update screen", () => {
       close.mockRestore();
     });
 
-    test.each(STATES)("%s names the reason", async (state, title, body, askedLine) => {
-      const { none, askedElsewhere, asked, askedThenClosed, declinedThenOff } = await draws(state);
+    test.each(STATES)("%s names the reason", async (why, title, body, askedLine) => {
+      const { none, askedElsewhere, asked, askedThenClosed, declinedThenOff } = await draws(why);
       const line = "Your request wasn't answered.";
       for (const text of [asked, none, askedElsewhere, askedThenClosed]) {
         expect(text).not.toContain("didn't accept");
@@ -607,8 +612,7 @@ describe("joinSheet update screen", () => {
       expect(none).not.toContain(line);
       expect(askedElsewhere).not.toContain(line);
       expect(askedThenClosed).not.toContain(line);
-      if (askedLine) expect(asked).toContain(line);
-      else expect(asked).not.toContain(line);
+      expect(asked).not.toContain(line);
     });
   });
 

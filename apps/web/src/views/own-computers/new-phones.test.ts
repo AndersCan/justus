@@ -24,7 +24,7 @@ const ASKED: NewPhoneQuestion = {
 const backend = vi.hoisted(() => ({
   summary: {} as object,
   calls: [] as unknown[][],
-  replies: {} as Record<string, [unknown, unknown]>,
+  replies: {} as Record<string, [unknown, unknown] | Promise<[unknown, unknown]>>,
 }));
 
 function answerWith(name: string, args: unknown[]): Promise<[unknown, unknown]> {
@@ -249,7 +249,7 @@ test("yes answers with the phone and that it is its own", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [null, { questions: [] }];
-  tap(copy("new_phone.is_mine"));
+  document.querySelector<HTMLElement>("[data-is-mine]")?.click();
   // The unlock is asked first.
   await vi.waitFor(() => {
     expect(backend.calls).toEqual([["answer", { phone: "ph1", isMine: true }]]);
@@ -261,7 +261,7 @@ test("no answers with the phone and that it is not its own", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [null, { questions: [] }];
-  tap(copy("new_phone.not_mine"));
+  document.querySelector<HTMLElement>("[data-not-mine]")?.click();
   await settled();
   expect(backend.calls).toEqual([["answer", { phone: "ph1", isMine: false }]]);
 });
@@ -285,7 +285,7 @@ test("a failed save says so and keeps the sheet", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [{ code: NewPhoneError.WRITE_FAILED, message: "" }, undefined];
-  tap(copy("new_phone.is_mine"));
+  document.querySelector<HTMLElement>("[data-is-mine]")?.click();
   await settled();
   expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_saved"));
   expect(document.querySelector("[data-is-mine]")).not.toBeNull();
@@ -327,11 +327,26 @@ test("a refused phone draws only that, not the app", async () => {
   expect(document.querySelector("[data-app]")).toBeNull();
 });
 
+test("what opens above the pages shows until the phone was replaced", async () => {
+  const app = await load();
+  const above = app.place.hiddenWhenStopped(() => html`<div data-above>Join?</div>`);
+  mount(html`<main ?inert=${app.place.hiddenWhenStopped(() => true)}></main>${above}`);
+  await settled();
+  expect(textOf("[data-above]")).toBe("Join?");
+  expect(document.querySelector("main[inert]")).not.toBeNull();
+  backend.summary = { isMoved: true, questions: [] };
+  await app.started.readNewPhone();
+  await settled();
+  expect(document.querySelector("[data-above]")).toBeNull();
+  // The page that says so has buttons.
+  expect(document.querySelector("main[inert]")).toBeNull();
+});
+
 test("start over asks first, then starts over", async () => {
   const app = await load({ summary: { isMoved: true, questions: [] } });
   mount(html`${app.place.unlessStopped(() => html`<main>app</main>`)}`);
   await settled();
-  tap(copy("own_computers.start_over"));
+  tap(copy("new_phone.start_over"));
   await settled();
   expect(backend.calls).toEqual([]);
   backend.summary = { isMoved: true, questions: [], willStartOver: true };
@@ -353,7 +368,10 @@ test("a computer shows a QR code and a link to copy", async () => {
   const app = await load();
   mount(app.code.newPhoneCodePart());
   await settled();
-  backend.replies.showCode = [null, { code: { ...CODE, endsAt: Date.now() + 15 * 60_000 } }];
+  backend.replies.showCode = [
+    null,
+    { questions: [], code: { ...CODE, endsAt: Date.now() + 15 * 60_000 } },
+  ];
   tap(copy("own_computers.show_code"));
   await settled();
   expect(document.querySelector("[data-computer-code] svg")?.getAttribute("aria-label")).toBe(
@@ -392,6 +410,43 @@ test("a named phone is said to wait for a yes", async () => {
   expect(textOf("[data-named-phone]")).toBe(copy("new_phone.waits_for_yes"));
 });
 
+test("a phone that uses the code is said to wait, and the code of the next one runs out", async () => {
+  const code = { ...CODE, endsAt: Date.now() + 15 * 60_000 };
+  const named = { state: "waiting", isOnline: true, endsAt: Date.now() + DAY } as const;
+  const app = await load({ summary: { code } });
+  mount(app.code.newPhoneCodePart());
+  await settled();
+  backend.summary = { questions: [], named };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-named-phone]")).toBe(
+    copy("new_phone.replaces_after", { end: endText(named.endsAt) }),
+  );
+  backend.replies.showCode = [null, { questions: [], code, named }];
+  tap(copy("own_computers.show_new_code"));
+  await settled();
+  expect(document.querySelector("[data-computer-code]")).not.toBeNull();
+  backend.summary = { questions: [], named: { ...named, isOnline: false } };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.code_ran_out"));
+});
+
+test("a phone the answer to Show code names already did not use that code", async () => {
+  const code = { ...CODE, endsAt: Date.now() + 15 * 60_000 };
+  const named = { state: "waiting", isOnline: true, endsAt: Date.now() + DAY } as const;
+  const app = await load();
+  mount(app.code.newPhoneCodePart());
+  await settled();
+  backend.replies.showCode = [null, { questions: [], code, named }];
+  tap(copy("own_computers.show_code"));
+  await settled();
+  backend.summary = { questions: [], named };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.code_ran_out"));
+});
+
 test("a page without albums says they are coming back while the new phone waits", async () => {
   const app = await load({
     summary: { cameBack: { computer: "Home Mac", state: "waiting" }, questions: [] },
@@ -427,7 +482,7 @@ test("a new phone that waits is not told that its no removes the computer", asyn
   });
   mount(app.place.newPhoneQuestionSheet());
   await settled();
-  expect(document.querySelector("dialog")?.textContent).toContain(copy("new_phone.yes_or_no_only"));
+  expect(document.querySelector("dialog")?.textContent).toContain(copy("new_phone.if_not_mine"));
 });
 
 test("a refused phone in Kid mode shows the way out of it, and no Start over", async () => {
@@ -441,4 +496,42 @@ test("a refused phone in Kid mode shows the way out of it, and no Start over", a
   await settled();
   expect(document.querySelector("[data-start-over]")).toBeNull();
   expect(document.querySelector("[data-phone-stopped] [data-kid-mode-card]")).not.toBeNull();
+});
+
+test("a phone with albums hears at once that it can't get a lost one's", async () => {
+  const app = await load();
+  const { foldersActor } = await import("../../machines/folders-machine");
+  const context = { ...foldersActor.snapshot().context, folders: [{ id: "f1" }] };
+  vi.spyOn(foldersActor, "snapshot").mockReturnValue({ context } as never);
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  await settled();
+  expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new"));
+  expect(backend.calls.filter(([name]) => name === "bring")).toEqual([]);
+});
+
+test("albums that are refused after the sheet was closed say so", async () => {
+  const app = await load();
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  let refuse = () => {};
+  backend.replies.bring = new Promise((resolve) => {
+    refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
+  });
+  tap(copy("new_phone.get_albums"));
+  await vi.waitFor(() => tap(copy("own_computers.keep_looking")));
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));
+});
+
+test("each answer says in its own button what it does, and none of them is the loud one", async () => {
+  const app = await load({ summary: { questions: [ASKED] } });
+  mount(app.place.newPhoneQuestionSheet());
+  await settled();
+  expect(textOf("[data-is-mine]")).toBe(
+    "Yes, it's mine This phone stops showing your albums. In those you made, you can only look.",
+  );
+  expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine It gets nothing new/);
+  expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
 });

@@ -14,6 +14,9 @@ export const THUMB_EDGE = 640;
  * shows it. */
 export const RENDITION_EXT = ".jpg";
 
+/** Ends the address of a photo that has no grid picture when a page draws it small: a large one is not sent then. */
+export const FOR_GRID = "?for=grid";
+
 export function isSha256Hex(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }

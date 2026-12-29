@@ -6,10 +6,11 @@ import type { PhotoStoreDeps } from "../src/photo-store.ts";
 import { FakeLoopbackServer } from "./fakes/fake-store-deps.ts";
 import { albumIn, sharedAlbum, type Peer } from "./p2p-scenarios.ts";
 import { eventually, realNet, type Net } from "./real-peers.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 /** Longer than one storage block, like a real display copy. */
-const DISPLAY = Buffer.alloc(200_000, "display");
-const THUMB = Buffer.alloc(9_000, "thumb");
+const DISPLAY = Buffer.concat([smallPhoto(), Buffer.alloc(200_000, "display")]);
+const THUMB = Buffer.concat([smallPhoto(), Buffer.alloc(9_000, "thumb")]);
 const NAME = "pic.jpg";
 
 const nets: Net[] = [];

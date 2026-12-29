@@ -60,15 +60,15 @@ on the phone alone.
    handover; it waits for the pick and may be one of the two.
 
    _Done when:_ with the Admin's phone wiped, the others join the new album in the app, old photos stay,
-   albums already handed over still open, and handover and the last of Web Awesome are gone.
+   albums already handed over can still be looked at, and handover and the last of Web Awesome are gone.
 
 8. **Add a friend or your own machine once (L).** You add a friend directly, with no album first. You
    add a machine the same way, with a one-time code it shows. Your machine is yours, not one more
    guest: it saves every album you are in, others get photos from it while your phone is off, and it
-   can bring your albums back on a new phone, also as Admin.
+   can bring your albums back on a new phone.
 
    _Done when:_ on real phones, a machine added once saves every album without another tap, two friends
-   share an album with no link, and a wiped phone is Admin of its albums again from the machine alone.
+   share an album with no link, and a wiped phone has its albums again from the machine alone.
 
 ## Later
 

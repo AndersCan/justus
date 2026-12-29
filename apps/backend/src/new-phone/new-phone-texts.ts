@@ -2,7 +2,7 @@
  * The two texts about a new phone that takes the place of a lost one: a computer names it and it agrees, by
  * one text both sign, and a phone it replaces says yes or no. Decision in docs/adr/0011-a-lost-phone.md.
  */
-import { isHexKey, type Signed } from "../membership/records";
+import { isHexKey, readNewPhoneText, type Signed } from "../membership/records";
 import { readSigned, type SignedKind, writeSigned } from "../membership/signed-texts";
 import type { DriveStore, OpenResult } from "../ports/drive-store";
 import type { VerifyOptions } from "../devices/device-texts";
@@ -39,17 +39,7 @@ function keyOf(value: unknown): string | undefined {
 const NEW_PHONE: SignedKind<NewPhoneText> = {
   name: "new phone",
   label: "justus-new-phone/v1:",
-  parse(raw) {
-    const { counter } = raw;
-    const old = keyOf(raw.old);
-    const phone = keyOf(raw.phone);
-    const computer = keyOf(raw.computer);
-    const isNamed = old !== undefined && phone !== undefined && computer !== undefined;
-    if (!isNamed || typeof counter !== "number") return undefined;
-    if (!Number.isSafeInteger(counter) || counter < 1) return undefined;
-    const isThreeDevices = new Set([old, phone, computer]).size === 3;
-    return isThreeDevices ? { v: 1, old, phone, computer, counter } : undefined;
-  },
+  parse: (raw) => readNewPhoneText(raw),
 };
 
 const PHONE_ANSWER: SignedKind<PhoneAnswerText> = {

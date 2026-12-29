@@ -21,8 +21,9 @@
         },
         {
           "kind": "event",
-          "event": "ASK_TO_ADD_PHOTOS",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "askToAdd",
             "folderId": "summer",
             "name": "Summer"
           }
@@ -98,8 +99,9 @@
         },
         {
           "kind": "event",
-          "event": "CHOOSE_COMPUTER",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "computer",
             "identity": "home",
             "name": "Home"
           }
@@ -137,8 +139,9 @@
         },
         {
           "kind": "event",
-          "event": "CHOOSE_COMPUTER",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "computer",
             "identity": "home",
             "name": "Home"
           }
@@ -147,7 +150,8 @@
           "kind": "event",
           "event": "ALBUM_CHANGE_FAILED",
           "payload": {
-            "message": "disk full"
+            "message": "disk full",
+            "code": ""
           }
         }
       ]
@@ -173,8 +177,9 @@
         },
         {
           "kind": "event",
-          "event": "ASK_TO_ADD_PHOTOS",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "askToAdd",
             "folderId": "summer",
             "name": "Summer"
           }
@@ -183,7 +188,8 @@
           "kind": "event",
           "event": "ALBUM_CHANGE_FAILED",
           "payload": {
-            "message": "no"
+            "message": "no",
+            "code": ""
           }
         }
       ]
@@ -209,8 +215,9 @@
         },
         {
           "kind": "event",
-          "event": "LEAVE_ALBUM",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "leave",
             "folderId": "summer",
             "name": "Summer",
             "lastCopies": 0
@@ -225,8 +232,9 @@
         },
         {
           "kind": "event",
-          "event": "LEAVE_ALBUM",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "leave",
             "folderId": "summer",
             "name": "Summer",
             "lastCopies": 2
@@ -265,8 +273,9 @@
         },
         {
           "kind": "event",
-          "event": "LEAVE_ALBUM",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "leave",
             "folderId": "summer",
             "name": "Summer",
             "lastCopies": 0
@@ -281,8 +290,9 @@
         },
         {
           "kind": "event",
-          "event": "LEAVE_ALBUM",
+          "event": "CHANGE_ALBUM",
           "payload": {
+            "kind": "leave",
             "folderId": "summer",
             "name": "Summer",
             "isUnchecked": true

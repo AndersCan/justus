@@ -5,11 +5,21 @@ import { VirtualClock } from "@mantaq/core";
 import { inspectFile } from "@mantaq/inspect";
 import { createDriver } from "@mantaq/inspect/drive";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { justusMachine } from "./app";
 import { reopenRequest } from "./sharing/join-request-machine";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// Fuzzing makes the app's requests fail, and some say so half a minute later. A line that comes while the worker closes fails the whole run.
+function sayNothing() {}
+vi.stubGlobal("console", {
+  ...console,
+  log: sayNothing,
+  info: sayNothing,
+  warn: sayNothing,
+  error: sayNothing,
+});
 
 /** Drawn before the app uses them (docs/adr/0005); the change that wires them in removes this. */
 const notWiredYet = [
@@ -35,7 +45,7 @@ test("the factory returns every machine the app has, the router as its actor", (
   expect(made.actor.snapshot().context).toHaveProperty("page");
 });
 
-test("fuzzing finds exactly the seventeen wires between the app's machines", async () => {
+test("fuzzing finds exactly the fourteen wires between the app's machines", async () => {
   const loaded = await inspectFile(join(here, "app.ts"));
   const machine = loaded.machines.find((m) => m.id === "justus");
   expect(machine).toBeDefined();
@@ -54,20 +64,17 @@ test("fuzzing finds exactly the seventeen wires between the app's machines", asy
     "listRefresh → requests",
     "listRefresh → sync",
     "onboarding → folders",
-    "people → requests",
     "photoAdd → addVideo",
     "photoAdd → gallery",
     "sync → folders",
     "sync → presenceClock",
-    "sync → reach",
-    "sync → requests",
   ]);
-  expect(machine?.regions).toHaveLength(42);
+  expect(machine?.regions).toHaveLength(40);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
 
-test("a saved name, an opened album, a sync status, a waiting request, an open sheet and a refresh each reach the machine they are wired to", async () => {
+test("a saved name, an opened album, a sync status, a waiting request and a refresh each reach the machine they are wired to", async () => {
   const made = recorded.create({ clock: VirtualClock() });
   made.onboarding.send({ type: "SKIP" });
   made.onboarding.send({ type: "EDIT_NAME", payload: { name: "Maya" } });
@@ -95,7 +102,7 @@ test("a saved name, an opened album, a sync status, a waiting request, an open s
       activeId: null,
     },
   } as never);
-  expect(made.join.snapshot().path[0]).toBe("waitingForYouToUpdate");
+  expect(made.join.snapshot().path[0]).toBe("waitingToJoin");
 
   made.folders.send({ type: "SET_ACTIVE", payload: { folderId: "f1" } });
   made.folders.inject({
@@ -125,7 +132,6 @@ test("a saved name, an opened album, a sync status, a waiting request, an open s
       ],
     },
   } as never);
-  made.people.send({ type: "OPEN" } as never);
   made.photoAdd.send({
     type: "ADD_MANY",
     payload: { sources: [{ kind: "path", path: "/p.jpg" }], folderId: "f1", via: "library" },
@@ -184,11 +190,8 @@ test("the whole-app walk names who sent each of its messages, in order", async (
     ["folders", "requestChanged", "join"],
     ["folders", "STATUS_SEEN", "sync"],
     ["sync", "NAME_SEEN", "folders"],
-    ["sync", "UNREACHABLE", "reach"],
     ["sync", "MEMBERS_CHANGED", "presenceClock"],
-    ["sync", "MEMBERS_SEEN", "requests"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
-    ["people", "REFRESH", "requests"],
     ["photoAdd", "PHOTOS_STARTED", "addVideo"],
     ["photoAdd", "PHOTO_ADDED", "gallery"],
     ["gallery", "MEMBERS_CHANGED", "presenceClock"],
@@ -207,15 +210,14 @@ test("every timed part runs on the clock the app is given", () => {
     .filter(([, part]) => part.clock !== undefined)
     .map(([name, part]) => [name, part.clock === clock]);
   expect(Object.fromEntries(timed)).toEqual({
-    reach: true,
     presenceClock: true,
-    addComputer: true,
-    newPhone: true,
+    bringCode: true,
     downloadSpeed: true,
     kidMode: true,
     listRefresh: true,
     join: true,
     friendOffer: true,
     inviteLink: true,
+    sharePhotos: true,
   });
 });

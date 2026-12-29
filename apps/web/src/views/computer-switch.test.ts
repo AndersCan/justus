@@ -117,7 +117,8 @@ async function openSheet(name: string) {
   await foldersActor.settled();
 }
 
-const WHO_CAN_SEE = "Anyone with an invite link can see its name and internet address.";
+const WHO_CAN_SEE =
+  "When it's on, anyone with an invite link can see its name and internet address.";
 const OFF_LINE = `It takes join requests while your phone is off. ${WHO_CAN_SEE}`;
 const WAITING_LINE = `Waiting for Home. If this stays, update Justus there. ${WHO_CAN_SEE}`;
 const READY_LINE = `Ready in your albums where it can add photos. ${WHO_CAN_SEE}`;

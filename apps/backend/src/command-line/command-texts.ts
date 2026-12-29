@@ -4,6 +4,9 @@ import type { SavedAlbum, SavedAlbums } from "./saved-albums";
 
 type Owner = NonNullable<ComputersSummary["owner"]>;
 
+const NEEDS_SCREEN =
+  "To get the albums on a new phone or to start over, open Justus here. That needs a screen.";
+
 export interface StatusFacts {
   version: string;
   hasWindow: boolean;
@@ -19,6 +22,8 @@ export interface SavedTotals {
   left: number;
   /** Albums of the phone whose photos this computer does not know yet. */
   unread: number;
+  /** Originals this computer does not fetch again. */
+  notKept: number;
   isFull: boolean;
 }
 
@@ -26,14 +31,21 @@ function photosText(count: number): string {
   return count === 1 ? "1 photo" : `${count} photos`;
 }
 
+/** The originals this computer does not fetch again, after "everything". */
+function exceptText(count: number): string {
+  if (count === 0) return "";
+  return count === 1 ? " except 1 original" : ` except ${count} originals`;
+}
+
 function albumsText(count: number): string {
   return count === 1 ? "1 album" : `${count} albums`;
 }
 
 export function totalsOf(albums: readonly SavedAlbum[]): SavedTotals {
-  const totals: SavedTotals = { photos: 0, left: 0, unread: 0, isFull: false };
-  for (const { photos, left, isFull } of albums) {
+  const totals: SavedTotals = { photos: 0, left: 0, unread: 0, notKept: 0, isFull: false };
+  for (const { photos, left, notKept = 0, isFull } of albums) {
     totals.photos += photos;
+    totals.notKept += notKept;
     if (left === "unread") totals.unread += 1;
     else totals.left += left ?? 0;
     totals.isFull ||= isFull;
@@ -61,13 +73,18 @@ function connectionLine(owner: Owner, options: ConnectionOptions): string {
 }
 
 function leftLines(totals: SavedTotals, options: ConnectionOptions): string[] {
-  const { left, unread } = totals;
+  const { left, unread, notKept } = totals;
   const lines: string[] = [];
   if (left > 0) lines.push(`${photosText(left)} left to save.`);
   if (unread > 0) lines.push(`${albumsText(unread)} left to save.`);
   if (lines.length > 0) return lines;
   // A phone that is away can have photos this computer has not heard of.
-  return [options.isPersonConnected ? "Has everything." : "Had everything when last connected."];
+  const except = exceptText(notKept);
+  return [
+    options.isPersonConnected
+      ? `Has everything${except}.`
+      : `Had everything${except} when last connected.`,
+  ];
 }
 
 export function statusLines(facts: StatusFacts): string[] {
@@ -92,6 +109,7 @@ export function statusLines(facts: StatusFacts): string[] {
     const deleted = deletedPhotos === 1 ? "1 deleted photo" : `${deletedPhotos} deleted photos`;
     lines.push(`${deleted}, each kept here for 30 days after it was deleted.`);
   }
+  if (isSaving && !hasWindow) lines.push(NEEDS_SCREEN);
   return lines;
 }
 
@@ -106,13 +124,13 @@ interface AlbumLineOptions {
 }
 
 function albumState(album: SavedAlbum, options: AlbumLineOptions): string {
-  const { left, endsAt, isFull } = album;
+  const { left, notKept = 0, endsAt, isFull } = album;
   if (endsAt !== undefined) {
     const day = dayOf(endsAt);
     return `kept until ${day}`;
   }
   if (left === undefined) return "";
-  if (left === 0) return "has everything";
+  if (left === 0) return `has everything${exceptText(notKept)}`;
   if (options.isShutOut) return left === "unread" ? "not saved" : `${left} not saved`;
   if (left === "unread") return "album left to save";
   return isFull ? `${left} left to save, computer is full` : `${left} left to save`;

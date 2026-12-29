@@ -1,7 +1,7 @@
 import { Actor, event, machine, state } from "@mantaq/core";
 import type { FlagReason } from "@justus/core";
 import { gateway } from "../gateway";
-import { runInvoke } from "./actor-utils";
+import { askBackend } from "./actor-utils";
 
 /**
  * Report a photo (or a folder's photos) to the folder's admins.
@@ -57,13 +57,12 @@ export const reportMachine = machine("report", {
           .effect({
             name: "sendingReport",
             sends: [sent, sendFailed],
-            fn: ({ signal, emit, state: current }) =>
-              runInvoke(
-                signal,
-                () => port.report(current.payload),
-                () => emit(sent.create()),
-                (message) => emit(sendFailed.create({ message })),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.report(input.state.payload),
+                done: () => sent.create(),
+                failed: ({ message }) => sendFailed.create({ message }),
+              }),
           })
           /** The folder has the report; the app is told it went through. */
           .on(sent, {

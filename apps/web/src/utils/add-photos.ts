@@ -1,6 +1,7 @@
 import type { FolderSummary, SyncStatus } from "@justus/core";
 
 import { copy } from "../copy/copy";
+import { isOnlyLookedAt } from "./only-looked-at";
 /** Whether the album can take photos, decided before the picker opens so a
  * dead end never costs the user a pick. Photos go into one named album; on
  * Photos the sheet names it before anything is added. */
@@ -26,12 +27,12 @@ export function planAdd(
   const album = folders.find((f) => f.id === folderId);
   if (!album) return { kind: "direct", folderId };
   if (album.pending) return { kind: "pending", album };
-  if (album.keptForPerson) return { kind: "viewer", album };
+  if (album.keptForPerson || album.ledByLostPhone === "yours") return { kind: "viewer", album };
   if (album.role !== "reader") {
     if (album.kind === "newer" || album.kind === "unread") return { kind: album.kind, album };
     return { kind: "direct", folderId: album.id };
   }
-  if (album.notice?.kind === "removed") return { kind: "viewer", album };
+  if (isOnlyLookedAt(album)) return { kind: "viewer", album };
   if (!album.invite?.owner) return { kind: "viewer", album };
   if (status?.folder.id === album.id && status.members[0]?.viewer === true) {
     return { kind: "viewer", album };
@@ -39,13 +40,33 @@ export function planAdd(
   return { kind: "unknown", album };
 }
 
-/** Only images can be added; drops and pastes may carry anything. */
-export function imageFiles(files: Iterable<File> | ArrayLike<File> | null | undefined): File[] {
-  return files ? Array.from(files).filter((f) => f.type.startsWith("image/")) : [];
+type Files = Iterable<File> | ArrayLike<File> | null | undefined;
+
+const PHOTO_NAME = /\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i;
+const VIDEO_NAME = /\.(3gp|m4v|mkv|mov|mp4|webm)$/i;
+/** What a browser says about a file whose kind it does not know. Many do not know HEIC. */
+const UNKNOWN_TYPES: ReadonlySet<string> = new Set(["", "application/octet-stream"]);
+
+function kindOfFile({ type, name }: File): "photo" | "video" | "other" {
+  if (type.startsWith("image/")) return "photo";
+  if (type.startsWith("video/")) return "video";
+  if (!UNKNOWN_TYPES.has(type)) return "other";
+  if (PHOTO_NAME.test(name)) return "photo";
+  return VIDEO_NAME.test(name) ? "video" : "other";
 }
 
-export function videoFiles(files: Iterable<File> | ArrayLike<File> | null | undefined): File[] {
-  return files ? Array.from(files).filter((f) => f.type.startsWith("video/")) : [];
+/** Picks, drops and pastes may carry anything. */
+export function imageFiles(files: Files): File[] {
+  return Array.from(files ?? []).filter((file) => kindOfFile(file) === "photo");
+}
+
+export function videoFiles(files: Files): File[] {
+  return Array.from(files ?? []).filter((file) => kindOfFile(file) === "video");
+}
+
+/** Neither photos nor videos. */
+export function otherFiles(files: Files): File[] {
+  return Array.from(files ?? []).filter((file) => kindOfFile(file) === "other");
 }
 
 /** The line shown when a batch finishes. */

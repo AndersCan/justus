@@ -2,13 +2,20 @@ import { watch } from "@mantaq/lit";
 import type { AlbumStorage, ClearResult, HolderMark, MarkTotal, StorageReport } from "@justus/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
-import { currentPage, onPageChange, pathFor } from "../machines/router-machine";
+import { currentPage, onPageChange } from "../machines/router-machine";
+import {
+  hasOwnComputers,
+  isPersonsComputer,
+  ownComputersActor,
+} from "../machines/own-computer/own-computers";
 import { storage, storageActor } from "../machines/storage/storage";
 import type { StorageContext, StorageEnding } from "../machines/storage/storage-machine";
 import { videoSize } from "../utils/video-words";
+import { settingsLink } from "./back-links";
 import { progressBar } from "./add-row";
 import { confirmAction } from "./confirm";
 import { errorBanner } from "./error-banner";
+import { ownDevices, thisDevice } from "./this-device";
 
 /** Settings › Storage: what Justus keeps on this phone, and how to get space back. */
 
@@ -38,7 +45,11 @@ async function clearSpace(album: AlbumStorage) {
   const { count, bytes } = clearableIn(album);
   const ok = await confirmAction({
     title: copy("storage.clear_in", { album: album.name }),
-    detail: copy("storage.clear_detail", { n: count, size: sizeText(bytes) }),
+    detail: copy("storage.clear_detail", {
+      n: count,
+      size: sizeText(bytes),
+      device: thisDevice(),
+    }),
     confirmLabel: copy("storage.clear"),
   });
   if (!ok) return;
@@ -51,11 +62,6 @@ function focusResult(): void {
   document.querySelector<HTMLElement>("[data-clearing]")?.focus();
 }
 
-function emptyCache(): void {
-  storage.emptyCache();
-  focusResult();
-}
-
 interface PageOptions {
   /** Something is being cleared or counted, or Justus must start again first, so nothing else can start. */
   isBusy: boolean;
@@ -64,12 +70,12 @@ interface PageOptions {
 function totals({ totalBytes, freeBytes }: StorageReport) {
   return html`<section class="ui-card p-5">
     <p class="text-lg font-semibold text-fg">${t("storage.used", { size: sizeText(totalBytes) })}</p>
-    <p class="text-sm text-muted">${t("storage.free", { size: sizeText(freeBytes) })}</p>
+    <p class="text-sm text-muted">${t("storage.free", { size: sizeText(freeBytes), device: thisDevice() })}</p>
   </section>`;
 }
 
 const MARK_NAMES: Record<HolderMark, () => TemplateResult> = {
-  onlyHere: () => t("storage.only_here"),
+  onlyHere: () => t("storage.only_here", { devices: ownDevices() }),
   notSeenLately: () => t("storage.not_seen_lately"),
   elsewhere: () => t("storage.elsewhere"),
 };
@@ -80,8 +86,14 @@ const MARK_SHAPES: Record<HolderMark, string> = {
   elsewhere: "●",
 };
 
+/** Which originals the person's computer has is not known here. */
+function lossLine(): TemplateResult {
+  return hasOwnComputers() ? t("storage.only_here_computer") : t("storage.only_here_about");
+}
+
 function markRow(mark: HolderMark, total: MarkTotal) {
-  const isLoss = mark === "onlyHere" && total.count > 0;
+  const isLoss = mark === "onlyHere" && total.count > 0 && !isPersonsComputer();
+  const loss = isLoss ? html`<p class="text-sm text-fg">${lossLine()}</p>` : nothing;
   return html`<li class="flex gap-3 py-2" data-mark=${mark}>
     <span class="text-muted" aria-hidden="true">${MARK_SHAPES[mark]}</span>
     <div class="min-w-0">
@@ -89,7 +101,7 @@ function markRow(mark: HolderMark, total: MarkTotal) {
       <p class="text-sm text-muted">
         ${t("storage.photos_and_size", { n: total.count, size: sizeText(total.bytes) })}
       </p>
-      ${isLoss ? html`<p class="text-sm text-fg">${t("storage.only_here_about")}</p>` : nothing}
+      ${loss}
     </div>
   </li>`;
 }
@@ -111,7 +123,9 @@ function albumFacts({ kind, isArchived, marks }: AlbumStorage) {
   const facts = [
     ...(kind === "originals" ? [copy("originals.originals")] : []),
     ...(isArchived ? [copy("storage.archived")] : []),
-    ...(onlyHere > 0 ? [copy("storage.count_only_here", { n: onlyHere })] : []),
+    ...(onlyHere > 0
+      ? [copy("storage.count_only_here", { n: onlyHere, devices: ownDevices() })]
+      : []),
   ];
   return facts.length === 0
     ? nothing
@@ -121,15 +135,15 @@ function albumFacts({ kind, isArchived, marks }: AlbumStorage) {
 function albumRow(album: AlbumStorage, options: PageOptions) {
   const { folderId, name, isArchived, bytes } = album;
   const canClear = clearableIn(album).count > 0;
-  return html`<li class="py-3" data-album=${folderId}>
-    <div class="flex items-start justify-between gap-3">
+  return html`<li class="py-1.5" data-album=${folderId}>
+    <div class="flex items-baseline justify-between gap-3">
       <div class="min-w-0">
         ${
           // An archived album has no page.
           isArchived
-            ? html`<p class="text-fg [overflow-wrap:anywhere]">${name}</p>`
+            ? html`<p class="flex min-h-11 items-center text-fg [overflow-wrap:anywhere]">${name}</p>`
             : html`<a
-                class="ui-focus text-fg underline-offset-2 hover:underline [overflow-wrap:anywhere]"
+                class="ui-focus inline-flex min-h-11 items-center text-fg underline-offset-2 hover:underline [overflow-wrap:anywhere]"
                 href="/albums/${folderId}"
                 >${name}</a
               >`
@@ -158,7 +172,7 @@ function albumsCard({ albums }: StorageReport, options: PageOptions) {
   const largestFirst = albums.toSorted((a, b) => b.bytes - a.bytes);
   const list =
     albums.length === 0
-      ? html`<p class="text-sm text-muted">${t("storage.no_albums")}</p>`
+      ? html`<p class="text-sm text-muted">${t("storage.no_albums", { device: thisDevice() })}</p>`
       : html`<ul class="divide-y divide-line">
           ${largestFirst.map((album) => albumRow(album, options))}
         </ul>`;
@@ -168,33 +182,18 @@ function albumsCard({ albums }: StorageReport, options: PageOptions) {
   </section>`;
 }
 
-function restCard(report: StorageReport, options: PageOptions) {
-  const { totalBytes, cacheBytes, albums } = report;
+function restCard(report: StorageReport) {
+  const { totalBytes, albums } = report;
   const inAlbums = albums.reduce((sum, { bytes }) => sum + bytes, 0);
-  const other = totalBytes - inAlbums - cacheBytes;
-  const cacheRow = html`<li class="flex items-center justify-between gap-3 py-2">
-    <div class="min-w-0">
-      <p class="text-fg">${t("storage.cache")}</p>
-      <p class="text-sm text-muted">${sizeText(cacheBytes)}</p>
-    </div>
-    <button
-      class="ui-btn-ghost min-h-11 shrink-0"
-      type="button"
-      aria-label=${copy("storage.empty_label")}
-      ?disabled=${options.isBusy}
-      @click=${emptyCache}
-    >
-      ${t("storage.empty")}
-    </button>
-  </li>`;
+  const other = totalBytes - inAlbums;
   const otherRow = html`<li class="flex items-center justify-between gap-3 py-2">
     <p class="text-fg">${t("storage.other")}</p>
     <span class="text-sm text-muted">${sizeText(other)}</span>
   </li>`;
-  if (cacheBytes === 0 && other < OTHER_BYTES) return nothing;
+  if (other < OTHER_BYTES) return nothing;
   return html`<section class="ui-card p-5">
     <ul class="divide-y divide-line">
-      ${cacheBytes > 0 ? cacheRow : nothing}${other >= OTHER_BYTES ? otherRow : nothing}
+      ${otherRow}
     </ul>
   </section>`;
 }
@@ -205,8 +204,12 @@ export function clearedText({ cleared, freedBytes, kept }: ClearResult): string 
     cleared === 0
       ? copy("storage.cleared_none")
       : freedBytes === 0
-        ? copy("storage.cleared_later", { n: cleared })
-        : copy("storage.cleared", { n: cleared, size: sizeText(freedBytes) });
+        ? copy("storage.cleared_later", { n: cleared, device: thisDevice() })
+        : copy("storage.cleared", {
+            n: cleared,
+            size: sizeText(freedBytes),
+            device: thisDevice(),
+          });
   const stayed = kept.map(({ why, count }) =>
     why === "inUse"
       ? copy("storage.kept_in_use", { n: count })
@@ -219,22 +222,15 @@ function endingText(ending: StorageEnding): string {
   switch (ending.kind) {
     case "cleared":
       return clearedText(ending.result);
-    case "emptied":
-      return ending.isSpaceOwed
-        ? copy("storage.owed")
-        : copy("storage.emptied", { size: sizeText(ending.freedBytes) });
     case "notCleared":
       return copy("storage.could_not_clear");
-    case "notEmptied":
-      return copy("storage.could_not_empty");
   }
 }
 
 /** The bar while photos are cleared, then how it ended. The status region stays, so a screen reader hears both ends. */
 function clearingPart(state: string, { progress, ending }: StorageContext) {
   const isClearing = state === "clearingSpace" || state === "followingClear";
-  const isWorking = isClearing || state === "emptyingCache";
-  const said = isWorking ? copy("storage.clearing") : ending ? endingText(ending) : "";
+  const said = isClearing ? copy("storage.clearing") : ending ? endingText(ending) : "";
   const { done, total } = progress ?? { done: 0, total: 0 };
   const bar = html`<p class="mt-1 text-sm text-muted" aria-hidden="true">
       ${t("storage.done_of_total", { done, total })}
@@ -252,14 +248,11 @@ function clearingPart(state: string, { progress, ending }: StorageContext) {
 }
 
 /** Space that was cleared and is not back. A store that is locked is said first: nothing works until it is opened again. */
-function spaceNote({ needsRestart, isSpaceOwed }: StorageReport, { ending }: StorageContext) {
+function spaceNote({ needsRestart, isSpaceOwed }: StorageReport) {
   if (needsRestart) {
     return html`<p class="text-sm text-fg" role="alert">${t("storage.needs_restart")}</p>`;
   }
-  const isSaid = ending?.kind === "emptied" && ending.isSpaceOwed;
-  return isSpaceOwed && !isSaid
-    ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>`
-    : nothing;
+  return isSpaceOwed ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>` : nothing;
 }
 
 interface ReportOptions extends PageOptions {
@@ -267,8 +260,8 @@ interface ReportOptions extends PageOptions {
 }
 
 function reportPart(report: StorageReport, options: ReportOptions) {
-  return html`${spaceNote(report, options.context)} ${totals(report)} ${marksCard(report)}
-  ${albumsCard(report, options)} ${restCard(report, options)}`;
+  return html`${spaceNote(report)} ${totals(report)} ${marksCard(report)}
+  ${albumsCard(report, options)} ${restCard(report)}`;
 }
 
 function pageBody(state: string, context: StorageContext) {
@@ -286,11 +279,10 @@ function pageBody(state: string, context: StorageContext) {
 
 export function storageView() {
   return watch(storageActor, ({ path, context }) => {
-    const settingsPath = pathFor("settings");
     return html`<div class="max-w-2xl space-y-4">
-      <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+      ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("storage.storage")}</h1>
-      ${pageBody(path[0] ?? "", context)}
+      ${watch(ownComputersActor, () => pageBody(path[0] ?? "", context))}
     </div>`;
   });
 }

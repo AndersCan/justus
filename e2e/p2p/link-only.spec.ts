@@ -14,7 +14,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { pngOf, runColour } from "../add-photos.js";
-import { askFromBox, askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
+import { setName, askFromBox, askToJoin, copyInviteLink, createAlbum, skipIntro } from "./steps.ts";
 
 declare global {
   interface Window {
@@ -631,22 +631,6 @@ test("a link holder with an edited link who opens, asks, waits, is declined, ask
   await expect(b.locator("img")).toHaveCount(0);
 });
 
-interface NameIsOptions {
-  name: string;
-}
-async function nameIs(page: Page, options: NameIsOptions) {
-  const { name } = options;
-  await page.goto("/settings");
-  const box = page.getByRole("textbox", { name: words("settings.your_name"), exact: true });
-  // The field first draws the name it had before the settings page loaded it; refill until it holds.
-  await expect(async () => {
-    await box.fill(name);
-    await expect(box).toHaveValue(name, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: words("settings.save"), exact: true }).click();
-  await expect(box).toHaveValue(name);
-}
-
 test("a removed person never gets a later photo, even while connected to a Collaborator who has it and after a reload; the album stays where it was, and the old link does not let them back", async ({
   instancePages,
   instances,
@@ -655,8 +639,8 @@ test("a removed person never gets a later photo, even while connected to a Colla
   const [a, b, c] = instancePages;
   const [aInst, bInst, cInst] = instances;
   await skipIntro([a, b, c]);
-  await nameIs(b, { name: "Ben" });
-  await nameIs(c, { name: "Cleo" });
+  await setName(b, { name: "Ben" });
+  await setName(c, { name: "Cleo" });
   const album = `Link removed ${Date.now().toString(36)}`;
   await createAlbum(a, { name: album, file: "link-removed-1.png", colour: 73 });
   const id = albumIdOf(a);

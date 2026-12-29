@@ -6,14 +6,7 @@ import {
   type RecordAnswerOptions,
 } from "./answer-request.ts";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  DRIVE_IDENTITY,
-  fakePorts,
-  foundRequest,
-  IDENTITY,
-  KEY,
-  LEARNED,
-} from "../../test/members/fake-ports.ts";
+import { fakePorts, foundRequest, IDENTITY, KEY, LEARNED } from "../../test/members/fake-ports.ts";
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../membership/join.ts";
 import { PhotoError } from "../photo-error.ts";
@@ -42,7 +35,7 @@ describe("acceptAsCollaborator edges", () => {
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: undefined,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
     });
@@ -52,8 +45,6 @@ describe("acceptAsCollaborator edges", () => {
 
   it("forgets the learned identity without asking the drive for its own", async () => {
     const { world, ports } = await fakePorts();
-    world.memberDrive = ports.folderDrive;
-    world.driveIdentity = DRIVE_IDENTITY;
     const result = await acceptAsCollaborator(ports, {
       requesterKey: KEY,
       identity: undefined,
@@ -78,7 +69,7 @@ describe("acceptAsViewer edges", () => {
     const result = await acceptAsViewer(ports, {
       requesterKey: KEY,
       identity: IDENTITY,
-      learned: undefined,
+      learned: LEARNED,
       registry: { version: 1, members: {} },
       found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })],
     });
@@ -126,7 +117,7 @@ describe("a yes cut short", () => {
       const answer = {
         requesterKey: KEY,
         identity: IDENTITY,
-        learned: undefined,
+        learned: LEARNED,
         registry: { version: 1, members: {} },
       } as const;
       await accept(recorded, { ...answer, found: [asked] });

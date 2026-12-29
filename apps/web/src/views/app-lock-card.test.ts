@@ -9,17 +9,19 @@ import { appLockSection, refreshAppLock } from "./app-lock";
 
 const status = (s: LockStatus) => () => Promise.resolve([null, s] as [null, LockStatus]);
 
-test("the App lock switch is a choice card, drawn as chosen only when on", async () => {
-  (window as unknown as { BareShell: boolean }).BareShell = true;
+test("the App lock switch is drawn on only when it is on", async () => {
+  Object.assign(window, { BareShell: true });
   const host = document.createElement("div");
-  const card = () => host.querySelector("[role=switch]")!.className.split(" ");
+  function look() {
+    const row = host.querySelector("[role=switch]");
+    const isDrawnOn = row?.querySelector(".bg-accent") !== null;
+    return { said: row?.getAttribute("aria-checked"), isDrawnOn };
+  }
   await refreshAppLock(status({ available: true, enabled: false }));
   render(appLockSection(), host);
-  expect(card()).toContain("ui-radio-card");
-  expect(card()).not.toContain("ui-radio-card-checked");
+  expect(look()).toEqual({ said: "false", isDrawnOn: false });
   await refreshAppLock(status({ available: true, enabled: true }));
   render(appLockSection(), host);
-  expect(card()).toContain("ui-radio-card-checked");
-  expect(card()).not.toContain("ui-radio-card");
+  expect(look()).toEqual({ said: "true", isDrawnOn: true });
   render(null, host);
 });

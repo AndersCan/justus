@@ -163,6 +163,31 @@ function isCount(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) > 0;
 }
 
+interface SharedPhotoFiles {
+  /** Names of files in the share. */
+  file: string;
+  thumb?: string;
+  files: Files;
+}
+
+/** Whether the share in `batchDir` lists `file` as a photo, and `thumb`, when there is one, as its grid picture. */
+export function isSharedPhoto(batchDir: string, options: SharedPhotoFiles): boolean {
+  const { file, thumb, files } = options;
+  if (!isPhotoName(file) || (thumb !== undefined && !isPhotoName(thumb))) return false;
+  const items = readManifest(files, `${batchDir}/${SHARED_IN_MANIFEST}`)?.items ?? [];
+  return items.some(
+    (item) => isObject(item) && item.file === file && (thumb === undefined || item.thumb === thumb),
+  );
+}
+
+function extOf(file: string): string {
+  return file.includes(".") ? file.slice(file.lastIndexOf(".") + 1).toLowerCase() : "";
+}
+
+function isPhotoName(file: string): boolean {
+  return FILE_RE.test(file) && (SHARED_IN_EXTS as readonly string[]).includes(extOf(file));
+}
+
 /** Videos are only counted here: the phone reads and shrinks them. */
 function isVideoItem(item: unknown): item is { file: string } {
   return (
@@ -201,10 +226,8 @@ function readItem(opts: {
 }): { photo: SharedPhoto; original: string } | "item" | "type" {
   const { files, paths, batchDir, id, item, index } = opts;
   if (!isObject(item) || typeof item.file !== "string" || !FILE_RE.test(item.file)) return "item";
-  const ext = item.file.includes(".")
-    ? item.file.slice(item.file.lastIndexOf(".") + 1).toLowerCase()
-    : "";
-  if (!(SHARED_IN_EXTS as readonly string[]).includes(ext)) return "type";
+  const ext = extOf(item.file);
+  if (!isPhotoName(item.file)) return "type";
   const original = paths.join(batchDir, item.file);
   if (!isRegular(files, original)) return "item";
 
