@@ -2375,8 +2375,26 @@ describe("album menu items", () => {
       return lines.map((line) => [line.label, line.isChosen, line.hint]);
     }
 
-    test("off, it is one line without a count", () => {
-      expect(linesOf(undefined)).toEqual([["Download all", false, undefined]]);
+    test("off, it is one line that says what it saves, without a count", () => {
+      expect(linesOf(undefined)).toEqual([
+        ["Download all", false, "Saves videos before you play them."],
+      ]);
+    });
+
+    test("off, the line shows even before the photos are counted", () => {
+      const lines = keepItems(
+        { ...status.folder, keepAll: undefined },
+        { saved: undefined, isPhone: true },
+      );
+      expect(lines[0]?.hint).toBe("Saves videos before you play them.");
+    });
+
+    test("on, before the photos are counted, the line has no hint yet", () => {
+      const lines = keepItems(
+        { ...status.folder, keepAll: { mobileData: false } },
+        { saved: undefined, isPhone: true },
+      );
+      expect(lines[0]?.hint).toBeUndefined();
     });
 
     test.each([
