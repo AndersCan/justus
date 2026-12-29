@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createFakeFiles } from "../../test/fakes/fake-files.ts";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
 import { png } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
-import { type AlbumOriginal, createOriginals } from "./originals.ts";
+import { type AlbumOriginal, type ConnectedHolder, createOriginals } from "./originals.ts";
 
 const PICKED = "/staging/pick.png";
 const PNG = Buffer.from(
@@ -31,6 +31,11 @@ async function phoneWithMals(bytes: Buffer) {
     addedAt: 1,
     isMine: false,
   };
+  const holder: { said: ConnectedHolder; changed: () => void } = {
+    said: "yes",
+    changed: () => {},
+  };
+  const told: unknown[] = [];
   const originals = createOriginals({
     fs,
     stagingFolder: "/staging",
@@ -41,14 +46,44 @@ async function phoneWithMals(bytes: Buffer) {
     newId: () => "p1",
     nextAddedAt: () => 2,
     listedIn: () => Promise.resolve([theirs]),
-    connectedHolder: () => "yes",
-    onHoldersChanged: () => () => {},
+    connectedHolder: () => holder.said,
+    onHoldersChanged(listener) {
+      holder.changed = listener;
+      return () => {};
+    },
     noteHeld: () => Promise.resolve(),
     deleteOwn: () => Promise.resolve(),
-    tell() {},
+    tell: (_folderId, { state }) => void told.push(state),
     log() {},
   });
-  return { originals, drive, theirs };
+  function say(said: ConnectedHolder): void {
+    holder.said = said;
+    holder.changed();
+  }
+  return { originals, drive, theirs, told, say };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+interface OpenMalsOptions {
+  /** What the connected phones say of it at first. */
+  said: ConnectedHolder;
+}
+
+/** Ada opens Mal's photo, which is not on her phone; `arrive` brings it. */
+async function openMals(options: OpenMalsOptions) {
+  vi.useFakeTimers();
+  const { originals, theirs, told, say } = await phoneWithMals(PNG);
+  say(options.said);
+  let arrive: () => void = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  theirs.drive.has = () => Promise.resolve(false);
+  theirs.drive.download = () => arrived.then(() => "here" as const);
+  const opened = originals.open(theirs, { isWanted: () => true });
+  await vi.advanceTimersByTimeAsync(0);
+  return { told, say, arrive, opened };
 }
 
 async function addBesideMals(bytes: Buffer) {
@@ -70,4 +105,29 @@ it("counts a PNG as held that has too many colours to open, not a damaged one", 
   expect(deep.originals.stateOf(deep.theirs, { isHere: true })).toBe("cannotOpen");
   const damaged = await phoneWithMals(Buffer.from("no picture"));
   expect(await damaged.originals.isGood(damaged.theirs)).toBe(false);
+});
+
+it("never says that nobody has a photo whose phone is only late to say so", async () => {
+  const { told, say, arrive, opened } = await openMals({ said: "no" });
+  await vi.advanceTimersByTimeAsync(1_900);
+  expect(told).toEqual([]);
+  say("yes");
+  await vi.advanceTimersByTimeAsync(5_000);
+  arrive();
+  await opened;
+  expect(told).toEqual(["fetching", undefined]);
+});
+
+it("says after two seconds that nobody has the photo, however often other phones' news arrives", async () => {
+  const { told, say, arrive, opened } = await openMals({ said: "no" });
+  await vi.advanceTimersByTimeAsync(1_500);
+  say("no");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(told).toEqual(["nobodyHasIt"]);
+  say("yes");
+  say("no");
+  await vi.advanceTimersByTimeAsync(2_000);
+  arrive();
+  await opened;
+  expect(told).toEqual(["nobodyHasIt", "fetching", "nobodyHasIt", undefined]);
 });

@@ -122,11 +122,15 @@ export function createOriginals(port: OriginalsPort): Originals {
       port.tell(photo.folderId, { id: photo.id, state });
     }
     function follow(): void {
+      if (currentState() === "nobodyHasIt") {
+        settling ??= setTimeout(tell, NOTE_ARRIVES_MS);
+        return;
+      }
       clearTimeout(settling);
-      if (currentState() === "fetching") return tell();
-      settling = setTimeout(tell, NOTE_ARRIVES_MS);
+      settling = undefined;
+      tell();
     }
-    tell();
+    follow();
     const stop = port.onHoldersChanged(follow);
     return () => {
       stop();
