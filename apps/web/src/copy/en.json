@@ -4556,55 +4556,6 @@
     "who": "People troubleshooting, rarely",
     "screen": ""
   },
-  "logs.severity": {
-    "text": "Severity",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › label",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
-  },
-  "logs.all": {
-    "text": "All",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › option",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
-  "logs.debug": {
-    "text": "debug+",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › option",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
-  "logs.info": {
-    "text": "info+",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › option",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
-  "logs.warn": {
-    "text": "warn+",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › option",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
-  "logs.error": {
-    "text": "error",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › option",
-    "who": "People troubleshooting, rarely",
-    "screen": ""
-  },
-  "logs.source": {
-    "text": "Source",
-    "status": "approved",
-    "where": "Settings › Advanced › Live logs › text",
-    "who": "People troubleshooting, rarely",
-    "screen": "settings"
-  },
   "logs.download": {
     "text": "Download",
     "status": "approved",

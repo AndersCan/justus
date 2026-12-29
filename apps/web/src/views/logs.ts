@@ -6,12 +6,11 @@ import { LOGS_VIEW_MAX_ENTRIES } from "@justus/core";
 import { gateway } from "../gateway";
 import { isStoreApp } from "../utils/is-store-app";
 import {
-  availableSources,
   logsMachine,
   logKey,
   logsEvents,
-  visibleEntries,
   type LogsActor,
+  type LogsContext,
 } from "../machines/logs-machine";
 import { groupLogEntries, type LogGroup } from "./log-groups";
 import { settingsLink } from "./back-links";
@@ -53,30 +52,18 @@ function errorMessage(e: unknown): string {
   }
 }
 
-/** Every kept line that passes the filters, not only what the page shows. Same-origin in the shell. */
-export function buildLogDownloadUrl(filter: LogFilter): string {
-  const q = new URLSearchParams({ files: "all" });
-  if (filter.level) q.set("level", filter.level);
-  if (filter.sources?.length) q.set("sources", filter.sources.join(","));
-  return `/__logs?${q.toString()}`;
-}
-
-interface LogFilter {
-  level?: LogLevel;
-  sources?: string[];
-}
+/** Every kept line, not only what the page shows. Same-origin in the shell. */
+const DOWNLOAD_URL = "/__logs?files=all";
 
 export type LogsFetch = (opts: {
-  tail?: number;
-  level?: LogLevel;
-  sources?: string[];
+  tail: number;
 }) => Promise<[unknown, { entries: LogEntry[] } | null]>;
 
 export interface LogsControllerDeps {
   fetchLogs: LogsFetch;
   clearLogs: () => Promise<[unknown, { cleared: number } | null]>;
   /** Answers whether the person got the file, or the sheet to send it. */
-  downloadLogs: (filter: LogFilter) => Promise<boolean>;
+  downloadLogs: () => Promise<boolean>;
   intervalMs?: number;
 }
 
@@ -85,8 +72,6 @@ export interface LogsController {
   start(): void;
   stop(): void;
   refresh(): Promise<void>;
-  setLevel(level: LogLevel | "all"): void;
-  toggleSource(source: string): void;
   setPaused(paused: boolean): void;
   toggleTechnical(): void;
   clear(): Promise<boolean>;
@@ -101,18 +86,10 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = true;
 
-  function currentFilter(): LogFilter {
-    const { level, sources } = actor.snapshot().context;
-    return {
-      ...(level !== "all" ? { level } : {}),
-      ...(sources.length ? { sources } : {}),
-    };
-  }
-
   async function refresh() {
     if (stopped) return;
     send(logsEvents.loadingStarted.create());
-    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES, ...currentFilter() });
+    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES });
     if (err) {
       // The console goes into the log itself: said once, not at every try.
       if (actor.snapshot().context.error === undefined) {
@@ -139,16 +116,6 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     timer = undefined;
   }
 
-  function setLevel(level: LogLevel | "all") {
-    send(logsEvents.levelChosen.create({ level }));
-    void refresh();
-  }
-
-  function toggleSource(source: string) {
-    send(logsEvents.sourceToggled.create({ source }));
-    void refresh();
-  }
-
   function setPaused(paused: boolean) {
     send(logsEvents.paused.create({ paused }));
   }
@@ -171,7 +138,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function download(): Promise<void> {
     if (actor.snapshot().context.downloading) return;
     send(logsEvents.downloadStarted.create());
-    const isDone = await deps.downloadLogs(currentFilter()).catch(() => false);
+    const isDone = await deps.downloadLogs().catch(() => false);
     send(logsEvents.downloadEnded.create());
     if (!isDone) toast(copy("logs.couldn_t_download_logs"));
   }
@@ -181,8 +148,6 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     start,
     stop,
     refresh,
-    setLevel,
-    toggleSource,
     setPaused,
     toggleTechnical,
     clear,
@@ -191,16 +156,16 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
 }
 
 /** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
-async function shareLogFile(filter: LogFilter): Promise<boolean> {
-  const [saveError, saved] = await gateway.logs.save(filter);
+async function shareLogFile(): Promise<boolean> {
+  const [saveError, saved] = await gateway.logs.save();
   if (saveError || !saved) return false;
   const [sendError] = await gateway.share.sendLogs(saved.name);
   return !sendError;
 }
 
-async function downloadLogFile(filter: LogFilter): Promise<boolean> {
+async function downloadLogFile(): Promise<boolean> {
   try {
-    const response = await fetch(buildLogDownloadUrl(filter));
+    const response = await fetch(DOWNLOAD_URL);
     if (!response.ok) return false;
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
@@ -218,7 +183,7 @@ async function downloadLogFile(filter: LogFilter): Promise<boolean> {
 export const logsController = createLogsController({
   fetchLogs: (opts) => gateway.logs.view(opts),
   clearLogs: () => gateway.logs.clear(),
-  downloadLogs: (filter) => (isStoreApp() ? shareLogFile(filter) : downloadLogFile(filter)),
+  downloadLogs: () => (isStoreApp() ? shareLogFile() : downloadLogFile()),
 });
 
 /** Stops the tail when the Logs page is left, so nothing polls in the background; it is live again at the next visit. Registered once. */
@@ -258,32 +223,13 @@ export function logsPage() {
   logsController.start();
   stopOnLeave();
   const c = logsController;
-  return watch(c.actor, (s) =>
-    logsBody({
-      ...s.context,
-      available: availableSources(s),
-      visible: visibleEntries(s),
-      c,
-    }),
-  );
+  return watch(c.actor, (s) => logsBody({ ...s.context, c }));
 }
 
-function logsBody(ctx: {
-  error: string | undefined;
-  loading: boolean;
-  downloading: boolean;
-  paused: boolean;
-  technical: boolean;
-  updatedAt: number | undefined;
-  level: LogLevel | "all";
-  available: string[];
-  sources: string[];
-  visible: LogEntry[];
-  c: LogsController;
-}) {
-  const { error, loading, downloading, paused, technical, updatedAt, level } = ctx;
-  const { available, sources, visible, c } = ctx;
-  const groups = groupLogEntries(visible);
+function logsBody(context: LogsContext & { c: LogsController }) {
+  const { error, loading, downloading, paused, technical, updatedAt, entries, c } = context;
+  const hasNone = entries.length === 0;
+  const groups = groupLogEntries(entries);
   const plain = groups.filter((group) => group.sentence !== undefined);
   const shown = technical ? groups : plain;
   const technicalCount = groups.length - plain.length;
@@ -292,8 +238,6 @@ function logsBody(ctx: {
     : nothing;
   const isEmpty = shown.length === 0;
   const whyEmpty = error && technicalCount === 0 ? errorLine : emptyText(technicalCount);
-  // A chosen source stays, so that it can be turned off when its lines are gone.
-  const offered = [...new Set([...available, ...sources])];
   return html`
     <div
       class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,env(safe-area-inset-top)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
@@ -314,41 +258,21 @@ function logsBody(ctx: {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <label class="text-xs text-muted" for="log-level">${t("logs.severity")}</label>
-        <select
-          id="log-level"
-          class="ui-input w-auto py-1"
-          @change=${(e: Event) => {
-            const v = (e.target as HTMLSelectElement).value;
-            c.setLevel(v as LogLevel | "all");
-          }}
+      <div class="flex gap-2">
+        <button
+          class="ui-btn-ghost flex-1"
+          ?disabled=${hasNone}
+          @click=${() => void copyAll(entries)}
         >
-          <option value="all" ?selected=${level === "all"}>${copy("logs.all")}</option>
-          <option value="debug" ?selected=${level === "debug"}>${copy("logs.debug")}</option>
-          <option value="info" ?selected=${level === "info"}>${copy("logs.info")}</option>
-          <option value="warn" ?selected=${level === "warn"}>${copy("logs.warn")}</option>
-          <option value="error" ?selected=${level === "error"}>${copy("logs.error")}</option>
-        </select>
-
-        ${offered.length === 0 ? nothing : sourceChips(offered, { chosen: sources, onTap: (source) => c.toggleSource(source) })}
-
-        <span class="ml-auto flex gap-2">
-          <button
-            class="ui-btn-ghost"
-            @click=${() => void copyAll(visible)}
-            ?disabled=${visible.length === 0}
-          >
-            ${t("invite.copy")}
-          </button>
-          <button
-            class="ui-btn-ghost"
-            @click=${() => void c.download()}
-            ?disabled=${visible.length === 0 || downloading}
-          >
-            ${t("logs.download")}
-          </button>
-        </span>
+          ${t("invite.copy")}
+        </button>
+        <button
+          class="ui-btn-ghost flex-1"
+          ?disabled=${hasNone || downloading}
+          @click=${() => void c.download()}
+        >
+          ${t("logs.download")}
+        </button>
       </div>
 
       ${isEmpty && whyEmpty === errorLine ? nothing : errorLine}
@@ -375,29 +299,6 @@ function logsBody(ctx: {
       </button>
     </div>
   `;
-}
-
-interface SourceChipsOptions {
-  chosen: readonly string[];
-  onTap: (source: string) => void;
-}
-
-/** The parts of the app that lines come from; the word and its chips stay together on a narrow screen. */
-function sourceChips(offered: readonly string[], options: SourceChipsOptions) {
-  const { chosen, onTap } = options;
-  const chips = offered.map(
-    (source) => html`<button
-      class=${chosen.includes(source) ? "ui-chip-on" : "ui-chip"}
-      @click=${() => onTap(source)}
-      aria-pressed=${chosen.includes(source)}
-    >
-      ${source}
-    </button>`,
-  );
-  return html`<span class="flex flex-wrap items-center gap-2">
-    <span class="text-xs text-muted">${t("logs.source")}</span>
-    ${chips}
-  </span>`;
 }
 
 interface TechnicalButtonOptions {

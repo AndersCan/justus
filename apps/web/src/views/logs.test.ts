@@ -1,21 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import {
-  severityClasses,
-  formatLogLine,
-  buildLogDownloadUrl,
-  createLogsController,
-  type LogsFetch,
-} from "./logs";
+import { severityClasses, formatLogLine, createLogsController, type LogsFetch } from "./logs";
 import type { LogEntry } from "@justus/core";
-import {
-  availableSources,
-  collectSources,
-  filterLogEntries,
-  keepSeenEntries,
-  logsMachine,
-  logsEvents,
-  visibleEntries,
-} from "../machines/logs-machine";
+import { keepSeenEntries, logsMachine, logsEvents } from "../machines/logs-machine";
 
 function entry(p: Partial<LogEntry> & { source: string; message: string }): LogEntry {
   return {
@@ -45,57 +31,13 @@ describe("formatLogLine", () => {
   });
 });
 
-describe("collectSources", () => {
-  it("returns sorted unique sources", () => {
-    const srcs = collectSources([
-      entry({ source: "web", message: "a" }),
-      entry({ source: "backend", message: "b" }),
-      entry({ source: "web", message: "c" }),
-    ]);
-    expect(srcs).toEqual(["backend", "web"]);
-  });
-});
-
-describe("filterLogEntries", () => {
-  const entries: LogEntry[] = [
-    entry({ seq: 1, level: "debug", source: "backend", message: "d" }),
-    entry({ seq: 2, level: "info", source: "web", message: "i" }),
-    entry({ seq: 3, level: "warn", source: "backend", message: "w" }),
-    entry({ seq: 4, level: "error", source: "web", message: "e" }),
-  ];
-  it("filters by minimum severity", () => {
-    expect(filterLogEntries(entries, "warn", new Set()).map((e) => e.level)).toEqual([
-      "warn",
-      "error",
-    ]);
-  });
-  it("filters to a selected source only", () => {
-    expect(filterLogEntries(entries, "all", new Set(["web"])).map((e) => e.source)).toEqual([
-      "web",
-      "web",
-    ]);
-  });
-  it("empty source set keeps all sources", () => {
-    expect(filterLogEntries(entries, "all", new Set()).length).toBe(4);
-  });
-});
-
-describe("buildLogDownloadUrl", () => {
-  it("asks for every kept file, with the filters on screen", () => {
-    expect(buildLogDownloadUrl({})).toBe("/__logs?files=all");
-    expect(buildLogDownloadUrl({ level: "warn", sources: ["web", "backend"] })).toBe(
-      "/__logs?files=all&level=warn&sources=web%2Cbackend",
-    );
-  });
-});
-
 const downloadLogs = async () => true;
 
 describe("LogsController", () => {
   const backend = entry({ seq: 1, level: "info", source: "backend", message: "b" });
   const web = entry({ seq: 2, level: "warn", source: "web", message: "w" });
 
-  it("polls, surfaces backend + web, filters by source and pauses", async () => {
+  it("polls, surfaces backend + web, and pauses", async () => {
     const fetchLogs = vi.fn<LogsFetch>(async () => [null, { entries: [backend, web] }]);
     const clearLogs = vi.fn<() => Promise<[unknown, { cleared: number } | null]>>(async () => [
       null,
@@ -113,16 +55,6 @@ describe("LogsController", () => {
         .context.entries.map((e) => e.source)
         .sort(),
     ).toEqual(["backend", "web"]);
-    expect(availableSources(snap())).toEqual(["backend", "web"]);
-    expect(
-      visibleEntries(snap())
-        .map((e) => e.source)
-        .sort(),
-    ).toEqual(["backend", "web"]);
-
-    // filter to backend only
-    c.toggleSource("backend");
-    expect(visibleEntries(snap()).map((e) => e.source)).toEqual(["backend"]);
 
     // pausing stops the polling refresh
     c.setPaused(true);
@@ -224,7 +156,7 @@ describe("LogsController technical lines", () => {
     message: "[p2p] lookup.done kind=announce ms=5",
   });
 
-  it("technical entries are hidden at first, can be shown and hidden, and Copy still gets every line", async () => {
+  it("technical entries are hidden at first, can be shown and hidden, and every line is kept", async () => {
     const c = createLogsController({
       fetchLogs: () => Promise.resolve([undefined, { entries: [plain, technical] }]),
       clearLogs: () => Promise.resolve([undefined, { cleared: 0 }]),
@@ -233,16 +165,15 @@ describe("LogsController technical lines", () => {
     });
     c.start();
     await new Promise((r) => setTimeout(r, 5));
-    const hidden = visibleEntries(c.actor.snapshot());
     expect(c.actor.snapshot().context.technical).toBe(false);
 
     c.toggleTechnical();
     expect(c.actor.snapshot().context.technical).toBe(true);
-    expect(visibleEntries(c.actor.snapshot())).toEqual([plain, technical]);
+    expect(c.actor.snapshot().context.entries).toEqual([plain, technical]);
 
     c.toggleTechnical();
     expect(c.actor.snapshot().context.technical).toBe(false);
-    expect(visibleEntries(c.actor.snapshot())).toEqual(hidden);
+    expect(c.actor.snapshot().context.entries).toEqual([plain, technical]);
     c.stop();
   });
 });
