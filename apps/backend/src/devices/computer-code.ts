@@ -85,6 +85,8 @@ export interface ComputerCodePorts extends TopicPorts {
   isMetByNaming?(identity: string): boolean;
   /** Computer: its person's new phone took over without it. It is nobody's then, and can be added again. */
   isLeftOut?(): boolean;
+  /** Whether a start over that waits is that of a computer, and not that of a phone. */
+  startsOverAsComputer?(): boolean;
   /** New phone: computers of the lost one that come over to it later. */
   toCome?(): readonly ListedComputer[];
   /** The topics the person's devices meet on. */
@@ -167,17 +169,17 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
   }
 
   /**
-   * A computer that its person's new phone left out is nobody's. While it waits to delete everything it still
-   * counts as removed: nobody adds it before that is done, and whoever sits there can take it back.
+   * A computer is nobody's once its person's new phone left it out, or an old phone's no took away who added it.
+   * While it waits to delete everything it still counts as removed: nobody adds it before that is done, and
+   * whoever sits there can take it back.
    */
   function owner(): ComputersSummary["owner"] {
     const { person, isShutOut } = ports.devices.whose(ports.ownIdentity());
-    if (person === ports.ownIdentity()) return undefined;
-    const isLeftOut = ports.isLeftOut?.() === true;
+    const isNobodys = person === ports.ownIdentity() || ports.isLeftOut?.() === true;
     const willStartOver = ports.startOver.isAsked();
-    if (isLeftOut && !willStartOver) return undefined;
+    if (isNobodys && !(willStartOver && ports.startsOverAsComputer?.())) return undefined;
     const name = ports.meetings.load()[person]?.name ?? "";
-    const shown = { identity: person, name, isShutOut: isShutOut || isLeftOut };
+    const shown = { identity: person, name, isShutOut: isShutOut || isNobodys };
     return willStartOver ? { ...shown, willStartOver } : shown;
   }
 

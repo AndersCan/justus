@@ -38,6 +38,8 @@ interface Device {
 const fullDisks = new Set<string>();
 /** The phone whose computers its new phone took over without. */
 let leftOutBy: string | undefined;
+/** New phones that the old one said no to. */
+let refusedPhones: ReadonlySet<string> = new Set();
 /** People every device has something to do with: a friend, or somebody in an album. */
 let knownToAll: string[] = [];
 /** Computers that come to every phone later. */
@@ -113,6 +115,7 @@ async function deviceOf(name: string): Promise<Device> {
     isKnown,
     isClose: () => true,
     mayHearAbout: (_peer, { person }) => isKnown(person),
+    refusedPhones: () => refusedPhones,
     changed: () => computers.devicesChanged(),
   });
   const computers = createComputerCodes({
@@ -121,6 +124,7 @@ async function deviceOf(name: string): Promise<Device> {
     personName: () => name,
     isComputer: true,
     isLeftOut: () => whoseDevice(known, { identity }).person === leftOutBy,
+    startsOverAsComputer: () => name === "Mac",
     toCome: () => toCome,
     digest: sha256,
     random,
@@ -171,6 +175,7 @@ beforeEach(async () => {
   on = [];
   fullDisks.clear();
   leftOutBy = undefined;
+  refusedPhones = new Set();
   toCome = [];
   knownToAll = [];
   anders = await deviceOf("Anders's phone");
@@ -523,6 +528,18 @@ describe("the person's computers", () => {
     ben.computers.add(codeOf(mac));
     await timePasses();
     expect(mac.computers.read().owner).toMatchObject({ identity: ben.identity, isShutOut: false });
+  });
+
+  it("still start over when the old phone's no took away who added them", async () => {
+    await added();
+    expect(mac.computers.startOver({ isWanted: true })).toBeUndefined();
+    refusedPhones = new Set([anders.identity]);
+    const waiting = { isShutOut: true, willStartOver: true };
+    expect(mac.computers.read().owner).toMatchObject(waiting);
+    expect(mac.computers.showCode()).toBe("owned");
+    expect(mac.computers.startOver({ isWanted: false })).toBeUndefined();
+    expect(mac.computers.read().owner).toBeUndefined();
+    expect(mac.computers.showCode()).toBeUndefined();
   });
 
   it("are too many when those of the lost phone still come", async () => {
