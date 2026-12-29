@@ -19,7 +19,7 @@ vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders, foldersActor } from "../machines/folders-machine";
 import { photoAddActor } from "../machines/photo-add-machine";
-import { prefs } from "../machines/prefs-machine";
+import { newAlbumKind } from "../machines/new-album-kind-machine";
 import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { onlyOnPhone } from "../utils/holders";
 import { leaveDetail } from "./album-menu";
@@ -64,28 +64,58 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  prefs.switchOriginals(false);
+  newAlbumKind.forget();
   Reflect.deleteProperty(window, "BareShell");
   document.body.replaceChildren();
   localStorage.clear();
   vi.clearAllMocks();
 });
 
-test("a new album asks what it holds only when the switch is on", async () => {
-  void startAlbum("Create", { mayHoldOriginals: true });
-  expect(document.querySelector("[data-album-kinds]")).toBeNull();
-  document.body.replaceChildren();
-  prefs.switchOriginals(true);
-  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
-  const starting = startAlbum("Create", { mayHoldOriginals: true });
-  const choices = document.querySelectorAll<HTMLElement>("[data-album-kinds] [role=radio]");
-  choices[1].click();
-  expect(choices[1].getAttribute("aria-checked")).toBe("true");
+function kindCards() {
+  return [...document.querySelectorAll<HTMLElement>("[data-album-kinds] [role=radio]")];
+}
+
+function createTrip() {
   const field = document.querySelector("input");
   if (field) field.value = "Trip";
   document.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+}
+
+test("a new album holds originals, unless the person picks smaller copies", async () => {
+  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
+  const first = startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+  createTrip();
+  await first;
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip", "originals");
+  const second = startAlbum("Create", { mayHoldOriginals: true });
+  kindCards()[1]?.click();
+  expect(kindCards().map((card) => card.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  createTrip();
+  await second;
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip");
+  void startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards()[0]?.getAttribute("aria-checked")).toBe("true");
+});
+
+test("an album that could not be made is tried again with the kind that was picked", async () => {
+  hoisted.createFolder.mockResolvedValueOnce([new Error("disk full"), null]);
+  const first = startAlbum("Create", { mayHoldOriginals: true });
+  kindCards()[1]?.click();
+  createTrip();
+  expect(await first).toBeNull();
+  void startAlbum("Create", { mayHoldOriginals: true });
+  expect(kindCards()[1]?.getAttribute("aria-checked")).toBe("true");
+  document.querySelector<HTMLElement>("[data-dismiss]")?.click();
+});
+
+test("an album made for photos that are copies already is not asked about, and holds copies", async () => {
+  hoisted.createFolder.mockResolvedValue([null, { folder: trip }]);
+  const starting = startAlbum("Create");
+  expect(kindCards()).toEqual([]);
+  createTrip();
   await starting;
-  expect(hoisted.createFolder).toHaveBeenCalledWith("Trip", "originals");
+  expect(hoisted.createFolder).toHaveBeenLastCalledWith("Trip");
 });
 
 test("an album of a newer kind or not read yet takes no photos and says why", () => {
@@ -313,16 +343,19 @@ test("a refused original says why, once for each reason", () => {
   ]);
 });
 
-test("the choice and the question before the first add both say that nothing can be saved out yet", async () => {
-  const notYet = /(Neither|Nothing here) can be saved or shared outside Justus yet\./;
-  prefs.switchOriginals(true);
+test("the choice and the question before the first add both say that everybody can save the original, with its place", async () => {
+  const canSave = /can save or share/;
+  const place = /can include where they were taken/;
   void startAlbum("Create", { mayHoldOriginals: true });
-  const [copies, originals] = document.querySelectorAll("[data-album-kinds] [role=radio]");
-  expect(copies.textContent).not.toMatch(notYet);
-  expect(originals.textContent).toMatch(notYet);
+  const [originals, copies] = document.querySelectorAll("[data-album-kinds] [role=radio]");
+  expect(copies.textContent).not.toMatch(canSave);
+  expect(originals.textContent).toMatch(canSave);
+  expect(originals.textContent).toMatch(place);
   hoisted.confirmAction.mockResolvedValueOnce(false);
   await agreeToAddOriginals("trip");
-  expect(hoisted.confirmAction.mock.calls[0][0].detail).toMatch(notYet);
+  const { detail } = hoisted.confirmAction.mock.calls[0][0];
+  expect(detail).toMatch(canSave);
+  expect(detail).toMatch(place);
 });
 
 test("an original that nothing can open is added, and the person is told", async () => {

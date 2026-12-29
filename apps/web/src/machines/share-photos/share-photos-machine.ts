@@ -1,20 +1,33 @@
-import { MAX_PICK } from "@justus/core";
+import { type FolderSummary, MAX_PICK } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
+import { codeOf } from "../actor-utils";
 
 /**
- * Send your own photos and videos to another app through the phone's share sheet: one from its own
- * page, or several picked in the album. Each is written as a file first, then the sheet opens once
- * with all of them.
+ * Send photos and videos to another app through the phone's share sheet, or save them outside Justus:
+ * one from its own page, or several picked in the album. Each is written as a file first, then all of
+ * them go to the sheet, or are saved, at once.
  */
 
-/** The album the photos are in, and which of them to share, in the order picked. */
-export type PhotosToShare = { folderId: string; ids: string[] };
+/** Ids can be copied by another person in the album, so a photo is told by its adder too. */
+export type PickedPhoto = { id: string; memberKey: string };
+
+/** Where the photos go: to the phone's share sheet, or to its Photos (a computer's Downloads). */
+export type Aim = "share" | "save";
+
+/** The album the photos are in, and which of them to send, in the order picked. */
+export type PhotosToShare = { folderId: string; photos: PickedPhoto[]; aim: Aim };
+
+type ShareFiles = { batch: string; names: string[] };
 
 export type SharePhotosPort = {
   /** Writes one photo as a file of the share `batch` and answers with its name. Rejects when it cannot. */
-  copyOut(options: { id: string; folderId: string; batch: string }): Promise<string>;
+  copyOut(options: PickedPhoto & { folderId: string; batch: string }): Promise<string>;
   /** Opens the share sheet with the files. Rejects when it could not be shown. */
-  openSheet(options: { batch: string; names: string[] }): Promise<void>;
+  openSheet(files: ShareFiles): Promise<void>;
+  /** Saves the files outside Justus and answers with how many. Rejects when it could not. */
+  save(files: ShareFiles): Promise<number>;
+  /** Stops what is still being written for the share, and deletes its files. */
+  clear(batch: string): void;
   /** A new name for a share. */
   newBatch(): string;
 };
@@ -22,60 +35,96 @@ export type SharePhotosPort = {
 const examplePort: SharePhotosPort = {
   copyOut: ({ id }) => Promise.resolve(`justus-${id}.jpg`),
   openSheet: () => Promise.resolve(),
+  save: (files) => Promise.resolve(files.names.length),
+  clear: () => undefined,
   newBatch: () => "batch",
 };
 
-/** `failures`: why each photo without a file has none. `fromPicks`: the photos were picked in the album. */
+export type Failure = { code: string; message: string };
+
+function failureOf(error: unknown): Failure {
+  return { code: codeOf(error), message: error instanceof Error ? error.message : String(error) };
+}
+
+/** What an album holds: it decides which of its photos can be picked. */
+type HeldKind = FolderSummary["kind"];
+
+/**
+ * `kind`: of the album the photos are picked in. `failures`: why each photo without a file has none.
+ * `fromPicks`: the photos were picked in the album.
+ */
 type SharePhotosContext = PhotosToShare & {
+  kind: HeldKind;
   names: string[];
-  failures: string[];
+  failures: Failure[];
   fromPicks: boolean;
 };
 
-/** How the preparing ended, once the sheet is open or could not be. */
+/** How it ended, once the sheet is open, the files are saved, or neither could be done. */
 export type ShareTally = {
-  shared: number;
-  failures: string[];
-  /** Why the sheet did not open. */
-  sheetError?: string;
+  aim: Aim;
+  /** How many files the sheet got, or were saved. */
+  sent: number;
+  failures: Failure[];
+  /** Why the sheet did not open, or nothing was saved. */
+  lastError?: Failure;
 };
+
+export function isSamePick(a: PickedPhoto, b: PickedPhoto): boolean {
+  return a.id === b.id && a.memberKey === b.memberKey;
+}
 
 /** Nothing is being shared. */
 export const notSharing = state("notSharing")();
 /** The person picks photos in the album; a tap on one picks it or puts it back. */
 export const pickingPhotos = state("pickingPhotos")();
-/** The picked photos are written as files, one after another, and then the sheet opens. */
+/** The picked photos are written as files, one after another, and then shared or saved. */
 export const preparingFiles = state("preparingFiles")();
 
 /** The person asks to pick photos of an album. */
-export const startPicking = event("START_PICKING")<{ folderId: string }>();
-/** The person taps a photo of their own. */
-export const togglePhoto = event("TOGGLE_PHOTO")<{ id: string }>();
-/** The person shares what they picked. */
-export const sharePicked = event("SHARE_PICKED")();
-/** The person shares one photo from its own page. */
+export const startPicking = event("START_PICKING")<{ folderId: string; kind: HeldKind }>();
+/** The person taps a photo that may leave the album. */
+export const togglePhoto = event("TOGGLE_PHOTO")<PickedPhoto>();
+/** The person shares or saves what they picked. */
+export const sharePicked = event("SHARE_PICKED")<{ aim: Aim }>();
+/** The person shares or saves one photo from its own page. */
 export const shareNow = event("SHARE_NOW")<PhotosToShare>();
 /** The person stops, or leaves the album. */
 export const cancel = event("CANCEL")();
 /** A photo that was picked is gone from the album. */
-export const photosGone = event("PHOTOS_GONE")<{ ids: string[] }>();
+export const photosGone = event("PHOTOS_GONE")<{ photos: PickedPhoto[] }>();
 /** One photo is a file now. */
 const fileReady = event("FILE_READY")<{ name: string }>();
 /** One photo could not be made a file; the rest still are. */
-const fileFailed = event("FILE_FAILED")<{ message: string }>();
-/** The sheet is open, or there was nothing to open it with, or it did not open. */
-const sheetTried = event("SHEET_TRIED")<{ error?: string }>();
+const fileFailed = event("FILE_FAILED")<Failure>();
+/** The sheet is open or the files are saved; or there were no files, or it failed. */
+const filesSent = event("FILES_SENT")<{ sent: number; error?: Failure }>();
 
-/** The sheet opened, or did not, so the app can say what was left out. */
+/** The photos were shared or saved, or were not, so the app can say what was left out. */
 export const photosShared = event("PHOTOS_SHARED")<ShareTally>();
 
 export const nothingShared: SharePhotosContext = {
   folderId: "",
-  ids: [],
+  kind: undefined,
+  photos: [],
+  aim: "share",
   names: [],
   failures: [],
   fromPicks: false,
 };
+
+interface SendOptions {
+  aim: Aim;
+  port: SharePhotosPort;
+}
+
+/** Answers with how many files the sheet got, or were saved. */
+async function sendFiles(files: ShareFiles, options: SendOptions): Promise<number> {
+  const { aim, port } = options;
+  if (aim === "save") return port.save(files);
+  await port.openSheet(files);
+  return files.names.length;
+}
 
 /** The port is injected so tests and the flow page can drive the machine. */
 export const sharePhotosMachine = machine("sharePhotos", {
@@ -83,7 +132,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
     const { port = examplePort } = options;
     return Actor({
       inputs: [startPicking, togglePhoto, sharePicked, shareNow, cancel, photosGone],
-      internal: [fileReady, fileFailed, sheetTried],
+      internal: [fileReady, fileFailed, filesSent],
       outputs: [photosShared],
       states: [notSharing, pickingPhotos, preparingFiles],
       initial: notSharing,
@@ -94,15 +143,15 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(startPicking, {
             to: [pickingPhotos],
             handler: (e, { context }) => {
-              context.set({ ...nothingShared, folderId: e.payload.folderId });
+              context.set({ ...nothingShared, ...e.payload });
               return { state: pickingPhotos };
             },
           })
-          /** The photos from its own page go to the sheet. No photos: nothing happens. */
+          /** The photo from its own page is shared or saved. No photos: nothing happens. */
           .on(shareNow, {
             to: [preparingFiles],
             handler: (e, { context }) => {
-              if (e.payload.ids.length === 0) return {};
+              if (e.payload.photos.length === 0) return {};
               context.set({ ...nothingShared, ...e.payload });
               return { state: preparingFiles };
             },
@@ -113,11 +162,11 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(togglePhoto, {
             handler: (e, { context }) => {
               const now = context.get();
-              const { id } = e.payload;
-              if (now.ids.includes(id)) {
-                context.set({ ...now, ids: now.ids.filter((picked) => picked !== id) });
-              } else if (now.ids.length < MAX_PICK) {
-                context.set({ ...now, ids: [...now.ids, id] });
+              const others = now.photos.filter((picked) => !isSamePick(picked, e.payload));
+              if (others.length < now.photos.length) {
+                context.set({ ...now, photos: others });
+              } else if (now.photos.length < MAX_PICK) {
+                context.set({ ...now, photos: [...now.photos, e.payload] });
               }
               return {};
             },
@@ -126,17 +175,19 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(photosGone, {
             handler: (e, { context }) => {
               const now = context.get();
-              context.set({ ...now, ids: now.ids.filter((id) => !e.payload.ids.includes(id)) });
+              const gone = e.payload.photos;
+              const left = now.photos.filter((picked) => !gone.some((g) => isSamePick(g, picked)));
+              context.set({ ...now, photos: left });
               return {};
             },
           })
-          /** The picked photos go to the sheet. Nothing picked: nothing happens. */
+          /** The picked photos are shared or saved. Nothing picked: nothing happens. */
           .on(sharePicked, {
             to: [preparingFiles],
-            handler: (_e, { context }) => {
+            handler: (e, { context }) => {
               const now = context.get();
-              if (now.ids.length === 0) return {};
-              context.set({ ...now, fromPicks: true });
+              if (now.photos.length === 0) return {};
+              context.set({ ...now, aim: e.payload.aim, fromPicks: true });
               return { state: preparingFiles };
             },
           })
@@ -144,7 +195,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(shareNow, {
             to: [preparingFiles],
             handler: (e, { context }) => {
-              if (e.payload.ids.length === 0) return {};
+              if (e.payload.photos.length === 0) return {};
               context.set({ ...nothingShared, ...e.payload });
               return { state: preparingFiles };
             },
@@ -159,43 +210,47 @@ export const sharePhotosMachine = machine("sharePhotos", {
           });
 
         m.state(preparingFiles)
-          /** One batch; each photo is written in turn; the sheet opens once with the names, unless there are none. */
+          /**
+           * One batch; each photo is written in turn; then the sheet opens once with the names, or they are
+           * saved, unless there are none. Left before that, or once saved, the files are deleted; a sheet
+           * still needs them.
+           */
           .effect({
             name: "preparingFiles",
-            sends: [fileReady, fileFailed, sheetTried],
+            sends: [fileReady, fileFailed, filesSent],
             fn: async ({ signal, emit, context }) => {
-              const { folderId, ids } = context.get();
+              const { folderId, photos, aim } = context.get();
               const batch = port.newBatch();
               const names: string[] = [];
-              for (const id of ids) {
-                if (signal.aborted) return;
-                const written = await port.copyOut({ id, folderId, batch }).then(
+              let isOver = false;
+              signal.addEventListener("abort", () => {
+                if (!isOver) port.clear(batch);
+              });
+              for (const photo of photos) {
+                const written = await port.copyOut({ ...photo, folderId, batch }).then(
                   (name) => {
                     names.push(name);
                     return fileReady.create({ name });
                   },
-                  (error: unknown) =>
-                    fileFailed.create({
-                      message: error instanceof Error ? error.message : String(error),
-                    }),
+                  (error: unknown) => fileFailed.create(failureOf(error)),
                 );
                 if (signal.aborted) return;
                 emit(written);
               }
+              const ended =
+                names.length === 0
+                  ? filesSent.create({ sent: 0 })
+                  : await sendFiles({ batch, names }, { aim, port }).then(
+                      (sent) => filesSent.create({ sent }),
+                      (error: unknown) => filesSent.create({ sent: 0, error: failureOf(error) }),
+                    );
               if (signal.aborted) return;
-              if (names.length === 0) {
-                emit(sheetTried.create({}));
-                return;
-              }
-              const error = await port.openSheet({ batch, names }).then(
-                () => undefined,
-                (reason: unknown) => (reason instanceof Error ? reason.message : String(reason)),
-              );
-              if (signal.aborted) return;
-              emit(sheetTried.create(error === undefined ? {} : { error }));
+              isOver = true;
+              if (aim === "save") port.clear(batch);
+              emit(ended);
             },
           })
-          /** The photo is a file now, and its name is kept for the sheet. */
+          /** The photo is a file now, and its name is kept for the end. */
           .on(fileReady, {
             handler: (e, { context }) => {
               const now = context.get();
@@ -207,35 +262,30 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(fileFailed, {
             handler: (e, { context }) => {
               const now = context.get();
-              context.set({ ...now, failures: [...now.failures, e.payload.message] });
+              context.set({ ...now, failures: [...now.failures, e.payload] });
               return {};
             },
           })
           /**
-           * The app is told how many files the sheet got, and why any were left out. When it got none,
+           * The app is told how many files were shared or saved, and why any were left out. When none were,
            * the photos picked in the album are still picked, so the person can try again.
            */
-          .on(sheetTried, {
+          .on(filesSent, {
             to: [notSharing, pickingPhotos],
             handler: (e, { context }) => {
-              const now = context.get();
-              const { error } = e.payload;
-              const shared = error === undefined ? now.names.length : 0;
-              const pickAgain = shared === 0 && now.fromPicks;
-              const { folderId, ids } = now;
-              context.set(pickAgain ? { ...nothingShared, folderId, ids } : nothingShared);
-              const tally: ShareTally = {
-                shared,
-                failures: now.failures,
-                ...(error === undefined ? {} : { sheetError: error }),
-              };
+              const { folderId, kind, photos, aim, failures, fromPicks } = context.get();
+              const { sent, error } = e.payload;
+              const pickAgain = sent === 0 && fromPicks;
+              context.set(pickAgain ? { ...nothingShared, folderId, kind, photos } : nothingShared);
+              const tally: ShareTally = { aim, sent, failures };
+              if (error !== undefined) tally.lastError = error;
               return {
                 state: pickAgain ? pickingPhotos : notSharing,
                 emit: [photosShared.create(tally)],
               };
             },
           })
-          /** Nothing more is written and the sheet never opens; nothing is said. */
+          /** Nothing more is written, shared or saved, and nothing is said. */
           .on(cancel, {
             to: [notSharing],
             handler: (_e, { context }) => {

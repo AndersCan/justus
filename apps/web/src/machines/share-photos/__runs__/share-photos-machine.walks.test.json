@@ -1,6 +1,64 @@
 {
   "sharePhotos": [
     {
+      "name": "Ben saves two of Maya's originals: no share sheet opens, and the files made for it are deleted",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "trip",
+            "kind": "originals"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 2
+          }
+        }
+      ]
+    },
+    {
       "name": "Maya cancels while her first file is being written: no more files are written, and nothing more is said or opened",
       "end": "notSharing",
       "steps": [
@@ -9,11 +67,21 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake",
-              "fire",
-              "boat"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              },
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              },
+              {
+                "id": "boat",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -38,36 +106,44 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "boat"
+            "id": "boat",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "PHOTOS_GONE",
           "payload": {
-            "ids": [
-              "fire"
+            "photos": [
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              }
             ]
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -85,8 +161,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 2
+          }
         }
       ]
     },
@@ -105,7 +183,8 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
@@ -123,7 +202,9 @@
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         }
       ]
     },
@@ -142,1427 +223,1632 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p0"
+            "id": "p0",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p1"
+            "id": "p1",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p2"
+            "id": "p2",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p3"
+            "id": "p3",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p4"
+            "id": "p4",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p5"
+            "id": "p5",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p6"
+            "id": "p6",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p7"
+            "id": "p7",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p8"
+            "id": "p8",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p9"
+            "id": "p9",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p10"
+            "id": "p10",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p11"
+            "id": "p11",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p12"
+            "id": "p12",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p13"
+            "id": "p13",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p14"
+            "id": "p14",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p15"
+            "id": "p15",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p16"
+            "id": "p16",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p17"
+            "id": "p17",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p18"
+            "id": "p18",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p19"
+            "id": "p19",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p20"
+            "id": "p20",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p21"
+            "id": "p21",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p22"
+            "id": "p22",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p23"
+            "id": "p23",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p24"
+            "id": "p24",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p25"
+            "id": "p25",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p26"
+            "id": "p26",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p27"
+            "id": "p27",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p28"
+            "id": "p28",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p29"
+            "id": "p29",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p30"
+            "id": "p30",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p31"
+            "id": "p31",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p32"
+            "id": "p32",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p33"
+            "id": "p33",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p34"
+            "id": "p34",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p35"
+            "id": "p35",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p36"
+            "id": "p36",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p37"
+            "id": "p37",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p38"
+            "id": "p38",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p39"
+            "id": "p39",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p40"
+            "id": "p40",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p41"
+            "id": "p41",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p42"
+            "id": "p42",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p43"
+            "id": "p43",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p44"
+            "id": "p44",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p45"
+            "id": "p45",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p46"
+            "id": "p46",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p47"
+            "id": "p47",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p48"
+            "id": "p48",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p49"
+            "id": "p49",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p50"
+            "id": "p50",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p51"
+            "id": "p51",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p52"
+            "id": "p52",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p53"
+            "id": "p53",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p54"
+            "id": "p54",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p55"
+            "id": "p55",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p56"
+            "id": "p56",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p57"
+            "id": "p57",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p58"
+            "id": "p58",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p59"
+            "id": "p59",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p60"
+            "id": "p60",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p61"
+            "id": "p61",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p62"
+            "id": "p62",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p63"
+            "id": "p63",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p64"
+            "id": "p64",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p65"
+            "id": "p65",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p66"
+            "id": "p66",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p67"
+            "id": "p67",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p68"
+            "id": "p68",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p69"
+            "id": "p69",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p70"
+            "id": "p70",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p71"
+            "id": "p71",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p72"
+            "id": "p72",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p73"
+            "id": "p73",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p74"
+            "id": "p74",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p75"
+            "id": "p75",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p76"
+            "id": "p76",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p77"
+            "id": "p77",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p78"
+            "id": "p78",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p79"
+            "id": "p79",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p80"
+            "id": "p80",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p81"
+            "id": "p81",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p82"
+            "id": "p82",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p83"
+            "id": "p83",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p84"
+            "id": "p84",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p85"
+            "id": "p85",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p86"
+            "id": "p86",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p87"
+            "id": "p87",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p88"
+            "id": "p88",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p89"
+            "id": "p89",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p90"
+            "id": "p90",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p91"
+            "id": "p91",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p92"
+            "id": "p92",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p93"
+            "id": "p93",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p94"
+            "id": "p94",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p95"
+            "id": "p95",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p96"
+            "id": "p96",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p97"
+            "id": "p97",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p98"
+            "id": "p98",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p99"
+            "id": "p99",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p100"
+            "id": "p100",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p101"
+            "id": "p101",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p102"
+            "id": "p102",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p103"
+            "id": "p103",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p104"
+            "id": "p104",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p105"
+            "id": "p105",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p106"
+            "id": "p106",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p107"
+            "id": "p107",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p108"
+            "id": "p108",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p109"
+            "id": "p109",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p110"
+            "id": "p110",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p111"
+            "id": "p111",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p112"
+            "id": "p112",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p113"
+            "id": "p113",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p114"
+            "id": "p114",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p115"
+            "id": "p115",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p116"
+            "id": "p116",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p117"
+            "id": "p117",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p118"
+            "id": "p118",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p119"
+            "id": "p119",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p120"
+            "id": "p120",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p121"
+            "id": "p121",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p122"
+            "id": "p122",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p123"
+            "id": "p123",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p124"
+            "id": "p124",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p125"
+            "id": "p125",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p126"
+            "id": "p126",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p127"
+            "id": "p127",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p128"
+            "id": "p128",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p129"
+            "id": "p129",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p130"
+            "id": "p130",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p131"
+            "id": "p131",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p132"
+            "id": "p132",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p133"
+            "id": "p133",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p134"
+            "id": "p134",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p135"
+            "id": "p135",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p136"
+            "id": "p136",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p137"
+            "id": "p137",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p138"
+            "id": "p138",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p139"
+            "id": "p139",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p140"
+            "id": "p140",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p141"
+            "id": "p141",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p142"
+            "id": "p142",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p143"
+            "id": "p143",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p144"
+            "id": "p144",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p145"
+            "id": "p145",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p146"
+            "id": "p146",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p147"
+            "id": "p147",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p148"
+            "id": "p148",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p149"
+            "id": "p149",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p150"
+            "id": "p150",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p151"
+            "id": "p151",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p152"
+            "id": "p152",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p153"
+            "id": "p153",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p154"
+            "id": "p154",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p155"
+            "id": "p155",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p156"
+            "id": "p156",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p157"
+            "id": "p157",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p158"
+            "id": "p158",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p159"
+            "id": "p159",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p160"
+            "id": "p160",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p161"
+            "id": "p161",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p162"
+            "id": "p162",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p163"
+            "id": "p163",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p164"
+            "id": "p164",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p165"
+            "id": "p165",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p166"
+            "id": "p166",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p167"
+            "id": "p167",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p168"
+            "id": "p168",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p169"
+            "id": "p169",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p170"
+            "id": "p170",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p171"
+            "id": "p171",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p172"
+            "id": "p172",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p173"
+            "id": "p173",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p174"
+            "id": "p174",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p175"
+            "id": "p175",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p176"
+            "id": "p176",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p177"
+            "id": "p177",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p178"
+            "id": "p178",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p179"
+            "id": "p179",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p180"
+            "id": "p180",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p181"
+            "id": "p181",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p182"
+            "id": "p182",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p183"
+            "id": "p183",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p184"
+            "id": "p184",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p185"
+            "id": "p185",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p186"
+            "id": "p186",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p187"
+            "id": "p187",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p188"
+            "id": "p188",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p189"
+            "id": "p189",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p190"
+            "id": "p190",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p191"
+            "id": "p191",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p192"
+            "id": "p192",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p193"
+            "id": "p193",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p194"
+            "id": "p194",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p195"
+            "id": "p195",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p196"
+            "id": "p196",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p197"
+            "id": "p197",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p198"
+            "id": "p198",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p199"
+            "id": "p199",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "extra"
+            "id": "extra",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "p0"
+            "id": "p0",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "extra"
+            "id": "extra",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -2966,8 +3252,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 200
+          }
         }
       ]
     },
@@ -2986,41 +3274,48 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "boat"
+            "id": "boat",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -3045,8 +3340,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 3
+          }
         }
       ]
     },
@@ -3059,7 +3356,8 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": []
+            "photos": [],
+            "aim": "share"
           }
         }
       ]
@@ -3073,9 +3371,13 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3087,8 +3389,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
         }
       ]
     },
@@ -3101,10 +3405,17 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake",
-              "fire"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              },
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3117,9 +3428,13 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "family",
-            "ids": [
-              "boat"
-            ]
+            "photos": [
+              {
+                "id": "boat",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3131,8 +3446,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
         }
       ]
     },
@@ -3145,9 +3462,13 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3159,8 +3480,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
         }
       ]
     },
@@ -3178,7 +3501,9 @@
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         }
       ]
     },
@@ -3191,16 +3516,24 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake",
-              "fire"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              },
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
+            "code": "FULL",
             "message": "no space left"
           }
         },
@@ -3208,13 +3541,16 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
+            "code": "FULL",
             "message": "no space left"
           }
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 0
+          }
         }
       ]
     },
@@ -3233,20 +3569,24 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -3264,15 +3604,21 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
+          "event": "FILES_SENT",
           "payload": {
-            "error": "sheet unavailable"
+            "sent": 0,
+            "error": {
+              "code": "",
+              "message": "sheet unavailable"
+            }
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -3290,8 +3636,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 2
+          }
         }
       ]
     },
@@ -3304,11 +3652,21 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake",
-              "fire",
-              "boat"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              },
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              },
+              {
+                "id": "boat",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3334,8 +3692,10 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 3
+          }
         }
       ]
     },
@@ -3348,11 +3708,21 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake",
-              "fire",
-              "boat"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              },
+              {
+                "id": "fire",
+                "memberKey": "maya"
+              },
+              {
+                "id": "boat",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3378,8 +3748,69 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "No phone with one of the originals is connected, so Ben saves the other and is told",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "trip",
+            "kind": "originals"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_FAILED",
+          "payload": {
+            "code": "justus.photos/original-not-here",
+            "message": "not here"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "lake.heic"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
         }
       ]
     },
@@ -3398,25 +3829,31 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
+            "code": "FULL",
             "message": "no space left"
           }
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 0
+          }
         }
       ]
     },
@@ -3435,20 +3872,24 @@
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "lake"
+            "id": "lake",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "TOGGLE_PHOTO",
           "payload": {
-            "id": "fire"
+            "id": "fire",
+            "memberKey": "maya"
           }
         },
         {
           "kind": "event",
           "event": "SHARE_PICKED",
-          "payload": {}
+          "payload": {
+            "aim": "share"
+          }
         },
         {
           "kind": "event",
@@ -3461,13 +3902,63 @@
           "kind": "event",
           "event": "FILE_FAILED",
           "payload": {
+            "code": "",
             "message": "timed out"
           }
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
-          "payload": {}
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "The phone does not let Justus add to Photos: nothing is saved, no file stays, and Ben's photos are still picked",
+      "end": "pickingPhotos",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "trip",
+            "kind": "originals"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 0,
+            "error": {
+              "code": "SAVE_NOT_ALLOWED",
+              "message": "denied"
+            }
+          }
         }
       ]
     },
@@ -3480,9 +3971,13 @@
           "event": "SHARE_NOW",
           "payload": {
             "folderId": "hytta",
-            "ids": [
-              "lake"
-            ]
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
           }
         },
         {
@@ -3494,9 +3989,92 @@
         },
         {
           "kind": "event",
-          "event": "SHEET_TRIED",
+          "event": "FILES_SENT",
           "payload": {
-            "error": "sheet unavailable"
+            "sent": 0,
+            "error": {
+              "code": "",
+              "message": "sheet unavailable"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Two people's photos have the same id, and Ben picks both and takes one back",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "trip",
+            "kind": "originals"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "nils"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "ada"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PHOTOS_GONE",
+          "payload": {
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "ada"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
           }
         }
       ]

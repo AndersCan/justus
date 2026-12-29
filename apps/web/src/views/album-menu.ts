@@ -10,8 +10,7 @@ import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
 import { copy } from "../copy/copy";
 import { blocksActor } from "../machines/blocks-machine";
-import { sharePhotos } from "../machines/share-photos/share-photos";
-import { isStoreApp } from "../utils/is-store-app";
+import { canSaveOut, canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
 import type { PhotosToCopy } from "../machines/copy-photos/copy-photos-machine";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -365,7 +364,7 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     return;
   }
   if (value === "sharePhotos") {
-    sharePhotos.pick(id);
+    sharePhotos.pick(status.folder);
     return;
   }
   if (value === "copyPhotos") {
@@ -450,6 +449,8 @@ interface AlbumMenuOptions {
   busy: boolean;
   /** The photos and videos this phone added to the album: only those can be copied. */
   own: PhotosToCopy;
+  /** The label for picking photos to share or save; undefined when there are none to pick. */
+  pickLabel: string | undefined;
   /** The order of the photos; undefined while there are none to sort. */
   sort: PhotoSort | undefined;
   /** How much of the album this phone has; undefined while the list is not loaded. */
@@ -457,8 +458,8 @@ interface AlbumMenuOptions {
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, own, sort, saved } = options;
-  // Nothing is copied out of an Originals album.
+  const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  // Nothing is copied from an Originals album to another album.
   const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
     value: "copyPhotos",
@@ -478,14 +479,11 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
   const others = status.folder.keptForPerson ? [] : all;
-  const shareItem = {
-    value: "sharePhotos",
-    label: copy("share_photos.pick"),
-    hint: undefined,
-    danger: false,
-  };
-  const ownItems = canCopy ? [...(isStoreApp() ? [shareItem] : []), copyItem] : [];
-  const actions: MenuItem[] = [...ownItems, ...others];
+  const canPick = pickLabel !== undefined && !status.folder.pending;
+  const pickItems: MenuItem[] = canPick
+    ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]
+    : [];
+  const actions: MenuItem[] = [...pickItems, ...(canCopy ? [copyItem] : []), ...others];
   const isOut = Boolean(status.folder.pending) || status.folder.notice?.kind === "removed";
   // Somebody's computer saves everything, always.
   const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
@@ -526,6 +524,19 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   </wa-dropdown>`;
 }
 
+/** Says what can be done with the photos of an album once they are picked. */
+function pickLabelOf(
+  photos: readonly Photo[],
+  options: Pick<FolderSummary, "kind">,
+): string | undefined {
+  const album = { kind: options.kind };
+  const canShare = photos.some((photo) => canShareOut(photo, album));
+  const canSave = photos.some((photo) => canSaveOut(photo, album));
+  if (canShare && canSave) return copy("share_photos.pick_both");
+  if (canSave) return copy("share_photos.pick_save");
+  return canShare ? copy("share_photos.pick") : undefined;
+}
+
 interface AlbumMenuView {
   sort: PhotoSort;
 }
@@ -547,6 +558,7 @@ export function albumMenu(status: Status, options: AlbumMenuView) {
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),
               own: ownPhotosToCopy(photos, { folderId: id }),
+              pickLabel: pickLabelOf(inAlbum, status.folder),
               saved: settled || hasPhotos ? countSaved(inAlbum, status.folder.keepAll) : undefined,
             });
           }),

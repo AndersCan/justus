@@ -17,7 +17,6 @@ import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsPanel } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
-import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
@@ -33,7 +32,6 @@ import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { homeComputersRow } from "./home-computers";
 import { showSaveOnceChanged } from "./save-name-button";
-import { SWITCH_ROW, switchTrack } from "./switch-track";
 import { thisDevice } from "./this-device";
 import { toast } from "./toast";
 
@@ -171,26 +169,6 @@ function storageSection() {
       chevron: true,
     }),
   );
-}
-
-/** Offers the second kind of album when one is made; albums of that kind work either way. */
-export function originalsSwitch() {
-  return watch(prefsActor, ({ context: { offersOriginals: isOn } }) => {
-    return html`<div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked=${String(isOn)}
-        class=${SWITCH_ROW}
-        data-originals-switch
-        @click=${() => prefs.switchOriginals(!isOn)}
-      >
-        <span>${t("originals.switch")}</span>
-        ${switchTrack(isOn)}
-      </button>
-      <p class="mt-2 text-sm text-muted">${t("originals.switch_about")}</p>
-    </div>`;
-  });
 }
 
 interface RemoveFriendOptions {
@@ -401,7 +379,7 @@ function advancedSection() {
         href: pathFor("comparePhoto"),
         chevron: true,
       })}
-      ${originalsSwitch()} ${logsPanel()}
+      ${logsPanel()}
     </div>
   </details>`;
 }

@@ -28,7 +28,7 @@ export interface CreateAlbumOptions {
 
 export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   const picture = options.picture ?? pngOf(...runColour(options.colour));
-  await startAlbum(a, { name: options.name });
+  await startAlbum(a, { name: options.name, holdsCopies: true });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",

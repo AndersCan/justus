@@ -7,9 +7,10 @@ import {
   foldersViewModel,
 } from "../machines/folders-machine";
 import { onStateChange } from "../machines/actor-utils";
-import { prefsActor } from "../machines/prefs-machine";
+import { newAlbumKind } from "../machines/new-album-kind-machine";
 
 import { copy, t } from "../copy/copy";
+import { albumKindChoice } from "./album-kind-choice";
 import { modalDialog } from "./modal-dialog";
 import { toast } from "./toast";
 
@@ -30,64 +31,12 @@ interface NewAlbum {
   kind?: "originals";
 }
 
-interface KindCardOptions {
-  title: unknown;
-  about: unknown;
-  isChosen: boolean;
-  choose: () => void;
-}
-
-function kindCard(options: KindCardOptions) {
-  const { title, about, isChosen, choose } = options;
-  return html`<button
-    type="button"
-    role="radio"
-    aria-checked=${String(isChosen)}
-    class="w-full text-left ${isChosen ? "ui-radio-card-checked" : "ui-radio-card"}"
-    @click=${choose}
-  >
-    <span class="block font-medium">${title}</span>
-    <span class="block text-sm font-normal text-muted">${about}</span>
-  </button>`;
-}
-
-interface KindChoiceOptions {
-  kind: NewAlbum["kind"];
-  choose: (kind: NewAlbum["kind"]) => void;
-}
-
-/** What the album holds, which is set once. */
-function kindChoice(options: KindChoiceOptions) {
-  const { kind, choose } = options;
-  return html`<div
-      class="mt-4 flex flex-col gap-2"
-      role="radiogroup"
-      aria-label=${copy("originals.what_it_holds")}
-      data-album-kinds
-    >
-      ${kindCard({
-        title: t("originals.copies"),
-        about: t("originals.copies_about"),
-        isChosen: kind === undefined,
-        choose: () => choose(undefined),
-      })}
-      ${kindCard({
-        title: t("originals.originals"),
-        about: t("originals.originals_about"),
-        isChosen: kind === "originals",
-        choose: () => choose("originals"),
-      })}
-    </div>
-    <p class="mt-2 text-sm text-muted">${t("originals.kind_is_fixed")}</p>`;
-}
-
 /** The "New album" sheet in Photos.
  * Resolves the new album's name and kind, or
  * undefined on Cancel / Escape / backdrop tap. Same overlay pattern as
  * `confirmAction`. */
 function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefined> {
   return new Promise((resolve) => {
-    let kind: NewAlbum["kind"];
     const host = document.createElement("div");
     document.body.appendChild(host);
     function close(result: NewAlbum | undefined) {
@@ -98,13 +47,8 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefine
     function cancel() {
       close(undefined);
     }
-    function choose(chosen: NewAlbum["kind"]) {
-      kind = chosen;
-      draw();
-    }
-    const draw = () =>
-      render(
-        html`
+    render(
+      html`
         <dialog
           class="ui-sheet-dialog"
           aria-label=${copy("gallery.new_album")}
@@ -116,6 +60,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefine
               e.preventDefault();
               const input = (e.target as HTMLFormElement).querySelector("input");
               const name = input?.value.trim() ?? "";
+              const kind = options.asksKind ? newAlbumKind.chosen() : undefined;
               if (name) close(kind ? { name, kind } : { name });
             }}
           >
@@ -129,7 +74,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefine
               required
               autofocus
             />
-            ${options.asksKind ? kindChoice({ kind, choose }) : nothing}
+            ${options.asksKind ? albumKindChoice() : nothing}
             <div class="mt-4 flex justify-end gap-2">
               <button
                 class="ui-btn-ghost"
@@ -144,9 +89,8 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefine
           </form>
         </dialog>
       `,
-        host,
-      );
-    draw();
+      host,
+    );
   });
 }
 
@@ -227,7 +171,7 @@ function sendCreate({ name, kind }: NewAlbum): Promise<string | null> {
 }
 
 interface StartAlbumOptions {
-  /** Set where the album may hold originals; the person is asked only when the switch in Settings is on. */
+  /** Asks what the album holds. Not set where copies go into the new album: one of originals takes none. */
   mayHoldOriginals?: true;
 }
 
@@ -236,8 +180,9 @@ export async function startAlbum(
   confirmLabel = copy("start_album.create_album"),
   options: StartAlbumOptions = {},
 ): Promise<string | null> {
-  const { offersOriginals } = prefsActor.snapshot().context;
-  const asksKind = options.mayHoldOriginals === true && offersOriginals;
+  const asksKind = options.mayHoldOriginals === true;
+  // After a failed try the sheet has the name of that album, and what it was to hold.
+  if (nameNotMade === "") newAlbumKind.forget();
   const album = await askAlbumName({ confirmLabel, asksKind });
   if (!album) {
     nameNotMade = "";

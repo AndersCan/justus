@@ -11,13 +11,17 @@ large, not every phone can open every format, and there is no server to hold the
 
 ## Decision
 
-1. **A second kind of album.** The Admin picks it when the album is made. `/folder.json` says
+1. **A second kind of album, and the usual one.** The Admin picks the kind when the album is made; Originals
+   is chosen first, smaller copies is the other choice. `/folder.json` says
    `kind: "originals"`; no `kind` means copies, as before. The first kind a phone reads stays. A phone
    that reads a kind it does not know, or has not read the file, adds nothing and fetches nothing ahead.
 2. **The bytes are never changed.** `/photos/<id><ext>` is the picked file. Its record says what it
    is: format, size, sides, HDR. Everybody in the album, now and later, gets the original with its
    place and camera details, and before the first add to an album a phone says so. Nothing is copied into
    or out of such an album, and it never moves to new drives.
+   _Changed 2026-12-29: everybody in the album, also who can only look, can share and save every photo there
+   outside Justus: the picked file, with its place and camera details. Of videos, each person only their own.
+   A photo that is not on the phone is fetched first. Copying between albums stays off._
 3. **Videos stay the smaller copy.** They go the same way as in a Copies album: no `original` record
    and no clearing. Full-size videos are looked at separately later.
 4. **Headers are read before a photo is opened.** Only headers, with limits on size, sides and parts.
@@ -58,9 +62,11 @@ large, not every phone can open every format, and there is no server to hold the
 ## Consequences
 
 - Nothing here has been judged on a phone's screen yet: not how HDR looks, not how long a JPEG takes,
-  not how much space comes back. That is why the album kind is behind a switch in Settings, off by
-  default and called experimental.
-- Place and camera details reach everybody who is let in later as well. It cannot be taken back.
+  not how much space comes back.
+- An album made where copies go straight into it (photos copied from another album, or shared to Justus from
+  another app) holds smaller copies, and nothing is asked.
+- Place and camera details reach everybody who is let in later as well, and whoever they pass the photo on to.
+  It cannot be taken back.
 - Clearing needs another phone that is on. Somebody alone in an album can never clear.
 - A yes is another phone's word. That phone can be lost the next day, or be a changed app that lies.
 - A member who may add can copy an id; that photo is then never cleared. Nothing is lost.
