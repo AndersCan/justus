@@ -3,6 +3,7 @@ import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { gateway } from "../gateway";
 import { appLockActor, appLockEvents } from "../machines/app-lock-machine";
+import { SWITCH_ROW, switchTrack } from "./switch-track";
 import { toast } from "./toast";
 
 import { copy, t } from "../copy/copy";
@@ -75,11 +76,11 @@ export function appLockSection() {
         role="switch"
         aria-checked=${on ? "true" : "false"}
         ?disabled=${disabled}
-        class="flex w-full items-center justify-between gap-4 text-left ${on ? "ui-radio-card-checked" : "ui-radio-card"}"
+        class=${SWITCH_ROW}
         @click=${() => void toggleAppLock()}
       >
         <span>${t("app_lock.require_unlock_to_open_justus")}</span>
-        <span aria-hidden="true">${on ? copy("app_lock.on") : copy("app_lock.off")}</span>
+        ${switchTrack(on)}
       </button>
       <p class="mt-3 text-sm text-muted">${hint}</p>
     </section>`;
