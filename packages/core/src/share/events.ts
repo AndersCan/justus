@@ -6,6 +6,14 @@ export const SHARED_OUT_DIR = "shared-out";
 
 export type SendFilesArgs = { batch: string; names: string[] };
 
+/** The code of a failed `share.save_files` when the person does not let Justus add to their Photos. */
+export const SAVE_NOT_ALLOWED = "SAVE_NOT_ALLOWED";
+/** The code of a failed `share.save_files` when the phone is full. */
+export const SAVE_NO_SPACE = "SAVE_NO_SPACE";
+
+/** Copying and storing up to 200 files. */
+const SAVE_FILES_TIMEOUT_MS = 30 * 60_000;
+
 /**
  * `justus.share` — host-only system share sheet. The worklet registers a stub
  * (no handlers) so the router delegates the invoke to the native host. The host
@@ -33,6 +41,14 @@ export const shareSpecs = {
     args: {} as SendFilesArgs,
     result: {} as { shown: true },
   },
+  saveFiles: {
+    pluginId: "justus.share",
+    name: "share.save_files",
+    // Adds the files to the phone's Photos, byte for byte. All of them or none: a failed save leaves nothing behind.
+    // A type Photos does not take goes to Downloads (Android) or fails (iPhone).
+    args: {} as SendFilesArgs,
+    result: {} as { saved: number },
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusShareEvents = {
@@ -47,6 +63,11 @@ export const justusShareEvents = {
       files: SendFilesArgs,
     ): InvokeEnvelope<"share.send_files", SendFilesArgs, { shown: true }> {
       return invokeEvent(shareSpecs.sendFiles, files);
+    },
+    saveFiles(
+      files: SendFilesArgs,
+    ): InvokeEnvelope<"share.save_files", SendFilesArgs, { saved: number }> {
+      return invokeEvent(shareSpecs.saveFiles, files, null, SAVE_FILES_TIMEOUT_MS);
     },
   },
 };
