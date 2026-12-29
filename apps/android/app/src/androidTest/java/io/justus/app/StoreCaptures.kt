@@ -103,6 +103,13 @@ class StoreCaptures {
     return found ?: fail("not found: $text", text)
   }
 
+  // For web labels that the view merges with their hint, e.g. "Download all Saves videos before you play them."
+  private fun find(pattern: Pattern, seconds: Long): UiObject2 {
+    val found = device.wait(Until.findObject(By.text(pattern)), seconds * 1000)
+      ?: device.wait(Until.findObject(By.desc(pattern)), 1000)
+    return found ?: fail("not found: ${pattern.pattern()}", pattern.pattern())
+  }
+
   // Logs the foreground package and the window hierarchy, so a failure shows what was on screen.
   private fun logScreen(why: String) {
     Log.e("StoreCaptures", "$why; foreground=${device.currentPackageName}")
@@ -198,6 +205,8 @@ class StoreCaptures {
       logScreen("step $name failed: ${e.message}")
       failedSteps += name
       try {
+        // The album must open without a PIN, whatever the step had set.
+        clearPin()
         recoverAlbum()
       } catch (recover: Throwable) {
         logScreen("could not get back to the album after $name: ${recover.message}")
@@ -281,7 +290,7 @@ class StoreCaptures {
       openAlbum()
       // The album's options menu: Download all, as it is on the album page. Tapping the same button again closes it.
       find("Album options", 10).click()
-      find("Download all", 10)
+      find(Pattern.compile("Download all.*"), 10)
       Thread.sleep(1000)
       capture("keep")
     }
@@ -320,24 +329,31 @@ class StoreCaptures {
     // App lock is only usable on a phone with a screen lock: set a PIN for the Settings capture and clear it after.
     device.executeShellCommand("locksettings set-pin 1234")
     try {
+      // The app reads its screen-lock status at start: relaunch so the page sees the PIN set above.
+      recoverAlbum()
       settingsCapture()
     } finally {
-      device.executeShellCommand("locksettings clear --old 1234")
+      clearPin()
     }
   }
 
+  private fun clearPin() {
+    device.executeShellCommand("locksettings clear --old 1234")
+  }
+
   private fun settingsCapture() {
-    // The App lock card appears after a status read, and the tap on Settings can land before the web view
-    // binds its handlers: on a miss go to Photos and back to Settings.
+    // The App lock card appears after a status read, which can take a while: wait up to 40 s on the Settings page.
+    // On a miss go to Photos and back to Settings, so the page reads its status again.
     var locked = false
-    for (attempt in 1..4) {
+    for (attempt in 1..3) {
       try {
         find("Settings", 10).click()
       } catch (e: StaleObjectException) {
         continue
       }
-      locked = device.wait(Until.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*"))), 10000)
+      locked = device.wait(Until.hasObject(By.text(Pattern.compile("Require unlock to open Justus.*"))), 40000)
       if (locked) break
+      logScreen("settings attempt $attempt: App lock not shown")
       try {
         find("Photos", 10).click()
       } catch (e: StaleObjectException) {
@@ -403,20 +419,44 @@ class StoreCaptures {
       if (device.findObject(By.text("Help")) == null) swipeUp()
     }
     find("Help", 10).click()
-    find("What is Justus?", 10).click()
+    // The FAQ opens scrolled down: swipe back to its top, where the first question is.
+    repeat(3) { swipeDown() }
+    find(Pattern.compile("What is Justus\\?.*"), 10).click()
     Thread.sleep(1000)
     capture("help")
+  }
+
+  private fun swipeDown() {
+    device.swipe(device.displayWidth / 2, device.displayHeight / 4, device.displayWidth / 2, device.displayHeight * 3 / 4, 20)
+    Thread.sleep(500)
+  }
+
+  private fun keyboardShown(): Boolean = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
+
+  private fun hideKeyboard() {
+    device.executeShellCommand("input keyevent 111")
+    Thread.sleep(800)
+    if (keyboardShown()) {
+      device.executeShellCommand("input keyevent 111")
+      Thread.sleep(800)
+    }
   }
 
   private fun originals() {
     // New album from Photos: the sheet asks for a name and what the album holds. Hide the keyboard that the name field opens.
     find("Photos", 10).click()
     find("New album", 20).click()
-    find("Originals", 20)
-    device.executeShellCommand("input keyevent 111")
+    find(Pattern.compile("Originals( .*)?"), 20)
+    // Escape hides the keyboard. Escape again would close the sheet, so only repeat it while the keyboard is still up.
+    hideKeyboard()
+    // Choose Originals, so the picture shows the album that holds the originals.
+    find(Pattern.compile("Originals( .*)?"), 10).click()
     Thread.sleep(1000)
-    find("Originals", 10).click()
-    Thread.sleep(500)
+    // Tapping the option can bring the keyboard back: close it, but leave the sheet open.
+    if (keyboardShown()) {
+      device.executeShellCommand("input keyevent 111")
+      Thread.sleep(800)
+    }
     capture("originals")
     find("Cancel", 10).click()
     Thread.sleep(1000)
