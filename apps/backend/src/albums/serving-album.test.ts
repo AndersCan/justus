@@ -165,13 +165,12 @@ describe("what this phone knows of an album", () => {
     });
   });
 
-  it("gives the album to who the Admin accepted or moves along, on the Admin's phone", () => {
+  it("gives the album to who the Admin accepted, on the Admin's phone", () => {
     const asked: Partial<ServingRecord> = {
       answers: { [BEN]: "accepted", [ADMIN]: "declined" },
-      moving: { [CYRUS]: { key: CYS_DRIVE } },
     };
     const onAdmin = record({ role: "creator", ...asked });
-    expect(given(standingsIn(onAdmin))).toEqual([BEN, CYRUS]);
+    expect(given(standingsIn(onAdmin))).toEqual([BEN]);
     const onMember = record({ answers: asked.answers });
     expect(given(standingsIn(onMember))).toEqual([]);
   });

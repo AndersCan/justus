@@ -601,7 +601,8 @@ function detailsSheetFor(options: DetailsSheetOptions) {
     const who = {
       yourName: status?.name ?? "",
       friends: friendsActor.snapshot().context.friends,
-      album: album?.name ?? "",
+      // The note about a Remove names the album; one from an old version has nothing to say there.
+      album: album?.notice?.kind === "oldVersion" ? "" : (album?.name ?? ""),
       admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
       noDelete: whyNoDelete(photo, album),
     };

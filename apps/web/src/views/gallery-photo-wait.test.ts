@@ -140,7 +140,7 @@ describe("albumHeader photo wait line", () => {
     expect(line?.textContent?.trim()).toBe("1 photo waits for Ada's phone");
   });
   it("shows nothing for an album with a notice", () => {
-    const album = { id: "f1", name: "Trip", role: "member", notice: { kind: "moved" } };
+    const album = { id: "f1", name: "Trip", role: "member", notice: { kind: "oldVersion" } };
     expect(draw(album).querySelector("[data-photo-wait]")).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { joinActor } from "../machines/sharing/join-request";
 import { open, routerActor, type AppPage } from "../machines/router-machine";
 import { seenActor, seenReady } from "../machines/seen-machine";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 export type LandingInput = {
   /** The phone app opened the page at /index.html. */
@@ -31,7 +32,7 @@ export function decideLanding(i: LandingInput): Landing {
   if (!i.foldersSettled) return { kind: "wait" };
   const album = i.folders.find((f) => f.id === i.lastAlbum);
   // A gone album stays on Albums; the next album page opened overwrites the pointer.
-  if (album !== undefined && album.notice?.kind !== "removed") {
+  if (album !== undefined && !isOnlyLookedAt(album)) {
     return { kind: "open", albumId: album.id };
   }
   return { kind: "stay" };

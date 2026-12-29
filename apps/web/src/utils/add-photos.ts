@@ -1,6 +1,7 @@
 import type { FolderSummary, SyncStatus } from "@justus/core";
 
 import { copy } from "../copy/copy";
+import { isOnlyLookedAt } from "./only-looked-at";
 /** Whether the album can take photos, decided before the picker opens so a
  * dead end never costs the user a pick. Photos go into one named album; on
  * Photos the sheet names it before anything is added. */
@@ -31,7 +32,7 @@ export function planAdd(
     if (album.kind === "newer" || album.kind === "unread") return { kind: album.kind, album };
     return { kind: "direct", folderId: album.id };
   }
-  if (album.notice?.kind === "removed") return { kind: "viewer", album };
+  if (isOnlyLookedAt(album)) return { kind: "viewer", album };
   if (!album.invite?.owner) return { kind: "viewer", album };
   if (status?.folder.id === album.id && status.members[0]?.viewer === true) {
     return { kind: "viewer", album };

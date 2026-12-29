@@ -1,19 +1,14 @@
 /**
  * A saved album record may carry `albumKeys` (newest first). Start-up opens
  * every drive of the album with the newest key, so a keyed album must keep
- * syncing across a restart; a plain album must too.
+ * syncing across a restart.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
-import {
-  fakeStoreDeps,
-  joinThroughAsk,
-  keepsAlbumsPlain,
-  restarted,
-} from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 interface UntilOptions {
   ms?: number;
@@ -25,10 +20,6 @@ interface PhoneDepsOptions {
 
 interface SavedFolderOptions {
   folderId: string;
-}
-
-interface RestartOptions {
-  plain?: boolean;
 }
 
 interface KeyedSession {
@@ -103,26 +94,11 @@ function savedFolder(deps: PhoneDeps, options: SavedFolderOptions): SavedFolder 
   );
 }
 
-/** Removes `albumKeys` from a folder's saved record while the phone is stopped, leaving a plain album. */
-function removeAlbumKeys(deps: PhoneDeps, options: SavedFolderOptions) {
-  const file = stateFilePath(deps);
-  const parsed: { folders: SavedFolder[] } = JSON.parse(deps.fs.readFileSync(file, "utf8"));
-  const folder = required(
-    parsed.folders.find((f) => f.id === options.folderId),
-    { what: "saved folder record" },
-  );
-  delete folder.albumKeys;
-  delete folder.keyring;
-  deps.fs.writeFileSync(file, JSON.stringify(parsed));
-}
-
 /**
  * Anna is Admin of a shared album, Nils a member, joined through an ask so the
- * album is keyed from creation. Both phones stop; a plain album has its keys
- * removed first, and both restart. Anna restarts on a drive store that makes no
- * album keys when the album is plain, so it stays plain.
+ * album is keyed from creation. Both phones stop and restart.
  */
-async function restartedAlbum(options: RestartOptions = {}): Promise<KeyedSession> {
+async function restartedAlbum(): Promise<KeyedSession> {
   const hub = createFakeHub();
   const annaDeps = phoneDeps(hub, { deviceName: "Anna" });
   const nilsDeps = phoneDeps(hub, { deviceName: "Nils" });
@@ -142,12 +118,7 @@ async function restartedAlbum(options: RestartOptions = {}): Promise<KeyedSessio
   await nils.close();
 
   const keysBeforeRestart = savedFolder(annaDeps, { folderId: folder.id }).albumKeys;
-  if (options.plain) {
-    removeAlbumKeys(annaDeps, { folderId: folder.id });
-    removeAlbumKeys(nilsDeps, { folderId: joined.id });
-  }
-
-  const annaRestarted = options.plain ? keepsAlbumsPlain(restarted(annaDeps)) : restarted(annaDeps);
+  const annaRestarted = restarted(annaDeps);
   const nilsRestarted = restarted(nilsDeps);
   const annaAgain = createPhotoStore(annaRestarted);
   const nilsAgain = createPhotoStore(nilsRestarted);
@@ -198,58 +169,6 @@ describe("keyed albums across a restart", () => {
       nils: savedFolder(session.nilsDeps, { folderId: session.nilsFolderId }).albumKeys,
     }).toEqual({ anna: session.keysBeforeRestart, nils: session.keysBeforeRestart });
     expect(await syncBothWays(session)).toBe(true);
-  }, 30_000);
-
-  it("an album record without keys behaves as before", async () => {
-    const session = await restartedAlbum({ plain: true });
-    expect(savedFolder(session.annaDeps, { folderId: session.folderId }).albumKeys).toBeUndefined();
-    expect(await syncBothWays(session)).toBe(true);
-  }, 30_000);
-});
-
-describe("an album from before album keys", () => {
-  it("opens with its photos after a restart, then moves to an encrypted drive", async () => {
-    const hub = createFakeHub();
-    const annaDeps = phoneDeps(hub, { deviceName: "Anna" });
-    const anna = createPhotoStore(annaDeps);
-    await anna.ready();
-    const created = await anna.createFolder("Trip");
-    if (created[0]) throw created[0];
-    const folder = required(created[1], { what: "created folder" }).folder;
-    const added = await anna.addBytes("before.jpg", new Uint8Array([1, 2, 3]), folder.id);
-    if (added[0]) throw added[0];
-    await anna.close();
-    const oldShareKey = folder.shareKey;
-    removeAlbumKeys(annaDeps, { folderId: folder.id });
-
-    // The phone that made the album had no keys: a restart that cannot make one opens it plain.
-    const plain = createPhotoStore(keepsAlbumsPlain(restarted(annaDeps)));
-    await plain.ready();
-    expect({ albumKeys: savedFolder(annaDeps, { folderId: folder.id }).albumKeys }).toEqual({
-      albumKeys: undefined,
-    });
-    expect((await plain.list()).map((p) => p.name)).toEqual(["before.jpg"]);
-    await plain.close();
-
-    // A restart that can make keys moves the album once to its first encrypted drive.
-    const keyed = createPhotoStore(restarted(annaDeps));
-    await keyed.ready();
-    const moved = await until(
-      () => savedFolder(annaDeps, { folderId: folder.id }).albumKeys !== undefined,
-    );
-    expect(moved).toBe(true);
-    const record = savedFolder(annaDeps, { folderId: folder.id });
-    expect({
-      keys: record.albumKeys,
-      movedOff: record.shareKey !== oldShareKey,
-      oldDriveKeyId: record.pastKeyIds?.[oldShareKey],
-    }).toEqual({
-      keys: expect.any(Array),
-      movedOff: true,
-      oldDriveKeyId: "plain",
-    });
-    expect((await keyed.list()).map((p) => p.name)).toEqual(["before.jpg"]);
-    await keyed.close();
   }, 30_000);
 });
 
@@ -380,25 +299,5 @@ describe("an encrypted album whose key is missing", () => {
       moveOwed: ["ef".repeat(32)],
       albumKeys: [{ id: "not-a-key-id", key: "damaged" }],
     });
-  }, 30_000);
-
-  it("a true plain album with no keys ever still accepts adds", async () => {
-    const hub = createFakeHub();
-    const annaDeps = phoneDeps(hub, { deviceName: "Anna" });
-    const anna = createPhotoStore(annaDeps);
-    await anna.ready();
-    const created = await anna.createFolder("Plain");
-    if (created[0]) throw created[0];
-    const folder = required(created[1], { what: "created folder" }).folder;
-    await anna.close();
-    removeAlbumKeys(annaDeps, { folderId: folder.id });
-
-    // A phone that makes no keys opens the album plain: no keyring, no key ids, no keys ever.
-    const plain = createPhotoStore(keepsAlbumsPlain(restarted(annaDeps)));
-    await plain.ready();
-    const added = await plain.addBytes("plain.jpg", new Uint8Array([1, 2, 3]), folder.id);
-    expect(added[0]).toBeNull();
-    expect((await plain.list()).map((p) => p.name)).toEqual(["plain.jpg"]);
-    await plain.close();
   }, 30_000);
 });

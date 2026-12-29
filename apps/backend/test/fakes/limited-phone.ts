@@ -73,7 +73,6 @@ export interface SavedAlbum {
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
   unsureYeses?: string[];
-  moving?: Record<string, unknown>;
   movingUnknown?: Record<string, unknown>;
   retiredInvites?: string[];
 }

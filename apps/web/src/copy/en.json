@@ -650,8 +650,8 @@
     "who": "People who open Details on a photo their phone has",
     "screen": "lightbox"
   },
-  "holders.arriving_on_your_phone": {
-    "text": "Arriving on your phone…",
+  "holders.not_on_this_phone": {
+    "text": "Not on this phone",
     "status": "approved",
     "where": "Video viewer › under a video that is not on this phone",
     "who": "People removed from an album whose phone never got the video",
@@ -1229,6 +1229,13 @@
     "status": "approved",
     "where": "Album › dialog",
     "who": "People removed from an album",
+    "screen": ""
+  },
+  "album.old_version_delete": {
+    "text": "Its photos and videos are deleted from this phone. This can't be undone.",
+    "status": "approved",
+    "where": "Album › dialog",
+    "who": "People with an album from before version 0.7.0",
     "screen": ""
   },
   "album.delete_2": {
@@ -4241,6 +4248,13 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.small_copy_only": {
+    "text": "Small copy. The full photo isn't on this phone.",
+    "status": "approved",
+    "where": "Photo detail › open photo › label over the picture, when no other phone can give the full copy",
+    "who": "People with an album from before version 0.7.0",
+    "screen": ""
+  },
   "lightbox.small_copy_waiting_name": {
     "text": "Small copy. {name}'s phone isn't connected.",
     "status": "approved",
@@ -4577,13 +4591,6 @@
     "who": "Album owners, when someone leaves",
     "screen": ""
   },
-  "notices.admin_changed": {
-    "text": "{fromName} handed “{album}” to {name}. {name} is the Admin now and accepts new people.",
-    "status": "approved",
-    "where": "Album › notice",
-    "who": "People in an album, when its Admin hands it to someone else",
-    "screen": ""
-  },
   "notices.photos_left_out": {
     "text": "{list} {n?isn't:aren't} in this album any more. No connected phone has {n?it:them}.",
     "status": "approved",
@@ -4626,11 +4633,11 @@
     "who": "Everyone, when an album changes or Justus needs an update",
     "screen": ""
   },
-  "notices.this_album_has_a_new": {
-    "text": "Old invite links stopped working. Invite people again.",
+  "notices.old_version": {
+    "text": "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
     "status": "approved",
-    "where": "Banners › text",
-    "who": "Everyone, when an album changes or Justus needs an update",
+    "where": "Album › text; Album › People › text",
+    "who": "People with an album from before version 0.7.0",
     "screen": ""
   },
   "notices.the_admin": {
@@ -4670,13 +4677,6 @@
   },
   "notices.needs_to_update_justus": {
     "text": "{name} needs to update Justus",
-    "status": "approved",
-    "where": "Banners › text",
-    "who": "Everyone, when an album changes or Justus needs an update",
-    "screen": ""
-  },
-  "notices.this_album_has_a_new_2": {
-    "text": "This album moved. Ask {admin} for a new invite link.",
     "status": "approved",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
@@ -4764,6 +4764,13 @@
     "status": "approved",
     "where": "Photo viewer › Details › heading; Your albums › text",
     "who": "People who tap the photo's holders; Everyone, every time they open Your albums",
+    "screen": ""
+  },
+  "albums.old_version": {
+    "text": "From an old version",
+    "status": "approved",
+    "where": "Your albums › text",
+    "who": "People with an album from before version 0.7.0",
     "screen": ""
   },
   "photo_holders.left_their_phone_deleted_its": {
@@ -5753,13 +5760,6 @@
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "member.handed_to": {
-    "text": "{fromName} left and handed {album} to {name}",
-    "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, when the Admin they see was handed the album",
-    "screen": ""
-  },
   "member.role_collaborator": {
     "text": "Can add photos and videos",
     "status": "approved",
@@ -5863,20 +5863,6 @@
     "status": "approved",
     "where": "Add shared photos › text",
     "who": "Someone who shared more than 200 photos and videos to Justus at once",
-    "screen": ""
-  },
-  "album.handing_over": {
-    "text": "Handing {album} to {name}. It finishes once {name}'s phone is connected and has your photos and videos.",
-    "status": "approved",
-    "where": "Album › text",
-    "who": "Admins who are handing an album over",
-    "screen": ""
-  },
-  "notices.made_admin": {
-    "text": "{fromName} handed {album} to you. You're the Admin now: you accept new people.",
-    "status": "approved",
-    "where": "Album › text",
-    "who": "The person an album was handed to",
     "screen": ""
   },
   "albums.waiting_for_to_accept": {

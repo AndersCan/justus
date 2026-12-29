@@ -672,8 +672,6 @@ interface SavedAlbum {
   holders?: Record<string, string>;
   removals?: Record<string, unknown>;
   answers?: Record<string, string>;
-  moving?: Record<string, unknown>;
-  movingUnknown?: Record<string, unknown>;
   outOwed?: string[];
   standings?: Record<string, { name: string; counter: number; wasListed: boolean }>;
   unknownRemovals?: Record<string, unknown>;
@@ -694,8 +692,6 @@ function describeAlbum(world: AlbumWorld, album: SavedAlbum): unknown {
     sorted(Object.values(album.holders ?? {}).map(name)),
     sorted(Object.keys(album.removals ?? {}).map(name)),
     sorted(Object.entries(album.answers ?? {}).map(([who, answer]) => `${name(who)}:${answer}`)),
-    sorted(Object.keys(album.moving ?? {}).map(name)),
-    Object.keys(album.movingUnknown ?? {}).length,
     sorted((album.outOwed ?? []).map(name)),
     sorted(
       Object.entries(album.standings ?? {}).map(([who, one]) => {

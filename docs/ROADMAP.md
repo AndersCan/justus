@@ -60,7 +60,7 @@ on the phone alone.
    handover; it waits for the pick and may be one of the two.
 
    _Done when:_ with the Admin's phone wiped, the others join the new album in the app, old photos stay,
-   albums already handed over still open, and handover and the last of Web Awesome are gone.
+   albums already handed over can still be looked at, and handover and the last of Web Awesome are gone.
 
 8. **Add a friend or your own machine once (L).** You add a friend directly, with no album first. You
    add a machine the same way, with a one-time code it shows. Your machine is yours, not one more

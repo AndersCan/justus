@@ -136,7 +136,6 @@ export type ServingRecord = {
   driveKey?: string;
   invite?: { owner?: string };
   keyring?: string;
-  adminChain?: string[];
   earlierAdmins?: string[];
   pastKeys?: string[];
   earlier?: { key: string }[];
@@ -148,8 +147,6 @@ export type ServingRecord = {
   removals?: Record<string, unknown>;
   /** Admin: let in and then blocked, and it is not known whether they have the album. They get nothing of it. */
   unsureYeses?: string[];
-  moving?: Record<string, { key: string }>;
-  movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
   holders?: SavedHolders;
   /** Set when this phone put the album away. */
@@ -219,7 +216,6 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Readonly
     ownKeyring,
     adminDrive,
     selfDrive,
-    ...(record.adminChain ?? []),
     ...(record.earlierAdmins ?? []),
     ...(record.pastKeys ?? []),
     ...(record.earlier ?? []).map(({ key }) => key),
@@ -228,8 +224,6 @@ function drivesOf(record: ServingRecord, options: ServingAlbumOptions): Readonly
     ...(record.leftDrives ?? []),
     // Before the lists are read: another album must not be the only one that names them.
     ...Object.keys(record.holders ?? {}),
-    ...Object.values(record.moving ?? {}).map(({ key }) => key),
-    ...Object.values(record.movingUnknown ?? {}).map(({ key }) => key),
     ...(lists?.members ?? []),
     ...(lists?.viewers ?? []),
     ...(lists?.removed ?? []).map(({ key }) => key),
@@ -267,7 +261,6 @@ function provenDrivesOf(record: ServingRecord, options: ServingAlbumOptions): Se
     ...ownDrivesOf(record, options),
     record.shareKey,
     options.adminDrive,
-    ...(record.adminChain ?? []),
     ...Object.keys(record.holders ?? {}),
   ]);
 }
@@ -319,8 +312,7 @@ export function listsNewsOf(
   if (lists?.members === undefined) return undefined;
   const known = holdersOf(record, options);
   return {
-    // On their way to the album's new drives: the lists there do not name them yet.
-    listed: new Set([...Object.values(known), ...Object.keys(record.moving ?? {})]),
+    listed: new Set(Object.values(known)),
     removed: removedOf(record, { ...options, known }),
     isSomebodyUnknown:
       !lists.areNewest || listedDrives(record, options).some((key) => known[key] === undefined),
@@ -330,12 +322,11 @@ export function listsNewsOf(
 /** The drives of the people in the album, without this phone's own. */
 function listedDrives(record: ServingRecord, options: ServingAlbumOptions): string[] {
   const { lists, adminDrive, selfDrive } = options;
-  const waiting = Object.values(record.movingUnknown ?? {}).map(({ key }) => key);
   // Lists that cannot be read take nobody off.
   const hasNoLists = lists?.members === undefined && lists?.viewers === undefined;
   const saved = hasNoLists ? Object.keys(record.holders ?? {}) : [];
   const people = [...(lists?.members ?? []), ...(lists?.viewers ?? [])];
-  const listed = [adminDrive, ...people, ...waiting, ...saved];
+  const listed = [adminDrive, ...people, ...saved];
   return [...new Set(listed)].filter((key): key is string => {
     return key !== undefined && key !== selfDrive;
   });
@@ -385,22 +376,15 @@ interface PlaceOptions {
   going: readonly string[];
 }
 
-/** Whether `identity` holds a drive that stays in the album, or is on their way to its new drives. */
-export function hasPlace(
-  record: Pick<ServingRecord, "moving">,
-  options: PlaceOptions & { identity: string },
-): boolean {
+/** Whether `identity` holds a drive that stays in the album. */
+export function hasPlace(options: PlaceOptions & { identity: string }): boolean {
   const { holders, going, identity } = options;
-  const moved = record.moving?.[identity];
-  if (moved && !going.includes(moved.key) && (holders[moved.key] ?? identity) === identity) {
-    return true;
-  }
   return Object.keys(holders).some((key) => holders[key] === identity && !going.includes(key));
 }
 
 /** The saved holders whose drive turned out to be somebody else's, and who have no other place in the album. */
 export function holdersReplaced(
-  record: Pick<ServingRecord, "moving" | "holders">,
+  record: Pick<ServingRecord, "holders">,
   options: PlaceOptions,
 ): string[] {
   const { holders } = options;
@@ -408,7 +392,7 @@ export function holdersReplaced(
     const proven = holders[key];
     return proven === undefined || proven === identity ? [] : [identity];
   });
-  return [...new Set(replaced)].filter((identity) => !hasPlace(record, { ...options, identity }));
+  return [...new Set(replaced)].filter((identity) => !hasPlace({ ...options, identity }));
 }
 
 function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): Set<string> {
@@ -462,7 +446,6 @@ export interface AcceptedAsk {
   /** The identity of the Admin who accepted. */
   owner: string;
   shareKey: string;
-  adminDrive: string | undefined;
   keyring: string | undefined;
   /** This phone's own drive for the ask. */
   askDrive: string | undefined;
@@ -486,10 +469,10 @@ interface JoiningAlbumOptions {
 
 /** An album being joined: only the Admin who accepted is known to be in it, and the helper who brought the yes. */
 export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): ServingAlbum {
-  const { code, owner, shareKey, adminDrive, keyring, askDrive, helperNote } = ask;
+  const { code, owner, shareKey, keyring, askDrive, helperNote } = ask;
   // The answer names these drives, and must not open those of another album.
   const drives = new Set(
-    [...keysAmong([shareKey, adminDrive, keyring, askDrive])].filter((key) => {
+    [...keysAmong([shareKey, keyring, askDrive])].filter((key) => {
       return !options.saved.some((album) => album.drives.has(key));
     }),
   );

@@ -92,7 +92,6 @@ const changeVerbs = {
   keepAll: copy("albums.verb_change"),
   computer: copy("albums.verb_change"),
   dismissWhoJoined: copy("albums.dismiss_the_notice_for"),
-  dismissAdminChanged: copy("albums.dismiss_the_notice_for"),
 } as const;
 
 /** The backend's code when a new phone leaves an album too soon: the lost one can still say no. */

@@ -136,7 +136,8 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    yours: copy("photo_holders.arriving"),
+    // Nothing arrives in an album that is only looked at.
+    yours: photo.holders?.kind === "removed" ? "" : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };

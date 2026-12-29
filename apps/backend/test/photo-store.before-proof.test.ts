@@ -41,9 +41,13 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+const KEYRING = "7".repeat(64);
 const ANSWERS = [
   { name: "declined", answer: DECLINED },
-  { name: "accepted", answer: { code: CODE, answer: "accepted", shareKey: SHARE_KEY } },
+  {
+    name: "accepted",
+    answer: { code: CODE, answer: "accepted", shareKey: SHARE_KEY, keyring: KEYRING },
+  },
 ] as const satisfies { name: string; answer: ChannelMessage }[];
 
 describe("an answer sent before the proof", () => {
@@ -191,17 +195,6 @@ describe("other messages sent before the proof", () => {
       },
     };
   }
-
-  it("a move to another role waits for it", async () => {
-    const { ada, phone, saved, proves } = await benInAlbum();
-    const move = { from: [albumOf(ada).shareKey], role: "reader" as const };
-    phone.say({ kind: "offer", code: OTHER, albumName: "Trip", ownerName: "Ada", move });
-    const follows = () => saved().asks.filter((ask: { code: string }) => ask.code === OTHER).length;
-    await sleep(NEXT_LOOK_MS);
-    expect([follows(), saved().folders[0].role]).toEqual([0, "member"]);
-    await proves();
-    await until(() => follows() === 1, { what: "Ben to follow the move" });
-  }, 60_000);
 
   it("a membership note waits for it", async () => {
     const { ada, ben, phone, saved, proves } = await benInAlbum();

@@ -352,7 +352,6 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.setHelper", { identity: null });
     await a("photos.dismissWhoLeft", { folderId: folder.id });
     await a("photos.dismissWhoJoined", { folderId: folder.id });
-    await a("photos.dismissAdminChanged", { folderId: folder.id });
 
     // The asker reports the Admin's album drive; the Admin sees it in the list and clears it.
     const adminDrive = (await a("photos.status")).driveKey;

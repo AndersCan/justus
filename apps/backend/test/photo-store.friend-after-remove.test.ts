@@ -1,7 +1,4 @@
-/**
- * A friend invited before a Remove can still Join after it, on the same card. When the album
- * itself moves to a new key, the Admin's phone keeps the invite open through the card's code.
- */
+/** A friend invited before a Remove can still Join after it, on the same card. */
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
@@ -12,7 +9,6 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
-import { moveAlbum } from "./fakes/move-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -32,12 +28,6 @@ const identityOf = (s: { store: { debugState(): unknown } }) =>
   (s.store.debugState() as { identityDrive: string }).identityDrive;
 
 type Phone = ReturnType<typeof phone>;
-
-/** Whose phones this one is connected to now. */
-const connectedTo = (s: { store: { debugState(): unknown } }) =>
-  (s.store.debugState() as { connections: { identityKey?: string }[] }).connections.map(
-    ({ identityKey }) => identityKey,
-  );
 
 /** Anna's "Trip" with Ben and Nils as Collaborators; Kim, Anna's friend, holds a Viewer invite. */
 async function scene() {
@@ -169,80 +159,6 @@ describe("a friend invited before a Remove", () => {
     expect((await s.card()).code).toBe(card.code);
     const want = await joinsByCard(s);
     expect((await s.trip(s.kim))?.shareKey).toBe(want);
-    await s.close();
-  });
-});
-
-describe("a friend invited before the album moves", () => {
-  it("gets in on the new key with the card from before", async () => {
-    const s = await scene();
-    const card = await s.card();
-    const next = await moveAlbum(s.admin, s);
-    expect(s.record().heldAsks[identityOf(s.kim)]).toBe(card.code);
-    expect(await joinsByCard(s)).toBe(next);
-    expect((await s.trip(s.kim))?.shareKey).toBe(next);
-    await until(() => s.record().heldAsks === undefined);
-    expect(s.record().heldAsks).toBeUndefined();
-    await s.close();
-  });
-
-  it("is not the only one who can use the old code: a stranger still hears it no longer works", async () => {
-    const s = await scene();
-    const card = await s.card();
-    const stranger = phone(s.hub, "Carl");
-    await stranger.store.ready();
-    await moveAlbum(s.admin, s);
-    await stranger.store.ask({
-      code: card.code,
-      owner: identityOf(s.admin),
-    });
-    const status = () =>
-      (stranger.store.debugState() as { asks: { status: string }[] }).asks[0]?.status;
-    await until(() => status() === "linkOff", 5_000);
-    expect(status()).toBe("linkOff");
-    await stranger.store.close();
-    await s.close();
-  });
-});
-
-describe("a held friend invite after the album moves", () => {
-  it("is dropped when the Admin takes the invite back", async () => {
-    const s = await scene();
-    await moveAlbum(s.admin, s);
-    expect(s.record().heldAsks?.[identityOf(s.kim)]).toBeDefined();
-    const card = await s.card();
-    // The move restarted the Admin's phone, and a take-back only reaches a phone it is connected to.
-    await until(() => connectedTo(s.admin).includes(identityOf(s.kim)));
-    expect((await s.admin.store.takeBackOffer(s.folderId, identityOf(s.kim)))[0]).toBeNull();
-    expect(s.record().heldAsks).toBeUndefined();
-    await until(async () => (await s.kim.store.folders()).offers.length === 0);
-    expect((await s.kim.store.folders()).offers).toHaveLength(0);
-    const joined = await s.kim.store.joinOffer(card.code, card.owner);
-    expect(joined[0]?.code).toBe("justus.photos/offer-gone");
-    await s.close();
-  });
-
-  it("is dropped when the Admin turns off links", async () => {
-    const s = await scene();
-    await moveAlbum(s.admin, s);
-    expect(s.record().heldAsks?.[identityOf(s.kim)]).toBeDefined();
-    expect((await s.admin.store.turnOffInvite(s.folderId))[0]).toBeNull();
-    expect(s.record().heldAsks).toBeUndefined();
-    await until(async () => (await s.kim.store.folders()).offers.length === 0);
-    await s.close();
-  });
-
-  it("is never kept for the person removed, even if they also hold an invite", async () => {
-    const s = await scene();
-    const benId = identityOf(s.ben);
-    const offered = await s.admin.store.offerAlbum(s.folderId, benId, "reader");
-    expect(offered[0]).toBeNull();
-    await until(() => s.invited().includes(benId));
-    expect(s.invited()).toContain(benId);
-    expect((await s.admin.store.removeMember(s.folderId, s.keys.ben))[0]).toBeNull();
-    await moveAlbum(s.admin, s);
-    expect(s.record().heldAsks?.[benId]).toBeUndefined();
-    expect(s.record().heldAsks?.[identityOf(s.kim)]).toBeDefined();
     await s.close();
   });
 });

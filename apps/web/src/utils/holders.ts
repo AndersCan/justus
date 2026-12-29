@@ -34,7 +34,7 @@ function isOnlyHere(holders: PhotoHolders): boolean {
 
 /** Whose phones have a video this phone does not have, and whose had it last. The row wraps, so names are not cut to a length. */
 export function videoElsewhere(holders: PhotoHolders, clock: PresenceClock): string {
-  if (holders.kind === "removed") return copy("holders.arriving_on_your_phone");
+  if (holders.kind === "removed") return copy("holders.not_on_this_phone");
   const line = whereVideoIs(holders);
   if (holders.quiet.length === 0) return line;
   const lastHad = holders.quiet.map(({ name, lastSeenAt }) => {

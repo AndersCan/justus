@@ -267,8 +267,6 @@ export const gateway = {
   dismissWhoLeft: (folderId: string) => invoke(photoEvents.photos.dismissWhoLeft(folderId)),
   askToAddPhotos: (folderId: string) => invoke(photoEvents.photos.askToAddPhotos(folderId)),
   dismissWhoJoined: (folderId: string) => invoke(photoEvents.photos.dismissWhoJoined(folderId)),
-  dismissAdminChanged: (folderId: string) =>
-    invoke(photoEvents.photos.dismissAdminChanged(folderId)),
   dismissAlbumNotice: (folderId: string) => invoke(photoEvents.photos.dismissAlbumNotice(folderId)),
   /** Takes a declined request off this phone. */
   dismissDeclinedAsk: (code: string) => invoke(photoEvents.photos.dismissDeclinedAsk(code)),

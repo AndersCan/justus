@@ -1,13 +1,14 @@
 # 3. An Admin hands an album on with a drive pointer and signed link proofs
 
-Status: ended (2026-12-23) for new handovers; points 2 and 3 still hold for albums handed over
-before that. Context: #824.
+Status: ended. No phone starts a handover since v1.1.0 (2026-12-23), and none is followed since
+v2.0.0. Context: #824.
 
-An album now stays with the Admin who made it. To hand things on, someone makes a new album
-with the same people. A phone starts no handover and takes none: `handover` and `handoverReady`
-are gone, and one that was not yet written is dropped at start. An album already handed over is
-still followed. At the new Admin's next start it moves once to new drives with a new key, since
-the earlier Admin holds the old one. That ends the chain of Admins and the album's old links.
+An album stays with the Admin who made it. To hand things on, someone makes a new album with the
+same people. An album that was handed over can only be looked at: every phone keeps the photos it
+has, in an album it shows as from an old version, and sends and takes nothing in it
+(`apps/backend/src/albums/old-album.ts`). Its earlier Admin still has a key that opens it, and v1
+gave it a new key once for that; to go on with such albums would keep that move, and all of the
+below, for a few test albums.
 
 ## Context
 

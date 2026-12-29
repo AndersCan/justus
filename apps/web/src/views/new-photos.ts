@@ -4,6 +4,7 @@ import { currentPage, onPageChange } from "../machines/router-machine";
 import { type AlbumPhotos, seen, seenActor, seenReady } from "../machines/seen-machine";
 import { photosInScope } from "../utils/photo-scope";
 import { isRefusingChanges } from "../kid-mode/refusing";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 function photosNowIn(albumId: string): AlbumPhotos {
   const { photos } = galleryActor.snapshot().context;
@@ -60,7 +61,7 @@ function markOpened() {
   const albumId = page.params.id;
   if (seenReady(seenActor.snapshot()) !== "ready") return;
   const folder = foldersActor.snapshot().context.folders.find((x) => x.id === albumId);
-  if (folder === undefined || folder.notice?.kind === "removed") return;
+  if (folder === undefined || isOnlyLookedAt(folder)) return;
   const isSettled = galleryViewModel(galleryActor.snapshot(), null).settled;
   const isCounted = opened?.albumId === albumId && (opened.isSettled || !isSettled);
   if (isCounted) return;

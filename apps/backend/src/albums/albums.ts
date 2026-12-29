@@ -5,7 +5,6 @@
  */
 import type { Drive, DriveStore } from "../ports/drive-store";
 import type {
-  AdminChange,
   EndedInviteLink,
   FolderNotice,
   FolderSummary,
@@ -16,20 +15,17 @@ import type {
 import {
   parseFolderName,
   parseRegistry,
-  parseRemoved,
   type LinkTime,
   type Removal,
   type RegistryFile,
 } from "../membership/records";
-import { copyAlbumEntries } from "../rotate-album";
 import { liveOwed, type OwedOffers } from "../membership/offers";
 import { errText, type P2pLog } from "../p2p-log.ts";
-import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
+import { readRecord } from "../membership/join.ts";
 
 const DRIVE_PATH_DEVICE = "/device.json";
 const DRIVE_PATH_FOLDER = "/folder.json";
 const DRIVE_PATH_MEMBERS = "/members.json";
-const DRIVE_PATH_REMOVED = "/removed.json";
 
 export type AlbumLog = P2pLog;
 
@@ -106,8 +102,6 @@ export type AlbumSummarySource = {
     /** Codes that were taken back, the last one at the end. */
     retiredInvites?: readonly string[];
     retiredWhy?: Readonly<Record<string, "turnedOff" | "replaced">>;
-    /** One for each code an earlier Admin handed over, the one in use then too. */
-    handoverChains?: Readonly<Record<string, unknown>>;
     offerOwed?: OwedOffers;
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
@@ -115,19 +109,13 @@ export type AlbumSummarySource = {
     removals?: Readonly<Record<string, Removal>>;
     unknownRemovals?: Readonly<Record<string, Removal>>;
     earlier?: Array<{ key: string; name: string }>;
-    adminChain?: string[];
-    moving?: Record<string, { key: string }>;
-    movingUnknown?: Record<string, { key: string }>;
     notice?: FolderNotice;
     whoLeft?: string[];
     askedToAdd?: number;
     askPutAway?: number;
     whoJoined?: { name: string }[];
-    handover?: { to: { name: string; key: string }; written?: boolean };
   };
   selfDrive: { key: string };
-  /** Who handed the album to whom since this app started. */
-  adminChanged?: AdminChange;
   memberDrives: ReadonlyMap<string, unknown>;
   /** People the Admin accepted as Viewers, by key. */
   viewers: Readonly<Record<string, unknown>>;
@@ -172,9 +160,6 @@ function lastEndedLink(
   if (last) return { why: last.ended === undefined ? "ranOut" : "turnedOff", endsAt: last.to };
   // Turning off all links gives the album a new code, which has no links yet.
   const retired = record.retiredInvites?.at(-1);
-  // With the code that was handed over still in use, whoever had the album before turned them off.
-  const isByEarlierAdmin = record.handoverChains?.[record.invite?.code ?? ""] !== undefined;
-  if (isByEarlierAdmin) return undefined;
   const isAllOff = retired !== undefined && record.retiredWhy?.[retired] === "turnedOff";
   return isAllOff ? { why: "turnedOff" } : undefined;
 }
@@ -205,16 +190,13 @@ export function albumSummary(
   // A pending reader reports the drive it asked to be enrolled with.
   const driveKey = role !== "reader" || record.pending ? selfDrive.key : "";
   /** Everyone who sees the album: the Admin, this device, the live Collaborators,
-   * the Viewers and, on the Admin's phone, people still moving, each counted once. */
+   * and the Viewers, each counted once. */
   const earlier = new Set((record.earlier ?? []).map((e) => e.key));
   const people = new Set([
-    // After a handover the share key is still the first Admin's drive.
-    record.adminChain?.at(-1) ?? record.shareKey,
+    record.shareKey,
     // Somebody's own computer is on no list and counts as nobody.
     ...(record.ofPerson ? [] : [selfDrive.key]),
     ...Object.keys(viewers),
-    ...Object.values(record.moving ?? {}).map((m) => m.key),
-    ...Object.values(record.movingUnknown ?? {}).map((m) => m.key),
   ]);
   for (const key of memberDrives.keys()) if (!earlier.has(key)) people.add(key);
   const shown = options.onePerPerson?.([...people]) ?? [...people];
@@ -258,19 +240,7 @@ export function albumSummary(
     ...(role !== "creator" && !record.notice && record.whoJoined?.length
       ? { whoJoined: record.whoJoined.map((j) => j.name) }
       : {}),
-    ...(role !== "creator" && !record.notice && album.adminChanged
-      ? { adminChanged: album.adminChanged }
-      : {}),
     ...(waitingFor.length > 0 ? { waitingFor } : {}),
-    ...(role === "creator" && record.handover
-      ? {
-          handingOver: {
-            key: record.handover.to.key,
-            name: record.handover.to.name,
-            final: record.handover.written === true,
-          },
-        }
-      : {}),
     ...(invitedFriends.length > 0 ? { invitedFriends } : {}),
     ...(role === "creator" && record.declinedFriends
       ? { declinedFriends: [...record.declinedFriends] }
@@ -306,92 +276,4 @@ export async function removeAlbumMember(
     return [{ kind: "write-failed", message: errText(thrown) }, null];
   }
   return [null, registry];
-}
-
-export type AlbumPorts = { drives: DriveStore; log: AlbumLog; openTimeoutMs: number };
-
-/** What an album this device started takes on when it moves to a new key. */
-export type RotatedAlbum = {
-  shareKey: string;
-  driveKey: string;
-  invite: { code: string };
-  earlier: Array<{ key: string; name: string }>;
-  notice: { kind: "newKey" };
-  rotatedAt: number;
-};
-
-/** Moves an album this device started to a new drive (saved state 1 to 2):
- * copies its own photos, keeps the old members' drives as read-only sources and
- * their tombstones, and names the album. Nothing is returned until every write
- * succeeded, so a failure leaves the record as it was. */
-export async function rotateAlbum(
-  ports: AlbumPorts,
-  options: {
-    record: { id: string; name: string; shareKey: string };
-    /** The identity drive. An album from before #195 lives on it; it is never released. */
-    ownDrive: Drive;
-    device: (driveKey: string) => Promise<Uint8Array>;
-    inviteCode: string;
-    now: number;
-  },
-): Promise<AlbumResult<RotatedAlbum>> {
-  const { drives, log, openTimeoutMs } = ports;
-  const { record, ownDrive, device, inviteCode, now } = options;
-  const legacy = record.shareKey === ownDrive.key;
-  let old: Drive | null = null;
-  let fresh: Drive | null = null;
-  try {
-    if (legacy) {
-      old = ownDrive;
-    } else {
-      const [openErr, opened] = await drives.open(record.shareKey, { timeoutMs: openTimeoutMs });
-      if (openErr) return [{ kind: "rotate-failed", message: openErr.message }, null];
-      old = opened;
-    }
-    const target = await drives.openOwn(`album/${record.id}`);
-    fresh = target;
-    await copyAlbumEntries(old, target);
-    const registry = parseRegistry(await readRecord(old, { path: DRIVE_PATH_MEMBERS, log }));
-    const earlier = Object.values(registry.members)
-      .filter((m) => m.key !== target.key)
-      .map((m) => ({ key: m.key, name: m.name }));
-    const keys = new Set(earlier.map((e) => e.key));
-    const removed = Object.fromEntries(
-      Object.entries(
-        parseRemoved(
-          await readRecord(old, { path: DRIVE_PATH_REMOVED, log, maxBytes: MAX_REMOVED_BYTES }),
-        ),
-      ).filter(([id]) => keys.has(id.split(":")[0])),
-    );
-    await target.put(DRIVE_PATH_DEVICE, await device(target.key));
-    await target.put(
-      DRIVE_PATH_FOLDER,
-      Buffer.from(JSON.stringify({ version: 1, name: record.name })),
-    );
-    await target.put(DRIVE_PATH_REMOVED, Buffer.from(JSON.stringify({ version: 1, removed })));
-    return [
-      null,
-      {
-        shareKey: target.key,
-        driveKey: target.key,
-        invite: { code: inviteCode },
-        earlier,
-        notice: { kind: "newKey" },
-        rotatedAt: now,
-      },
-    ];
-  } catch (thrown: unknown) {
-    return [{ kind: "rotate-failed", message: errText(thrown) }, null];
-  } finally {
-    try {
-      if (old && !legacy) await drives.release(old);
-    } catch {
-      // already closed
-    }
-    try {
-      if (fresh) await drives.release(fresh);
-    } catch {
-      // already closed
-    }
-  }
 }

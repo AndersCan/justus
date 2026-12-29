@@ -1,23 +1,30 @@
 /** The update from v0.6.0, on data that v0.6.0 itself wrote. */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { startOld } from "./old-data.helpers.ts";
-import { addPhoto } from "./p2p-old-drives.helpers.ts";
+import { changedApp, closeChangedApps, coresIn } from "./changed-app.ts";
+import { startOld, unpackOld } from "./old-data.helpers.ts";
+import { addPhoto, letIn, ok } from "./p2p-old-drives.helpers.ts";
 import type { Peer } from "./p2p-scenarios.ts";
 import { eventually, type Net, realNet } from "./real-peers.ts";
+import { keyOf } from "./video-album.ts";
 
 /** Cy's identity in the `deleted` data. */
 const CY = "19feab25d5683d232f239e43401de7f96995841cb1fcae3773124a6a979dc18b";
 /** Ben's identity in the `removed` data. */
 const BEN = "9e9acf1af7197a3880eaf4aa0688419fc0bde49b425abd6170e83912864961b2";
+/** How long an asking phone must get nothing. Somebody in the album gets everything within a second. */
+const QUIET_MS = 6_000;
 const FIRST_PHOTOS = ["ada.jpg", "ben.jpg", "cy.jpg"];
 
 let net: Net;
 beforeEach(async () => {
   net = await realNet();
 });
-afterEach(() => net.destroy());
+afterEach(async () => {
+  await closeChangedApps();
+  await net.destroy();
+});
 
 async function shownAlbums(peer: Peer) {
   const { folders } = await peer.store.folders();
@@ -137,4 +144,69 @@ describe("an album from v0.6.0", { timeout: 120_000 }, () => {
     await ada.stop();
     await isToldOfTheRemove(await startOld(net, { state: "removed", name: "Ben" }));
   });
+
+  it("tells somebody who missed the album's new key, and lets them in with a new link", async () => {
+    const dir = unpackOld({ state: "removed", name: "Ada" });
+    const file = join(dir, "justus.json");
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    const [album] = saved.folders;
+    // As it is saved when somebody else was removed: Ben is still in it, and did not hear of the new key.
+    delete album.removals;
+    album.moving = { [BEN]: { key: "ab".repeat(32), name: "Ben", role: "member" } };
+    writeFileSync(file, JSON.stringify(saved));
+    const ada = await net.peer("Ada", dir);
+    const ben = await startOld(net, { state: "removed", name: "Ben" });
+    await addPhoto(ben, (await shownAlbums(ben))[0].id, "later.jpg", 200);
+    await isToldOfTheRemove(ben);
+    await sees(ben, ["ben.jpg", "later.jpg"]);
+
+    const [{ id, invite }] = await shownAlbums(ada);
+    await letIn(ada, ben, id, invite!.code);
+    for (const peer of [ada, ben]) await sees(peer, [...FIRST_PHOTOS, "later.jpg"]);
+    expect(await shownAlbums(ben)).toMatchObject([{ name: "Trip", role: "member" }]);
+    expect((await shownAlbums(ben))[0].notice).toBeUndefined();
+  });
+
+  it.each(["leaves", "is removed"])(
+    "nobody serves somebody who %s, also not with an app that asks on, and everybody else stays in",
+    async (how) => {
+      const [ada, ben, cy] = await Promise.all(
+        ["Ada", "Ben", "Cy"].map((name) => startOld(net, { state: "normal", name })),
+      );
+      for (const peer of [ada, ben, cy]) await sees(peer, FIRST_PHOTOS);
+      const cyId = cy.store.identity()!;
+      const [{ id, shareKey }] = await shownAlbums(ada);
+      const drives = [shareKey, await keyOf(ada, "Ben"), await keyOf(ada, "Cy")];
+      if (how === "leaves") await ok(cy.store.leaveAlbum((await shownAlbums(cy))[0].id));
+      else await ok(ada.store.removeMember(id, drives[2]));
+      await eventually(
+        async () => noteAbout(ben, cyId),
+        (state) => state === "out",
+        "Ben's phone holds the note",
+        30_000,
+      );
+      await cy.stop();
+      const cores = await coresIn({
+        storageDir: unpackOld({ state: "normal", name: "Cy" }),
+        driveKeys: drives,
+      });
+      const app = await changedApp({
+        net,
+        cores,
+        identityDir: unpackOld({ state: "normal", name: "Cy" }),
+      });
+      expect(app.identity).toBe(cyId);
+      await eventually(
+        async () => app.connections(),
+        (count) => count > 1,
+        "the changed app meets both",
+        30_000,
+      );
+      await addPhoto(ada, id, "new-ada.jpg", 100);
+      await addPhoto(ben, (await shownAlbums(ben))[0].id, "new-ben.jpg", 120);
+      for (const peer of [ada, ben]) await sees(peer, ["new-ada.jpg", "new-ben.jpg"]);
+      await new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+      expect(await app.blocks()).toEqual({});
+    },
+  );
 });

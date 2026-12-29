@@ -15,8 +15,6 @@ export interface RemoveMemberPorts extends RemovePorts {
   readRegistry(): Promise<RegistryFile>;
   /** `key` (lowercase) is one of this phone's own drive keys. */
   isSelf(key: string): boolean;
-  /** `key` is still being moved to the album's new key, known or not yet known. */
-  stillMoving(key: string): boolean;
   /** A key move is already owed for `key`. */
   moveOwed(key: string): boolean;
 }
@@ -52,7 +50,7 @@ export async function removeMember(
   const onCollaborators = key in registry.members;
   const onViewers = key in viewers;
   const owed = ports.moveOwed(key);
-  const isInAlbum = onCollaborators || onViewers || owed || ports.stillMoving(key);
+  const isInAlbum = onCollaborators || onViewers || owed;
   if (!isInAlbum) return err(PhotoError.NOT_FOUND, "No such member");
   return takeOffLists(ports, {
     memberKey: key,

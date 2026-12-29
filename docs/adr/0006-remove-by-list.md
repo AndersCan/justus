@@ -65,17 +65,14 @@ All that cost fell on the people who stay.
 - Honest people can be refused after the update from v0.6.0. Two members whose phones never
   read each other's device file there (one was let in while the other was off, or they met for
   seconds) get nothing from each other until the Admin's updated phone has been on once.
-- So can a member whose phone never read the new Admin's device file
-  before an earlier version of Justus handed the album over, when the earlier Admin never comes
-  back. They keep the album as it was. It ends when the earlier Admin's phone is on once, or
-  with an invite link from the new Admin.
 - A removed person can list a drive of the album in an album of their own. A phone in both then
   refuses that drive to the people who are only in the first, except its own drives. Nobody
   gets a photo by it; leaving the false album ends it.
 - Phones still on peer protocol 6 refuse nobody: two of them go on sharing with a removed
   person, also photos added after the Remove, until they update.
 - Somebody removed on v0.6.0 while they were off hears of it once their own phone is updated
-  too. When the Admin's phone never learned who they are, nobody can sign a note for them.
+  too. So does somebody who stayed but whose phone never heard of the new key the album got then:
+  no phone hands that key on any more. They keep their photos and come back through a new link. When the Admin's phone never learned who they are, nobody can sign a note for them.
 - When nothing says who was removed, each accept of somebody without a known place in the album
   ends: it could be theirs. They get nothing from the Admin's phone until a list or a note names
   them, and an "in" note one of them has gets an "out". Those people ask again, and the Admin
@@ -90,10 +87,14 @@ All that cost fell on the people who stay.
 - A member's phone passes the news of a deleted album on. It keeps the signed notes for that when
   the album listed somebody it never met: the two then learn from each other's "in" note.
 - Part of peer protocol 7.
-- In an album from v0.6.0 or older a listed drive can have no known holder. While one is listed, the
-  Admin signs no "out" for somebody who only might have held the drive of a person who left: it could
-  put out somebody who stayed. Until then the other members can go on sending new photos to the
-  person who left; the Admin's phone stops at once.
+- In an album with a key from v0.6.0 a listed drive can have no known holder: its `/device.json`
+  never reached the Admin's phone. While one is listed, the Admin signs no "out" for somebody who
+  only might have held the drive of a person who left: it could put out somebody who stayed. The
+  Admin's phone stops at once, but the other members would go on serving the person who left, until
+  each listed drive has a name or the Admin removes one. Who left deletes the album from their phone
+  and asks for nothing, so only a changed app gets photos this way, with the keys it kept. Nothing on
+  the drives tells the Admin more, so a rule that stops it can only guess, and would put out people
+  who stayed.
 - In such an album a Remove does sign it, for everybody it could mean, as the removed person must
   stop getting photos at once. So it can put out somebody who stayed. They hear that they were
-  removed, and come back through a new link. Both end when such albums are no longer opened.
+  removed, and come back through a new link. Albums made since v1.1.0 have neither.

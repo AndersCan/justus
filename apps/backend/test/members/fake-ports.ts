@@ -44,7 +44,6 @@ export interface FakeWorld {
   /** What `finishRemove` resolves to. */
   moveFailure: string | undefined;
   selfKeys: string[];
-  moving: string[];
   owed: string[];
 }
 
@@ -96,7 +95,6 @@ function newWorld(): FakeWorld {
     leaving: undefined,
     moveFailure: undefined,
     selfKeys: [],
-    moving: [],
     owed: [],
   };
 }
@@ -159,7 +157,6 @@ export async function fakePorts(): Promise<{
     refreshMembers: () => answer(undefined, "refreshMembers"),
     refreshViewers: () => answer(world.viewers, "refreshViewers"),
     isSelf: (key) => world.selfKeys.includes(key),
-    stillMoving: (key) => world.moving.includes(key),
     moveOwed: (key) => world.owed.includes(key),
   };
   return { world, ports };

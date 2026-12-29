@@ -1,4 +1,5 @@
 import type { FolderSummary, Photo, Role } from "@justus/core";
+import { isOnlyLookedAt } from "./only-looked-at";
 
 /** Whoever added a photo can delete it, and so can the Admin. Members
  * cannot delete other people's photos, and Viewers cannot delete anything. */
@@ -20,7 +21,7 @@ export function whyNoDelete(
   photo: Pick<Photo, "mine">,
   album: Pick<FolderSummary, "role" | "notice"> | undefined,
 ): "viewer" | "adder_admin" | undefined {
-  if (album === undefined || album.notice?.kind === "removed") return undefined;
+  if (album === undefined || isOnlyLookedAt(album)) return undefined;
   if (canRemove(photo, album.role)) return undefined;
   switch (album.role) {
     case "reader":

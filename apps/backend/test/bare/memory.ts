@@ -10,8 +10,7 @@ import http from "bare-http1";
 import path from "bare-path";
 import { createLoopbackServer } from "@ekrooh/bare/runtime";
 import { createHyperDriveStore } from "../../src/adapters/hyper-drive-store.ts";
-import { copyEarlierAdmin, copyOwnEntries } from "../../src/albums/move.ts";
-import { copyAlbumEntries } from "../../src/rotate-album.ts";
+import { copyOwnEntries } from "../../src/albums/move.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import {
   registerVideoUploadRoute,
@@ -127,23 +126,11 @@ const steps: Record<string, () => Promise<() => Promise<unknown>>> = {
       if (answer.status !== 200) throw new Error(`${answer.status} ${answer.text}`);
     };
   },
-  async remove() {
-    const store = storeIn("a");
-    const from = await store.openOwn("folder/old", { albumKey });
-    const to = await store.openOwn("folder/new", { albumKey: newKey });
-    return () => copyAlbumEntries(from, to);
-  },
   async follow() {
     const store = storeIn("a");
     const from = await store.openOwn("folder/old", { albumKey });
     const to = await store.openOwn("folder/followed", { albumKey: newKey });
     return () => copyOwnEntries(from, to, new Set());
-  },
-  async earlierAdmin() {
-    const store = storeIn("a");
-    const from = await store.openOwn("folder/old", { albumKey });
-    const to = await store.openOwn("folder/copy", { albumKey: newKey });
-    return () => copyEarlierAdmin(from, to, new Set());
   },
 };
 

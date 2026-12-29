@@ -123,8 +123,6 @@ export type SyncMember = {
   /** The person's colour seat in the album, the same on every phone: 0 for the Admin, then 1, 2, … in
    * the order people were let in. Unset until the Admin's phone has given one. */
   color?: number;
-  /** On the Admin's row of an album handed on: the name of the Admin before them. Unset otherwise. */
-  handedBy?: string;
   /** The name this person joined the album with; `name` is what they call themselves now. Unset for
    * this phone and for the Admin, who never joined. */
   joinedAs?: string;
@@ -135,16 +133,10 @@ export type SyncMember = {
 
 /** A call A device's view of one folder it belongs to. A device can hold many
  * folders; exactly one is active (the gallery shows it). */
-/** Why an album needs a word from the user after the key move. */
+/** Why an album is only there to look at: this phone was removed from it, or it is from before 0.7.0. */
 export type FolderNotice = {
-  kind: "newKey" | "moved" | "removed" | "madeAdmin" | "oldVersion";
-  ownerName?: string;
-  /** For "madeAdmin": the name of the Admin who handed the album over. */
-  fromName?: string;
+  kind: "removed" | "oldVersion";
 };
-
-/** Who handed an album to whom, as this phone last followed it. "" = a name this phone does not know. */
-export type AdminChange = { fromName: string; toName: string };
 
 /** A video above this counts as big; an album can be kept in full without those. */
 export const BIG_VIDEO_BYTES = 100_000_000;
@@ -197,7 +189,7 @@ export type FolderSummary = {
     links?: InviteLinkSummary[];
     lastEnded?: EndedInviteLink;
   };
-  /** Set on an album that moved to a new key. */
+  /** Set on an album that is only there to look at. */
   notice?: FolderNotice;
   /** Admin only: names of people who left on their own, in the order they left, until the Admin dismisses the line. Unset when none. */
   whoLeft?: string[];
@@ -207,12 +199,8 @@ export type FolderSummary = {
   askPutAway?: boolean;
   /** Names of people let in after this phone, oldest first, until dismissed. Unset when none. */
   whoJoined?: string[];
-  /** Not the Admin: the album's Admin changed while this phone was in it. Kept in memory only, so it is gone when the app restarts or `dismissWhoJoined` is called. Unset otherwise. */
-  adminChanged?: AdminChange;
   /** Collaborator only: names of this phone's own photos that are no longer in this album of originals: it came back on a new drive without them, and no phone in reach had them. They come back by themselves when one has. Unset when none, and once `dismissWhoLeft` is called. */
   photosLeftOut?: string[];
-  /** Admin only: the album is being handed to this person and is still the Admin's until their phone has it. `final` is true once the new Admin is written down. */
-  handingOver?: { key: string; name: string; final: boolean };
   /** Admin only: identity keys of friends whose invite is waiting for them to open Justus, oldest first. */
   waitingFor?: string[];
   /** Admin only: friends invited to this album who have not joined; the ones whose phone has not taken the invite yet come first. */

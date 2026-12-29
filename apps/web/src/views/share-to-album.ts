@@ -16,12 +16,13 @@ import { roleLabel } from "./album-rows";
 import { modalDialog } from "./modal-dialog";
 import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 /** The albums shared photos can go into: the same rule as Add photos, minus albums she was removed from. */
 export function addableAlbums(folders: FolderSummary[]): FolderSummary[] {
   return folders.filter(
     (f) =>
-      f.notice?.kind !== "removed" &&
+      !isOnlyLookedAt(f) &&
       // What was shared to Justus, or copied, is the smaller copy: no album of originals takes it.
       f.kind !== "originals" &&
       planAdd(f.id, folders, null).kind === "direct",

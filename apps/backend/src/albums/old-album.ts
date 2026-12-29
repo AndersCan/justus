@@ -16,6 +16,8 @@ export interface OldAlbumRecord {
   earlier?: readonly { keyId?: string }[];
   /** The drives of its Admins, oldest first: two or more once it was handed over. */
   adminChain?: readonly string[];
+  /** This phone handed it over, and had not left it yet. */
+  handover?: { written: true };
 }
 
 function hasAlbumKey(record: OldAlbumRecord): boolean {
@@ -28,7 +30,8 @@ function hasAlbumKey(record: OldAlbumRecord): boolean {
 }
 
 export function isOldAlbum(record: OldAlbumRecord): boolean {
-  return !hasAlbumKey(record) || (record.adminChain?.length ?? 0) > 1;
+  const wasHandedOver = (record.adminChain?.length ?? 0) > 1 || record.handover !== undefined;
+  return !hasAlbumKey(record) || wasHandedOver;
 }
 
 /** The drive with what this phone has of it: reads ask nobody, and every write is refused. */

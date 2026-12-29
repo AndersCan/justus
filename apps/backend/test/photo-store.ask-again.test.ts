@@ -5,7 +5,6 @@ import { DRIVE_PATH_REMOVED } from "../src/albums/removed-people.ts";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_REQUESTS } from "../src/membership/join.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { type FakeStoreDeps, joinAsMember } from "./fakes/fake-store-deps.ts";
-import { createFakeHub } from "./fakes/fake-world.ts";
 import {
   acceptAsk,
   askThroughNewLink,
@@ -361,25 +360,6 @@ it("a request whose album was just added cannot be cancelled any more, and the a
   await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
 }, 40_000);
 
-it("an accepted ask that follows an album move is not cancelled, and stays after the app reopens", async () => {
-  const { eve } = await eveAccepted();
-  const code = editSavedAsks(eve.deps, {
-    status: "accepted",
-    ...UNREADABLE,
-    replaces: "not-a-local-album",
-    replacedKey: "ef".repeat(32),
-  });
-  const eveAgain = await turnOn(eve, { devices: true });
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const [refused] = await eveAgain.store.cancelAsk(code);
-  expect(refused?.message).toBe(`No open request for ${code}`);
-
-  await turnOff(eveAgain);
-  const eveLast = await turnOn(eveAgain, { devices: true });
-  expect(savedAskStatuses(eveLast)).toEqual(["accepted"]);
-  await eveLast.store.close();
-}, 40_000);
-
 /** Dora was removed, an old version of the Admin's app moved the album since, and her request to come back is accepted. Its key cannot be read. */
 async function doraComingBack() {
   const { ada, dora, id, doraKey } = await doraInAdasAlbum();
@@ -407,31 +387,6 @@ it("somebody removed can cancel a request to come back that failed to join, keep
   await expectInAlbum(doraAgain);
   await Promise.all([ada.store.close(), doraAgain.store.close()]);
 }, 60_000);
-
-it("a move that v0.6.0 saved without the album's key before it is not listed, and not cancelled", async () => {
-  const { ada, dora } = await doraInAdasAlbum();
-  await turnOff(dora);
-  const code = "12".repeat(32);
-  const file = join(dora.deps.storageDir, "justus.json");
-  const saved = JSON.parse(String(dora.deps.fs.readFileSync(file, "utf8")));
-  saved.asks = [
-    {
-      ...UNREADABLE,
-      code,
-      owner: ada.store.identity(),
-      askedAt: 1,
-      status: "accepted",
-      replaces: savedAlbum(dora.deps).id,
-    },
-  ];
-  dora.deps.fs.writeFileSync(file, JSON.stringify(saved));
-
-  const doraAgain = await turnOn(dora, { devices: true });
-  expect((await doraAgain.store.folders()).asks).toEqual([]);
-  expect((await doraAgain.store.cancelAsk(code))[0]?.code).toBe(PhotoError.NOT_FOUND);
-  expect(savedAskStatuses(doraAgain)).toEqual(["accepted"]);
-  await Promise.all([ada.store.close(), doraAgain.store.close()]);
-}, 40_000);
 
 it("a request to come back cannot be cancelled any more while its album takes the old one's place", async () => {
   const { hub, ada, dora, id, shareKey, doraKey } = await doraInAdasAlbum();
