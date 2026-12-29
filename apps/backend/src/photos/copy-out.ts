@@ -6,8 +6,10 @@
 import type { Drive, DriveEntry, RangeStream } from "../ports/drive-store.ts";
 import type { Files, Paths } from "../ports/files.ts";
 import { errText } from "../p2p-log";
+import { VIDEO_EXT } from "../video/video-paths.ts";
 import { refuseThrown } from "../video/video-refusal.ts";
 import { findPhoto, idOf } from "./copy-own-photo.ts";
+import { isBatchName } from "./share-batches.ts";
 
 /** The longest wait for a next part of the file. The drive is on this phone. */
 export const OUT_WAIT_MS = 10_000;
@@ -16,6 +18,8 @@ export interface CopyOutOptions {
   /** This phone's own drive in the album, so another person's photo is never found. */
   from: Drive;
   id: string;
+  /** Finds a video only: a photo of an Originals album goes out by `copyOriginalOut`. */
+  isVideoOnly?: boolean;
   /** Names the share. Its files are in `<dir>/<batch>/`. */
   batch: string;
   /** `<cacheDir>/shared-out`. */
@@ -41,18 +45,17 @@ export type PhotoCopiedOut =
  */
 export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCopiedOut> {
   const { from, id, batch, dir, hasRoom, writeFile, fs, path } = options;
-  if (!/^[a-z0-9-]{1,64}$/.test(batch)) return { kind: "failed", reason: "bad batch" };
-  const folder = path.join(dir, batch);
+  let folder: string;
   // Before the first wait: a photo of a cancelled share, still on its way, then never clears this one.
   try {
-    if (!fs.existsSync(folder)) {
-      clearSharedOut(dir, { fs, path });
-      fs.mkdirSync(folder, { recursive: true });
-    }
+    folder = openShareFolder({ batch, dir, fs, path });
   } catch (thrown: unknown) {
     return refusedCopy(thrown);
   }
-  const entry = await findPhoto(from, { matches: (e) => idOf(e) === id });
+  const ending = options.isVideoOnly ? VIDEO_EXT : "";
+  const entry = await findPhoto(from, {
+    matches: (e) => idOf(e) === id && e.path.endsWith(ending),
+  });
   if (!entry) return { kind: "not-found" };
   if (entry.metadata.thumb !== true) return { kind: "no-small-copy" };
   if (!hasRoom(entry.size)) return { kind: "no-room" };
@@ -87,7 +90,25 @@ export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCop
   }
 }
 
-function refusedCopy(thrown: unknown): PhotoCopiedOut {
+type ShareFolderOptions = Pick<CopyOutOptions, "batch" | "dir"> & {
+  fs: Pick<Files, "existsSync" | "mkdirSync" | "readdirSync" | "rmSync">;
+  path: Pick<Paths, "join">;
+};
+
+/** The folder of a share. The first file of a share clears the shares before it. Throws when it cannot be made. */
+export function openShareFolder(options: ShareFolderOptions): string {
+  const { batch, dir, fs, path } = options;
+  if (!isBatchName(batch)) throw new Error("bad batch");
+  const folder = path.join(dir, batch);
+  if (!fs.existsSync(folder)) {
+    clearSharedOut(dir, { fs, path });
+    fs.mkdirSync(folder, { recursive: true });
+  }
+  return folder;
+}
+
+/** What to answer when a copy threw. */
+export function refusedCopy(thrown: unknown): PhotoCopiedOut {
   if (refuseThrown(thrown).code === "no-space") return { kind: "no-room" };
   return { kind: "failed", reason: errText(thrown) };
 }
@@ -109,9 +130,12 @@ export function sharedOutName(entry: Pick<DriveEntry, "path" | "metadata">): str
   const ext = ["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4"].includes(extension)
     ? extension
     : "jpg";
+  return `${sharedOutStem(idPart, entry)}.${ext}`;
+}
 
-  const takenAt = entry.metadata.takenAt;
-  const addedAt = entry.metadata.addedAt;
+/** The name without its ending. `idPart` is of small letters and digits. */
+export function sharedOutStem(idPart: string, options: Pick<DriveEntry, "metadata">): string {
+  const { takenAt, addedAt } = options.metadata;
   let stamp = typeof takenAt === "string" ? takenAt.slice(0, 19) : "";
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(stamp)) {
     const added =
@@ -121,13 +145,16 @@ export function sharedOutName(entry: Pick<DriveEntry, "path" | "metadata">): str
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(stamp)) {
     const date = stamp.slice(0, 10);
     const time = stamp.slice(11, 19).replace(/:/g, "");
-    return `justus-${date}-${time}-${idPart}.${ext}`;
+    return `justus-${date}-${time}-${idPart}`;
   }
-  return `justus-${idPart}.${ext}`;
+  return `justus-${idPart}`;
 }
 
 /** Removes the files of every share so far. What cannot be removed is left, and the rest still goes. */
-export function clearSharedOut(dir: string, options: Pick<CopyOutOptions, "fs" | "path">): void {
+export function clearSharedOut(
+  dir: string,
+  options: Pick<ShareFolderOptions, "fs" | "path">,
+): void {
   const { fs, path } = options;
   try {
     if (!fs.existsSync(dir)) return;

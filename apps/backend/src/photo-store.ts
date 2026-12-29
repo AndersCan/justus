@@ -50,6 +50,8 @@ import {
 } from "@justus/core";
 import {
   type CopyOutArgs,
+  type SavedOut,
+  type SaveOutArgs,
   SHARED_OUT_DIR,
   type CopyToArgs,
   type Flag,
@@ -336,7 +338,15 @@ import {
   type Signed,
 } from "./membership/records";
 import { followAdmin, hasHandedOn, parseChains, parseSavedHandover } from "./albums/handover";
-import { clearSharedOut, copyOwnPhotoOut } from "./photos/copy-out.ts";
+import {
+  clearSharedOut,
+  copyOwnPhotoOut,
+  openShareFolder,
+  type PhotoCopiedOut,
+  refusedCopy,
+} from "./photos/copy-out.ts";
+import { saveShare } from "./photos/save-out.ts";
+import { createShareBatches, type ShareRun } from "./photos/share-batches.ts";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
@@ -357,6 +367,7 @@ import { parseHoldMessage } from "./originals/hold-messages";
 import { createHolding, type HoldingAlbum } from "./originals/holding";
 import { markOf } from "./originals/marks";
 import type { OriginalRef } from "./originals/open-original";
+import { copyOriginalOut, type OriginalOut } from "./originals/original-out";
 import {
   type AlbumOriginal,
   type ConnectedHolder,
@@ -1101,6 +1112,10 @@ export interface PhotoStore {
   copyTo(id: string, albums: CopyToAlbums): Promise<EitherResult<{ copied: boolean }>>;
   /** Writes one of this phone's own photos to `<cacheDir>/shared-out/<batch>/` and answers with the file's name. */
   copyOut(id: string, share: CopyOutShare): Promise<EitherResult<{ name: string }>>;
+  /** Stops the photo of this share that is on its way, refuses the later ones, and clears the share's files. */
+  cancelCopyOut(batch: string): Promise<boolean>;
+  /** On a computer: moves the files of a share to the Downloads folder, all of them or none. */
+  saveOut(args: SaveOutArgs): Promise<EitherResult<SavedOut>>;
   /** `nameHint` is the album name from the invite, used until the Admin's
    * `/folder.json` replicates in. */
   join(key: string, nameHint?: string): Promise<EitherResult<SyncStatus>>;
@@ -1501,6 +1516,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   // Files from a share before this start were read by the other app long ago.
   const sharedOutDir = path.join(deps.cacheDir, SHARED_OUT_DIR);
   clearSharedOut(sharedOutDir, { fs, path });
+  const shareBatches = createShareBatches({
+    dir: sharedOutDir,
+    writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
+    fs,
+    path,
+  });
   /** True when `resolved` is `root` itself or nested under it; avoids prefix
    * false-positives (e.g. `/cache` matching `/cache-evil`). */
   const isWithinRoot = (resolved: string, root: string): boolean => {
@@ -8321,12 +8342,64 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const driveByKey = new Map(sources.map((source) => [source.key, source.drive]));
     const selfKey = selfKeyOf(rt);
     return showPhotos(gallery.photos, { kind: "originals" }).flatMap((photo) => {
-      const { driveKey, sha256, addedAt } = photo;
+      const { driveKey, sha256, takenAt, addedAt } = photo;
       const isMine = driveKey === selfKey;
       const drive = driveByKey.get(driveKey);
       const original = drive && originalOf(rt, photo, drive);
       if (!original || (!isMine && isBlockedIn(rt, { key: driveKey }))) return [];
-      return [{ ...original, sha256, addedAt, isMine }];
+      return [{ ...original, sha256, takenAt, addedAt, isMine }];
+    });
+  }
+
+  interface CopyOutOfOptions {
+    id: string;
+    share: CopyOutShare;
+    run: ShareRun;
+  }
+
+  /** Everybody in an Originals album may send its photos on. Of all else only the own ones are found. */
+  async function copyOutOf(
+    rt: FolderRuntime,
+    options: CopyOutOfOptions,
+  ): Promise<PhotoCopiedOut | OriginalOut> {
+    const { id, share, run } = options;
+    const { batch, folderId, memberKey = selfKeyOf(rt) } = share;
+    const isMine = memberKey === selfKeyOf(rt);
+    const isOriginals = rt.record.kind === "originals";
+    const target = {
+      batch,
+      dir: sharedOutDir,
+      hasRoom: (bytes: number) =>
+        (freeBytesIn(fs, deps.cacheDir) ?? Infinity) >= bytes + SPARE_BYTES,
+      writeFile: run.writeFile,
+      fs,
+      path,
+    };
+    const own = { ...target, from: rt.selfDrive, id };
+    if (!isOriginals) return isMine ? copyOwnPhotoOut(own) : { kind: "not-found" };
+    // Who was removed is not in the album any more, and keeps the own photos only.
+    if (!isMine && rt.record.notice?.kind === "removed") return { kind: "not-found" };
+    let folder: string;
+    // Before the first wait, as in `copyOwnPhotoOut`.
+    try {
+      folder = openShareFolder(target);
+    } catch (thrown: unknown) {
+      return refusedCopy(thrown);
+    }
+    if (isMine) {
+      const video = await copyOwnPhotoOut({ ...own, isVideoOnly: true });
+      if (video.kind !== "not-found") return video;
+    }
+    const listed = await originalsIn(folderId);
+    const photo = listed.find((each) => each.id === id && each.drive.key === memberKey);
+    if (!photo) return { kind: "not-found" };
+    if (run.isCancelled()) return { kind: "failed", reason: "cancelled" };
+    return copyOriginalOut(photo, {
+      ...target,
+      folder,
+      takeOffList: () => holding.takeOffList(refOf(photo)),
+      onFetched: () => void noteHeld(rt, id).catch(answerErr("share.noteHeld")),
+      digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     });
   }
 
@@ -16510,36 +16583,63 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const { folderId, batch } = share;
       const album = runtimeFor(folderId);
       if (!album || album.locked) return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
-      // Nothing is copied out of an Originals album: its photos still say where they were taken.
-      if (album.record.kind && album.record.kind !== "copies") {
-        return err(PhotoError.UNSUPPORTED_FORMAT, "An Originals album keeps its photos to itself");
-      }
-      const out = await copyOwnPhotoOut({
-        // Only this phone's own drive: another person's photo is not this person's to send on.
-        from: album.selfDrive,
-        id,
-        batch,
-        dir: sharedOutDir,
-        hasRoom(bytes) {
-          const free = freeBytesIn(fs, deps.cacheDir);
-          return free === undefined || free >= bytes + SPARE_BYTES;
-        },
-        writeFile: (source, to) => pumpToFile(source, to, undefined, fs),
-        fs,
-        path,
-      });
+      const refusedKind = refuseUnknownKind(album.record);
+      if (refusedKind) return refusedKind;
+      const out = await shareBatches.run(batch, (run) => copyOutOf(album, { id, share, run }));
       log("photo.copiedOut", { folder: short(folderId), photo: short(id), outcome: out.kind });
       switch (out.kind) {
         case "copied":
           return ok({ name: out.name });
+        case "cancelled":
+          return err(PhotoError.REQUEST_CANCELLED, "The share is cancelled");
         case "not-found":
-          return err(PhotoError.NOT_FOUND, `No photo ${id} of this phone's`);
+          return err(PhotoError.NOT_FOUND, `No photo ${id} to share`);
         case "no-small-copy":
           return err(PhotoError.UNSUPPORTED_FORMAT, "The photo has no small copy");
         case "no-room":
           return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the file to share");
+        case "not-here":
+          return err(PhotoError.ORIGINAL_NOT_HERE, "Nobody who has the photo can be reached");
+        case "damaged":
+          return err(PhotoError.ORIGINAL_DAMAGED, "The photo is not what its record says");
         case "failed":
           return err(ErrorCode.PLUGIN_ERROR, `Could not share the photo: ${out.reason}`);
+      }
+    },
+
+    cancelCopyOut: (batch) => Promise.resolve(shareBatches.cancel(batch)),
+
+    async saveOut({ batch, names }) {
+      await readyPromise;
+      const { downloadsDir } = deps;
+      if (downloadsDir === undefined) return err(ErrorCode.PLUGIN_ERROR, "no Downloads folder");
+      const saved = await shareBatches.run(batch, (run) =>
+        saveShare(names, {
+          batch,
+          dir: sharedOutDir,
+          to: downloadsDir,
+          run,
+          hasRoom: (bytes) => (freeBytesIn(fs, downloadsDir) ?? Infinity) >= bytes + SPARE_BYTES,
+          hashFile: (file) =>
+            hashFile(file, { fs, createHash: () => crypto.createHash("sha-256") }),
+          fs,
+          path,
+        }),
+      );
+      log("photo.savedOut", { outcome: saved.kind });
+      switch (saved.kind) {
+        case "saved":
+          return ok({ saved: saved.saved, folder: saved.folder });
+        case "cancelled":
+          return err(PhotoError.REQUEST_CANCELLED, "The share is cancelled");
+        case "bad-request":
+          return err(ErrorCode.PLUGIN_ERROR, "These are no files of a share");
+        case "not-found":
+          return err(PhotoError.NOT_FOUND, "The files of the share are gone");
+        case "no-room":
+          return err(PhotoError.VIDEO_NO_SPACE, "disk full: no room for the files");
+        case "failed":
+          return err(ErrorCode.PLUGIN_ERROR, `Could not save the files: ${saved.reason}`);
       }
     },
 
@@ -17928,6 +18028,8 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     remove: refuse,
     copyTo: refuse,
     copyOut: refuse,
+    cancelCopyOut: (batch) => inner.cancelCopyOut(batch),
+    saveOut: refuse,
     join: refuse,
     enroll: refuse,
     status: fail,

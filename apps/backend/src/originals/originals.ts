@@ -26,6 +26,7 @@ export type ConnectedHolder = "yes" | "maybe" | "no";
 /** An original as the album lists it now. */
 export interface AlbumOriginal extends OriginalRef {
   sha256?: string;
+  takenAt?: string;
   addedAt: number;
   isMine: boolean;
 }

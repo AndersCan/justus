@@ -218,19 +218,6 @@ it("Download all fetches no file that is longer or shorter than its record says"
   expect(fetched()).not.toContain("/photos/false.jpg");
 });
 
-it("gives no photo of an Originals album to another app", async () => {
-  const phone = await start(fakeStoreDeps());
-  const folderId = await newAlbum(phone, "originals");
-  const [error, added] = await phone.store.addOriginal({
-    ...stage(phone, { bytes: photoOf(1, 1) }),
-    folderId,
-  });
-  if (error) throw error;
-  const [refused, file] = await phone.store.copyOut(added.photo.id, { folderId, batch: "one" });
-  expect([refused?.code, file]).toEqual([PhotoError.UNSUPPORTED_FORMAT, null]);
-  expect(phone.deps.fs.existsSync(join(phone.deps.cacheDir, "shared-out"))).toBe(false);
-});
-
 const VIDEO = { codec: "h264", durationMs: 1000, width: 640, height: 480, quality: "default" };
 const HUGE = { width: 12_000, height: 12_000 };
 const GRID = jpeg({ width: 640, height: 480 });
