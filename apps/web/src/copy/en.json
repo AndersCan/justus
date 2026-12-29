@@ -2886,8 +2886,8 @@
   "gallery.saved_count": {
     "text": "{here} of {total} saved",
     "status": "approved",
-    "where": "Album › Photos › text",
-    "who": "Everyone who downloads all of an album, while photos arrive",
+    "where": "Album › Photos › text (while photos arrive); Album › More options (once all have come)",
+    "who": "Everyone who downloads all of an album, while its photos arrive and once they have all come",
     "screen": ""
   },
   "gallery.downloading": {
