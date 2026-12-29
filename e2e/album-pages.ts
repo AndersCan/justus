@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { copyText } from "./copy.js";
 
 /** From an album's People page back to its photos. */
@@ -21,10 +21,17 @@ interface AlbumByName {
   name: string;
 }
 
+interface StartAlbumOptions extends AlbumByName {
+  /** The button on this page that makes it. Without one: New album on Albums. */
+  opener?: Locator;
+}
+
 /** Makes an album from Photos and waits for its page, empty and ready for photos. */
-export async function startAlbum(page: Page, options: AlbumByName) {
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
+export async function startAlbum(page: Page, options: StartAlbumOptions) {
+  const { opener } = options;
+  if (opener === undefined) await page.goto("/albums");
+  const newAlbum = page.getByRole("button", { name: copyText("gallery.new_album"), exact: true });
+  await (opener ?? newAlbum).click();
   const sheet = page.getByRole("dialog", { name: copyText("gallery.new_album") });
   await sheet.getByLabel(copyText("start_album.album_name")).fill(options.name);
   await sheet.getByRole("button", { name: copyText("start_album.create_album") }).click();

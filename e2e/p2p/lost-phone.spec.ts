@@ -153,14 +153,15 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
   await expect(newPhone.locator("[data-phone-notice]")).toHaveCount(0, { timeout: 60_000 });
   await newPhone.goto("/albums");
   await newPhone.getByText(album).first().click();
-  // Nobody is Admin of it any more, and there is nobody to ask along: she makes a new one.
+  // Nobody is Admin of it any more, and there is nobody to ask along: she makes an ordinary new one from there.
   await expect(newPhone.locator("[data-led-by-lost-phone]")).toHaveText(
     words("new_phone.was_admin"),
   );
-  await expect(newPhone.locator("[data-new-album-instead]")).toHaveCount(0);
+  const opener = newPhone.locator("[data-new-album-instead]");
+  await expect(opener).toHaveText(words("gallery.new_album"));
   const added = `after-${file}`;
   const next = `Next ${album}`;
-  await createAlbum(newPhone, { name: next, file: added, colour: 53 });
+  await createAlbum(newPhone, { name: next, file: added, colour: 53, opener });
   await mac.goto("/albums");
   await mac.getByText(next).first().click({ timeout: 60_000 });
   const onMac = mac.getByRole("button", { name: words("gallery.view", { name: added }) });
