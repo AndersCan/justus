@@ -319,6 +319,37 @@ describe("requests machine factory", () => {
     expect(shown()).toEqual({ asker: undefined, error: null });
   });
 
+  test("a Retry that fails too goes on with the reload it cut short, and shows who came", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    actor.send(refresh());
+    port.requests.mockResolvedValueOnce([
+      null,
+      { requests: [request("f1", "k1"), request("f1", "k3")] },
+    ] as never);
+    actor.send(retry());
+    await actor.settled();
+    expect(actor.snapshot().context.requests.map((r) => r.requesterKey)).toEqual(["k1", "k3"]);
+    expect(actor.state.name).toBe("couldNotSendAnswer");
+    expect(shown()).toEqual(failedForK1);
+  });
+
+  test("opening Accept all and cancelling it keeps a failed answer", async () => {
+    const { actor, shown } = await withFailedAnswer();
+    actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2"] }));
+    actor.send(cancel());
+    await actor.settled();
+    expect(shown()).toEqual(failedForK1);
+  });
+
+  test("a failed answer is not shown on the card of somebody who asks as another person", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    const other = { ...request("f1", "k1"), requesterIdentity: "somebody else" };
+    port.requests.mockResolvedValueOnce([null, { requests: [other] }] as never);
+    actor.send(refresh());
+    await actor.settled();
+    expect(shown()).toEqual({ asker: undefined, error: null });
+  });
+
   test("a failed answer is forgotten once its person asks no more", async () => {
     const { actor, port, shown } = await withFailedAnswer();
     port.requests.mockResolvedValueOnce([null, { requests: [request("f1", "k2")] }] as never);

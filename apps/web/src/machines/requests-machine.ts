@@ -216,12 +216,21 @@ interface StillNotSentOptions {
   requests: readonly JoinRequest[];
 }
 
-/** The answers that did not go through, until the person they were for asks no more. */
+/** After anything else happened, Retry sends only the answer on the card: the others of an Accept all have to be accepted again. */
+function withoutTheRest(notSent: RequestsContext["notSent"]) {
+  return notSent && { ...notSent, answers: { ...notSent.answers, after: [] } };
+}
+
+/** The answers that did not go through, until the person they were for asks no more, or as somebody else. */
 function stillNotSent(context: RequestsContext, options: StillNotSentOptions) {
   const { notSent } = context;
   if (!notSent) return null;
   const asker = askerOf(notSent.answers);
-  return options.requests.some((request) => sameKey(request, asker)) ? notSent : null;
+  const identity = notSent.answers.askedBy[asker.requesterKey];
+  const isAsking = options.requests.some((request) => {
+    return sameKey(request, asker) && request.requesterIdentity === identity;
+  });
+  return isAsking ? notSent : null;
 }
 
 interface ContextStore {
@@ -439,16 +448,12 @@ export const requestsMachine = machine("requests", {
           });
         for (const at of [showingRequests, couldNotSendAnswer]) {
           m.state(at)
-            /** A reload starts. An answer that did not go through keeps its error, as the app reloads by itself too. The others of an Accept all have to be accepted again. */
+            /** A reload starts. An answer that did not go through keeps its error, as the app reloads by itself too. */
             .on(refresh, {
               to: [loadingRequests],
               handler: (_e, { context }) => {
                 const current = context.get();
-                const { notSent } = current;
-                if (notSent) {
-                  const answers = { ...notSent.answers, after: [] };
-                  context.set({ ...current, notSent: { ...notSent, answers } });
-                }
+                context.set({ ...current, notSent: withoutTheRest(current.notSent) });
                 return { state: loadingRequests };
               },
             });
@@ -500,7 +505,7 @@ export const requestsMachine = machine("requests", {
                   ),
                 );
                 if (keys.length === 0) return {};
-                opts.context.set({ ...ctx, error: null, notSent: null });
+                opts.context.set({ ...ctx, error: null, notSent: withoutTheRest(ctx.notSent) });
                 return {
                   state: confirmingAcceptAll.create({
                     folderId: e.payload.folderId,
@@ -542,7 +547,7 @@ export const requestsMachine = machine("requests", {
               const letIn = requesterKeys.map((requesterKey) => {
                 return { folderId, requesterKey, requesterIdentity: askedBy[requesterKey] };
               });
-              opts.context.set({ ...ctx, letIn: [...ctx.letIn, ...letIn] });
+              opts.context.set({ ...ctx, letIn: [...ctx.letIn, ...letIn], notSent: null });
               return {
                 state: sendingAnswers.create({
                   folderId,
@@ -713,12 +718,19 @@ export const requestsMachine = machine("requests", {
               };
             },
           })
-          /** The answer did not go through: the person sees an error and the card stays, as do those after it. */
+          /** The answer did not go through: the person sees an error and the card stays, as do those after it. A reload asked for meanwhile starts now. */
           .on(respondFailed, {
-            to: [couldNotSendAnswer],
+            to: [couldNotSendAnswer, loadingRequests],
             handler: (e, { context, state: { payload: answers } }) => {
               const { message } = e.payload;
-              context.set({ ...context.get(), error: message, notSent: { answers, message } });
+              const current = context.get();
+              const notSent = { answers, message };
+              if (current.reloadAsked) {
+                const kept = withoutTheRest(notSent);
+                context.set({ ...current, error: message, notSent: kept, reloadAsked: false });
+                return { state: loadingRequests };
+              }
+              context.set({ ...current, error: message, notSent });
               return { state: couldNotSendAnswer.create(answers) };
             },
           });

@@ -58,10 +58,12 @@ async function isFriendsLink(link: FriendLink): Promise<boolean> {
   return isMadeByOneOf(known, { link });
 }
 
-/** Under any phone the block covers. */
-function isBlockedPersonsLink(link: FriendLink): Promise<boolean> {
+/** Under any phone the block covers. A link that starts the app comes before the list is read. */
+async function isBlockedPersonsLink(link: FriendLink): Promise<boolean> {
+  await blocksActor.settled();
   const { blocked, otherPhones } = blocksActor.snapshot().context;
-  const phones = [...Object.keys(blocked), ...Object.values(otherPhones).flat()];
+  // The other phones of somebody unblocked can still be there.
+  const phones = Object.keys(blocked).flatMap((entry) => [entry, ...(otherPhones[entry] ?? [])]);
   return isMadeByOneOf(phones, { link });
 }
 

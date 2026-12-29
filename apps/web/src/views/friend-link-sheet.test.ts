@@ -25,7 +25,10 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../gateway", () => ({
   gateway: {
-    blocks: { list: () => Promise.resolve([null, { blocked: backend.blocked }]) },
+    blocks: {
+      list: () => Promise.resolve([null, { blocked: backend.blocked }]),
+      remove: () => Promise.resolve([null, {}]),
+    },
     friends: {
       list: () => Promise.resolve([null, { friends: [BEN] }]),
       link: () => Promise.resolve([null, { link: LINK, full: backend.full }]),
@@ -159,18 +162,29 @@ test("a new link of somebody who is blocked says so when it opens, with no Accep
     { identity: "a0".repeat(32), otherPhones: [ANDERS] },
   ]) {
     backend.blocked = [{ name: "Anders", ...phones }];
+    // The list is still being read, as when the link starts the app.
     blocks.refresh();
-    await blocksActor.settled();
     openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
     await vi.waitFor(() => expect(title()).toBe("You blocked Anders."));
     const sheet = document.querySelector("dialog")?.textContent;
-    expect(sheet).toContain("Unblock them in Settings, then open the link again.");
+    expect(sheet).toContain("Unblock them, then open the link again.");
     expect(sheet).not.toContain("Accept");
     tap("Close");
   }
-  backend.blocked = [];
-  blocks.refresh();
+  openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
+  await vi.waitFor(() => expect(title()).toBe("You blocked Anders."));
+  tap("Open Settings");
+  expect(title()).toBeUndefined();
+  expect(location.pathname).toBe("/settings");
+
+  // Unblocked, as the sheet says: the link on their other phone asks now.
+  blocks.unblock("a0".repeat(32));
   await blocksActor.settled();
+  openLinkFromOutside(buildFriendLink({ ...LINK, owner: ownerOf(ANDERS) }));
+  await settled();
+  expect(title()).toBe("Anders wants to be friends");
+  tap("Decline");
+  backend.blocked = [];
 });
 
 test("each of several answers shows in its turn, with that friend's own ID", async () => {

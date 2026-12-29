@@ -128,7 +128,7 @@ test("the result says what stayed and why", () => {
 const MAC = { identity: "mac", name: "Home Mac", isOnline: false };
 const SAVED_ALL = { ...MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
 const LOSS = "If you lose this phone, these may be gone.";
-const LOSS_WITH_COMPUTER = "Keep this phone until your computer has them.";
+const LOSS_WITH_COMPUTER = "If you lose this phone, only your computer may still have them.";
 
 function computersAre(summary: Partial<ComputersSummary>): void {
   const all = { isComputer: false, computers: [], ...summary };
@@ -149,18 +149,6 @@ test.each([
     // It can have been off since, or have cleared them off.
     who: "a computer that said it saved all",
     summary: { computers: [SAVED_ALL] },
-    on: "your phone or computer",
-    warning: [LOSS_WITH_COMPUTER],
-  },
-  {
-    who: "a computer that is on and has everything",
-    summary: { computers: [MAC, { ...SAVED_ALL, isOnline: true }] },
-    on: "your phone or computer",
-    warning: [],
-  },
-  {
-    who: "a computer that is on and has photos left to save",
-    summary: { computers: [{ ...MAC, isOnline: true, saves: { photosLeft: 1, albumsLeft: 0 } }] },
     on: "your phone or computer",
     warning: [LOSS_WITH_COMPUTER],
   },

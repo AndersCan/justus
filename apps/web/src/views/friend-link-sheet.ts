@@ -9,6 +9,7 @@ import {
   shareFriendLink,
   shareFriendLinkActor,
 } from "../machines/friend-link/friend-links";
+import { open, pathFor } from "../machines/router-machine";
 import { buildFriendLink } from "../utils/friend-link";
 import { confirmAction } from "./confirm";
 import { canShareInvite } from "./invite";
@@ -312,10 +313,31 @@ function answerSheet(): TemplateResult {
   })}`;
 }
 
+/** Closes the sheet and goes to Blocked people in Settings, which is far down the page. */
+function openBlockedPeople(): void {
+  answerFriendLink.close();
+  open(pathFor("settings"));
+  requestAnimationFrame(() => {
+    document.querySelector("[data-blocked-people]")?.scrollIntoView({ block: "center" });
+  });
+}
+
 /** The link is of somebody blocked on this phone. */
 function blockedSheet(name: string): TemplateResult {
   const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
-    ${closeButton({ close: answerFriendLink.close })}`;
+    <div class="mt-4 flex justify-end gap-2">
+      <button
+        class="ui-btn-ghost"
+        type="button"
+        data-dismiss
+        @click=${answerFriendLink.close}
+      >
+        ${t("invite.close")}
+      </button>
+      <button class="ui-btn-primary" type="button" @click=${openBlockedPeople}>
+        ${t("friend_link.open_settings")}
+      </button>
+    </div>`;
   return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal: answerModal, body });
 }
 

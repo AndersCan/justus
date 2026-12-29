@@ -6741,7 +6741,7 @@
     "screen": ""
   },
   "storage.only_here_computer": {
-    "text": "Keep this phone until your computer has them.",
+    "text": "If you lose this phone, only your computer may still have them.",
     "status": "draft",
     "where": "Settings › Storage › text under May be only on your phone or computer",
     "who": "People with a computer that saves their albums, on their phone",
@@ -7594,8 +7594,15 @@
     "who": "People opening a friend link",
     "screen": ""
   },
+  "friend_link.open_settings": {
+    "text": "Open Settings",
+    "status": "draft",
+    "where": "Opened friend link › button",
+    "who": "People opening a friend link of somebody they blocked",
+    "screen": ""
+  },
   "friend_link.unblock_first": {
-    "text": "Unblock them in Settings, then open the link again.",
+    "text": "Unblock them, then open the link again.",
     "status": "approved",
     "where": "Opened friend link › text",
     "who": "People opening a friend link",
