@@ -27,9 +27,9 @@ export async function seatViewer(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
-    /** Keeps the time they were first let in, when they are only moving. */
+    /** Keeps the time they were first let in, for another drive of the same person. */
     addedAt?: number;
-    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
+    /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {

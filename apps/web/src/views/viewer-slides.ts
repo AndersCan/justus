@@ -183,6 +183,8 @@ function noPictureText(photo: Photo, state: FullPhotoState): TemplateResult {
 }
 
 function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
+  // An album that is only looked at gets nothing more.
+  if (photo.holders?.kind === "removed") return t("lightbox.small_copy_only");
   if (isHolderConnected(photo)) {
     return state === "requestFailed"
       ? t("lightbox.small_copy_failed")

@@ -448,7 +448,8 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       if (hold) await hold;
       fetchFor(path);
       const file = replica.files.get(path);
-      if (file?.clearedSize !== undefined && opts?.older === false) {
+      const isEmpty = !replica.writable && replica.length === 0;
+      if ((isEmpty || file?.clearedSize !== undefined) && opts?.older === false) {
         throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
       }
       const isTooLarge = file !== undefined && file.bytes.length > maxBytes;

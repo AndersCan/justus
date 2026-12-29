@@ -8,13 +8,11 @@ import type { LinkOffWhy } from "@justus/core";
 import type { Drive, IdentityProof, OpenResult } from "../ports/drive-store";
 import type { PeerNetwork } from "../ports/peer-network";
 import {
-  chainReaches,
   askLinkState,
   parseAnswer,
   parseDeviceSwarmKey,
   xwingKeyOf,
   type Answer,
-  type HandoverProof,
   type LinkTime,
 } from "./records";
 import { errText, short, type P2pLog } from "../p2p-log.ts";
@@ -87,8 +85,6 @@ export type OwingAlbum = {
   role?: string;
   name: string;
   shareKey: string;
-  /** Drives that held the lists, first Admin's first; longer than one once the album was handed on. Only a chain that starts at `shareKey` names a drive in an answer. */
-  adminChain?: readonly string[];
   invite?: { code: string; links?: readonly LinkTime[] };
   /** Identities with an open friend invite: never turned away by link times. */
   invited?: readonly string[];
@@ -102,8 +98,6 @@ export type OwingAlbum = {
   heldAsks?: Readonly<Record<string, string>>;
   /** Discovery keys of the keys this album had before it moved, newest first. */
   movedFrom?: readonly string[];
-  /** Per invite code, the proofs that handed it on to this phone's identity (a new Admin only). */
-  handoverChains?: Readonly<Record<string, readonly HandoverProof[]>>;
   /** The album's keys: present only on an encrypted album. */
   albumKeys?: readonly unknown[];
   /** Encrypted album: its keyring drive key, and the identities whose keyring entry is written. */
@@ -112,45 +106,12 @@ export type OwingAlbum = {
   note?: string;
 };
 
-/** `opens`: the ask's entry in the asker's outbox is sealed so this phone can open it. */
 export type AskedCode = {
   code: string;
   requestedAt: number;
-  opens?: boolean;
   /** The end of the link the ask was made with, read from its seal. */
   linkEnd?: number;
 };
-
-/** `owed` with a "handedOver" first for each code that needs one, and nothing else for that
- * code: an `accepted` is never used up on a connection before the asker re-points. */
-export function handedOverFirst(
-  albums: Iterable<OwingAlbum>,
-  asked: readonly AskedCode[],
-  owed: readonly Answer[],
-): Answer[] {
-  const handedOver = handedOverOwed(albums, asked);
-  const codes = new Set(handedOver.map((a) => a.code));
-  return [...handedOver, ...owed.filter((a) => !codes.has(a.code))];
-}
-
-/** For each code in `asked` that this new Admin holds a chain for and whose ask does not
- * open here: a "handedOver", so the asker re-points and seals the ask again. */
-export function handedOverOwed(
-  albums: Iterable<OwingAlbum>,
-  asked: readonly AskedCode[],
-): Answer[] {
-  const owed: Answer[] = [];
-  for (const album of albums) {
-    if (album.role !== "creator") continue;
-    for (const a of asked) {
-      const chain = album.handoverChains?.[a.code];
-      if (!chain || chain.length === 0 || a.opens === true) continue;
-      if (owed.some((o) => o.code === a.code)) continue;
-      owed.push({ code: a.code, answer: "handedOver", chain: [...chain], askedAt: a.requestedAt });
-    }
-  }
-  return owed;
-}
 
 /** Every answer owed to `identity`: per creator album with an invite and an
  * answer for it, one message per code (current code first, then retired codes
@@ -179,11 +140,6 @@ export function answersOwed(
             answer,
             shareKey: album.shareKey,
             ...(album.movedFrom?.length ? { movedFrom: [...album.movedFrom] } : {}),
-            ...(album.adminChain &&
-            album.adminChain.length > 1 &&
-            album.adminChain[0] === album.shareKey
-              ? { adminDrive: album.adminChain[album.adminChain.length - 1] }
-              : {}),
             ...(encrypted && seal ? { keyring: seal.keyring } : {}),
             ...(album.note === undefined ? {} : { note: album.note }),
           });
@@ -438,7 +394,6 @@ export type SettledAsk =
       code: string;
       shareKey: string;
       movedFrom: string[];
-      adminDrive?: string;
       keyring?: string;
       note?: string;
     };
@@ -448,8 +403,7 @@ export type AnswerArrival =
       kind: "ignored";
       reason: "version" | "malformed" | "no-waiting-ask" | "unverified" | "settled" | "stale";
     }
-  | SettledAsk
-  | { kind: "handedOver"; code: string; owner: string };
+  | SettledAsk;
 
 /** What an answer arriving on `conn` settles. Only the ask's owner, proven, settles it. */
 export async function arrivingAnswer(
@@ -468,21 +422,6 @@ export async function arrivingAnswer(
   const waiting = (code: string) => asks().find((a) => a.code === code && a.status === "waiting");
   const ask = waiting(answer.code);
   if (!ask) return { kind: "ignored", reason: "no-waiting-ask" };
-  if (answer.answer === "handedOver") {
-    const sender = await ports.provenIdentity(conn);
-    const valid =
-      sender !== undefined &&
-      sender !== ask.owner &&
-      chainReaches(answer.chain, {
-        code: answer.code,
-        from: ask.owner,
-        to: sender,
-        verify: (proof) => ports.verify(proof),
-      });
-    if (!valid) return { kind: "ignored", reason: "unverified" };
-    if (!waiting(answer.code)) return { kind: "ignored", reason: "settled" };
-    return { kind: "handedOver", code: answer.code, owner: sender };
-  }
   const stale =
     answer.answer !== "accepted" && answer.askedAt !== undefined && answer.askedAt < ask.askedAt;
   if (stale) return { kind: "ignored", reason: "stale" };
@@ -494,7 +433,7 @@ export async function arrivingAnswer(
 }
 
 /** What an answer of the ask's Admin says about the ask. */
-export function settledBy(answer: Exclude<Answer, { answer: "handedOver" }>): SettledAsk {
+export function settledBy(answer: Answer): SettledAsk {
   if (answer.answer === "declined") return { kind: "declined", code: answer.code };
   if (answer.answer === "linkOff")
     return { kind: "linkOff", code: answer.code, ...(answer.why ? { why: answer.why } : {}) };
@@ -511,7 +450,6 @@ export function settledBy(answer: Exclude<Answer, { answer: "handedOver" }>): Se
     code: answer.code,
     shareKey: answer.shareKey,
     movedFrom: answer.movedFrom ?? [],
-    ...(answer.adminDrive ? { adminDrive: answer.adminDrive } : {}),
     ...(answer.keyring ? { keyring: answer.keyring } : {}),
     ...(answer.note === undefined ? {} : { note: answer.note }),
   };

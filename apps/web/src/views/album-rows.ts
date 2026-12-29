@@ -19,6 +19,7 @@ export function roleLabel(role: FolderSummary["role"], pending = false): string 
 /** "Yours · 3 people" or "Yours · Only you", one text node so it reads (and matches) as one line. */
 export function roleAndCount(folder: FolderSummary): string {
   if (folder.notice?.kind === "removed") return copy("photo_holders.no_longer_in_this_album");
+  if (folder.notice?.kind === "oldVersion") return copy("albums.old_version");
   const count =
     folder.members === 1
       ? copy("albums.only_you")

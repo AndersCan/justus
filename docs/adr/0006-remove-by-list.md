@@ -25,18 +25,16 @@ All that cost fell on the people who stay.
 4. **A note signed by the Admin says who is in or out**: album, identity, state, counter and
    time. The highest counter wins; the time is only shown. "In" comes with the accept, so a
    phone that has not synced yet knows the new person. "Out" tells the removed phone, which is
-   served no drive any more, and phones that have not synced. An album that moved at an
-   earlier Remove had other keys: somebody who was off then only knows one of those, so the
-   Admin also signs their "out" for each former key. The signed part names the key, so such a
-   note counts in no other album. Members who knew that key pass it on.
+   served no drive any more, and phones that have not synced. The signed part names the album's key, so a note
+   counts in no other album.
    A leave is recorded the same way: before the person comes off the lists, the Admin writes
    them on the removed list, and the counter of their "out" follows. A phone that knew them
    only by an "in" note would otherwise go on giving them the album. An accept takes them off
    it. Nobody is told that a leaver was removed.
 5. **One machine per person decides.** Each phone saves where every person of an album stands
    (`personInAlbum`), and only that state says whether they get its drives. An accept, a
-   Remove, a note and a read of the lists are its events. An album saved by an earlier
-   version gets the standings worked out once, at the first start.
+   Remove, a note and a read of the lists are its events. An album from before
+   v1.1.0 has none saved, and gets them from the lists.
 6. **A core belongs to the drive that proves it.** Which files' core a drive has follows from
    the drive's own signers, and is worked out from the disk before the first peer is answered.
    A drive that several albums list needs a yes from each of them, also from two of one Admin:
@@ -49,8 +47,27 @@ All that cost fell on the people who stay.
    copies its photos over first, so an app closed half-way starts the copy again. Times saved
    while the Admin's clock ran ahead are put back when the next link is made, in the same order,
    so that link counts as later.
-8. **Albums that moved the old way stay readable** through `/earlier.json`. An album from
-   before album keys still moves once, to get its key.
+8. **Albums that moved the old way stay readable** through `/earlier.json`. No album
+   moves any more: one that never got a key can only be looked at.
+9. **On the Admin's phone every listed drive has a known holder.** An accept saves whose drive it is, and one
+   that cannot, as the ask names a drive of another album, fails and lists nobody. So a leave always signs its
+   "out", and a Remove signs only for the person it names. An album from v0.6.0 saved no holders. There the
+   Admin's phone looks once whose each listed drive is, by the signed file on it. When it knows all of a drive
+   and there is no such file, or one that proves nobody, or the drive is from before the album had its key,
+   nothing says whose the drive is. Those drives go off the lists, all in one go, and whoever has no place
+   left then is signed out. With a read that fails or takes too long, while any part of that file did not come
+   yet, or without the newest lists, nobody goes. The phone looks again after 5 seconds, then after twice as
+   long each time up to 30 minutes, at each start, and whenever it learns who somebody is. That can take
+   weeks, until the last of them came online. Until then the album goes on as it is: everybody on the lists
+   gets everything. A new album is saved as looked at. Those who went come back through a new link. The drives
+   stay on `/earlier.json`, so no photo leaves the album.
+10. **Who left or was removed without a name is found by counting.** Before the look is done, a leave or a Remove
+    can take off a drive that nothing names, and then nothing says who went. As long as there is a listed drive
+    without a known holder for each person in the album without a known drive, everybody is in. Once there are
+    more such people than such drives, one of them is out, and none of them gets anything from the Admin's phone
+    but the drives without a holder, and the album key sealed to them. With those a phone that did not go names
+    itself, which ends it for that person. The same is true of those whose yes ended with such a Remove, as
+    v1.4.0 did it. Until then the one who went can still get what this phone has of a drive without a holder.
 
 ## Consequences
 
@@ -65,23 +82,20 @@ All that cost fell on the people who stay.
 - Honest people can be refused after the update from v0.6.0. Two members whose phones never
   read each other's device file there (one was let in while the other was off, or they met for
   seconds) get nothing from each other until the Admin's updated phone has been on once.
-- So can a member whose phone never read the new Admin's device file
-  before an earlier version of Justus handed the album over, when the earlier Admin never comes
-  back. They keep the album as it was. It ends when the earlier Admin's phone is on once, or
-  with an invite link from the new Admin.
 - A removed person can list a drive of the album in an album of their own. A phone in both then
   refuses that drive to the people who are only in the first, except its own drives. Nobody
   gets a photo by it; leaving the false album ends it.
 - Phones still on peer protocol 6 refuse nobody: two of them go on sharing with a removed
   person, also photos added after the Remove, until they update.
-- Somebody removed on v0.6.0 while they were off hears of it once their own phone is updated
-  too. When the Admin's phone never learned who they are, nobody can sign a note for them.
-- When nothing says who was removed, each accept of somebody without a known place in the album
-  ends: it could be theirs. They get nothing from the Admin's phone until a list or a note names
-  them, and an "in" note one of them has gets an "out". Those people ask again, and the Admin
-  sees that ask although the lists still name them.
-- A drive named in an ask is only the asker's word. It can keep an accept at the Remove of
-  somebody known, and it never makes them the holder of a drive that another album lists.
+- Somebody who was off while v0.6.0 gave the album a new key, as somebody was removed, and who did not hear of it
+  from v1.1.0 to v1.4.0 either, is not told any more. Their copy looks like an album where nobody adds photos. They
+  keep what they have and get in with a new link, which puts the album in its place.
+- Somebody in an album from v0.6.0 whose drive has no file that proves who they are goes off the lists when the Admin's
+  phone looks. The Admin sees their ask again, and a yes lets them in.
+- In an album from v0.6.0 with two people the Admin's phone cannot name, the one who stays gets nothing new from that
+  phone after the other one left, until their own phone comes online together with it.
+- A drive named in an ask is only the asker's word. It never makes them the holder of a drive that another album
+  lists.
 - An entry on the removed list without an identity was written before the Admin knew who it
   was. Any signed note about the person counts as newer, and the entry goes once they turn out
   to be in the album with another drive.
@@ -90,10 +104,3 @@ All that cost fell on the people who stay.
 - A member's phone passes the news of a deleted album on. It keeps the signed notes for that when
   the album listed somebody it never met: the two then learn from each other's "in" note.
 - Part of peer protocol 7.
-- In an album from v0.6.0 or older a listed drive can have no known holder. While one is listed, the
-  Admin signs no "out" for somebody who only might have held the drive of a person who left: it could
-  put out somebody who stayed. Until then the other members can go on sending new photos to the
-  person who left; the Admin's phone stops at once.
-- In such an album a Remove does sign it, for everybody it could mean, as the removed person must
-  stop getting photos at once. So it can put out somebody who stayed. They hear that they were
-  removed, and come back through a new link. Both end when such albums are no longer opened.

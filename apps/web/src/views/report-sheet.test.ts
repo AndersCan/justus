@@ -5,7 +5,11 @@ const hoisted = vi.hoisted(() => ({
   send: vi.fn(),
   block: vi.fn(),
   toast: vi.fn(),
-  folders: [] as { id: string; ledByLostPhone?: "yours" | "theirs" }[],
+  folders: [] as {
+    id: string;
+    ledByLostPhone?: "yours" | "theirs";
+    notice?: { kind: "removed" | "oldVersion" };
+  }[],
   outputs: {} as Record<string, (e: { type: string; payload?: unknown }) => void>,
 }));
 vi.mock("../machines/report-machine", () => ({
@@ -126,10 +130,15 @@ describe("report sheet", () => {
     expect(href).not.toContain("ident-ana");
   });
 
-  test.each(["yours", "theirs"] as const)(
-    "without an Admin (%s) nothing is reported: the mail to support is left, and the block",
-    (ledByLostPhone) => {
-      hoisted.folders = [{ id: "folder-1", ledByLostPhone }];
+  test.each([
+    { ledByLostPhone: "yours" },
+    { ledByLostPhone: "theirs" },
+    { notice: { kind: "removed" } },
+    { notice: { kind: "oldVersion" } },
+  ] as const)(
+    "without an Admin who gets it (%o) nothing is reported: the mail to support is left, and the block",
+    (why) => {
+      hoisted.folders = [{ id: "folder-1", ...why }];
       openReportSheet(input);
       expect(dialog().querySelector("[data-report-done], [data-report-note]")).toBeNull();
       pick("violence");

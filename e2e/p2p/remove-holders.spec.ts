@@ -22,12 +22,6 @@ import {
 } from "./steps.ts";
 
 /** One holders note to read on Ben's phone: the photo's file, the copy id and its values. */
-interface ReadNoteOptions {
-  file: string;
-  id: string;
-  params: Record<string, string>;
-}
-
 const ALBUM = "Holiday trip";
 const ADA_1 = "remove-ada-1.png";
 const ADA_2 = "remove-ada-2.png";
@@ -200,8 +194,7 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
   ).toHaveCount(0, { timeout: 20_000 });
 
   // 60 s: Ben's phone reads Ada's removed list over the hub.
-  async function readNote(options: ReadNoteOptions) {
-    const { file, id, params } = options;
+  async function readNote(file: string) {
     await b.getByRole("button", { name: copyText("gallery.view", { name: file }) }).click();
     const holders = await openDetails(b);
     await expect(namesWithIt(holders), `after remove · Ben: ${file} row`).toHaveText(
@@ -209,22 +202,14 @@ test("Ada reads her Remove sheet, removes Ben, and his photo leaves her album an
       { timeout: 60_000 },
     );
     await expect(
-      holders.locator(`[data-copy-id="${id}"]`),
+      holders.locator(`[data-copy-id="photo_holders.removed_only_yours"]`),
       `after remove · Ben: ${file} note`,
-    ).toHaveText(words(id, params));
+    ).toHaveText(words("photo_holders.removed_only_yours"));
     await closeDetails(b);
     await closePhoto(b);
   }
-  await readNote({
-    file: BEN_FILE,
-    id: "photo_holders.removed_your_photo",
-    params: { who: "Ada", whose: "Ada's", album: ALBUM },
-  });
-  await readNote({
-    file: ADA_1,
-    id: "photo_holders.removed_other_photo",
-    params: { who: "Ada", album: ALBUM },
-  });
+  await readNote(BEN_FILE);
+  await readNote(ADA_1);
 
   // Nobody gives Ben's phone the album any more: it must not see what comes after the Remove.
   await a.setInputFiles("input[type=file]", {

@@ -18,12 +18,7 @@ import {
 import { inviteTopic } from "../../src/membership/invite.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyFor, createFakeHub } from "../fakes/fake-world.ts";
-import {
-  fakeStoreDeps,
-  joinThroughAsk,
-  keepsAlbumsPlain,
-  restarted,
-} from "../fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinThroughAsk, restarted } from "../fakes/fake-store-deps.ts";
 type SyncMember = Awaited<ReturnType<PhotoStore["status"]>>["members"][number];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -68,26 +63,6 @@ async function memberOf(album: AlbumRef, admin: ReturnType<typeof device>) {
   // A left note only counts when it is newer than the join: never leave in the millisecond of the approval.
   await sleep(5);
   return { member, mine };
-}
-
-/**
- * Stops the Admin's phone, removes `albumKeys` from the album's saved record and
- * restarts it on a phone that cannot make album keys, so the album stays plain (an old, share-key album).
- */
-async function plainAlbumAdmin(admin: ReturnType<typeof device>, folderId: string) {
-  await admin.store.close();
-  const file = join(admin.deps.storageDir, "justus.json");
-  const parsed: { folders: { id: string; albumKeys?: unknown }[] } = JSON.parse(
-    admin.deps.fs.readFileSync(file, "utf8"),
-  );
-  const folder = parsed.folders.find((f) => f.id === folderId);
-  if (!folder) throw new Error("missing saved folder record");
-  delete folder.albumKeys;
-  admin.deps.fs.writeFileSync(file, JSON.stringify(parsed));
-  const deps = keepsAlbumsPlain(restarted(admin.deps));
-  const store = createPhotoStore(deps);
-  await store.ready();
-  return { deps, store };
 }
 
 describe("archive", () => {
@@ -474,30 +449,6 @@ describe("clearDeletedAlbum", () => {
 });
 
 describe("leave", () => {
-  it("a reader nobody lists tells nobody and keeps nothing", async () => {
-    const { admin: keyed, album } = await albumWithPhoto("Hytta");
-    // A share-key join only reaches a plain album, so the album is made plain first.
-    const admin = await plainAlbumAdmin(keyed, album.id);
-    const viewer = device("Vera", admin.deps.hub);
-    await viewer.store.ready();
-    await viewer.store.join(album.shareKey);
-    const asked = (await viewer.store.folders()).folders.find(
-      (f) => f.shareKey === album.shareKey,
-    )!;
-    expect(asked.role).toBe("reader");
-    const puts = [
-      vi.spyOn(await driveOf(viewer.deps, asked.driveKey), "put"),
-      vi.spyOn(await viewer.deps.drives.openOwn(), "put"),
-    ];
-    expect((await viewer.store.leaveAlbum(asked.id))[0]).toBeNull();
-    for (const put of puts)
-      expect(put.mock.calls.some((c: unknown[]) => c[0] === "/left.json")).toBe(false);
-    const view = await viewer.store.folders();
-    expect([...view.folders, ...view.archived, ...view.deleted]).toEqual([]);
-    expect((viewer.store.debugState() as { gone: unknown[] }).gone).toEqual([]);
-    expect((await admin.store.folders()).folders.map((f) => f.id)).toEqual([album.id]);
-  });
-
   it("a listed Viewer writes the left note and waits", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
     const { member, mine } = await memberOf(album, admin);

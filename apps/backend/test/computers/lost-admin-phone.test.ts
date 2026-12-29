@@ -1,6 +1,5 @@
 /** The Admin's lost phone, the new one that gets the albums back, and who leads them then: nobody. On fake devices. */
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { identityMessage } from "../../src/membership/records.ts";
 import { PhotoError } from "../../src/photo-error.ts";
 import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import { type FakeStoreDeps, fakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
@@ -401,34 +400,6 @@ describe("an album the new phone made, in its first 30 days", () => {
     await settle();
     expect(await namesOn(ben)).toEqual(["Again", "Shared"]);
   }, 60_000);
-
-  it("is not moved by the holder the new phone's drive names", async () => {
-    const { ben, eve, admins, shareKey } = await withEve();
-    const [error, signed] = await eve.deps.drives.signAsIdentity(identityMessage(admins.key));
-    if (error) throw error;
-    const device = JSON.parse((await admins.readSmall("/device.json", 100_000)) ?? "{}");
-    const { publicKey, signature } = signed;
-    const eves = {
-      identityKey: identityOf(eve),
-      identityPublicKey: publicKey,
-      identitySig: signature,
-    };
-    await putJson(admins, { path: "/device.json", value: { ...device, ...eves } });
-    await expect.poll(() => connectionsTo(eve, { to: ben }).length, WAIT).toBeGreaterThan(0);
-    await settle();
-    for (const conn of connectionsTo(eve, { to: ben })) {
-      eve.deps.network.sendAnswer(conn, {
-        kind: "offer",
-        code: "ab".repeat(32),
-        albumName: "Again",
-        ownerName: "Eve",
-        move: { from: [shareKey], role: "member" },
-      });
-    }
-    await settle();
-    const { asks = [] }: { asks?: unknown[] } = JSON.parse(savedText(ben));
-    expect(asks).toEqual([]);
-  }, 60_000);
 });
 
 it("cannot leave an album that came back in the first 30 days", async () => {
@@ -436,32 +407,6 @@ it("cannot leave an album that came back in the first 30 days", async () => {
   const [refused] = await fresh.store.leaveAlbum(albumOf(fresh).id);
   expect(refused?.code).toBe(PhotoError.NEW_PHONE_CANNOT_DELETE_YET);
 }, 60_000);
-
-it("follows Carol, whom an earlier version made Admin", async () => {
-  let carol: Device | undefined;
-  const lists: JsonFile[] = [];
-  const { fresh, ben, mac } = await lostPhone({
-    async beforeLost(ada, { hub }) {
-      carol = await letIn(ada, { hub, name: "Carol" });
-      const [admins, carols] = await Promise.all([ownAlbumDrive(ada), ownAlbumDrive(carol)]);
-      const texts = ["/folder.json", "/members.json"].map(async (path) => {
-        return { path, value: JSON.parse((await admins.readSmall(path, 100_000)) ?? "{}") };
-      });
-      lists.push(...(await Promise.all(texts)));
-      const next = { key: carols.key, identity: identityOf(carol), name: "Carol" };
-      await putJson(admins, { path: "/admin.json", value: { version: 1, next, at: 1 } });
-      await settle();
-    },
-  });
-  if (!carol) throw new Error("no Carol");
-  // Her lists reach the others only now.
-  const carols = await ownAlbumDrive(carol);
-  for (const list of lists) await putJson(carols, list);
-  for (const device of [fresh, ben, mac]) {
-    await expect.poll(() => savedAlbum(device)?.invite?.owner, WAIT).toBe(identityOf(carol));
-  }
-  await expect.poll(() => isLedByLostPhone(fresh), WAIT).toBe(false);
-}, 90_000);
 
 it("a Viewer is one after a start that cannot read the lists", async () => {
   const hub = createFakeHub();

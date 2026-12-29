@@ -16,7 +16,6 @@ import {
   MAX_FORMER_IDS,
   MAX_FORMER_PEOPLE,
   addFormer,
-  copyFormer,
   copyHeld,
   dropFormer,
   ensureHoldingMarker,
@@ -1036,16 +1035,6 @@ describe("former people", () => {
     expect(await dropFormer(drive, "aa", log)).toEqual([null, true]);
     expect((await readFormer(drive, log)).map((p) => p.name)).toEqual(["Ben"]);
     expect(await dropFormer(drive, "aa", log)).toEqual([null, false]);
-  });
-
-  it("copyFormer copies the list to the new drive", async () => {
-    const [from, to] = await twoDrives();
-    const { log } = logger();
-    await copyFormer(from, to);
-    expect(await readFormer(to, log)).toEqual([]);
-    await addFormer(from, { name: "Cleo", ids: ids("p1") }, log);
-    await copyFormer(from, to);
-    expect(await readFormer(to, log)).toEqual([{ name: "Cleo", ids: ids("p1") }]);
   });
 });
 

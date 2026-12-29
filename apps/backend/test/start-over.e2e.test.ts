@@ -143,7 +143,8 @@ test("a folder that is not there yet has nothing to clear", () => {
 test("the keys of an album whose move did not finish go too", () => {
   const moves = unfinishedMoves(fs as unknown as Files, { dir: storageDir, join: path.join });
   const albumId = "mjq1x2ab-5f0c2a9b";
-  moves.add(albumId, { targets: [{ driveKey: "b".repeat(64), albumKey: "c".repeat(64) }] });
+  const mark = `${"b".repeat(64)} ${"c".repeat(64)}\n`;
+  fs.writeFileSync(path.join(storageDir, `unfinished-move-${albumId}`), mark);
   expect(moves.albums()).toEqual([albumId]);
   startOver().ask();
   startOver().finish();

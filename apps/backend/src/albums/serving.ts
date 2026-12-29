@@ -25,6 +25,12 @@ export type ServingAlbum = {
   /** Drives on the album's lists whose holder's identity is not known yet. */
   unknownHolders: ReadonlySet<string>;
   serving: AlbumServing;
+  /**
+   * Whether they get this drive though they are not served: it can be theirs, and then its first bytes from their
+   * phone tell so, or their phone needs it to open theirs. When it is somebody else's after all, whoever left or was
+   * removed can get what this phone has of that drive, until its owner's phone names it.
+   */
+  mayBringName?(identity: string, options: HolderOptions): boolean;
 };
 
 interface HolderOptions {
@@ -198,8 +204,14 @@ export function createServing(ports: ServingPorts): Serving {
    * can name anybody as the next one. Only the records of one album count as one. There the album this phone has
    * now decides; of those it put away not each knows the people, so one yes is enough.
    */
-  function isServedByAll(identity: string | undefined, holding: readonly ServingAlbum[]): boolean {
-    const says = ({ serving }: ServingAlbum) => decideServing(identity, serving).isServed;
+  function isServedByAll(
+    identity: string | undefined,
+    { drive, holding }: HolderOptions & { holding: readonly ServingAlbum[] },
+  ): boolean {
+    function says(album: ServingAlbum): boolean {
+      if (decideServing(identity, album.serving).isServed) return true;
+      return identity !== undefined && album.mayBringName?.(identity, { drive }) === true;
+    }
     const isHeld = new Set(holding.flatMap((each) => (each.isPutAway ? [] : [each.shareKey])));
     const putAway = new Map<string, boolean>();
     for (const each of holding) {
@@ -241,7 +253,10 @@ export function createServing(ports: ServingPorts): Serving {
     if (drive === ports.ownDriveKey() || drive === identity) return true;
     const holding = holdingOf(drive, look);
     if (holding.length === 0) return identity !== undefined && isAskDrive(drive);
-    return !mayBeInAnother(drive, look) && isServedByAll(standInFor(identity, { drive }), holding);
+    return (
+      !mayBeInAnother(drive, look) &&
+      isServedByAll(standInFor(identity, { drive }), { drive, holding })
+    );
   }
 
   /**

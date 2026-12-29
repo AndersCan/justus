@@ -1,4 +1,4 @@
-import type { FolderSummary, InviteLinkSummary, JoinRequest, Photo } from "@justus/core";
+import type { InviteLinkSummary, JoinRequest, Photo } from "@justus/core";
 import { arrivalFocusWithin } from "./arrival-focus";
 import { renderAlbumFull } from "./album-full.ts";
 import { presenceDot } from "#design/components/presence-dot.ts";
@@ -63,6 +63,7 @@ import { isKnownIn } from "../utils/computer-choice.ts";
 import { switchTrack } from "./switch-track.ts";
 
 import { copy, t } from "../copy/copy";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 type PeopleVm = ReturnType<typeof peopleViewModel>;
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -263,12 +264,6 @@ export function removeDetail(options: RemoveDetailOptions): string {
   return [...lostOriginalsLines(lastKnown, person), ...lines].join("\n");
 }
 
-/** The words under an Admin's name: who left and handed the album on when it was handed on, else the plain role. */
-export function adminLineText(p: Pick<Person, "handedBy" | "name">, album: string) {
-  if (p.handedBy === undefined) return t("member.role_admin");
-  return t("member.handed_to", { fromName: p.handedBy, album, name: p.name });
-}
-
 /** Under a Viewer's line: their ask to add photos, waiting, or put away by the Admin. */
 function askLine(member: PeopleVm["people"][number]) {
   const { key, name, ask } = member;
@@ -280,10 +275,10 @@ function askLine(member: PeopleVm["people"][number]) {
   return html`<p class="text-xs text-muted" data-row-ask=${key}>${text}</p>`;
 }
 
-function memberLine(p: PeopleVm["people"][number], album: string) {
+function memberLine(p: PeopleVm["people"][number]) {
   switch (p.role) {
     case "admin":
-      return html`<p class="text-xs text-muted">${adminLineText(p, album)}</p>`;
+      return html`<p class="text-xs text-muted">${t("member.role_admin")}</p>`;
     case "collaborator":
       return html`<p class="text-xs text-muted">${t("member.role_collaborator")}</p>`;
     case "viewer":
@@ -293,27 +288,12 @@ function memberLine(p: PeopleVm["people"][number], album: string) {
   }
 }
 
-/** Ada's line while Summer is being handed to Ben: it ends once his phone is on and has the photos. */
-export function handingLine(folder: Pick<FolderSummary, "name" | "handingOver">) {
-  const h = folder.handingOver;
-  if (!h) return null;
-  return html`<div
-    class="flex items-center gap-3 rounded-xl bg-subtle px-4 py-2.5 ring-1 ring-trust-amber/40"
-  >
-    <p class="min-w-0 flex-1 text-sm text-fg" role="status">
-      ${copy("album.handing_over", { album: folder.name, name: h.name })}
-    </p>
-  </div>`;
-}
-
 interface MemberWordsOptions {
-  album: string;
   isBlocked: boolean;
 }
 
 /** Beside a person's badge: their name, whether they are connected and what they may do. Of somebody you blocked it says that instead. */
 function memberWords(p: PeopleVm["people"][number], options: MemberWordsOptions) {
-  const { album } = options;
   const dot = presenceDot({
     tone: p.connected ? "success" : "neutral",
     label: p.presence,
@@ -328,7 +308,7 @@ function memberWords(p: PeopleVm["people"][number], options: MemberWordsOptions)
   const lines = options.isBlocked
     ? html`<p class="text-xs text-muted" data-row-blocked>${t("album.blocked")}</p>
         ${askLine(p)}`
-    : html`${memberLine(p, album)}${askLine(p)}${presence}`;
+    : html`${memberLine(p)}${askLine(p)}${presence}`;
   return html`<div class="min-w-0 flex-1">
       <p class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-fg">
         <span class="truncate">${p.name}${p.you ? copy("album.you") : ""}</span>
@@ -355,7 +335,6 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   const tappable = p.tappable && !p.you && identity !== undefined;
   const words = watch(blocksActor, (blocked) =>
     memberWords(p, {
-      album: vm.folder?.name ?? "",
       isBlocked: !p.you && identity !== undefined && isBlocked(blocked, identity),
     }),
   );
@@ -411,8 +390,7 @@ const MEMBER_BUTTON =
 /** What the Admin can do with one person in the album; undefined when nothing. Each closes the person's sheet first, so its answer or error shows on the page. */
 function memberActions(page: PeopleVm, person: Member) {
   const { folder } = page;
-  const isHandedTo = person.key.toLowerCase() === folder?.handingOver?.key.toLowerCase();
-  const isOther = !person.you && !person.admin && !isHandedTo;
+  const isOther = !person.you && !person.admin;
   const canChange = page.isAdmin && isOther;
   if (!folder || !canChange) return undefined;
   const { key, name } = person;
@@ -493,7 +471,7 @@ function albumPartOf(page: PeopleVm, person: Member): AlbumPart {
   const album = page.folder?.name ?? "";
   const actions = memberActions(page, person);
   if (!actions) {
-    const role = memberLine(person, album) ?? nothing;
+    const role = memberLine(person) ?? nothing;
     return { memberKey, color, role, adding: nothing, computer: nothing, remove: nothing };
   }
   const canAdd = !person.viewer;
@@ -921,19 +899,25 @@ function phoneCodePart(code: string) {
 
 function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Status) {
   const driveKey = status.folder.driveKey || status.driveKey;
+  // No phone connects in an album from an old version, and nobody is let in.
+  const isOld = status.folder.notice?.kind === "oldVersion";
+  const connected = isOld
+    ? nothing
+    : html`<dt class="text-muted">${t("album.peers_reachable")}</dt>
+        <dd>${status.peers}</dd>`;
+  const phoneCode = isOld ? nothing : phoneCodePart(driveKey);
   // Somebody's own computer is not one of the people.
   const memberCount = status.members.length - (status.folder.keptForPerson ? 1 : 0);
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
     <summary class="ui-label ui-fold">${t("album.advanced")}</summary>
     <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm">
-      <dt class="text-muted">${t("album.peers_reachable")}</dt>
-      <dd>${status.peers}</dd>
+      ${connected}
       <dt class="text-muted">${t("album.photos_2")}</dt>
       <dd>${status.photos}</dd>
       <dt class="text-muted">${t("gallery.invite_members")}</dt>
       <dd>${memberCount}</dd>
     </dl>
-    ${phoneCodePart(driveKey)}
+    ${phoneCode}
     <h3 class="mt-6 text-sm font-semibold text-fg">
       ${t("album.technical_keys_for_troubleshooting_do")}
     </h3>
@@ -988,7 +972,7 @@ function albumBody(
     </div>`;
   }
   const pageError = addByCodeProblem(syncVm) ? null : error;
-  const removed = status.folder.notice?.kind === "removed";
+  const removed = isOnlyLookedAt(status.folder);
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
@@ -1009,7 +993,7 @@ function albumBody(
       title: t("album.people_title"),
       role: waitingLabel,
       action: peoplePageButton(status.folder, { isAlone }),
-      about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
+      about: html`${albumNotice(status.folder.notice, status.folder.name)}`,
       problem: html`${errorBanner(pageError, {
         whatFailed: copy("error.couldn_t_open_that_album"),
         onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.refresh() : undefined,

@@ -551,9 +551,3 @@ export async function markFormerLeft(
     return [{ kind: "write-failed", message: errText(thrown) }, null];
   }
 }
-
-/** Copies the list to another drive when the album moves. */
-export async function copyFormer(from: Drive, to: Drive): Promise<void> {
-  const text = await from.readSmall(FORMER_PATH, MAX_FORMER_BYTES);
-  if (text !== undefined) await to.put(FORMER_PATH, Buffer.from(text));
-}

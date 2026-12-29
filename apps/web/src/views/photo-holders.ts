@@ -90,34 +90,16 @@ function personRow(name: string, badge: TemplateResult, detail?: string) {
 interface DetailsSheetViewer {
   yourName: string;
   friends: Readonly<Record<string, string>>;
-  /** The album's name on this phone; "" leaves the removed note out. */
-  album: string;
-  /** The Admin's name as the album's list gives it; "" says "the Admin". */
-  admin: string;
   /** Why this phone can't delete it; undefined when it can. */
   noDelete?: ReturnType<typeof whyNoDelete>;
   /** They have a computer of their own, which can have it too. */
   hasComputer?: boolean;
 }
 
-/**
- * Why a removed phone lists only itself: the Admin removed it, so for its own photo the Admin's
- * phone no longer shows it in that album. Follows from the removal; never a report from the Admin's phone.
- */
-function removedNote(photo: Photo, who: DetailsSheetViewer) {
-  if (photo.holders?.kind !== "removed" || who.album === "") return undefined;
-  const adminInSentence = who.admin || copy("notices.the_admin");
-  const whose = `${adminInSentence}'s`;
-  const remover = who.admin || copy("notices.the_admin_2");
-  const yourNote = photo.video
-    ? t("photo_holders.removed_your_video", { who: remover, album: who.album, whose })
-    : t("photo_holders.removed_your_photo", { who: remover, album: who.album, whose });
-  const note = photo.mine
-    ? yourNote
-    : t("photo_holders.removed_other_photo", {
-        who: remover,
-        album: who.album,
-      });
+/** A phone that is out of the album, or has one from an old version, lists only itself. */
+function removedNote(photo: Photo) {
+  if (photo.holders?.kind !== "removed") return undefined;
+  const note = t("photo_holders.removed_only_yours");
   return html`<p class="mt-2 break-words text-xs text-muted">${note}</p>`;
 }
 
@@ -139,8 +121,11 @@ function sheetWords(photo: Photo) {
     has: t("full_photo.has"),
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
-    // One that this phone cannot show is not fetched again after its space was cleared.
-    yours: photo.originalState === "cannotShow" ? "" : copy("photo_holders.arriving"),
+    // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared.
+    yours:
+      photo.holders?.kind === "removed" || photo.originalState === "cannotShow"
+        ? ""
+        : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),
     former: copy("photo_holders.has_the_full_photo_from"),
   };
@@ -301,7 +286,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
         ${noteOverLists(photo, who.hasComputer)}
         ${holdersLists(photo, who, now)}
-        ${removedNote(photo, who)}
+        ${removedNote(photo)}
         ${whoDeletes(who.noDelete)}
       </div>
       <p class="mt-3 text-sm text-muted">

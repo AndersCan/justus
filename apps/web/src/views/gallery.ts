@@ -89,7 +89,6 @@ import {
 import { ownerShown } from "../utils/invite-link";
 import { stillToDropLine } from "./still-to-drop";
 import {
-  adminChangedNotice,
   noHelperNotice,
   photosLeftOutNotice,
   whoJoinedNotice,
@@ -101,7 +100,7 @@ import { deletedNotices, pendingAsks } from "./albums";
 import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
-import { ledByLostPhonePart } from "./own-computers/led-by-lost-phone";
+import { ledByLostPhonePart, newAlbumInstead } from "./own-computers/led-by-lost-phone";
 import { albumMenu, countSaved } from "./album-menu";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
@@ -120,6 +119,7 @@ import { comingBackOr } from "./own-computers/phone-place";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 
 import { copy, t } from "../copy/copy";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 /**
  * Adding photos happens inside an album. Check the album can take them (before any picker
  * opens, so a dead end never costs a pick), pick one or many, then hand the
@@ -799,7 +799,7 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
 
 /** Add and, on a phone, the camera, on the line of the way back. Nothing where this device can't add. */
 export function albumAddButtons(page: PhotosPage, album: FolderSummary) {
-  if (album.notice?.kind === "removed") return nothing;
+  if (isOnlyLookedAt(album)) return nothing;
   if (planAdd(album.id, page.folders, page.status).kind !== "direct") return nothing;
   return html`${pickerInput(album.id)} ${cameraButton(page, album)}
   ${addButton(page, () => void startAdd(album.id))}`;
@@ -808,11 +808,29 @@ export function albumAddButtons(page: PhotosPage, album: FolderSummary) {
 /** What is being added to the album, or when this device can't add here, why not. */
 export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   // The status region is the same element in every state, so the removed line is announced as it arrives.
-  const removed = album.notice?.kind === "removed";
+  const ended = endedLine(album);
+  const body = ended ? newAlbumFromOld(page, album) : albumAddBody(page, album);
   // Visually hidden while empty, so it takes no room in the spaced column.
-  return html`<div class=${removed ? "text-sm text-muted" : "sr-only"} role="status">
-      ${removed ? t("gallery.you_re_no_longer_in") : nothing}
-    </div>${removed ? nothing : albumAddBody(page, album)}`;
+  return html`<div class=${ended ? "text-sm text-muted" : "sr-only"} role="status">
+      ${ended ?? nothing}
+    </div>${body}`;
+}
+
+function newAlbumOptions(page: PhotosPage, album: FolderSummary) {
+  const status = page.status?.folder.id === album.id ? page.status : undefined;
+  return { status, isKidMode: page.isKidMode === true, newAlbum: () => void newAlbum() };
+}
+
+function newAlbumFromOld(page: PhotosPage, album: FolderSummary) {
+  return album.notice?.kind === "oldVersion"
+    ? newAlbumInstead(newAlbumOptions(page, album))
+    : nothing;
+}
+
+/** Why nothing is added to an album that is only looked at; undefined for one that goes on. */
+function endedLine(album: FolderSummary) {
+  if (album.notice?.kind === "removed") return t("gallery.you_re_no_longer_in");
+  return album.notice?.kind === "oldVersion" ? t("notices.old_version") : undefined;
 }
 
 /** On somebody's own computer nothing is added. It says so when the album is about to go. */
@@ -826,9 +844,7 @@ function keptUntilLine(kept: NonNullable<FolderSummary["keptForPerson"]>) {
 function albumAddBody(page: PhotosPage, album: FolderSummary) {
   if (album.keptForPerson) return keptUntilLine(album.keptForPerson);
   if (album.ledByLostPhone === "yours") {
-    const status = page.status?.folder.id === album.id ? page.status : undefined;
-    const isKidMode = page.isKidMode === true;
-    return ledByLostPhonePart({ status, isKidMode, newAlbum: () => void newAlbum() });
+    return ledByLostPhonePart(newAlbumOptions(page, album));
   }
   const plan = planAdd(album.id, page.folders, page.status);
   if (plan.kind === "unknown") {
@@ -920,9 +936,12 @@ function startAlbumState(): TemplateResult {
 export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: FolderSummary | null) {
   if (album?.notice?.kind === "removed") {
     return emptyState(copy("gallery.removed_empty_title"), {
-      body: copy("gallery.removed_empty_body", { name: album.name }),
+      body: copy("gallery.removed_empty_body"),
       actions: nothing,
     });
+  }
+  if (album?.notice?.kind === "oldVersion") {
+    return emptyState(copy("gallery.removed_empty_title"), { body: nothing, actions: nothing });
   }
   if (page.error) return null;
   if (album) {
@@ -1149,29 +1168,27 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
     undefined,
   );
   const isOwing = album.role === "creator" && (album.helper?.answersOnTheWay ?? 0) > 0;
-  const slot =
-    album.notice?.kind === "removed"
-      ? null
-      : oldest !== undefined
-        ? oldestRequestLine(album.id, { oldest, waiting })
-        : status && !isOwing
-          ? html`${watch(presenceClockActor, ({ context: clock }) =>
-              presenceLine(status, {
-                connectingTo: connectionGivenUp(clock)
-                  ? undefined
-                  : (unreachableMember(status) ?? undefined),
-                clock,
-              }),
-            )}`
-          : null;
+  const slot = isOnlyLookedAt(album)
+    ? null
+    : oldest !== undefined
+      ? oldestRequestLine(album.id, { oldest, waiting })
+      : status && !isOwing
+        ? html`${watch(presenceClockActor, ({ context: clock }) =>
+            presenceLine(status, {
+              connectingTo: connectionGivenUp(clock)
+                ? undefined
+                : (unreachableMember(status) ?? undefined),
+              clock,
+            }),
+          )}`
+        : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">
       <div class="flex items-center justify-between gap-3">
         ${albumTitle(album)}
         ${peopleLink(album, { status })}
       </div>
-      ${album.pending || album.notice?.kind === "removed" ? nothing : albumKindLine(album)}
-      ${adminChangedNotice(album, !page.foldersCanChange)}
+      ${album.pending || isOnlyLookedAt(album) ? nothing : albumKindLine(album)}
       ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
@@ -1425,6 +1442,7 @@ export function galleryView(scope: PhotoScope) {
 
 function peopleCount({ members, notice, keptForPerson }: FolderSummary) {
   if (notice?.kind === "removed") return html`· ${t("photo_holders.no_longer_in_this_album")}`;
+  if (notice?.kind === "oldVersion") return html`· ${t("albums.old_version")}`;
   // On somebody's computer "Only you" would be the computer.
   if (keptForPerson && members === 1) return nothing;
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
@@ -1451,8 +1469,8 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const cover = coverUrl === undefined ? undefined : card.cover;
   const isComing = isComingBack(card);
   const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
-  // Nobody can add to an album they were removed from, or that is still coming back.
-  const isKnownEmpty = hasList && !isComing && folder.notice?.kind !== "removed";
+  // Nobody can add to an album that is only looked at, or that is still coming back.
+  const isKnownEmpty = hasList && !isComing && !isOnlyLookedAt(folder);
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })

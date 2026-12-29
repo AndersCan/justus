@@ -22,15 +22,7 @@ import { requests, requestsActor } from "../machines/requests-machine";
 import { folders } from "../machines/folders-machine";
 import { gateway } from "../gateway";
 import { gallery, galleryActor, galleryViewModel } from "../machines/gallery-machine";
-import {
-  acceptAllToast,
-  handingLine,
-  albumView,
-  declinedToast,
-  requestIdentity,
-  removeDetail,
-  adminLineText,
-} from "./album";
+import { acceptAllToast, albumView, declinedToast, requestIdentity, removeDetail } from "./album";
 // As in the app: the Sharing list keeps the join requests up to date.
 import "./albums";
 import {
@@ -2363,6 +2355,14 @@ describe("album menu items", () => {
     expect(albumMenuItems(role, pending, removed).map((i) => i.label)).toEqual(labels);
   });
 
+  test("an album from an old version starts a new one with its people, and goes from this phone", () => {
+    expect(albumMenuItems("reader", false, true, "Trip", 2).map((i) => i.label)).toEqual([
+      "Archive",
+      "New album with these people",
+      "Delete from this phone",
+    ]);
+  });
+
   test("an Admin's menu is Archive and Delete, whoever is in the album", () => {
     expect(albumMenuItems("creator", false, false).map((i) => i.label)).toEqual([
       "Archive",
@@ -2504,21 +2504,6 @@ describe("album menu items", () => {
         expect(labels).not.toContain("Download all");
       }
     });
-  });
-
-  test("an album that was handed over never offers Delete", () => {
-    const handingOver = { key: "k1", name: "Kim", final: true };
-    const handed = { ...status, folder: { ...status.folder, handingOver } };
-    syncActor.send(statusSeen.create({ status: handed }));
-    const host = document.createElement("div");
-    render(shownMenu(), host);
-    expect([...host.querySelectorAll("wa-dropdown-item")].map(itemLabel)).toEqual([
-      "Date added",
-      "Date taken",
-      "Download all",
-      "Copy your photos to another album",
-      "Archive",
-    ]);
   });
 });
 
@@ -3316,35 +3301,5 @@ describe("the top of the People page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
-  });
-});
-
-describe("the handover line", () => {
-  test("the waiting line has no button once it is written", () => {
-    const folder = { id: "f1", name: "Summer" };
-    const draw = (final: boolean) => {
-      const host = document.createElement("div");
-      render(handingLine({ ...folder, handingOver: { key: "b", name: "Ben", final } }), host);
-      return host;
-    };
-    expect(draw(false).textContent).toContain(
-      "Handing Summer to Ben. It finishes once Ben's phone is connected and has your photos and videos.",
-    );
-    expect(draw(false).querySelector("button")).toBeNull();
-    expect(draw(true).querySelector("button")).toBeNull();
-    expect(handingLine(folder)).toBeNull();
-  });
-});
-
-describe("an Admin's line in the people list", () => {
-  test("says who left and handed the album on", () => {
-    const host = document.createElement("div");
-    render(adminLineText({ name: "Ben", handedBy: "Ada" }, "Summer"), host);
-    expect(host.textContent?.trim()).toBe("Ada left and handed Summer to Ben");
-  });
-  test("is the plain role when the album was never handed on", () => {
-    const host = document.createElement("div");
-    render(adminLineText({ name: "Ben" }, "Summer"), host);
-    expect(host.textContent?.trim()).toBe(copy("member.role_admin"));
   });
 });

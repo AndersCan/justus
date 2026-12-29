@@ -26,7 +26,7 @@ function factsOf(original?: OriginalFacts): string[] {
     original,
   };
   const host = document.createElement("div");
-  render(detailsSheet(photo, { yourName: "", friends: {}, album: "", admin: "" }), host);
+  render(detailsSheet(photo, { yourName: "", friends: {} }), host);
   const lines = host.querySelectorAll("[data-size], [data-original]");
   return [...lines].map((line) => line.textContent ?? "");
 }

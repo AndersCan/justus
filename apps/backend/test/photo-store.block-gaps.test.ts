@@ -8,6 +8,7 @@ import {
   block,
   changeSaved,
   eveAccepted,
+  fromOldVersion,
   type Phone,
   phone,
   type Reach,
@@ -184,3 +185,20 @@ it("a yes that was ending when the app stopped gives nothing after the start", a
   }
   expect(after).toEqual(states.map(() => false));
 }, 90_000);
+
+it("a yes of v0.6.0 for a drive that nothing names yet stays held back, and their phone cannot name it", async () => {
+  const { ada, eve, eveId, eveKey, doraKey, doraId } = await eveAccepted();
+  changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
+  const admin = await turnOn(ada, { devices: true });
+  keepYeses(admin);
+  block(admin, { identity: eveId });
+  const who = await turnOn(eve, { devices: true });
+  await expect.poll(() => savedAlbum(admin.deps).answers?.[eveId], PATIENT).not.toBe("accepted");
+  await wait(2_000);
+  expect(savedAlbum(admin.deps).unsureYeses).toEqual([eveId]);
+  const { drives } = admin.deps;
+  const gets = (drive: string) =>
+    admin.node.mayServe?.({ identity: eveId, discoveryKey: drives.discoveryKeyOf(drive) });
+  expect([savedAlbum(admin.deps).shareKey ?? "", eveKey].map(gets)).toEqual([false, false]);
+  await Promise.all([admin, who].map(({ store }) => store.close()));
+}, 60_000);

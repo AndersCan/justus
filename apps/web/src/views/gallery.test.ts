@@ -281,6 +281,39 @@ describe("albumAddRow for a removed album", () => {
   });
 });
 
+describe("an album from an old version", () => {
+  const album = { id: "f1", name: "Trip", role: "reader", notice: { kind: "oldVersion" } };
+  const page = { status: null, folders: [album] };
+
+  test("says why it can only be looked at and what to do, with no way to add", () => {
+    const host = document.createElement("div");
+    render(albumAddRow(page as never, album as never), host);
+    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
+    );
+    expect(host.querySelector("button")).toBeNull();
+    render(albumAddButtons(page as never, album as never), host);
+    expect(host.querySelector("button, input")).toBeNull();
+  });
+
+  test("has a button that starts a new album, not in kid mode", () => {
+    const host = document.createElement("div");
+    function labels(isKidMode: boolean) {
+      const status = { folder: album, members: [], online: [], peers: 0 };
+      render(albumAddRow({ ...page, status, isKidMode } as never, album as never), host);
+      return [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
+    }
+    expect([labels(false), labels(true)]).toEqual([["New album"], []]);
+  });
+
+  test("says when it has no photos here", () => {
+    const host = document.createElement("div");
+    render(scopeEmptyState(page as never, {} as never, album as never), host);
+    expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
+    expect(host.querySelector("p")).toBeNull();
+  });
+});
+
 describe("scopeEmptyState for an album", () => {
   const draw = (album: Record<string, unknown>) => {
     const host = document.createElement("div");
@@ -290,9 +323,7 @@ describe("scopeEmptyState for an album", () => {
   test("a removed album says how to come back, with no button", () => {
     const host = draw({ id: "f1", name: "Trip", role: "reader", notice: { kind: "removed" } });
     expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
-    expect(host.querySelector("p")?.textContent).toBe(
-      copy("gallery.removed_empty_body", { name: "Trip" }),
-    );
+    expect(host.querySelector("p")?.textContent).toBe(copy("gallery.removed_empty_body"));
     expect(host.querySelector("button, a")).toBeNull();
   });
   test("a reader who was not removed keeps the usual text", () => {
@@ -659,30 +690,6 @@ describe("albumHeader when people joined", () => {
       .filter(Boolean);
     expect(lines).toEqual(["Cy joined this album. Di joined this album."]);
     expect(host.querySelectorAll(sel)).toHaveLength(1);
-  });
-
-  test("a member reads who handed the album to whom, with its own Dismiss that clears only that line", () => {
-    const send = vi.spyOn(foldersActor, "send").mockImplementation(() => {});
-    const host = draw({ ...base, adminChanged: { fromName: "Ada", toName: "Ben" } }, true);
-    // The add row's status region is empty unless a line is showing; only the text counts.
-    const lines = [...host.querySelectorAll("[role=status]")]
-      .map((e) => e.textContent?.trim())
-      .filter(Boolean);
-    expect(lines).toEqual([
-      "Ada handed “Trip” to Ben. Ben is the Admin now and accepts new people.",
-    ]);
-    host.querySelector<HTMLButtonElement>(sel)?.click();
-    expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "CHANGE_ALBUM",
-      payload: { kind: "dismissAdminChanged", folderId: "f1", name: "Trip" },
-    });
-    send.mockRestore();
-  });
-
-  test("the Admin line's Dismiss is off while the album list cannot be changed", () => {
-    const album = { ...base, adminChanged: { fromName: "Ada", toName: "Ben" } };
-    expect(draw(album, false).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(true);
-    expect(draw(album, true).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(false);
   });
 
   test("no line when nobody joined", () => {

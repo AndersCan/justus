@@ -250,17 +250,16 @@ describe("a refused video leaves nothing behind", () => {
     await phone.store.close();
   });
 
-  it("in an album that has been handed over", async () => {
+  it("in an album from an old version", async () => {
     const first = await phoneWithAlbum();
     await first.store.close();
     const stateFile = join(first.deps.storageDir, "justus.json");
     const state = JSON.parse(String(first.deps.fs.readFileSync(stateFile, "utf8")));
-    const to = { key: "ab".repeat(32), identity: "cd".repeat(32), name: "Ben" };
-    state.folders[0].handover = { to, at: Date.now(), written: true, chains: {} };
+    state.folders[0].handover = { at: Date.now(), written: true };
     first.deps.fs.writeFileSync(stateFile, JSON.stringify(state));
     const phone = await start(restarted(first.deps));
     const result = await phone.store.addVideo(requestOn(phone.deps));
-    expectRefused(phone, result, { code: PhotoError.HANDOVER_REFUSED });
+    expectRefused(phone, result, { code: PhotoError.OLD_ALBUM });
     await phone.store.close();
   });
 

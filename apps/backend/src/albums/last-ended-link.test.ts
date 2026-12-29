@@ -12,12 +12,10 @@ interface AlbumOptions {
   links?: LinkTime[];
   role?: Role;
   retiredWhy?: "turnedOff" | "replaced";
-  /** The codes an earlier Admin handed over. */
-  handedOver?: string[];
 }
 
 function lastEndedOf(options: AlbumOptions) {
-  const { links, role = "creator", retiredWhy, handedOver = [] } = options;
+  const { links, role = "creator", retiredWhy } = options;
   const retired = retiredWhy && {
     retiredInvites: [OLD_CODE],
     retiredWhy: { [OLD_CODE]: retiredWhy },
@@ -29,7 +27,6 @@ function lastEndedOf(options: AlbumOptions) {
     shareKey: "s",
     createdAt: NOW - 30 * DAY,
     invite: { code: CODE, links },
-    handoverChains: Object.fromEntries(handedOver.map((code) => [code, []])),
     ...retired,
   };
   const album = { record, selfDrive: { key: "k" }, memberDrives: new Map(), viewers: {} };
@@ -57,14 +54,6 @@ test("turning off all links counts until a link of the new code ended; a replace
   expect(lastEndedOf({ retiredWhy: "turnedOff" })).toEqual({ why: "turnedOff" });
   expect(lastEndedOf({ retiredWhy: "turnedOff", links: [ranOut] })?.why).toBe("ranOut");
   expect(lastEndedOf({ retiredWhy: "replaced" })).toBeUndefined();
-});
-
-test("links an earlier Admin turned off do not count, and those this phone turned off after it do", () => {
-  const handedOver = [OLD_CODE, CODE];
-  expect(lastEndedOf({ retiredWhy: "turnedOff", handedOver })).toBeUndefined();
-  expect(lastEndedOf({ retiredWhy: "turnedOff", handedOver, links: [ranOut] })?.why).toBe("ranOut");
-  // The code that was handed over in use is the one turned off now.
-  expect(lastEndedOf({ retiredWhy: "turnedOff", handedOver: [OLD_CODE] })?.why).toBe("turnedOff");
 });
 
 test("only the Admin's phone gets it", () => {

@@ -18,11 +18,12 @@ import { modalDialog } from "./modal-dialog";
 import { agreeToAddOriginals, holdsOriginals } from "./originals";
 import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 
 /** The albums photos can go into: the same rule as Add photos, minus albums she was removed from. */
 export function addableAlbums(folders: FolderSummary[]): FolderSummary[] {
   return folders.filter(
-    (f) => f.notice?.kind !== "removed" && planAdd(f.id, folders, null).kind === "direct",
+    (f) => !isOnlyLookedAt(f) && planAdd(f.id, folders, null).kind === "direct",
   );
 }
 

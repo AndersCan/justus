@@ -96,48 +96,6 @@ async function trip() {
   return { hub, ada, vera, pat, album, wims, removePat };
 }
 
-/** Asks at every turn of the event loop until the returned function is called, which gives how often it was a yes. */
-function askAllTheTime(ask: () => boolean): () => number {
-  let isAsking = true;
-  let given = 0;
-  function look() {
-    if (!isAsking) return;
-    if (ask()) given += 1;
-    setImmediate(look);
-  }
-  look();
-  return () => {
-    isAsking = false;
-    return given;
-  };
-}
-
-it("a removed person who names the real Admin as the next one of their own album gets nobody in there a drive", async () => {
-  const { hub, ada, vera, pat, album, wims, removePat } = await trip();
-  const paz = await phone(hub, "Paz");
-  const key = albumOn(pat, album.shareKey).albumKeys[0];
-  pat.deps.drives.newAlbumKey = () => [null, { ...key }];
-  const bait = await create(pat, "Bait");
-  await joinAsMember(pat.store, bait.id, paz.store, bait.shareKey);
-  await joinAsMember(pat.store, bait.id, vera.store, bait.shareKey);
-  await removePat();
-
-  const stop = askAllTheTime(() => gives(vera, { by: paz, drive: wims }));
-  const drive = await driveOf(pat, bait.shareKey);
-  const list = JSON.parse((await drive.readSmall("/members.json", 100_000))!);
-  const [some] = Object.values<object>(list.members);
-  list.members[album.shareKey] = { ...some, key: album.shareKey, name: "Ada" };
-  await drive.put("/members.json", Buffer.from(JSON.stringify(list)));
-  const next = { key: album.shareKey, identity: ada.store.identity(), name: "Ada" };
-  await drive.put("/admin.json", Buffer.from(JSON.stringify({ version: 1, next, at: 1 })));
-  // Vera's phone believes the note: the drive it names really is signed by Ada.
-  await expect
-    .poll(() => albumOn(vera, bait.shareKey).invite?.owner, { timeout: 10_000 })
-    .toBe(ada.store.identity());
-  expect(gives(vera, { by: paz, drive: wims })).toBe(false);
-  expect(stop()).toBe(0);
-}, 30_000);
-
 it("a removed person whose own album names a drive of the old one gets it at no moment of a restart", async () => {
   const { ada, vera, pat, album, wims, removePat } = await trip();
   const bait = await create(pat, "Bait");

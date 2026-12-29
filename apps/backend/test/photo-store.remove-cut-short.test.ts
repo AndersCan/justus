@@ -124,7 +124,6 @@ for (const step of STEPS) {
       .toBe("out");
     await expect.poll(() => savedAlbum(deps).moveOwed, { timeout: 5_000 }).toBeUndefined();
     const album = savedAlbum(deps);
-    expect(album.unknownRemovals).toBeUndefined();
     expect(album.removals[benId]).toMatchObject({ name: "Ben" });
     expect(album.removals[benId].at).toBeGreaterThanOrEqual(before);
     const removed = await readAlbumFile(deps, { shareKey, path: "/removed-people.json" });

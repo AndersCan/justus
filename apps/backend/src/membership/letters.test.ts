@@ -251,15 +251,6 @@ describe("a letter from the Admin", () => {
     expect(readLetter(letter, { from, verify })).toBeUndefined();
   });
 
-  it("does not read a well-formed handover signed by the Admin", async () => {
-    const { admin, from, verify } = await twoPhones();
-    const signed = valueOf(await admin.signAsIdentity(Buffer.from("x")));
-    const answer = { code: CODE, answer: "handedOver", chain: [{ from, to: YES.to, ...signed }] };
-    const text = JSON.stringify({ ...YES, answer });
-    const letter = await signedAsIs(admin, { label: LABELS.letter, text });
-    expect(readLetter(letter, { from, verify })).toBeUndefined();
-  });
-
   it.each([
     "not JSON",
     JSON.stringify({ ...YES, v: 2 }),

@@ -722,10 +722,9 @@ describe("a removed phone's details", () => {
   };
   interface SheetOptions {
     open?: string;
-    folderName?: string;
   }
   function openSheet(options: SheetOptions) {
-    const { open, folderName = "Summer" } = options;
+    const { open } = options;
     setPhotos([removed]);
     vi.spyOn(syncActor, "snapshot").mockReturnValue({
       context: {
@@ -740,7 +739,7 @@ describe("a removed phone's details", () => {
       context: {
         folders: [
           { id: "winter", name: "Winter" },
-          ...(folderName ? [{ id: "summer", name: folderName }] : []),
+          { id: "summer", name: "Summer" },
         ],
       },
     } as never);
@@ -750,26 +749,10 @@ describe("a removed phone's details", () => {
     render(lightboxView(), host);
     return host;
   }
-  function note(host: Element) {
-    return host.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent;
-  }
   function yourInitials(host: Element) {
     return host.querySelector('dialog[aria-label="Details"] li span')?.textContent?.trim();
   }
 
-  it("names the Admin of the photo's album", () => {
-    expect(note(openSheet({ open: "summer" }))).toBe(
-      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
-    );
-  });
-  it("says the Admin when another album is open, never that album's Admin", () => {
-    expect(note(openSheet({ open: "winter" }))).toBe(
-      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
-    );
-  });
-  it("leaves the note out when the photo's album is not on the list", () => {
-    expect(note(openSheet({ open: "summer", folderName: "" }))).toBeUndefined();
-  });
   it("draws your badge from your name, or from You before any status", () => {
     expect(yourInitials(openSheet({ open: "summer" }))).toBe("BE");
     closeLightbox();

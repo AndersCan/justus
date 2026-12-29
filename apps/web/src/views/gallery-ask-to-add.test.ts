@@ -140,10 +140,10 @@ describe("album page: a Viewer asks to add photos and videos", () => {
     }
   });
 
-  test("no button or asked line on a removed, moved, pending or Collaborator album", () => {
+  test("no button or asked line on a removed, old, pending or Collaborator album", () => {
     for (const over of [
       { notice: { kind: "removed" } },
-      { notice: { kind: "moved" }, askedToAdd: 5 },
+      { notice: { kind: "oldVersion" }, askedToAdd: 5 },
       { pending: true },
       { role: "member" },
     ]) {

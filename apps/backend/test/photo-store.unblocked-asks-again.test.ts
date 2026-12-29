@@ -1,17 +1,10 @@
 /** A block ends what somebody asked for and what they were given but did not take up. After an unblock they ask again, and the Admin is asked. */
 import { expect, it } from "vite-plus/test";
-import { moveAlbum } from "./fakes/move-album.ts";
 import {
-  acceptAsk,
-  askThroughNewLink,
   block,
-  changeSaved,
-  doraInAdasAlbum,
-  eveAccepted,
   expectInAlbum,
   phone,
   type Phone,
-  savedAlbum,
   turnOff,
   turnOn,
   unblock,
@@ -147,66 +140,4 @@ it("an invite ends with a block: a Join tapped before it lets nobody in after th
   await new Promise((resolve) => setTimeout(resolve, 3_000));
   expect(await albumsOn(eve)).toBe(0);
   await Promise.all([ada.store.close(), eve.store.close()]);
-}, 90_000);
-
-function movingOn(admin: Phone): string[] {
-  return Object.keys(savedAlbum(admin.deps).moving ?? {});
-}
-
-it.each([
-  { isUnblocked: false, isNamed: false },
-  { isUnblocked: false, isNamed: true },
-  { isUnblocked: true, isNamed: false },
-  { isUnblocked: true, isNamed: true },
-])(
-  "somebody blocked after the album moved does not get in by a yes from before the move, unblocked: $isUnblocked, named: $isNamed",
-  async ({ isUnblocked, isNamed }) => {
-    const { ada, eve, eveId, eveKey, id } = await eveAccepted();
-    let admin = await turnOn(ada, { devices: true });
-    await moveAlbum(admin, { folderId: id });
-    if (isNamed) {
-      await turnOff(admin);
-      // What the phone saves once it learns whose the drive is.
-      changeSaved(admin.deps, ({ movingUnknown = {}, moving, ...album }) => {
-        const { [eveKey]: eves, ...others } = movingUnknown;
-        return { ...album, movingUnknown: others, moving: { ...moving, [eveId]: eves } };
-      });
-      admin = await turnOn(admin, { devices: true });
-    }
-    block(admin, { identity: eveId });
-    if (isUnblocked) await unblock(admin, { identity: eveId });
-    const back = await turnOn(eve, { devices: true });
-    await askThroughNewLink(back, { admin, albumId: id });
-    if (isUnblocked) await expect.poll(() => askersOf(admin), PATIENT).toEqual(["Eve"]);
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
-    expect(await albumsOn(back)).toBe(0);
-    expect(movingOn(admin)).not.toContain(eveId);
-    if (isUnblocked) {
-      await acceptAsk(admin, { albumId: id });
-      await expectInAlbum(back);
-    }
-    await Promise.all([admin.store.close(), back.store.close()]);
-  },
-  90_000,
-);
-
-it("a member blocked while the album moves stays in it, and follows it after the unblock", async () => {
-  const { ada, dora, id, doraId } = await doraInAdasAlbum();
-  await expect.poll(() => savedAlbum(dora.deps).notes?.[doraId]?.state, PATIENT).toBe("in");
-  await turnOff(dora);
-  const shareKey = await moveAlbum(ada, { folderId: id });
-  expect(movingOn(ada)).toEqual([doraId]);
-  block(ada, { identity: doraId });
-  const back = await turnOn(dora, { devices: true });
-  async function keyOnDora() {
-    return (await back.store.folders()).folders.map((each) => each.shareKey);
-  }
-  await ada.store.requests();
-  await new Promise((resolve) => setTimeout(resolve, 3_000));
-  expect(movingOn(ada)).toEqual([doraId]);
-  await expectInAlbum(back);
-  await unblock(ada, { identity: doraId });
-  await expect.poll(keyOnDora, PATIENT).toEqual([shareKey]);
-  expect(movingOn(ada)).toEqual([]);
-  await Promise.all([ada.store.close(), back.store.close()]);
 }, 90_000);

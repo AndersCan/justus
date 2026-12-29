@@ -68,16 +68,6 @@ async function write(old: Device, options: FileOptions): Promise<void> {
   await drive.put(options.path, Buffer.from(JSON.stringify({ version: 1, ...options.value })));
 }
 
-async function handOver(old: Device, options: { to: Device }): Promise<void> {
-  const { to } = options;
-  const [admins, theirs] = await Promise.all([ownAlbumDrive(old), ownAlbumDrive(to)]);
-  for (const path of ["/folder.json", "/members.json"]) {
-    await theirs.put(path, Buffer.from((await admins.readSmall(path, 100_000)) ?? "{}"));
-  }
-  const next = { key: theirs.key, identity: identityOf(to), name: "Ben" };
-  await write(old, { path: "/admin.json", value: { next, at: 1 } });
-}
-
 async function saysYes(scene: LostPhone): Promise<Device> {
   const old = await startAgain(scene.ada);
   await answer(old, { isMine: true });
@@ -336,31 +326,6 @@ describe("somebody the lost phone removes", () => {
     await settle();
     expect(roleOf(ben)).toBe("member");
     for (const device of [fresh, cy]) expect(await peopleOn(device)).toContain("Ben");
-  }, 60_000);
-});
-
-describe("somebody the lost phone hands the album to", () => {
-  async function leaders(scene: LostPhone): Promise<(string | undefined)[]> {
-    await settle();
-    return [scene.fresh, scene.mac].map((device) => savedAlbum(device)?.invite?.owner);
-  }
-
-  it("does not lead it while the new phone is followed, and does after a no", async () => {
-    const scene = await withCy();
-    const { ada, ben, cy } = scene;
-    const old = await actAlone(scene, (device) => handOver(device, { to: ben }));
-    expect(await leaders(scene)).toEqual([identityOf(ada), identityOf(ada)]);
-    expect(savedAlbum(cy)?.invite?.owner).toBe(identityOf(ada));
-    await saysNo(old, { ben: cy });
-    await expect.poll(() => savedAlbum(cy)?.invite?.owner, WAIT).toBe(identityOf(ben));
-  }, 60_000);
-
-  it("does not when that was after its yes", async () => {
-    const scene = await lostPhone();
-    const { ada, ben } = scene;
-    const old = await saysYes(scene);
-    await handOver(old, { to: ben });
-    expect(await leaders(scene)).toEqual([identityOf(ada), identityOf(ada)]);
   }, 60_000);
 });
 
