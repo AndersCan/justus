@@ -10,15 +10,21 @@ const BYTES = photoOf(1, 1);
 
 interface TryOptions {
   canTakeOff: boolean;
+  /** The share is stopped while the other phones are asked who has the photo. */
+  isStopped?: boolean;
 }
 
 /** Copies out a photo that was cleared from this phone, and says what was done in which order. */
-async function copyCleared({ canTakeOff }: TryOptions) {
+async function copyCleared({ canTakeOff, isStopped = false }: TryOptions) {
   const steps: string[] = [];
+  let isCancelled = false;
   const drive = {
     key: "ada",
     wholeHere: async () => "notHere",
-    heldByPeer: async () => "yes",
+    async heldByPeer() {
+      isCancelled = isStopped;
+      return "yes";
+    },
     async readRange() {
       steps.push("read");
       const stream = Readable.from([BYTES]) as unknown as RangeStream;
@@ -34,6 +40,7 @@ async function copyCleared({ canTakeOff }: TryOptions) {
     {
       folder: "/out",
       hasRoom: () => true,
+      isCancelled: () => isCancelled,
       takeOffList() {
         steps.push("take off list");
         return canTakeOff;
@@ -63,4 +70,10 @@ it("fetches nothing that stays on the list", async () => {
   const { out, steps, files } = await copyCleared({ canTakeOff: false });
   expect(out).toEqual({ kind: "failed", reason: "being cleared" });
   expect([steps, files]).toEqual([["take off list"], []]);
+});
+
+it("leaves a photo cleared when the share is stopped while the holders are asked", async () => {
+  const { out, steps } = await copyCleared({ canTakeOff: true, isStopped: true });
+  expect(out).toEqual({ kind: "failed", reason: "cancelled" });
+  expect(steps).toEqual([]);
 });

@@ -66,7 +66,7 @@ class SaveOutTest {
     }
 
     @Test fun `tells the folder and type from the ending`() {
-        val kinds = listOf("jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "bin", "txt").map {
+        val kinds = listOf("jpg", "jpeg", "png", "gif", "webp", "heic", "avif", "dng", "mp4", "bin", "txt").map {
             val kind = saveKind("justus-a.$it")
             "$it ${kind.mimeType} ${kind.place.folder}"
         }
@@ -77,6 +77,8 @@ class SaveOutTest {
             "gif image/gif Pictures/Justus",
             "webp image/webp Pictures/Justus",
             "heic image/heic Pictures/Justus",
+            "avif image/avif Pictures/Justus",
+            "dng image/x-adobe-dng Pictures/Justus",
             "mp4 video/mp4 Movies/Justus",
             "bin application/octet-stream Download/Justus",
             "txt application/octet-stream Download/Justus",

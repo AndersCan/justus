@@ -242,7 +242,7 @@ describe("sharing an open photo that has to be fetched first", () => {
     await vi.advanceTimersByTimeAsync(LONG_AFTER_MS - 1);
     expect([status(), cancel(), isInfoUnseen()]).toEqual(["", null, false]);
     await waitLong();
-    expect([status(), isInfoUnseen()]).toEqual(["Getting 0 of 1 ready", true]);
+    expect([status(), isInfoUnseen()]).toEqual(["Getting it ready…", true]);
     expect(document.activeElement).toBe(cancel());
     expect(host.querySelector("[data-share-bar]")).toBeNull();
 
@@ -265,7 +265,7 @@ describe("sharing an open photo that has to be fetched first", () => {
     const { status, cancel } = await shareOpenPhoto();
     await waitLong();
     stepPhoto(1);
-    expect([step(), status()]).toEqual(["preparingFiles", "Getting 0 of 1 ready"]);
+    expect([step(), status()]).toEqual(["preparingFiles", "Getting it ready…"]);
     endCopy([null, { name: "a.jpg" }]);
     await vi.advanceTimersByTimeAsync(0);
     expect(gateway.share.sendFiles).toHaveBeenCalledOnce();

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { nothing, render } from "lit-html";
-import { type Photo, SAVE_NO_SPACE, SAVE_NOT_ALLOWED } from "@justus/core";
+import { type Photo, SAVE_NO_SPACE, SAVE_NOT_ALLOWED, SAVE_WRONG_TYPE } from "@justus/core";
 
 const hoisted = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock("../gateway", () => ({ gateway: {} }));
@@ -123,6 +123,11 @@ test("the Share button sends what was picked to share, and Cancel sends cancel",
   cancelButton?.click();
   expect(sendPicked).toHaveBeenCalledExactlyOnceWith("share");
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("preparing one photo or video shows no count", () => {
+  const host = mounted(pickBar(sharing({ step: "preparingFiles", photos: [pickOf(mine)] })));
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Getting it ready…");
 });
 
 test("preparing shows tried of count, with Cancel and no Share", () => {
@@ -263,6 +268,15 @@ test("a share that failed nothing and opened its sheet says nothing", () => {
   expect(hoisted.toast).not.toHaveBeenCalled();
 });
 
+test("a save says how many files Photos has no place for, beside the ones left out before", () => {
+  sayHowSharingEnded({ aim: "save", sent: 3, failures: [], refused: 2 });
+  sayHowSharingEnded({ aim: "save", sent: 1, failures: [damaged], refused: 1 });
+  expect(hoisted.toast.mock.calls.map(([said]) => said)).toEqual([
+    "3 saved. 2 left out. Photos can't hold that kind of file. Use Share instead.",
+    "1 saved. 1 left out. The file is damaged. 1 left out. Photos can't hold that kind of file. Use Share instead.",
+  ]);
+});
+
 test("a save says how many, and on a computer where they are", () => {
   sayHowSharingEnded({ aim: "save", sent: 2, failures: [] });
   actAsDesktopApp();
@@ -318,6 +332,16 @@ test.each([
     ended: "the phone is full while the files are saved",
     tally: { aim: "save", sent: 0, failures: [], lastError: { ...unknown, code: SAVE_NO_SPACE } },
     said: "Couldn't save. There isn't enough free space.",
+  },
+  {
+    ended: "the computer is full while the files are saved",
+    tally: { aim: "save", sent: 0, failures: [], lastError: full },
+    said: "Couldn't save. There isn't enough free space.",
+  },
+  {
+    ended: "Photos takes none of the files",
+    tally: { aim: "save", sent: 0, failures: [], lastError: { ...unknown, code: SAVE_WRONG_TYPE } },
+    said: "Couldn't save. Photos can't hold that kind of file. Use Share instead.",
   },
   {
     ended: "the save failed",

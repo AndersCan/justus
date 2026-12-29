@@ -6,7 +6,6 @@
 import type { Drive, DriveEntry, RangeStream } from "../ports/drive-store.ts";
 import type { Files, Paths } from "../ports/files.ts";
 import { errText } from "../p2p-log";
-import { VIDEO_EXT } from "../video/video-paths.ts";
 import { refuseThrown } from "../video/video-refusal.ts";
 import { findPhoto, idOf } from "./copy-own-photo.ts";
 import { isBatchName } from "./share-batches.ts";
@@ -18,8 +17,6 @@ export interface CopyOutOptions {
   /** This phone's own drive in the album, so another person's photo is never found. */
   from: Drive;
   id: string;
-  /** Finds a video only: a photo of an Originals album goes out by `copyOriginalOut`. */
-  isVideoOnly?: boolean;
   /** Names the share. Its files are in `<dir>/<batch>/`. */
   batch: string;
   /** `<cacheDir>/shared-out`. */
@@ -44,7 +41,7 @@ export type PhotoCopiedOut =
  * The first file of a share clears the shares before it. Asked for twice, a photo is there once.
  */
 export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCopiedOut> {
-  const { from, id, batch, dir, hasRoom, writeFile, fs, path } = options;
+  const { from, id, batch, dir, fs, path } = options;
   let folder: string;
   // Before the first wait: a photo of a cancelled share, still on its way, then never clears this one.
   try {
@@ -52,11 +49,21 @@ export async function copyOwnPhotoOut(options: CopyOutOptions): Promise<PhotoCop
   } catch (thrown: unknown) {
     return refusedCopy(thrown);
   }
-  const ending = options.isVideoOnly ? VIDEO_EXT : "";
-  const entry = await findPhoto(from, {
-    matches: (e) => idOf(e) === id && e.path.endsWith(ending),
-  });
-  if (!entry) return { kind: "not-found" };
+  const entry = await findPhoto(from, { matches: (e) => idOf(e) === id });
+  return entry ? copyEntryOut(entry, { ...options, folder }) : { kind: "not-found" };
+}
+
+type CopyEntryOptions = Pick<CopyOutOptions, "from" | "hasRoom" | "writeFile" | "fs" | "path"> & {
+  /** The folder of the share, as `openShareFolder` gave it. */
+  folder: string;
+};
+
+/** The same of a photo or video that was found already. */
+export async function copyEntryOut(
+  entry: DriveEntry,
+  options: CopyEntryOptions,
+): Promise<PhotoCopiedOut> {
+  const { from, folder, hasRoom, writeFile, fs, path } = options;
   if (entry.metadata.thumb !== true) return { kind: "no-small-copy" };
   if (!hasRoom(entry.size)) return { kind: "no-room" };
 

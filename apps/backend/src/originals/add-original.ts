@@ -12,6 +12,7 @@ import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "../photos/gallery.ts";
 import { markHeld, unmarkFull } from "../photos/holders.ts";
 import type { Drive, DriveEntry } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
+import { isSharedPhoto } from "../shared-in/inbox.ts";
 import { eraseVideo } from "../video/video-paths.ts";
 import { refuseThrown } from "../video/video-refusal.ts";
 import type { ClearedList, ClearedRef } from "./cleared-list.ts";
@@ -96,12 +97,22 @@ export function isStagedOriginal(path: string, options: StagingOptions): boolean
   return path.startsWith(folder) && !["", ".", ".."].includes(name) && !/[/\\]/.test(name);
 }
 
-/** Whether `path`, already resolved, is a file of a share from another app. The folder of an unfinished one starts with a dot. */
-function isSharedIn(path: string, deps: Pick<AddOriginalDeps, "sharedInFolder">): boolean {
+type SharedInDeps = Pick<AddOriginalDeps, "sharedInFolder" | "fs">;
+
+/**
+ * Whether `path`, already resolved, is a photo that another app shared, and `thumb` its own grid picture: a share also
+ * holds its list, the copy to show, and videos with the place they were taken. The folder of an unfinished share
+ * starts with a dot.
+ */
+function isSharedIn({ path, thumb }: StagedOriginal, deps: SharedInDeps): boolean {
   const folder = `${deps.sharedInFolder}/`;
   if (!path.startsWith(folder)) return false;
   const [share] = path.slice(folder.length).split("/");
-  return !share.startsWith(".") && isStagedOriginal(path, { stagingFolder: `${folder}${share}` });
+  const batchDir = `${folder}${share}`;
+  if (share.startsWith(".")) return false;
+  if (thumb !== undefined && !thumb.startsWith(`${batchDir}/`)) return false;
+  const [file, small] = [path, thumb].map((each) => each?.slice(batchDir.length + 1));
+  return file !== undefined && isSharedPhoto(batchDir, { file, thumb: small, files: deps.fs });
 }
 
 /**
@@ -135,10 +146,8 @@ export async function addOriginal(
 /** A link in a folder could name any file on the phone, so only plain files count. */
 function areStaged(file: StagedOriginal, deps: AddOriginalDeps): boolean {
   const paths = file.thumb === undefined ? [file.path] : [file.path, file.thumb];
-  return paths.every(
-    (path) =>
-      (isStagedOriginal(path, deps) || isSharedIn(path, deps)) && deps.fs.lstatSync(path).isFile(),
-  );
+  if (!paths.every((path) => isStagedOriginal(path, deps)) && !isSharedIn(file, deps)) return false;
+  return paths.every((path) => deps.fs.lstatSync(path).isFile());
 }
 
 async function inspectAndAdd(

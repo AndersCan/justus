@@ -8,21 +8,28 @@ final class SaveRulesTests: XCTestCase {
 
   func testTellsAPhotoFromAVideo() throws {
     let photos = files(
-      "justus-a.jpg", "justus-a.jpeg", "justus-a.png", "justus-a.gif", "justus-a.webp", "justus-a.heic")
-    XCTAssertEqual(try savedResourceTypes(photos), Array(repeating: .photo, count: 6))
-    XCTAssertEqual(try savedResourceTypes(files("justus-a.mp4", "justus-b.jpg")), [.video, .photo])
+      "justus-a.jpg", "justus-a.jpeg", "justus-a.png", "justus-a.gif", "justus-a.webp", "justus-a.heic",
+      "justus-a.avif", "justus-a.dng")
+    XCTAssertEqual(try filesForPhotos(photos), photos.map { FileForPhotos(url: $0, type: .photo) })
+    let both = try filesForPhotos(files("justus-a.mp4", "justus-b.jpg"))
+    XCTAssertEqual(both.map(\.type), [.video, .photo])
   }
 
-  func testRefusesTheWholeSaveForAFilePhotosDoesNotTake() {
-    XCTAssertThrowsError(try savedResourceTypes(files("justus-a.jpg", "justus-b.bin"))) { error in
-      XCTAssertEqual(error as? SaveFailure, .other("Photos does not take a .bin file"))
-      XCTAssertNil(SaveFailure.from(error).code)
+  func testLeavesOutAFilePhotosDoesNotTakeAndKeepsTheRest() throws {
+    let taken = try filesForPhotos(files("justus-a.bin", "justus-b.jpg", "justus-c.bin", "justus-d.mp4"))
+    XCTAssertEqual(taken.map(\.url.lastPathComponent), ["justus-b.jpg", "justus-d.mp4"])
+  }
+
+  func testFailsWhenPhotosTakesNoneOfTheFiles() {
+    XCTAssertThrowsError(try filesForPhotos(files("justus-a.bin", "justus-b.bin"))) { error in
+      XCTAssertEqual(SaveFailure.from(error), .wrongType)
     }
   }
 
   func testGivesTheCodesThePageKnows() {
     XCTAssertEqual(SaveFailure.notAllowed.code, "SAVE_NOT_ALLOWED")
     XCTAssertEqual(SaveFailure.noSpace.code, "SAVE_NO_SPACE")
+    XCTAssertEqual(SaveFailure.wrongType.code, "SAVE_WRONG_TYPE")
   }
 
   func testReadsNoLeaveFromPhotos() {

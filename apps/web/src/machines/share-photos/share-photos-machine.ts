@@ -24,7 +24,7 @@ export type SharePhotosPort = {
   copyOut(options: PickedPhoto & { folderId: string; batch: string }): Promise<string>;
   /** Opens the share sheet with the files. Rejects when it could not be shown. */
   openSheet(files: ShareFiles): Promise<void>;
-  /** Saves the files outside Justus and answers with how many. Rejects when it could not. */
+  /** Saves the files outside Justus and answers with how many: the phone can have no place for some. Rejects when it could not. */
   save(files: ShareFiles): Promise<number>;
   /** Stops what is still being written for the share, and deletes its files. */
   clear(batch: string): void;
@@ -70,6 +70,8 @@ export type ShareTally = {
   /** How many files the sheet got, or were saved. */
   sent: number;
   failures: Failure[];
+  /** Files that were ready, and that Photos has no place for. Absent when it took all. */
+  refused?: number;
   /** Why the sheet did not open, or nothing was saved. */
   lastError?: Failure;
 };
@@ -220,8 +222,8 @@ export const sharePhotosMachine = machine("sharePhotos", {
         m.state(preparingFiles)
           /**
            * One batch; each photo is written in turn; then the sheet opens once with the names, or they are
-           * saved, unless there are none. Left before that, or once saved, the files are deleted; a sheet
-           * still needs them.
+           * saved, unless there are none. Left before that, or once saved, the files are deleted. A sheet
+           * needs them from the moment it is asked to open, also when the person leaves the page meanwhile.
            */
           .effect({
             name: "preparingFiles",
@@ -245,6 +247,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
                 if (signal.aborted) return;
                 emit(written);
               }
+              if (aim === "share" && names.length > 0) isOver = true;
               const ended =
                 names.length === 0
                   ? filesSent.create({ sent: 0 })
@@ -252,6 +255,7 @@ export const sharePhotosMachine = machine("sharePhotos", {
                       (sent) => filesSent.create({ sent }),
                       (error: unknown) => filesSent.create({ sent: 0, error: failureOf(error) }),
                     );
+              if (aim === "share" && ended.payload.error !== undefined) port.clear(batch);
               if (signal.aborted) return;
               isOver = true;
               if (aim === "save") port.clear(batch);
@@ -295,12 +299,13 @@ export const sharePhotosMachine = machine("sharePhotos", {
           .on(filesSent, {
             to: [notSharing, pickingPhotos],
             handler: (e, { context }) => {
-              const { folderId, kind, photos, aim, failures, fromPicks } = context.get();
+              const { folderId, kind, photos, aim, names, failures, fromPicks } = context.get();
               const { sent, error } = e.payload;
               const pickAgain = sent === 0 && fromPicks;
               context.set(pickAgain ? { ...nothingShared, folderId, kind, photos } : nothingShared);
               const tally: ShareTally = { aim, sent, failures };
               if (error !== undefined) tally.lastError = error;
+              else if (sent < names.length) tally.refused = names.length - sent;
               return {
                 state: pickAgain ? pickingPhotos : notSharing,
                 emit: [photosShared.create(tally)],

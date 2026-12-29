@@ -8,6 +8,7 @@ import type { Files, Paths } from "../ports/files.ts";
 import { refuseThrown } from "../video/video-refusal.ts";
 import { FILE_KINDS } from "./add-original.ts";
 import type { AlbumOriginal } from "./originals.ts";
+import { endingOfOther } from "./other-ending.ts";
 import { readerOfFile } from "./read-bytes.ts";
 
 export interface OriginalOutOptions {
@@ -15,6 +16,8 @@ export interface OriginalOutOptions {
   folder: string;
   /** Whether the disk has room for this many bytes. */
   hasRoom(bytes: number): boolean;
+  /** Whether the person stopped the share. */
+  isCancelled(): boolean;
   /** Takes the photo off the list of cleared ones, or a clear would take it away again. False when it cannot. */
   takeOffList(): boolean;
   /** It was not on this phone, and now it is, whole and good. */
@@ -28,6 +31,8 @@ export interface OriginalOutOptions {
 
 export type OriginalOut =
   | { kind: "copied"; name: string }
+  /** It was deleted since it was listed. */
+  | { kind: "not-found" }
   | { kind: "no-room" }
   /** No phone or computer that has it can be reached, or it stopped arriving. */
   | { kind: "not-here" }
@@ -66,12 +71,15 @@ async function writeOut(photo: AlbumOriginal, options: OriginalOutOptions): Prom
     const said = await drive.heldByPeer?.(photo.path, { timeoutMs: HOLDER_ANSWER_MS });
     if (said === "no") return { kind: "not-here" };
   }
+  // The wait above can be long, and a photo of a stopped share stays cleared.
+  if (options.isCancelled()) return { kind: "failed", reason: "cancelled" };
   if (!options.takeOffList()) return { kind: "failed", reason: "being cleared" };
 
   // Not `download`: nothing stops that one, and a cancel destroys this stream.
   const range = { start: 0, end: Infinity, timeoutMs: COPY_STALL_MS };
   const read = await drive.readRange(photo.path, range);
   if (read.kind === "timedOut") return { kind: "not-here" };
+  if (read.kind === "missing") return { kind: "not-found" };
   if (read.kind !== "open") return { kind: "damaged" };
   if (read.size !== bytes) {
     read.stream.destroy();
@@ -115,12 +123,14 @@ async function findExtension(
   options: FindExtensionOptions,
 ): Promise<string | undefined> {
   const { facts, fs } = options;
-  const inspected = await inspectPhoto(readerOfFile(fs, { path }), { size: facts.bytes });
+  const read = readerOfFile(fs, { path });
+  const inspected = await inspectPhoto(read, { size: facts.bytes });
   if (!inspected.ok) {
     if (inspected.why === "unreadable") throw new Error("the photo could not be read");
     return undefined;
   }
   const { format } = inspected.facts;
   const isAsListed = facts.format === "other" || facts.format === format;
-  return isAsListed ? FILE_KINDS[format].ext : undefined;
+  if (!isAsListed) return undefined;
+  return format === "other" ? endingOfOther(read) : FILE_KINDS[format].ext;
 }

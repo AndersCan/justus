@@ -70,6 +70,11 @@ it("takes a photo shared from another app out of its share, as it was shared", a
   const folderId = await newAlbum(phone, "originals");
   const bytes = photoOf(1, 1);
   const staged = stage(phone, { bytes, folder: "shared-in/batch-1" });
+  const items = [{ file: "beach.heic", thumb: "beach-thumb.jpg" }];
+  phone.deps.fs.writeFileSync(
+    join(staged.path, "../batch.json"),
+    JSON.stringify({ version: 1, items }),
+  );
   const [error, added] = await phone.store.addOriginal({ ...staged, folderId });
   expect(error).toBeNull();
   expect(added?.photo.original).toMatchObject({ format: "jpeg", bytes: bytes.length });

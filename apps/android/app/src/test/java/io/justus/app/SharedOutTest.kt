@@ -53,6 +53,7 @@ class SharedOutTest {
 
     @Test fun `gives image for mixed images`() {
         assertEquals("image/*", sharedOutType(listOf("justus-a.jpg", "justus-b.png", "justus-c.heic")))
+        assertEquals("image/*", sharedOutType(listOf("justus-a.gif", "justus-b.avif", "justus-c.dng")))
     }
 
     @Test fun `gives mp4 for all mp4`() {

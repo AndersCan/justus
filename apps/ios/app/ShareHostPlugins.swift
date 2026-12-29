@@ -46,8 +46,8 @@ func registerShareHostPlugins(_ registry: HostPluginRegistry, cache: URL) {
         return
       }
       do {
-        try await saveToPhotos(files)
-        respond(.ok(["saved": files.count]))
+        let saved = try await saveToPhotos(files)
+        respond(.ok(["saved": saved]))
       } catch {
         let failure = SaveFailure.from(error)
         respond(.fail(code: failure.code ?? ErrorCodes.hostError, message: failure.message))

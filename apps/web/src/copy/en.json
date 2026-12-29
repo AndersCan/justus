@@ -6929,6 +6929,13 @@
     "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
+  "share_photos.preparing_one": {
+    "text": "Getting it ready…",
+    "status": "approved",
+    "where": "Photo viewer, while a photo or video is fetched to share or save; Album › ••• › Share or save photos, with one picked",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
   "share_photos.left_out": {
     "text": "{count} left out.",
     "status": "approved",
@@ -7038,6 +7045,13 @@
     "text": "The {count?file is:files are} damaged.",
     "status": "approved",
     "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.wrong_type": {
+    "text": "Photos can't hold that kind of file. Use Share instead.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, on an iPhone",
     "who": "Everyone, about photos they can share or save",
     "screen": ""
   },

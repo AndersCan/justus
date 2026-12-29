@@ -1,5 +1,10 @@
 import { goneSince, vanishedDrives, type Listing } from "./photos/deleted";
-import { compareGalleryOrder, deriveGallery, type DriveScan } from "./gallery-order";
+import {
+  compareGalleryOrder,
+  deriveGallery,
+  type DerivedPhoto,
+  type DriveScan,
+} from "./gallery-order";
 import {
   DRIVE_PATH_PHOTOS,
   DRIVE_PATH_REMOVED,
@@ -341,6 +346,7 @@ import {
 import { followAdmin, hasHandedOn, parseChains, parseSavedHandover } from "./albums/handover";
 import {
   clearSharedOut,
+  copyEntryOut,
   copyOwnPhotoOut,
   openShareFolder,
   type PhotoCopiedOut,
@@ -348,6 +354,7 @@ import {
 } from "./photos/copy-out.ts";
 import { saveShare } from "./photos/save-out.ts";
 import { createShareBatches, type ShareRun } from "./photos/share-batches.ts";
+import { createShareListing } from "./photos/share-listing.ts";
 import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-own-photo.ts";
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
@@ -8331,21 +8338,31 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return sizeOfFolder(fs, { folder }) + (isCacheInside ? 0 : sizeOfFolder(fs, { folder: cache }));
   }
 
+  interface ListShownOptions {
+    sources: GallerySource[];
+  }
+
+  /** What these drives of an Originals album show. */
+  async function listShown(rt: FolderRuntime, options: ListShownOptions): Promise<DerivedPhoto[]> {
+    const gallery = await listGallery(options.sources, {
+      removedFrom: rt.folderDrive,
+      memberName: (key) => nameOf(rt, key) ?? UNKNOWN_DEVICE,
+      log,
+      lastEntries: rt.lastEntries,
+    });
+    return showPhotos(gallery.photos, { kind: "originals" });
+  }
+
   async function originalsIn(folderId: string): Promise<AlbumOriginal[]> {
     const rt = runtimes.get(folderId);
     if (!rt) return [];
     const { role } = rt.record;
     const { folderDrive, selfDrive, memberDrives } = rt;
     const sources = galleryDrives({ role, folderDrive, selfDrive, memberDrives });
-    const gallery = await listGallery(sources, {
-      removedFrom: folderDrive,
-      memberName: (key) => nameOf(rt, key) ?? UNKNOWN_DEVICE,
-      log,
-      lastEntries: rt.lastEntries,
-    });
+    const shown = await listShown(rt, { sources });
     const driveByKey = new Map(sources.map((source) => [source.key, source.drive]));
     const selfKey = selfKeyOf(rt);
-    return showPhotos(gallery.photos, { kind: "originals" }).flatMap((photo) => {
+    return shown.flatMap((photo) => {
       const { driveKey, sha256, takenAt, addedAt } = photo;
       const isMine = driveKey === selfKey;
       const drive = driveByKey.get(driveKey);
@@ -8353,6 +8370,32 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!original || (!isMine && isBlockedIn(rt, { key: driveKey }))) return [];
       return [{ ...original, sha256, takenAt, addedAt, isMine }];
     });
+  }
+
+  /** The drives whose photos may leave the album. Who was removed keeps the own ones only. */
+  function drivesToShare(rt: FolderRuntime): GallerySource[] {
+    const { folderDrive, selfDrive, memberDrives, record } = rt;
+    if (record.notice?.kind === "removed") return [{ key: selfKeyOf(rt), drive: selfDrive }];
+    return galleryDrives({ role: record.role, folderDrive, selfDrive, memberDrives });
+  }
+
+  const shareListing = createShareListing<DerivedPhoto[]>({
+    async list(folderId) {
+      const rt = runtimes.get(folderId);
+      return rt ? listShown(rt, { sources: drivesToShare(rt) }) : [];
+    },
+    now: Date.now,
+  });
+
+  /** The Admin deleted it, as far as this phone knows. It asks nobody, as this is read for every photo of a share. */
+  async function isDeletedByAdmin(rt: FolderRuntime, photo: DerivedPhoto): Promise<boolean> {
+    const { driveKey, id } = photo;
+    const read = { timeoutMs: SCAN_TIMEOUT_MS, wait: false } as const;
+    const text = await rt.folderDrive
+      .readSmall(DRIVE_PATH_REMOVED, MAX_REMOVED_BYTES, read)
+      .catch(() => undefined);
+    const removed = parseRemoved(text ?? lastRemoved.get(rt.folderDrive.key) ?? null);
+    return removed[`${driveKey}:${id}`] !== undefined;
   }
 
   interface CopyOutOfOptions {
@@ -8379,10 +8422,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       fs,
       path,
     };
-    const own = { ...target, from: rt.selfDrive, id };
-    if (!isOriginals) return isMine ? copyOwnPhotoOut(own) : { kind: "not-found" };
-    // Who was removed is not in the album any more, and keeps the own photos only.
-    if (!isMine && rt.record.notice?.kind === "removed") return { kind: "not-found" };
+    if (!isOriginals) {
+      return isMine
+        ? copyOwnPhotoOut({ ...target, from: rt.selfDrive, id })
+        : { kind: "not-found" };
+    }
     let folder: string;
     // Before the first wait, as in `copyOwnPhotoOut`.
     try {
@@ -8390,21 +8434,37 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     } catch (thrown: unknown) {
       return refusedCopy(thrown);
     }
-    if (isMine) {
-      const video = await copyOwnPhotoOut({ ...own, isVideoOnly: true });
-      if (video.kind !== "not-found") return video;
-    }
-    const listed = await originalsIn(folderId);
-    const photo = listed.find((each) => each.id === id && each.drive.key === memberKey);
-    if (!photo) return { kind: "not-found" };
+    const shown = await shareListing.of(batch, { folderId });
+    const photo = shown.find((each) => each.id === id && each.driveKey === memberKey);
+    // The list can be of minutes ago. What its adder deleted since is missing when it is read.
+    if (!photo || (await isDeletedByAdmin(rt, photo))) return { kind: "not-found" };
+    const drive = drivesToShare(rt).find(({ key }) => key === memberKey)?.drive;
+    const isShutOut = rt.locked || (!isMine && isBlockedIn(rt, { key: memberKey }));
+    if (!drive || isShutOut) return { kind: "not-found" };
     if (run.isCancelled()) return { kind: "failed", reason: "cancelled" };
-    return copyOriginalOut(photo, {
-      ...target,
-      folder,
-      takeOffList: () => holding.takeOffList(refOf(photo)),
-      onFetched: () => void noteHeld(rt, id).catch(answerErr("share.noteHeld")),
-      digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
-    });
+    const { ext, size, hasThumb: thumb, takenAt, addedAt } = photo;
+    if (photo.video !== undefined) {
+      if (!isMine) return { kind: "not-found" };
+      const entry = {
+        path: `${DRIVE_PATH_PHOTOS}/${id}${ext}`,
+        size,
+        metadata: { thumb, takenAt, addedAt },
+      };
+      return copyEntryOut(entry, { ...target, folder, from: drive });
+    }
+    const original = originalOf(rt, photo, drive);
+    if (!original) return { kind: "not-found" };
+    return copyOriginalOut(
+      { ...original, takenAt, addedAt, isMine },
+      {
+        ...target,
+        folder,
+        isCancelled: run.isCancelled,
+        takeOffList: () => holding.takeOffList(refOf(original)),
+        onFetched: () => void noteHeld(rt, id).catch(answerErr("share.noteHeld")),
+        digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
+      },
+    );
   }
 
   /** Adds a staged file as it is. A refused file stays staged, so Retry can use it. */
@@ -16611,7 +16671,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
     },
 
-    cancelCopyOut: (batch) => Promise.resolve(shareBatches.cancel(batch)),
+    cancelCopyOut(batch) {
+      shareListing.drop(batch);
+      return Promise.resolve(shareBatches.cancel(batch));
+    },
 
     async saveOut({ batch, names }) {
       await readyPromise;
@@ -16633,6 +16696,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log("photo.savedOut", { outcome: saved.kind });
       switch (saved.kind) {
         case "saved":
+          shareListing.drop(batch);
           return ok({ saved: saved.saved, folder: saved.folder });
         case "cancelled":
           return err(PhotoError.REQUEST_CANCELLED, "The share is cancelled");

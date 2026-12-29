@@ -31,6 +31,8 @@ internal fun saveKind(name: String): SaveKind = when (name.substringAfterLast('.
     "gif" -> SaveKind(SavePlace.PICTURES, "image/gif")
     "webp" -> SaveKind(SavePlace.PICTURES, "image/webp")
     "heic" -> SaveKind(SavePlace.PICTURES, "image/heic")
+    "avif" -> SaveKind(SavePlace.PICTURES, "image/avif")
+    "dng" -> SaveKind(SavePlace.PICTURES, "image/x-adobe-dng")
     "mp4" -> SaveKind(SavePlace.MOVIES, "video/mp4")
     else -> SaveKind(SavePlace.DOWNLOADS, "application/octet-stream")
 }

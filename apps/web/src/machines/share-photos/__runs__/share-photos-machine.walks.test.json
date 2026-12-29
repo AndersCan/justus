@@ -209,6 +209,38 @@
       ]
     },
     {
+      "name": "Maya leaves the page while the share sheet opens, and the sheet keeps its files",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Maya picks past the limit: the extra photo is ignored, and she can take one back to make room",
       "end": "notSharing",
       "steps": [
@@ -3916,6 +3948,64 @@
       ]
     },
     {
+      "name": "Photos has no place for one of the files Ben saves, and he is told how many",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "START_PICKING",
+          "payload": {
+            "folderId": "trip",
+            "kind": "originals"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "lake",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "TOGGLE_PHOTO",
+          "payload": {
+            "id": "fire",
+            "memberKey": "maya"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHARE_PICKED",
+          "payload": {
+            "aim": "save"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-fire.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 1
+          }
+        }
+      ]
+    },
+    {
       "name": "The original Ben saves has to come from another phone: that shows after half a second, and Ben cancels it",
       "end": "notSharing",
       "steps": [
@@ -3991,6 +4081,76 @@
             "error": {
               "code": "SAVE_NOT_ALLOWED",
               "message": "denied"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "The share sheet does not open and Maya leaves the page: its files are deleted",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "CANCEL",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The share sheet does not open and Maya stays: its files are deleted",
+      "end": "notSharing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SHARE_NOW",
+          "payload": {
+            "folderId": "hytta",
+            "photos": [
+              {
+                "id": "lake",
+                "memberKey": "maya"
+              }
+            ],
+            "aim": "share"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILE_READY",
+          "payload": {
+            "name": "justus-lake.jpg"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "FILES_SENT",
+          "payload": {
+            "sent": 0,
+            "error": {
+              "code": "",
+              "message": "sheet unavailable"
             }
           }
         }

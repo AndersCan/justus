@@ -1,7 +1,7 @@
 import { MAX_PICK } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import {
   LONG_AFTER_MS,
   type PickedPhoto,
@@ -143,6 +143,49 @@ test("The share sheet refuses to open, and Maya is told the reason and that noth
   actor.send(shareOne);
   await actor.settled();
   expect(said).toEqual([{ aim: "share", sent: 0, failures: [], lastError: noSheet }]);
+});
+
+test("Maya leaves the page while the share sheet opens, and the sheet keeps its files", async () => {
+  const sheet = hold();
+  const { actor, sheets, cleared, said } = setup({
+    openSheet: () => sheet.promise.then(() => undefined),
+  });
+  actor.send(shareOne);
+  await vi.waitFor(() => expect(sheets).toHaveLength(1));
+  actor.send({ type: "CANCEL" });
+  sheet.resolve("open");
+  await actor.settled();
+  expect({ state: actor.state.name, cleared, said }).toEqual({
+    state: "notSharing",
+    cleared: [],
+    said: [],
+  });
+});
+
+test.each(["stays", "leaves the page"])(
+  "The share sheet does not open and Maya %s: its files are deleted",
+  async (what) => {
+    const sheet = hold();
+    const { actor, sheets, cleared } = setup({
+      openSheet: () => sheet.promise.then(() => undefined),
+    });
+    actor.send(shareOne);
+    await vi.waitFor(() => expect(sheets).toHaveLength(1));
+    if (what === "leaves the page") actor.send({ type: "CANCEL" });
+    sheet.reject(new Error("sheet unavailable"));
+    await vi.waitFor(() => expect(cleared).toEqual(["batch-1"]));
+    await actor.settled();
+    expect(actor.state.name).toBe("notSharing");
+  },
+);
+
+test("Photos has no place for one of the files Ben saves, and he is told how many", async () => {
+  const { actor, said } = setup({ save: () => Promise.resolve(1) });
+  actor.send({ type: "START_PICKING", payload: trip });
+  for (const payload of mayas("lake", "fire")) actor.send({ type: "TOGGLE_PHOTO", payload });
+  actor.send(save);
+  await actor.settled();
+  expect(said).toEqual([{ aim: "save", sent: 1, failures: [], refused: 1 }]);
 });
 
 test("Maya's picked photos reach no share sheet, so they are still picked and she tries again", async () => {

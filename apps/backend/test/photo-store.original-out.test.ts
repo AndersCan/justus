@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { gridPicture, photoOf } from "./originals-files.ts";
+import { fileOfBrands, gifFile, tiffFile } from "./other-photos.ts";
 import { heic, photoItem } from "../../../packages/core/src/photos/inspect/testing-heic.ts";
 import { png } from "../../../packages/core/src/photos/inspect/testing-photo.ts";
 import { type FakeStoreDeps, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
@@ -11,7 +12,7 @@ import { albumKeyIn } from "./p2p-scenarios.ts";
 import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore } from "../src/photo-store.ts";
 import { createPhotosPlugin } from "../src/photos-plugin.ts";
-import type { RangeStream } from "../src/ports/drive-store.ts";
+import type { ListOptions, RangeStream } from "../src/ports/drive-store.ts";
 
 const MB = 1024 * 1024;
 const SPARE = 64 * MB;
@@ -166,6 +167,10 @@ it.each([
   { what: "a JPEG", bytes: JPEG, format: "jpeg", ending: "jpg" },
   { what: "a HEIC", bytes: HEIC, format: "heic", ending: "heic" },
   { what: "a format nobody knows", bytes: UNKNOWN, format: "other", ending: "bin" },
+  { what: "a GIF", bytes: gifFile(), format: "other", ending: "gif" },
+  { what: "an AVIF", bytes: fileOfBrands({ main: "avif" }), format: "other", ending: "avif" },
+  { what: "a DNG", bytes: tiffFile({ tags: [50_706] }), format: "other", ending: "dng" },
+  { what: "another raw photo", bytes: tiffFile({ tags: [256] }), format: "other", ending: "bin" },
   { what: "a format an older version did not know", bytes: HEIC, format: "other", ending: "heic" },
 ])("gives $what of somebody else to who can only look, as .$ending", async (row) => {
   const all = await scene({ role: "reader" });
@@ -297,6 +302,72 @@ it("finds no photo that was deleted, by its owner or by the Admin", async () => 
     const [error] = await copyOut(all.ben, each);
     expect(error?.code).toBe(PhotoError.NOT_FOUND);
   }
+});
+
+/** Counts how often a phone lists the photos of these drives from now on. */
+async function countListings({ driveOn, ben }: Scene, keys: string[]) {
+  const listings: string[] = [];
+  for (const key of keys) {
+    const drive = await driveOn(ben, key);
+    const list = drive.list.bind(drive);
+    vi.spyOn(drive, "list").mockImplementation((dir: string, options?: ListOptions) => {
+      if (dir === "/photos") listings.push(key);
+      return list(dir, options);
+    });
+  }
+  return listings;
+}
+
+it("lists the album once for a share of fifty photos, and again for the next share", async () => {
+  const all = await scene();
+  const photos = [];
+  for (let index = 0; index < 50; index += 1) {
+    photos.push(await put(all, { id: `p${index}`, by: index % 2 ? "ada" : "ben" }));
+  }
+  const listings = await countListings(all, [all.ada.key, all.ben.key]);
+  for (const photo of photos) expect((await copyOut(all.ben, photo))[0]).toBeNull();
+  expect(filesOf(all.ben)).toHaveLength(50);
+  expect(listings.toSorted()).toEqual([all.ada.key, all.ben.key].toSorted());
+  expect((await copyOut(all.ben, { ...photos[0], id: "p0", batch: "two" }))[0]).toBeNull();
+  expect(listings).toHaveLength(4);
+});
+
+it.each(["its owner", "the Admin"])(
+  "gives no photo that %s deleted after another photo of the share",
+  async (who) => {
+    const all = await scene();
+    const first = await put(all);
+    const by = who === "the Admin" ? "ben" : "ada";
+    const second = await put(all, { by, id: "lake", metadata: { thumb: true } });
+    expect((await copyOut(all.ben, first))[0]).toBeNull();
+    expect((await all.ada.store.remove(second.id))[0]).toBeNull();
+    const [error] = await copyOut(all.ben, second);
+    expect(error?.code).toBe(PhotoError.NOT_FOUND);
+    expect(filesOf(all.ben)).toHaveLength(1);
+  },
+);
+
+it("gives no photo that somebody who is not the Admin deleted after another one of the share", async () => {
+  const all = await scene();
+  const [first, second] = [await put(all), await put(all, { by: "ben", id: "lake" })];
+  expect((await copyOut(all.ada, first))[0]).toBeNull();
+  expect((await all.ben.store.remove(second.id))[0]).toBeNull();
+  const [error] = await copyOut(all.ada, second);
+  expect(error?.code).toBe(PhotoError.NOT_FOUND);
+});
+
+it("gives no photo of somebody who was blocked after another photo of the share", async () => {
+  const blocked = new Set<string>();
+  const all = await scene({ ada: { isBlocked: (identity) => blocked.has(identity) } });
+  const own = await put(all);
+  const [first, second] = [
+    await put(all, { by: "ben" }),
+    await put(all, { by: "ben", id: "lake" }),
+  ];
+  expect((await copyOut(all.ada, first))[0]).toBeNull();
+  blocked.add((all.ben.store.debugState() as { identityDrive: string }).identityDrive);
+  expect((await copyOut(all.ada, second))[0]?.code).toBe(PhotoError.NOT_FOUND);
+  expect((await copyOut(all.ada, own))[0]).toBeNull();
 });
 
 it("gives an own video of the album, and no other", async () => {

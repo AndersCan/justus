@@ -10,6 +10,8 @@ export type SendFilesArgs = { batch: string; names: string[] };
 export const SAVE_NOT_ALLOWED = "SAVE_NOT_ALLOWED";
 /** The code of a failed `share.save_files` when the phone is full. */
 export const SAVE_NO_SPACE = "SAVE_NO_SPACE";
+/** The code of a failed `share.save_files` when the iPhone's Photos takes none of the files. */
+export const SAVE_WRONG_TYPE = "SAVE_WRONG_TYPE";
 
 /** Copying and storing up to 200 files. */
 const SAVE_FILES_TIMEOUT_MS = 30 * 60_000;
@@ -45,7 +47,8 @@ export const shareSpecs = {
     pluginId: "justus.share",
     name: "share.save_files",
     // Adds the files to the phone's Photos, byte for byte. All of them or none: a failed save leaves nothing behind.
-    // A type Photos does not take goes to Downloads (Android) or fails (iPhone).
+    // A file of a type Photos does not take goes to Downloads (Android) or is left out (iPhone): `saved` is then lower
+    // than the number of names. When all are of such a type the iPhone fails, before it asks for access.
     args: {} as SendFilesArgs,
     result: {} as { saved: number },
   },

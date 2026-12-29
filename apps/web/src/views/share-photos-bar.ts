@@ -1,7 +1,13 @@
 /** Picking photos to share or save: the bar under the album, the mark on a picked tile, and what is said when it ends. */
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
-import { type FolderSummary, type Photo, SAVE_NO_SPACE, SAVE_NOT_ALLOWED } from "@justus/core";
+import {
+  type FolderSummary,
+  type Photo,
+  SAVE_NO_SPACE,
+  SAVE_NOT_ALLOWED,
+  SAVE_WRONG_TYPE,
+} from "@justus/core";
 import { copy, t } from "../copy/copy";
 import { aimsFor, canPick, pickOf, sharePhotos } from "../machines/share-photos/share-photos";
 import {
@@ -27,7 +33,9 @@ export interface SharingNow {
   tried: number;
 }
 
+/** A count says nothing about one photo or video. */
 function preparingText(sharing: SharingNow) {
+  if (sharing.photos.length === 1) return t("share_photos.preparing_one");
   return t("share_photos.preparing", { tried: sharing.tried, count: sharing.photos.length });
 }
 
@@ -53,7 +61,7 @@ function sendButton(aim: Aim, options: SendButtonOptions): TemplateResult {
  * The bar fixed to the bottom of the album page, above the tab bar and the phone's own edge:
  * - notSharing -> nothing
  * - pickingPhotos -> how many are picked, Cancel, and Save and Share where there is one (disabled at 0)
- * - preparingFiles -> how many of the picked are tried so far, and Cancel
+ * - preparingFiles -> how many of the picked are tried so far when there are more than one, and Cancel
  * The count is in a `role="status"` line.
  */
 export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
@@ -188,7 +196,7 @@ export function isPicked(
  * - not sharing from the photo's album -> nothing
  * - a photo that may not leave the album -> the tile is dimmed
  * - picked -> a filled check in the corner; {@link isPicked} tells a screen reader
- * - not picked -> an empty ring in the corner
+ * - not picked -> an empty ring in the corner, dark inside so it shows on a bright photo too
  */
 export function pickMark(
   photo: Photo,
@@ -218,7 +226,7 @@ export function pickMark(
     ></span>`;
   }
   return html`<span
-    class="pointer-events-none absolute right-1.5 top-1.5 h-6 w-6 rounded-full border-2 border-on-fill"
+    class="pointer-events-none absolute right-1.5 top-1.5 h-6 w-6 rounded-full border-2 border-on-fill bg-black/40"
     data-pick-mark="ring"
   ></span>`;
 }
@@ -252,7 +260,15 @@ function leftOutTexts(failures: readonly Failure[]): string[] {
 
 function lastErrorText(code: string): string | undefined {
   if (code === SAVE_NOT_ALLOWED) return copy("share_photos.not_allowed");
-  return code === SAVE_NO_SPACE ? copy("share_photos.no_space") : undefined;
+  if (code === SAVE_WRONG_TYPE) return copy("share_photos.wrong_type");
+  // A phone and a computer each have a code of their own for it.
+  return [SAVE_NO_SPACE, PHONE_FULL].includes(code) ? copy("share_photos.no_space") : undefined;
+}
+
+/** Files that Photos has no place for. */
+function refusedTexts(count: number): string[] {
+  if (count === 0) return [];
+  return [copy("share_photos.left_out", { count }), copy("share_photos.wrong_type")];
 }
 
 /** Why nothing was shared or saved. More than one reason: how many each. */
@@ -283,14 +299,17 @@ function savedText(count: number): string {
 /**
  * Says how it ended, in one toast:
  * - shared, and none left out -> nothing: the sheet itself is the answer
- * - some shared or saved -> how many were saved, then how many were left out and why
+ * - some shared or saved -> how many were saved, then how many were left out and why, those Photos cannot hold too
  * - none -> that, and why, or to try again
  * Anything left out brings {@link copyDetailsAction}, on `lastError`, else on the first failure.
  */
 export function sayHowSharingEnded(tally: ShareTally): void {
-  const { aim, sent, failures, lastError } = tally;
+  const { aim, sent, failures, refused = 0, lastError } = tally;
   const saved = aim === "save" && sent > 0 ? [savedText(sent)] : [];
-  const lines = sent > 0 ? [...saved, ...leftOutTexts(failures)] : [nothingSentText(tally)];
+  const lines =
+    sent > 0
+      ? [...saved, ...leftOutTexts(failures), ...refusedTexts(refused)]
+      : [nothingSentText(tally)];
   if (lines.length === 0) return;
   const raw = lastError ?? failures[0];
   toast(lines.join(" "), raw === undefined ? {} : { action: copyDetailsAction(raw.message) });
