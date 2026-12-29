@@ -19,8 +19,6 @@ import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
 import { VirtualClock } from "@mantaq/core";
 import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.ts";
-import { membershipMachine } from "../../src/membership/membership-machine.ts";
-import { Either } from "@mantaq/utils";
 
 declare const Bare: {
   argv: string[];
@@ -260,32 +258,6 @@ for (const c of wiredCases) {
 await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_000))]).catch(
   () => {},
 );
-{
-  const started = Date.now();
-  try {
-    const actor = membershipMachine.create({
-      port: {
-        makeCollaborator: () => Promise.resolve(Either.right()),
-        markLeft: () => Promise.resolve(Either.right()),
-      },
-    });
-    const states: string[] = [];
-    actor.send({ type: "makeCollaborator" });
-    await actor.settled();
-    states.push(String(actor.state.name));
-    actor.send({ type: "leftNoteRead", payload: { leftAt: 2 } });
-    await actor.settled();
-    states.push(String(actor.state.name));
-    const got = states.join(",");
-    if (got !== "collaboratorInAlbum,leftAlbum") throw new Error(`unexpected states ${got}`);
-    console.log(`ok   membership-machine: make Collaborator, leave (${Date.now() - started}ms)`);
-  } catch (e) {
-    failed++;
-    console.log(
-      `FAIL membership-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-    );
-  }
-}
 {
   const started = Date.now();
   try {

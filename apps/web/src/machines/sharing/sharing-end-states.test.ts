@@ -28,9 +28,6 @@ function ends(states: { id: string; final?: boolean }[]) {
 const joinStates = ends(
   await statesOf("joinRequest", "apps/web/src/machines/sharing/join-request-machine.ts"),
 );
-const membershipStates = ends(
-  await statesOf("membership", "apps/backend/src/membership/membership-machine.ts"),
-);
 
 const nothing = () => {};
 const actions = {
@@ -111,7 +108,7 @@ const rows = [
     ),
   ),
   // The Admin reads who left on the album (views/notices.ts whoLeftText).
-  ...membershipStates.map((s) => row(`membership.${s}`, () => [whoLeftText("Ben")])),
+  row("whoLeft", () => [whoLeftText("Ben")]),
   row("albumNotice.removed", () => [albumNoticeText({ kind: "removed" }, "Holiday") ?? ""]),
 ];
 

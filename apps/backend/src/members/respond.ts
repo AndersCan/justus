@@ -15,9 +15,8 @@ import {
   dropRemovedPerson,
   readRemovedPeople,
 } from "../albums/removed-people.ts";
-import type { RegistryFile } from "../membership/records.ts";
+import type { RegistryFile, Role } from "../membership/records.ts";
 import { replyTo } from "../membership/invites.ts";
-import type { Role } from "../membership/membership-machine.ts";
 import type { Seat } from "../albums/person-in-album-machine.ts";
 
 /** What answering needs beyond the writes; photo-store fills it per album. */

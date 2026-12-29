@@ -4,8 +4,7 @@
  * gets the album's drives. Events are what this phone did, read or heard.
  */
 import { Actor, event, machine, state } from "@mantaq/core";
-import type { Role } from "../membership/membership-machine";
-import { isHexKey } from "../membership/records";
+import { isHexKey, type Role } from "../membership/records";
 
 const STANDINGS = ["unknown", "lettingIn", "inAlbum", "removing", "removed", "left"] as const;
 export type StandingName = (typeof STANDINGS)[number];
