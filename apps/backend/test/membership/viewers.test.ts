@@ -193,16 +193,22 @@ describe("removeViewer", () => {
 });
 
 describe("seatViewer addedAt", () => {
-  const ask = () =>
+  const ask = (addedAt?: number) =>
     seatViewer(fakeDrive().drive, {
       viewers: empty,
       registry: { version: 1, members: {} },
       requesterKey: KEY,
       requests: [],
       color: 1,
+      addedAt,
     });
 
-  it("stamps the time now", async () => {
+  it("keeps the addedAt it is given", async () => {
+    const [, seated] = await ask(77);
+    expect(seated?.viewer.addedAt).toBe(77);
+  });
+
+  it("stamps the time now without one", async () => {
     const before = Date.now();
     const [, seated] = await ask();
     expect(seated!.viewer.addedAt).toBeGreaterThanOrEqual(before);

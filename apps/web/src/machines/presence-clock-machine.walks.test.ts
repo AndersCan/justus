@@ -31,7 +31,7 @@ test("Anna comes back to the app with nobody reachable yet: connecting again fir
   const clock = VirtualClock();
   const actor = make.create({ clock });
   actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: "Nils" }));
-  clock.advance(REACH_HINT_AFTER_MS);
+  clock.advance(PRESENCE_TICK_MS);
   actor.send(appShown.create());
   expect(reachHintOf(actor.snapshot().context)).toBeNull();
   clock.advance(REACH_HINT_AFTER_MS);

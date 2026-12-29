@@ -38,7 +38,6 @@ import { storedDrivesUnder } from "./stored-drives";
 import { keepUsedCoresOpen } from "./used-cores";
 import {
   type Need,
-  allOf,
   createReadableVersions,
   entryOf,
   lastBlock,
@@ -1127,36 +1126,27 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       stream.on("close", uses.enter(path));
       return stream;
     },
-    /** Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). */
+    /**
+     * Hyperdrive emits no "update": its index core emits "append" (and "truncate" when a writer forks). An
+     * `openAt` copy never grows, but parts of it can still come.
+     */
     onChange(cb) {
-      if (readOnly) return () => {};
+      const { core } = live;
       const onPeer = () => {
-        if (behind.size > 0 && raw.core.contiguousLength < raw.core.length) cb();
+        if (behind.size > 0 && core.contiguousLength < (readOnly ? raw.version : core.length)) cb();
       };
-      raw.core.on("append", cb);
-      raw.core.on("truncate", cb);
-      raw.core.on("peer-add", onPeer);
+      const growth = readOnly ? [] : ["append", "truncate"];
+      for (const event of growth) core.on(event, cb);
+      core.on("peer-add", onPeer);
       lateListeners.add(cb);
       return () => {
-        raw.core.removeListener("append", cb);
-        raw.core.removeListener("truncate", cb);
-        raw.core.removeListener("peer-add", onPeer);
+        for (const event of growth) core.removeListener(event, cb);
+        core.removeListener("peer-add", onPeer);
         lateListeners.delete(cb);
       };
     },
     version() {
       return raw.version;
-    },
-    async wholeVersion(dir, files) {
-      if (readOnly || raw.core.writable) return raw.version;
-      const from: number = raw.core.length;
-      const folder = wholeFolder(raw, dir);
-      const lists = files.map((path) => smallFile(raw, { path, maxBytes: Infinity }));
-      for (const need of [allOf([folder, ...lists]), folder]) {
-        const version = await versions.find({ need, waitMs: 0, from });
-        if (version !== undefined) return version;
-      }
-      return from > 1 ? from : undefined;
     },
     async writtenAt(path) {
       const node: any = await withinOrThrow(raw.entry(path, { wait: false }), {

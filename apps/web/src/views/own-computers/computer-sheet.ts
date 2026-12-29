@@ -1,6 +1,7 @@
 import type { ComputerProgress, OwnComputer } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
 import { copy, t } from "../../copy/copy";
 import {
   ownComputers,
@@ -13,6 +14,7 @@ import { foldersActor } from "../../machines/folders-machine";
 import { computerSwitch } from "../computer-switch";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
+import { showSaveOnceChanged } from "../save-name-button";
 import { closeButton, sheet } from "../titled-sheet";
 
 const modal = modalDialog();
@@ -94,8 +96,16 @@ function computerBody(computer: OwnComputer): TemplateResult {
           maxlength="40"
           autocomplete="off"
           .value=${name}
+          @input=${(event: Event) => showSaveOnceChanged(event.target as Element, name)}
         />
-        <button class="ui-btn-primary" type="submit">${t("friend_sheet.save")}</button>
+        <button
+          class="ui-btn-primary hidden"
+          type="submit"
+          data-save-name
+          ${ref((button) => showSaveOnceChanged(button, name))}
+        >
+          ${t("friend_sheet.save")}
+        </button>
       </div>
     </form>
     ${requestsPart(computer)}
@@ -116,6 +126,6 @@ export function computerSheet(): TemplateResult {
     if (path[0] !== "showingComputer") return nothing;
     const computer = computerIn(context, payload as { identity: string });
     if (computer === undefined) return nothing;
-    return sheet(computer.name, { modal, body: computerBody(computer) });
+    return sheet(computer.name, { modal, body: computerBody(computer), startsOnTitle: true });
   })}`;
 }

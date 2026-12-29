@@ -6,7 +6,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { clearDeletedAlbum, writeDeleteNote } from "../src/albums/lifecycle.ts";
 import { freezableDrive } from "../src/new-phone/frozen-drive.ts";
-import type { Drive } from "../src/ports/drive-store.ts";
+import type { Drive, ListOptions } from "../src/ports/drive-store.ts";
 
 const undo: (() => unknown)[] = [];
 afterEach(async () => {
@@ -33,9 +33,9 @@ function connect(one: any, other: any): () => void {
   return disconnect;
 }
 
-async function pathsIn(drive: Drive, dir: string): Promise<string[]> {
+async function pathsIn(drive: Drive, dir: string, options?: ListOptions): Promise<string[]> {
   const paths: string[] = [];
-  for await (const { path } of drive.list(dir)) paths.push(path);
+  for await (const { path } of drive.list(dir, options)) paths.push(path);
   return paths;
 }
 
@@ -44,6 +44,32 @@ const MEMBERS = JSON.stringify({
   version: 1,
   members: { ["ab".repeat(32)]: { key: "ab".repeat(32), name: "Ben", addedAt: 1 } },
 });
+
+function freezable(store: HyperDriveStore, live: Drive) {
+  const state: { frozenAt?: number; isAgreed: boolean } = { isAgreed: false };
+  const { drive, mayHaveChanged, close } = freezableDrive(live, {
+    frozenAt: () => state.frozenAt,
+    save: (version) => (state.frozenAt = version),
+    isAgreed: () => state.isAgreed,
+    async openAt(version) {
+      const [failed, copy] = await store.openAt(live.key, version, { timeoutMs: 5_000 });
+      if (failed) throw failed;
+      return copy;
+    },
+    release: (copy) => void store.release(copy),
+  });
+  undo.push(close);
+  return { drive, mayHaveChanged, state };
+}
+
+/** Resolves as soon as the drive knows of a newer version, before the rest of it comes. */
+function hearsOfNewer(live: Drive): Promise<void> {
+  const before = live.version();
+  return new Promise((done) => {
+    const look = () => (live.version() === before ? setImmediate(look) : done());
+    look();
+  });
+}
 
 /** Ben's copy of the album's drive, with what the lost phone had written until now. */
 async function bensCopy() {
@@ -57,20 +83,7 @@ async function bensCopy() {
   await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
   expect(await live.download(PHOTO, { timeoutMs: 5_000 })).toBe("here");
   expect(await live.readSmall("/members.json", 100_000, { timeoutMs: 2_000 })).toBe(MEMBERS);
-  const state: { frozenAt?: number; isAgreed: boolean } = { isAgreed: false };
-  const { drive, mayHaveChanged, close } = freezableDrive(live, {
-    frozenAt: () => state.frozenAt,
-    save: (version) => (state.frozenAt = version),
-    isAgreed: () => state.isAgreed,
-    async openAt(version) {
-      const [failed, copy] = await ben.openAt(own.key, version, { timeoutMs: 5_000 });
-      if (failed) throw failed;
-      return copy;
-    },
-    release: (copy) => void ben.release(copy),
-  });
-  undo.push(close);
-  return { own, live, drive, mayHaveChanged, state, disconnect };
+  return { lostPhone, ben, own, live, disconnect, ...freezable(ben, live) };
 }
 
 it("keeps the lists and the photos from before the delete, shows late ones after a yes, and lets go after a no", async () => {
@@ -111,36 +124,97 @@ it("keeps the lists and the photos from before the delete, shows late ones after
   expect((await pathsIn(drive, "/")).toSorted()).toEqual(["/deleted.json", late]);
 }, 40_000);
 
-it("keeps the newest version that is here, and not one it only heard of", async () => {
-  const { own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
-  const whole = live.version();
-  const heard = new Promise<void>((done) => {
-    const look = () => {
-      if (live.version() === whole) return setImmediate(look);
-      disconnect();
-      done();
-    };
-    look();
-  });
-  for (let i = 0; i < 40; i += 1) await own.put(`/x/${i}`, Buffer.from("later"));
-  await heard;
+it("reads what is here until the rest of the version it knew comes, and nothing written later", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
+  const readMembers = () => drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 });
+  const onlyHere = { wait: false, older: true } as const;
+  disconnect();
+  const others = Array.from({ length: 40 }, (_, at) => `/photos/q${at + 10}.jpg`);
+  for (const path of others) await own.put(path, Buffer.from(path));
+  const known = own.version();
+  const hearing = hearsOfNewer(live);
+  const leave = connect(lostPhone, ben);
+  await hearing;
   state.frozenAt = 0;
   mayHaveChanged();
-  expect(await drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 })).toBe(MEMBERS);
+  leave();
+  expect(state.frozenAt).toBe(known);
+  expect(await pathsIn(drive, "/photos", onlyHere)).toEqual([PHOTO]);
   expect(await pathsIn(drive, "/photos")).toEqual([PHOTO]);
-  expect(state.frozenAt).toBeLessThan(live.version());
+  expect(await readMembers()).toBe(MEMBERS);
+  // A yes does not wait for the rest either.
+  state.isAgreed = true;
+  expect(await pathsIn(drive, "/photos", onlyHere)).toEqual([PHOTO]);
+  state.isAgreed = false;
+
+  await own.put("/members.json", Buffer.from("{}"));
+  await own.del(PHOTO);
+  await own.put("/photos/later.jpg", Buffer.from("later"));
+  connect(lostPhone, ben);
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  expect(await pathsIn(drive, "/photos")).toEqual([PHOTO, ...others]);
+  expect(await readMembers()).toBe(MEMBERS);
+  expect(state.frozenAt).toBe(known);
 }, 40_000);
 
-it("keeps the newest version also when the lists in it never came", async () => {
-  const [lostPhone, ben] = [newStore(), newStore()];
-  const own = await lostPhone.openOwn("album");
-  await own.put("/members.json", Buffer.from(MEMBERS));
-  await own.put(PHOTO, Buffer.alloc(1_000, 7));
-  const disconnect = connect(lostPhone, ben);
-  const [error, live] = await ben.open(own.key, { timeoutMs: 5_000 });
-  if (error) throw error;
-  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
-  expect(await pathsIn(live, "/photos")).toEqual([PHOTO]);
+it("tells when the rest comes, also from a phone that knows nothing newer, and not of what the lost phone writes", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
   disconnect();
-  expect(await live.wholeVersion("/photos", ["/members.json"])).toBe(own.version());
+  await own.put("/members.json", Buffer.from("{}"));
+  const others = Array.from({ length: 40 }, (_, at) => `/photos/q${at + 10}.jpg`);
+  for (const path of others) await own.put(path, Buffer.from(path));
+  const mac = newStore();
+  const leaveMac = connect(lostPhone, mac);
+  const [error, macs] = await mac.open(own.key, { timeoutMs: 5_000 });
+  if (error) throw error;
+  await expect.poll(() => macs.version(), { timeout: 5_000 }).toBe(own.version());
+  await macs.fetchIndex({ timeoutMs: 10_000 });
+  expect(await macs.readSmall("/members.json", 100_000, { timeoutMs: 5_000 })).toBe("{}");
+  leaveMac();
+  const hearing = hearsOfNewer(live);
+  const leave = connect(lostPhone, ben);
+  await hearing;
+  leave();
+  state.frozenAt = 0;
+  mayHaveChanged();
+
+  // As the app does: it reads once, and again only when it is told.
+  const seen = { told: 0, members: "", photos: 0 };
+  async function look(): Promise<void> {
+    const members = await drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 });
+    const photos = await pathsIn(drive, "/photos");
+    Object.assign(seen, { members, photos: photos.length });
+  }
+  let looking = look();
+  await looking;
+  expect(seen).toEqual({ told: 0, members: MEMBERS, photos: 1 });
+  drive.onChange(() => {
+    seen.told += 1;
+    looking = looking.then(look);
+  });
+  connect(mac, ben);
+  await expect.poll(() => seen, { timeout: 20_000 }).toMatchObject({ members: "{}", photos: 41 });
+
+  await looking;
+  const { told } = seen;
+  connect(lostPhone, ben);
+  for (let i = 0; i < 5; i += 1) await own.put(`/photos/later${i}.jpg`, Buffer.from("later"));
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  expect(seen).toEqual({ told, members: "{}", photos: 41 });
+}, 60_000);
+
+it("reads the list as it was before when the bytes of the newest one never came", async () => {
+  const { lostPhone, ben, own, live, drive, mayHaveChanged, state, disconnect } = await bensCopy();
+  await own.put("/members.json", Buffer.from("{}"));
+  await own.put("/photos/p2.jpg", Buffer.from("p2"));
+  await expect.poll(() => live.version(), { timeout: 5_000 }).toBe(own.version());
+  await live.fetchIndex({ timeoutMs: 5_000 });
+  disconnect();
+  state.frozenAt = 0;
+  mayHaveChanged();
+  const read = () => drive.readSmall("/members.json", 100_000, { timeoutMs: 2_000 });
+  expect(await pathsIn(drive, "/photos", { wait: false })).toEqual([PHOTO, "/photos/p2.jpg"]);
+  expect(await read()).toBe(MEMBERS);
+  connect(lostPhone, ben);
+  await expect.poll(read, { timeout: 10_000 }).toBe("{}");
 }, 40_000);

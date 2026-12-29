@@ -625,19 +625,31 @@ export async function acceptJoinRequest(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
+    /** Keeps the time they were first let in, for another drive of the same person. */
+    addedAt?: number;
+    /** Keeps the name they joined with, for another drive of the same person. */
+    joinedAs?: string;
   },
 ): Promise<JoinResult<{ registry: RegistryFile; member: RegistryFile["members"][string] }>> {
-  const { registry, requesterKey, requests, savedName = "New member", color } = options;
+  const {
+    registry,
+    requesterKey,
+    requests,
+    savedName = "New member",
+    color,
+    addedAt,
+    joinedAs,
+  } = options;
   if (registry.members[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
   }
   const asked = requests.find((r) => r.requesterKey === requesterKey);
-  const name = asked?.requesterName ?? savedName;
+  const name = joinedAs ?? asked?.requesterName ?? savedName;
   const next: RegistryFile = {
     ...registry,
     members: {
       ...registry.members,
-      [requesterKey]: { key: requesterKey, name, addedAt: Date.now(), color },
+      [requesterKey]: { key: requesterKey, name, addedAt: addedAt ?? Date.now(), color },
     },
   };
   try {

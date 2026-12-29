@@ -4,12 +4,11 @@
  * counts, until its no. After its yes the photos it had not sent before come too. Decision in
  * docs/adr/0011-a-lost-phone.md, rule 10.
  */
-import { DRIVE_PATH_FOLDER, DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../membership/join";
 import { DRIVE_PATH_PHOTOS, DRIVE_PATH_THUMBS } from "../photos/gallery";
 import type { Drive } from "../ports/drive-store";
 
 export interface FreezePorts {
-  /** The version saved with the album, 0 when none is yet; undefined while the Admin's phone counts as theirs. */
+  /** The version saved with the album, 0 when nothing of the drive has come yet; undefined while the Admin's phone counts as theirs. */
   frozenAt(): number | undefined;
   save(version: number): void;
   /** Whether the lost phone itself said yes to the one that took its place. */
@@ -26,6 +25,9 @@ export interface FreezableDrive {
   mayHaveChanged(): void;
   close(): void;
 }
+
+/** How long a list waits for the part of the copy that a connected phone may have. */
+const INDEX_WAIT_MS = 5_000;
 
 const READS = [
   "readSmall",
@@ -52,52 +54,72 @@ async function pathsIn(entries: ReturnType<Drive["list"]>): Promise<Set<string>>
   return paths;
 }
 
-async function photosIn(drive: Drive): Promise<Set<string | undefined>> {
-  return new Set([...(await pathsIn(drive.list(DRIVE_PATH_PHOTOS)))].map(photoOf));
+/** Undefined while part of the list is not here: that part can name a photo too. */
+async function photosIn(drive: Drive): Promise<Set<string | undefined> | undefined> {
+  const paths = pathsIn(drive.list(DRIVE_PATH_PHOTOS, { wait: false }));
+  return paths.then(
+    (found) => new Set([...found].map(photoOf)),
+    () => undefined,
+  );
 }
 
 interface FrozenCopy {
   version: number;
   opening: Promise<Drive>;
   opened?: Drive;
+  /** Ends listening for the parts that still come. */
+  stop?: () => void;
   /** The photos in it, asked for once the lost phone said yes. */
-  listing?: Promise<Set<string | undefined>>;
+  listing?: ReturnType<typeof photosIn>;
   photos?: Set<string | undefined>;
 }
-
-/** Who is in the album and what it is called: the version kept has these, so the album still opens. */
-const LISTS = [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, DRIVE_PATH_FOLDER];
 
 export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive {
   const listeners = new Set<() => void>();
   let copy: FrozenCopy | undefined;
-  let looking: Promise<number | undefined> | undefined;
 
-  /** Undefined while no version of the drive is here: the first one that comes is the one kept. */
-  async function keptVersion(): Promise<number | undefined> {
-    const saved = ports.frozenAt();
-    if (saved !== 0) return saved;
-    // A newer version can be known here of which nobody sent the rest.
-    looking ??= live.wholeVersion(DRIVE_PATH_PHOTOS, LISTS).finally(() => {
-      looking = undefined;
-    });
-    const version = await looking;
-    if (version !== undefined && ports.frozenAt() === 0) ports.save(version);
+  /**
+   * The newest version this device knows of at the follow, also when part of it is still to come: that part comes
+   * later, and until then a read goes through an older one. Undefined while nothing of the drive has come.
+   */
+  function keptVersion(): number | undefined {
+    const version = live.version();
+    // Version 1 is an empty drive.
+    if (ports.frozenAt() === 0 && version > 1) ports.save(version);
     return ports.frozenAt() || undefined;
   }
 
+  function tell(): void {
+    for (const listener of listeners) listener();
+  }
+
+  function open(version: number): FrozenCopy {
+    async function opening(): Promise<Drive> {
+      const opened = await ports.openAt(version);
+      mine.stop = opened.onChange(tell);
+      return opened;
+    }
+    const mine: FrozenCopy = { version, opening: opening() };
+    return mine;
+  }
+
   function close(): void {
-    void copy?.opening.then(ports.release, () => undefined);
+    const old = copy;
     copy = undefined;
+    const release = (opened: Drive) => {
+      old?.stop?.();
+      ports.release(opened);
+    };
+    void old?.opening.then(release, () => undefined);
   }
 
   /** What reads go through. Throws when the copy does not open: never the live drive instead. */
   async function source(): Promise<Drive> {
-    const version = await keptVersion();
+    const version = keptVersion();
     if (version === undefined) return live;
     if (copy?.version !== version) {
       close();
-      copy = { version, opening: ports.openAt(version) };
+      copy = open(version);
     }
     const mine = copy;
     try {
@@ -108,8 +130,8 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     }
     if (ports.isAgreed()) {
       mine.listing ??= photosIn(mine.opened);
-      mine.listing.catch(() => (mine.listing = undefined));
       mine.photos = await mine.listing;
+      if (!mine.photos) mine.listing = undefined;
     }
     return mine.opened;
   }
@@ -122,7 +144,13 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
 
   async function* list(...asked: Parameters<Drive["list"]>): ReturnType<Drive["list"]> {
     const from = await source();
-    yield* from.list(...asked);
+    const [dir, options] = asked;
+    if (from === live || options?.wait === false) yield* from.list(...asked);
+    else {
+      // The rest of the copy can be on no phone that ever comes again: a list that waits for it would not end.
+      if (live.stats().peers > 0) await live.fetchIndex({ timeoutMs: INDEX_WAIT_MS });
+      yield* from.list(dir, { wait: false, older: true });
+    }
     if (from === live || !ports.isAgreed()) return;
     for await (const entry of live.list(...asked)) if (isLate(entry.path)) yield entry;
   }
@@ -147,11 +175,22 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
       return copy.opened.createReadStream(path);
     },
     /** Nothing goes from this device meanwhile. */
-    clearDeleted: async () => [null, { paths: await pathsIn(list("/", { wait: false })) }],
+    clearDeleted: () =>
+      pathsIn(list("/", { wait: false })).then(
+        (paths) => [null, { paths }],
+        (error: Error) => [error, null],
+      ),
   };
 
+  /** Until its yes nothing the lost phone writes is read, so it is no news either. */
+  function isSilent(): boolean {
+    return ports.frozenAt() !== undefined && copy?.opened !== undefined && !ports.isAgreed();
+  }
+
   function onChange(listener: () => void): () => void {
-    const off = live.onChange(listener);
+    const off = live.onChange(() => {
+      if (!isSilent()) listener();
+    });
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -168,10 +207,9 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     },
   });
   const state = () => (ports.frozenAt() === undefined ? "live" : `frozen ${ports.isAgreed()}`);
-  /** At once, before anything newer comes. */
-  const keep = () => void keptVersion().catch(() => undefined);
   let before = state();
-  keep();
+  // At once, before anything newer comes.
+  keptVersion();
 
   return {
     drive,
@@ -181,8 +219,8 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
       if (now === before) return;
       before = now;
       if (now === "live") close();
-      keep();
-      for (const listener of listeners) listener();
+      keptVersion();
+      tell();
     },
     close,
   };

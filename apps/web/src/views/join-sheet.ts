@@ -20,7 +20,7 @@ export type JoinSheetActions = {
 };
 
 export type JoinSheetLines = {
-  /** Under a stopped-link title when the caller knows this phone asked; omitted = no line. */
+  /** Under a stopped-link title when the Admin declined this phone before; omitted = no line. */
   asked?: unknown;
   /** The six words under the waiting text; omitted = no line. */
   checkCode?: unknown;
@@ -28,7 +28,7 @@ export type JoinSheetLines = {
   storeUrl?: string;
 };
 
-/** Reasons that can end an ask before its answer: the sheet says "Your request wasn't answered." when the caller knows this phone asked. */
+/** Reasons that can end an ask before its answer: the sheet says "Ada didn't accept." when the Admin declined an ask of this phone for the link before. */
 const ENDS_THE_ASK: readonly (LinkOffWhy | undefined)[] = ["turnedOff", "ended", "replaced"];
 
 const joinModal = modalDialog();
@@ -155,7 +155,7 @@ export function renderJoinSheet(
         <p class="mt-3 text-sm text-fg">${body}</p>
         <div class="mt-4 flex justify-end">
           <button
-            class="ui-btn-primary"
+            class="ui-btn-ghost"
             data-dismiss
             autofocus
             @click=${() => actions.closeStoppedLink()}
@@ -271,7 +271,7 @@ export function renderJoinSheet(
                 </p>
                 <p class="mt-1 text-muted">
                   ${copy("invite.link_names_help", {
-                    close: copy("invite.close"),
+                    close: copy("invite.ok"),
                     cancel: copy("invite.cancel_request"),
                   })}
                 </p>
@@ -294,7 +294,7 @@ export function renderJoinSheet(
             ?autofocus=${!warn}
             @click=${() => actions.closeWaiting()}
           >
-            ${t("invite.close")}
+            ${t("invite.ok")}
           </button>
           ${storeLink}
         </div>`,
@@ -330,7 +330,7 @@ export function renderJoinSheet(
             ?autofocus=${!failed}
             @click=${() => actions.closeWaiting()}
           >
-            ${t("invite.close")}
+            ${failed ? t("invite.close") : t("invite.ok")}
           </button>
         </div>`,
       WAITING_LINE_ID,
@@ -344,7 +344,7 @@ export function renderJoinSheet(
         <p class="mt-3 text-sm text-fg">${t("invite.nothing_was_shared_with_you")}</p>
         <div class="mt-4 flex justify-end">
           <button
-            class="ui-btn-primary"
+            class="ui-btn-ghost"
             data-dismiss
             autofocus
             @click=${() => actions.dismissDecline()}

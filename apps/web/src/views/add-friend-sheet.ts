@@ -81,7 +81,7 @@ function focusButton(el?: Element) {
 
 const closeButton = html`<div class="mt-4 flex justify-end">
   <button
-    class="ui-btn-primary"
+    class="ui-btn-ghost"
     data-add-friend-primary
     data-dismiss
     autofocus

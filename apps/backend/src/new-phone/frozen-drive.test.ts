@@ -10,7 +10,6 @@ function driveAt(version: () => number, state = { lists: 0 }): Drive {
   return {
     ...lockedDrive({ key: "ab".repeat(32), discoveryKey: "cd".repeat(32) }),
     version,
-    wholeVersion: async () => version() || undefined,
     has: async () => true,
     readSmall: async () => `v${version()}`,
     async *list() {

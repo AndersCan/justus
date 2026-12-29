@@ -2,9 +2,11 @@ import { listRow } from "#design/components/list-row.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { FolderSummary, Friend } from "@justus/core";
 import { watch } from "@mantaq/lit";
+import { ref } from "lit-html/directives/ref.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
+import { ownComputersActor } from "../machines/own-computer/own-computers";
 import { pathFor } from "../machines/router-machine";
 import { pictures, picturesActor } from "../machines/pictures-machine";
 import { avatarBadge } from "./avatar";
@@ -18,7 +20,7 @@ import { appLockSection, refreshAppLock } from "./app-lock";
 import { prefs, prefsActor } from "../machines/prefs-machine";
 import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
-import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
+import { blockedPeople, blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
 import { albumsWithFriend, type FriendAlbum, isOutOfReach } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
@@ -30,6 +32,9 @@ import { addFriendSheetView } from "./add-friend-sheet";
 import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
 import { homeComputersRow } from "./home-computers";
+import { showSaveOnceChanged } from "./save-name-button";
+import { SWITCH_ROW, switchTrack } from "./switch-track";
+import { thisDevice } from "./this-device";
 import { toast } from "./toast";
 
 import { copy, t } from "../copy/copy";
@@ -120,8 +125,15 @@ function profileSection(view: FoldersViewModel) {
           .value=${view.userName}
           spellcheck="false"
           autocomplete="name"
+          @input=${(e: Event) => showSaveOnceChanged(e.target as Element, view.userName)}
         />
-        <button class="ui-btn-primary" type="submit" ?disabled=${saving}>
+        <button
+          class="ui-btn-primary hidden"
+          type="submit"
+          data-save-name
+          ?disabled=${saving}
+          ${ref((button) => showSaveOnceChanged(button, view.userName))}
+        >
           ${saving ? copy("settings.saving") : copy("settings.save")}
         </button>
       </form>
@@ -151,29 +163,30 @@ function helpSection() {
 }
 
 function storageSection() {
-  return listRow({
-    title: t("storage.storage"),
-    subtitle: t("storage.what_it_shows"),
-    href: pathFor("storage"),
-    chevron: true,
-  });
+  return watch(ownComputersActor, () =>
+    listRow({
+      title: t("storage.storage"),
+      subtitle: t("storage.what_it_shows", { device: thisDevice() }),
+      href: pathFor("storage"),
+      chevron: true,
+    }),
+  );
 }
 
 /** Offers the second kind of album when one is made; albums of that kind work either way. */
 export function originalsSwitch() {
   return watch(prefsActor, ({ context: { offersOriginals: isOn } }) => {
-    const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
     return html`<div>
       <button
         type="button"
         role="switch"
         aria-checked=${String(isOn)}
-        class="flex w-full items-center justify-between gap-4 text-left ${look}"
+        class=${SWITCH_ROW}
         data-originals-switch
         @click=${() => prefs.switchOriginals(!isOn)}
       >
         <span>${t("originals.switch")}</span>
-        <span aria-hidden="true">${isOn ? copy("app_lock.on") : copy("app_lock.off")}</span>
+        ${switchTrack(isOn)}
       </button>
       <p class="mt-2 text-sm text-muted">${t("originals.switch_about")}</p>
     </div>`;
@@ -294,9 +307,30 @@ export function friendsSection(
   open: typeof friends.open = friends.open,
   readAlbums: (identity: string) => Promise<FriendAlbum[]> = readFriendAlbums,
 ) {
+  return watch(blocksActor, (blocked) => friendsCard(blocked, { actor, remove, open, readAlbums }));
+}
+
+interface FriendsCardOptions {
+  actor: typeof friendsActor;
+  remove: (identity: string, albums?: FriendAlbum[]) => void;
+  open: typeof friends.open;
+  readAlbums: (identity: string) => Promise<FriendAlbum[]>;
+}
+
+/** The saved friends. Somebody blocked stands under Blocked people instead, until they are unblocked. */
+function friendsCard(
+  blocked: ReturnType<typeof blocksActor.snapshot>,
+  options: FriendsCardOptions,
+) {
+  const { actor, remove, open, readAlbums } = options;
   return watch(actor, (snapshot) => {
     if (snapshot.path[0] === "loadingFriends") return null;
-    const rows = savedFriends(snapshot.context.friends);
+    const saved = savedFriends(snapshot.context.friends);
+    const rows = saved.filter(({ identity }) => !isBlocked(blocked, identity));
+    const empty =
+      saved.length === 0
+        ? html`<p class="text-sm text-muted">${t("settings_friends.empty")}</p>`
+        : nothing;
     const removing =
       snapshot.path[0] === "removingFriend" || snapshot.path[0] === "removingFromAlbums";
     const changing = albumsChanging(snapshot);
@@ -313,7 +347,7 @@ export function friendsSection(
       ${progress}
       ${
         rows.length === 0
-          ? html`<p class="text-sm text-muted">${t("settings_friends.empty")}</p>`
+          ? empty
           : html`<ul class="divide-y divide-line">
               ${repeat(
                 rows,

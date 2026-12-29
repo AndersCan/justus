@@ -259,16 +259,14 @@ export type Drive = {
    */
   fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;
   createReadStream(path: string): ByteStream;
-  /** Fires on a local write and on a replicated append. Returns an unsubscribe. */
+  /**
+   * Fires on a local write, on a replicated append, and when a part that a read lacked can be here now. An `openAt`
+   * copy has only the last. Returns an unsubscribe.
+   */
   onChange(cb: () => void): () => void;
   stats(): { length: number; peers: number };
   /** The drive's version now: the length of its file index. */
   version(): number;
-  /**
-   * The newest version that reads on this device without a peer: the list of `dir` and the bytes of `files`, or the
-   * list alone when it lacks those in every version. With no such version the newest it knows, undefined when that has nothing.
-   */
-  wholeVersion(dir: string, files: readonly string[]): Promise<number | undefined>;
   /** The version the newest copy of this file came with, by the file index on this device; undefined when it has none. */
   writtenAt(path: string): Promise<number | undefined>;
   /** Asks peers for newer data. Resolves quietly when there is none or nobody to ask. */

@@ -500,13 +500,23 @@ onOutput(joinActor, (output) => {
   if (output.type === openAlbum.type) clearPasteBoxes(document);
 });
 
-/** Requests still waiting for an answer, shown on the start screen and on Photos. */
+/** Requests that ended without an answer, as their link stopped working: nobody has to wait for them. */
+export function deadLinkSection(asks: readonly AskSummary[]) {
+  if (asks.length === 0) return nothing;
+  return html`<section data-motion-key="section:dead" aria-labelledby="couldn-t-join">
+    <h2 id="couldn-t-join" class="ui-label mb-2">${t("albums.couldn_t_join")}</h2>
+    <ul class="space-y-3">
+      ${repeat(asks, (ask) => ask.code, askRow)}
+    </ul>
+  </section>`;
+}
+
+/** Requests of this phone, shown on the start screen and on Photos: those that wait for an answer, then those whose link stopped working. */
 export function pendingAsks() {
-  return watch(foldersActor, (s) => {
-    const waiting = s.context.asks.filter(
-      (a) => a.status === "waiting" || (a.status === "linkOff" && !a.closed),
-    );
-    if (waiting.length === 0) return null;
+  return watch(foldersActor, ({ context: { asks } }) => {
+    const waiting = asks.filter(({ status }) => status === "waiting");
+    const dead = asks.filter(({ status, closed }) => status === "linkOff" && !closed);
+    if (waiting.length === 0) return deadLinkSection(dead);
     return html`<section aria-label=${copy("albums.waiting_to_join")}>
       <h2 class="ui-label mb-2">${t("albums.waiting_to_join")}</h2>
       <ul class="space-y-3">
@@ -516,7 +526,8 @@ export function pendingAsks() {
           (a) => askRow(a),
         )}
       </ul>
-    </section>`;
+    </section>
+    ${deadLinkSection(dead)}`;
   });
 }
 

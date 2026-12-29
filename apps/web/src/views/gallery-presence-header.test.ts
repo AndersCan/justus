@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { albumHeader } from "./gallery";
 import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS, reachHintOf } from "../utils/reach-hint";
@@ -114,7 +114,7 @@ describe("coming back with nobody reachable yet", () => {
   const connecting = { isConnecting: true, hint: null };
   const hinting = { isConnecting: false, hint: expect.stringMatching(/Can't reach Ada/) };
 
-  /** Each is an hour away from the app, up to the first thing the page does on return. */
+  /** Each is a time away from the app, up to the first thing the page does on return. */
   const returns = {
     "the device slept, and a tick comes first": () => {
       vi.setSystemTime(Date.now() + HOUR_MS);
@@ -124,28 +124,34 @@ describe("coming back with nobody reachable yet", () => {
       vi.setSystemTime(Date.now() + HOUR_MS);
       cannotReach("Ada");
     },
-    "the timers ran on behind another app": () => {
-      vi.advanceTimersByTime(HOUR_MS);
+    "a moment in another app": () => {
       document.dispatchEvent(new Event("visibilitychange"));
     },
   };
 
-  test.each(Object.entries(returns))("%s: connecting, then the hint", (_name, comeBack) => {
+  beforeEach(() => {
     vi.useFakeTimers();
-    try {
-      wirePresenceClockToPage(presenceClockActor, document);
-      cannotReach("Ada");
-      vi.advanceTimersByTime(REACH_HINT_AFTER_MS);
-      expect(shown()).toEqual(hinting);
-      comeBack();
-      expect(shown()).toEqual(connecting);
-      vi.advanceTimersByTime(CONNECTING_FOR_MS - 1);
-      expect(shown()).toEqual(connecting);
-      vi.advanceTimersByTime(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS + 1 + PRESENCE_TICK_MS);
-      expect(shown()).toEqual(hinting);
-    } finally {
-      vi.useRealTimers();
-    }
+    wirePresenceClockToPage(presenceClockActor, document);
+    cannotReach("Ada");
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  test.each(Object.entries(returns))("%s before the hint: connecting, then it", (_name, back) => {
+    vi.advanceTimersByTime(CONNECTING_FOR_MS);
+    expect(shown()).toEqual({ ...connecting, isConnecting: false });
+    back();
+    expect(shown()).toEqual(connecting);
+    vi.advanceTimersByTime(CONNECTING_FOR_MS - 1);
+    expect(shown()).toEqual(connecting);
+    vi.advanceTimersByTime(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS + 1 + PRESENCE_TICK_MS);
+    expect(shown()).toEqual(hinting);
+  });
+
+  test.each(Object.entries(returns))("%s with the hint on screen: it stays", (_name, back) => {
+    vi.advanceTimersByTime(REACH_HINT_AFTER_MS);
+    expect(shown()).toEqual(hinting);
+    back();
+    expect(shown()).toEqual(hinting);
   });
 });
 

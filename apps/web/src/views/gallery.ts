@@ -1443,14 +1443,22 @@ interface AlbumCardFacts {
   hasList: boolean;
 }
 
+/** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. */
+function isComingBack(card: AlbumCard): boolean {
+  const { folder, count } = card;
+  const isEmpty = count.photos + count.videos === 0;
+  return isEmpty && folder.keptForPerson !== undefined;
+}
+
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const { folder } = card;
   const { waiting, fresh, hasList } = facts;
   const coverUrl = card.cover && smallPictureUrl(card.cover);
   const cover = coverUrl === undefined ? undefined : card.cover;
-  const albumItems = itemsText(card.count);
-  // Nobody can add to an album that is only looked at.
-  const isKnownEmpty = hasList && !isOnlyLookedAt(folder);
+  const isComing = isComingBack(card);
+  const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
+  // Nobody can add to an album that is only looked at, or that is still coming back.
+  const isKnownEmpty = hasList && !isComing && !isOnlyLookedAt(folder);
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
