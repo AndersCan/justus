@@ -8603,7 +8603,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (ledBy !== undefined) summary.ledByLostPhone = ledBy;
     const heldUntil = leaveHeldUntil(rt.record);
     // Infinity (for good, while this device does not follow the phone) is no JSON number.
-    if (heldUntil !== undefined) summary.leaveHeldUntil = Math.min(heldUntil, Number.MAX_SAFE_INTEGER);
+    if (heldUntil !== undefined)
+      summary.leaveHeldUntil = Math.min(heldUntil, Number.MAX_SAFE_INTEGER);
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
