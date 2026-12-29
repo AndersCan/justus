@@ -1,4 +1,4 @@
-import type { ComputersSummary } from "@justus/core";
+import type { ComputersSummary, OwnComputer, Photo } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
@@ -6,6 +6,7 @@ import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
+import type { ComputerCopy } from "../../utils/holders";
 import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
@@ -93,11 +94,27 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
 
 /** Whether a computer of this person surely has every photo of their albums. One that is off can lack the last ones. */
 export function hasComputerWithEverything(): boolean {
-  const { summary } = ownComputersActor.snapshot().context;
-  const computers = summary?.computers ?? [];
-  return computers.some(({ isOnline, saves }) => {
-    return isOnline && saves?.photosLeft === 0 && saves.albumsLeft === 0;
-  });
+  return computersNow().some((computer) => computer.isOnline && saidItSavedAll(computer));
+}
+
+/** Whether a computer of this person said last that it saved everything. One that is off can lack the last ones. */
+export function hadComputerWithEverything(): boolean {
+  return computersNow().some(saidItSavedAll);
+}
+
+function computersNow(): readonly OwnComputer[] {
+  return ownComputersActor.snapshot().context.summary?.computers ?? [];
+}
+
+function saidItSavedAll(computer: OwnComputer): boolean {
+  const { saves } = computer;
+  return saves?.photosLeft === 0 && saves.albumsLeft === 0;
+}
+
+/** Whether a computer of this person has the photo. Never surely for an original: a computer that cleared it off does not count it as left to save. */
+export function computerCopyOf(photo: Pick<Photo, "original">): ComputerCopy {
+  if (photo.original === undefined && hasComputerWithEverything()) return "surely";
+  return hasOwnComputers() ? "maybe" : "none";
 }
 
 /** Whether this is a person's computer: what happens in their albums, their phone tells them. */

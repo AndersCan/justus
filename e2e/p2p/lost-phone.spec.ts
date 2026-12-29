@@ -88,7 +88,7 @@ interface StartOverOptions {
 /** Starts over on a phone that was stopped: it is as new once Justus opens again. */
 async function startOver(phone: Page, options: StartOverOptions): Promise<void> {
   const { instance } = options;
-  await button(phone, { id: "own_computers.start_over" }).click();
+  await button(phone, { id: "new_phone.start_over" }).click();
   await button(phone, { id: "own_computers.delete_everything" }).click();
   await expect(phone.locator("[data-reopen]")).toBeVisible();
   await stopPhone(instance);

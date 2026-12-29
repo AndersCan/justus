@@ -2,6 +2,7 @@ import type { Snapshot } from "@mantaq/core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { isKidModeOn, type KidModeContext, pauseAfter } from "../machines/kid-mode-machine";
+import { SWITCH_ROW, switchTrack } from "../views/switch-track";
 import { holdSlide } from "./hold-slide";
 import { kidMode } from "./kid-mode";
 
@@ -105,14 +106,12 @@ function hintFor(snapshot: Snapshot<KidModeContext>) {
 export function kidModeCard(snapshot: Snapshot<KidModeContext>): TemplateResult {
   const [step] = snapshot.path;
   const isOn = isKidModeOn(snapshot);
-  const look = isOn ? "ui-radio-card-checked" : "ui-radio-card";
   const track = step === "showingSlideToTurnOff" ? slideTrack() : nothing;
-  const word = isOn ? t("app_lock.on") : t("app_lock.off");
   const isWaiting = step === "savingKidMode" || step === "pausingBeforeNextTry";
   return html`<section class="ui-card p-5" data-kid-mode-card>
     <h2 class="ui-label mb-3">${t("kid_mode.kid_mode")}</h2>
     <button
-      class="flex w-full items-center justify-between gap-4 text-left ${look}"
+      class=${SWITCH_ROW}
       type="button"
       role="switch"
       aria-checked=${String(isOn)}
@@ -120,7 +119,7 @@ export function kidModeCard(snapshot: Snapshot<KidModeContext>): TemplateResult 
       @click=${kidMode.switchTapped}
     >
       <span>${t("kid_mode.only_look")}</span>
-      <span aria-hidden="true">${word}</span>
+      ${switchTrack(isOn)}
     </button>
     ${track}
     <p class="mt-3 text-sm text-muted" role="status">${hintFor(snapshot)}</p>

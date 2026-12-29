@@ -249,7 +249,7 @@ test("yes answers with the phone and that it is its own", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [null, { questions: [] }];
-  tap(copy("new_phone.is_mine"));
+  document.querySelector<HTMLElement>("[data-is-mine]")?.click();
   // The unlock is asked first.
   await vi.waitFor(() => {
     expect(backend.calls).toEqual([["answer", { phone: "ph1", isMine: true }]]);
@@ -261,7 +261,7 @@ test("no answers with the phone and that it is not its own", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [null, { questions: [] }];
-  tap(copy("new_phone.not_mine"));
+  document.querySelector<HTMLElement>("[data-not-mine]")?.click();
   await settled();
   expect(backend.calls).toEqual([["answer", { phone: "ph1", isMine: false }]]);
 });
@@ -285,7 +285,7 @@ test("a failed save says so and keeps the sheet", async () => {
   mount(app.place.newPhoneQuestionSheet());
   await settled();
   backend.replies.answer = [{ code: NewPhoneError.WRITE_FAILED, message: "" }, undefined];
-  tap(copy("new_phone.is_mine"));
+  document.querySelector<HTMLElement>("[data-is-mine]")?.click();
   await settled();
   expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_saved"));
   expect(document.querySelector("[data-is-mine]")).not.toBeNull();
@@ -346,7 +346,7 @@ test("start over asks first, then starts over", async () => {
   const app = await load({ summary: { isMoved: true, questions: [] } });
   mount(html`${app.place.unlessStopped(() => html`<main>app</main>`)}`);
   await settled();
-  tap(copy("own_computers.start_over"));
+  tap(copy("new_phone.start_over"));
   await settled();
   expect(backend.calls).toEqual([]);
   backend.summary = { isMoved: true, questions: [], willStartOver: true };
@@ -482,7 +482,7 @@ test("a new phone that waits is not told that its no removes the computer", asyn
   });
   mount(app.place.newPhoneQuestionSheet());
   await settled();
-  expect(document.querySelector("dialog")?.textContent).toContain(copy("new_phone.yes_or_no_only"));
+  expect(document.querySelector("dialog")?.textContent).toContain(copy("new_phone.if_not_mine"));
 });
 
 test("a refused phone in Kid mode shows the way out of it, and no Start over", async () => {
@@ -523,4 +523,13 @@ test("albums that are refused after the sheet was closed say so", async () => {
   expect(textOf("dialog h3")).toBe("");
   refuse();
   await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));
+});
+
+test("each answer says in its own button what it does, and none of them is the loud one", async () => {
+  const app = await load({ summary: { questions: [ASKED] } });
+  mount(app.place.newPhoneQuestionSheet());
+  await settled();
+  expect(textOf("[data-is-mine]")).toBe("Yes, it's mine This phone stops showing your albums.");
+  expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine It gets nothing new/);
+  expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
 });

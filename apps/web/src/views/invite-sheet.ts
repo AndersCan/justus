@@ -185,7 +185,7 @@ export function timeRow(folder: FolderSummary, state: SheetState): TemplateResul
   return html`<div class="flex items-center justify-between text-sm text-fg">
     <span>${t("invite.link_valid_for", { time: VALID_FOR_LABEL[linkTimeFor(view, { folderId: folder.id })] })}</span>
     <button
-      class="ui-btn-ghost min-h-11 bg-transparent px-0 text-left"
+      class="ui-btn-ghost min-h-11"
       type="button"
       aria-label=${copy("invite.change_what")}
       ?disabled=${isBlocked}

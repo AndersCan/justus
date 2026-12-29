@@ -12,16 +12,42 @@ import { nameList, shownName } from "./people";
 import { type PresenceClock, presenceOf } from "./presence";
 import { formatDay } from "./time";
 
-/** What the sheet says over its lists where they can't: nobody is known yet, only this phone has it, or how a video gets to the others. */
-export function holdersNote(photo: Pick<Photo, "holders" | "video">): string | undefined {
+/** Whether a computer of this person has it too. "maybe": they have a computer, and it can lack this one. */
+export type ComputerCopy = "surely" | "maybe" | "none";
+
+interface HoldersNoteOptions {
+  computer?: ComputerCopy;
+}
+
+/** What the sheet says over its lists where they can't: nobody is known yet, only this person has it, or how a video gets to the others. */
+export function holdersNote(
+  photo: Pick<Photo, "holders" | "video">,
+  options: HoldersNoteOptions = {},
+): string | undefined {
   const { holders, video } = photo;
+  const { computer = "none" } = options;
   if (holders === undefined) {
     return video === undefined
       ? copy("holders.can_t_tell_who_has")
       : copy("holders.can_t_tell_who_has_video");
   }
-  if (isOnlyYours(holders)) return copy("holders.only_on_your_phone");
-  return video !== undefined && isOnlyHere(holders) ? copy("holders.video_only_here") : undefined;
+  if (computer === "surely" && isOnNoOtherPhone(holders)) {
+    return copy("holders.on_phone_and_computer");
+  }
+  if (isOnlyYours(holders)) {
+    // "Only on your phone" would be false once a computer of theirs can have it.
+    return computer === "maybe"
+      ? copy("holders.on_your_phone_removed")
+      : copy("holders.only_on_your_phone");
+  }
+  const saysOnlyHere = computer === "none" && video !== undefined && isOnlyHere(holders);
+  return saysOnlyHere ? copy("holders.video_only_here") : undefined;
+}
+
+/** Whether this phone has it and no other is known to have it now. */
+function isOnNoOtherPhone(holders: PhotoHolders): boolean {
+  if (holders.kind === "removed") return false;
+  return holders.here && holders.others.length + holders.former.length === 0;
 }
 
 /** Whether every phone in the album said what it has, there is another one, and only this one has the video. */

@@ -109,6 +109,17 @@ function askedSection(asks: readonly AskSummary[], options: AskedSectionOptions)
   </section>`;
 }
 
+/** Requests that ended without an answer, as their link stopped working: nobody has to wait for them. */
+function deadSection(asks: readonly AskSummary[]) {
+  if (asks.length === 0) return nothing;
+  return html`<section data-motion-key="section:dead" aria-labelledby="couldn-t-join">
+    <h2 class="ui-label mb-2" id="couldn-t-join">${t("albums.couldn_t_join")}</h2>
+    <ul class="space-y-3">
+      ${repeat(asks, (ask) => ask.code, askRow)}
+    </ul>
+  </section>`;
+}
+
 function inviteRow(album: FolderSummary) {
   return html`<li>
     <a
@@ -159,6 +170,8 @@ function whoseComputer(owner: ComputerOwner) {
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
+  const dead = asks.filter(({ status }) => status === "linkOff");
+  const open = asks.filter(({ status }) => status !== "linkOff");
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),
@@ -167,7 +180,8 @@ function sharingSections(options: WaitingSection) {
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)} ${askedSection(asks, view)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(open, view)}
+    ${deadSection(dead)}
     ${inviteSection(view.folders)}
     <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;
