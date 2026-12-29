@@ -1362,8 +1362,8 @@ type FolderRuntime = {
   servingLists?: ServingLists;
   /** The one look at the album's kind that an add waits for, see `readKindToAdd`. */
   kindLook?: Promise<boolean>;
-  /** An add waited for the kind in vain, and nobody connected since: the next one does not wait, see `awaitKind`. */
-  hasAwaitedKind?: boolean;
+  /** The `peersGreeted` at which an add began to wait for the kind in vain, see `awaitKind`. */
+  kindAwaitedAt?: number;
   servingReads?: number;
   /** Admin: this phone's last write to the album's lists, and the drive it was on. */
   listsWritten?: { drive: Drive; version: number };
@@ -3693,6 +3693,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return before !== undefined || read !== "copies";
   }
 
+  /** Counts the phones that said who they are, so that a wait in vain is not repeated until the next one. */
+  let peersGreeted = 0;
+
   /**
    * Reads a kind that has not arrived until it is here, 2 seconds at most. A drive of which nothing has arrived
    * says at once that it has no such file, as just after a phone connects. In vain once, it is only read until
@@ -3700,8 +3703,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    */
   async function awaitKind(rt: FolderRuntime): Promise<void> {
     const until = Date.now() + KIND_TO_ADD_MS;
+    const begunAt = peersGreeted;
     let isNew = await readKind(rt);
-    while (rt.record.kind === "unread" && !rt.hasAwaitedKind && !closed) {
+    while (rt.record.kind === "unread" && rt.kindAwaitedAt !== peersGreeted && !closed) {
       const leftMs = until - Date.now();
       if (leftMs <= 0) break;
       // The file can come between the read and the wait, so it is read again without a change too.
@@ -3709,7 +3713,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await nextDriveChange(rt.folderDrive, { fallbackMs, wakers: new Set() });
       isNew = await readKind(rt, { timeoutMs: Math.max(until - Date.now(), 1) });
     }
-    rt.hasAwaitedKind = rt.record.kind === "unread";
+    if (rt.record.kind === "unread") rt.kindAwaitedAt = begunAt;
     // Another look that waits for it now finds it known, and tells nobody.
     if (isNew && runtimes.get(rt.record.id) === rt) {
       deps.onChanged({ cause: "enroll", folderId: rt.record.id });
@@ -3747,9 +3751,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   function refreshUnreadKinds(): void {
     for (const rt of runtimes.values()) {
-      if (rt.record.kind !== "unread" || rt.locked) continue;
-      rt.hasAwaitedKind = false;
-      void refreshKind(rt).catch(nameErr(rt));
+      if (rt.record.kind === "unread" && !rt.locked) void refreshKind(rt).catch(nameErr(rt));
     }
   }
 
@@ -9686,6 +9688,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       c.identityKey = keyHex;
       c.greetedAt = Date.now();
     }
+    peersGreeted += 1;
     refreshUnreadKinds();
     bringAllLeftOutBack();
     if (keyHex !== ownDrive.key && setupDone) sendWaitingTo(keyHex);
