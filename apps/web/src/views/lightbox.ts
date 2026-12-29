@@ -82,7 +82,7 @@ export function step(dir: 1 | -1): void {
 
 /** A screen reader can press these with the ⋮ menu open. The menu closes first, or it would keep this photo's items for the next one. */
 function stepByButton(dir: 1 | -1): void {
-  Object.assign(document.querySelector("[data-lightbox] wa-dropdown[open]") ?? {}, { open: false });
+  Object.assign(document.querySelector("wa-dropdown[open]") ?? {}, { open: false });
   step(dir);
 }
 
