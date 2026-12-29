@@ -55,6 +55,19 @@ test("a test build gets no tag, so the next one can have the same version", () =
   expect(conditionsOf(read("release.yml"), { job: "tag" })).toEqual(["${{ !inputs.test_build }}"]);
 });
 
+test("the hosted Mac runs only without a passed simulator status for this commit", () => {
+  expect(conditionsOf(read("release.yml"), { job: "mac" })).toEqual([
+    "${{ needs.mac-status.outputs.passed != 'true' }}",
+  ]);
+});
+
+test("Android and iOS upload only after a passed Mac test, never after a failure or a cancel", () => {
+  const gate =
+    "${{ !cancelled() && needs.preflight.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}";
+  expect(conditionsOf(read("release.yml"), { job: "android" })).toEqual([gate]);
+  expect(conditionsOf(read("release.yml"), { job: "ios" })).toEqual([gate]);
+});
+
 test("a test build with production ticked stops first", () => {
   const [first] = conditionsOf(read("release.yml"), { job: "preflight" });
   expect(first).toEqual("${{ inputs.test_build && inputs.production }}");

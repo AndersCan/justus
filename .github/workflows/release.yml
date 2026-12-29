@@ -76,13 +76,51 @@ jobs:
         if: ${{ inputs.production }}
         run: node scripts/check-copy-release.ts app
 
+  mac-status:
+    # A passed `mac/simulator` commit status on this commit means its simulator tests already ran
+    # here, so the hosted Mac below is skipped. Any doubt (an API error, no status) leaves it to that Mac.
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - name: Read the newest mac/simulator status for this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          passed=false
+          if row="$(gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" \
+              --jq '[.[] | select(.context == "mac/simulator")] | max_by(.created_at) // empty | [.state, (.creator.login // "")] | @tsv')"; then
+            IFS=$'\t' read -r state login <<< "$row" || true
+            echo "newest mac/simulator status: state=${state:-none} creator=${login:-none}"
+            if [ "$state" = success ] && [ -n "$login" ] && [ "${login,,}" = "${OWNER,,}" ]; then
+              passed=true
+            fi
+          else
+            echo "::warning::could not read the commit statuses; the hosted Mac runs"
+          fi
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
   mac:
     # Before the uploads: a failed test, or no free Mac, stops the release with nothing uploaded.
-    needs: preflight
+    # Skipped when mac-status found a passed simulator status for this commit.
+    needs: [preflight, mac-status]
+    if: ${{ needs.mac-status.outputs.passed != 'true' }}
     uses: ./.github/workflows/mac.yml
 
   android:
-    needs: [preflight, mac]
+    # Uploads only when the Mac tests passed: the hosted `mac` succeeded, or it was skipped on a passed
+    # status. A failed or cancelled `mac`, a failed preflight or a cancelled run stops it. The explicit
+    # condition is needed because a skipped `mac` would otherwise skip this job.
+    needs: [preflight, mac-status, mac]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-android.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
@@ -91,7 +129,9 @@ jobs:
     secrets: inherit
 
   ios:
-    needs: [preflight, mac]
+    # Same gate as `android` above.
+    needs: [preflight, mac-status, mac]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.mac.result == 'success' || (needs.mac.result == 'skipped' && needs.mac-status.outputs.passed == 'true')) }}
     uses: ./.github/workflows/release-ios.yml
     with:
       version_name: ${{ needs.preflight.outputs.version }}
