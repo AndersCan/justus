@@ -56,6 +56,10 @@ async function removePicture() {
   if (!(await pictures.setOwn())) toast(copy("settings.couldn_t_remove_the_picture"));
 }
 
+function removeFromMenu() {
+  void removePicture();
+}
+
 function pictureRow(name: string) {
   return watch(picturesActor, ({ context: { own: picture } }) => {
     const avatar = avatarBadge(name || "?", picture, "ui-avatar-lg");
@@ -69,20 +73,31 @@ function pictureRow(name: string) {
           <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
         </label>`;
     const remove = picture
-      ? html`<button
-          class="ui-focus inline-flex min-h-11 items-center text-sm text-muted hover:text-fg"
-          type="button"
-          @click=${removePicture}
-        >
-          ${t("settings.remove")}
-        </button>`
+      ? html`<wa-dropdown placement="bottom-start" @wa-select=${removeFromMenu}>
+          <button
+            class="ui-icon-btn"
+            slot="trigger"
+            type="button"
+            aria-label=${copy("lightbox.more_options")}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="5" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="12" cy="19" r="2" />
+            </svg>
+          </button>
+          <wa-dropdown-item variant="danger">${t("settings.remove")}</wa-dropdown-item>
+        </wa-dropdown>`
       : nothing;
     return html`<div class="mb-4 flex items-center gap-4">
       ${avatar}
-      <div class="flex flex-col items-start gap-1">
-        <div class="flex flex-wrap gap-2">${change}</div>
-        ${remove}
-      </div>
+      <div class="flex flex-wrap items-center gap-2">${change}${remove}</div>
     </div>`;
   });
 }

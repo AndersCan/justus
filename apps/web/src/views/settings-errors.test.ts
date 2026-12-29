@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
+import { fatalErrorOf } from "../machines/actor-utils";
 import { hidesLoadFailure } from "./settings";
 
 const hoisted = vi.hoisted(() => ({
@@ -112,20 +113,44 @@ test("a failed rename is still shown", async () => {
   await vi.waitFor(() => expect(alerts(host)).toHaveLength(1));
 });
 
-test("Remove is outside the group that holds Change picture", async () => {
+test("Remove sits in an overflow menu, apart from Change picture", async () => {
   const { host, pictures } = await mountSettings({ userName: "Ben" });
   await settled(host);
   await pictures.load();
   await vi.waitFor(() => expect(host.textContent).toContain("Remove picture"));
-  const remove = [...host.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === "Remove picture",
+  const menu = host.querySelector("wa-dropdown") ?? undefined;
+  const removeItem = [...host.querySelectorAll("wa-dropdown-item")].find(
+    (entry) => entry.textContent?.trim() === "Remove picture",
   );
-  const change = host.querySelector("label.ui-btn-ghost, button.ui-btn-ghost");
-  if (!remove || !change) throw new Error("Remove or Change picture is not shown");
+  const change = host.querySelector("label.ui-btn-ghost, button.ui-btn-ghost") ?? undefined;
+  const shown = menu !== undefined && removeItem !== undefined && change !== undefined;
+  if (!shown) throw new Error("Remove or Change picture is not shown");
   expect({
-    removeOutsideChangeGroup: remove.closest(".flex-wrap") !== change.closest(".flex-wrap"),
-    removeIs44px: remove.classList.contains("min-h-11"),
-  }).toEqual({ removeOutsideChangeGroup: true, removeIs44px: true });
+    removeInMenu: menu.contains(removeItem),
+    changeOutsideMenu: !menu.contains(change),
+  }).toEqual({ removeInMenu: true, changeOutsideMenu: true });
+});
+
+test("a fatal error keeps the banner in the DOM even with a known name", async () => {
+  // A throwing getter makes the list reply fail inside the machine, which is a fatal error.
+  const broken = {
+    get folders() {
+      return [];
+    },
+    get asks() {
+      throw new Error("boom");
+    },
+  };
+  const { host, folders } = await mountSettings({ userName: "Ben", folders: [null, broken] });
+  await settled(host);
+  folders.refresh();
+  const { foldersActor } = await import("../machines/folders-machine");
+  await vi.waitFor(() =>
+    expect(fatalErrorOf(foldersActor.snapshot())).toEqual({
+      message: expect.stringContaining("boom"),
+    }),
+  );
+  await vi.waitFor(() => expect(alerts(host)).toHaveLength(1));
 });
 
 test("a failed sharing check keeps its banner while the name is unknown", async () => {
