@@ -610,7 +610,7 @@
   },
   "holders.line_and_quiet": {
     "text": "{line} {quiet}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Video viewer › under a video that is not on this phone",
     "who": "People who open a video their phone doesn't have",
     "screen": "lightbox"
@@ -638,14 +638,14 @@
   },
   "holders.on_its_way": {
     "text": "On its way",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo viewer › Details › under a person who doesn't have the full photo",
     "who": "People who open Details on a photo their phone has",
     "screen": "lightbox"
   },
   "holders.not_connected": {
     "text": "Not connected",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo viewer › Details › under a person who doesn't have the full photo",
     "who": "People who open Details on a photo their phone has",
     "screen": "lightbox"
