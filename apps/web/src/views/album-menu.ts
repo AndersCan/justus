@@ -370,8 +370,9 @@ function lossesWithLostPhone(options: LossesOptions): { shown: LastCopiesShown; 
   const { albumId, found } = options;
   const gallery = galleryViewModel(galleryActor.snapshot(), null);
   const inAlbum = photosInScope(gallery.photos, { kind: "album", id: albumId });
-  const isEveryHolderKnown = inAlbum.every(({ holders }) => holders !== undefined);
-  const isListChecked = isListShown(gallery) && isEveryHolderKnown;
+  // Without any photos the album can still be on its way to this phone.
+  const isHere = isListShown(gallery) && inAlbum.length > 0;
+  const isListChecked = isHere && inAlbum.every(({ holders }) => holders !== undefined);
   const listed = inAlbum.filter(isLastCopyOfOthers).length;
   const lastCopies = Math.max(listed, found.lastCopies ?? 0);
   const { photos, videos } = countItems(onNoOtherPhone(inAlbum, { now: Date.now() }));

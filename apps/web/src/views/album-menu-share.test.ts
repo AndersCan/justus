@@ -200,6 +200,12 @@ describe("leaving an album the person led on a lost phone", () => {
     expect(said()).toEqual([unchecked, unchecked]);
   });
 
+  test("says it could not check while the album's photos have not come to the new phone", async () => {
+    const host = await menuWith([{ ...neverOpened, folderId: "f2" }], led);
+    await leaveWith(host, [{ ok: true }]);
+    expect(said()).toEqual([unchecked]);
+  });
+
   test("says it could not check while the photos are not read", async () => {
     const host = await menuWith([neverOpened, lastHere], led);
     vi.mocked(gateway.list).mockResolvedValueOnce([new Error("no answer"), null] as never);

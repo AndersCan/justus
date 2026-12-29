@@ -77,6 +77,7 @@ describe("onNoOtherPhone", () => {
       onlyPreview: h({ previews: [w("Ben")] }),
       neverSeen: h({ others: [w("Ben", false)] }),
       longAgo: h({ quiet: [off(30)] }),
+      wrongClock: h({ others: [off(-2)] }),
       connected: h({ others: [w("Ben")] }),
       seenLately: h({ quiet: [off(29)] }),
       oneOfTwo: h({ others: [w("Cy", false)], quiet: [off(5)] }),
@@ -90,6 +91,7 @@ describe("onNoOtherPhone", () => {
       "onlyPreview",
       "neverSeen",
       "longAgo",
+      "wrongClock",
     ]);
   });
 });
