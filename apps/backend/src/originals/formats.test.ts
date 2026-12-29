@@ -1,470 +1,349 @@
 import { VirtualClock } from "@mantaq/core";
-import type { OriginalFacts, OriginalState } from "@justus/core";
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vite-plus/test";
-import { jpeg } from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
-import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
-import type { StreamedMedia } from "../lazy-media.ts";
-import type { Drive } from "../ports/drive-store.ts";
-import type { ConvertJob, HostConvert } from "./convert-port.ts";
-import type { FormatAlbum } from "./format-album.ts";
+import { inspectPhoto } from "@justus/core";
 import {
-  CONVERTED,
-  createPhones,
-  listMade,
-  putPhoto,
-  settle,
-  testDrive,
-} from "./format-testing.ts";
-import { createFormats, type Formats } from "./formats.ts";
+  clap,
+  gridItem,
+  heic,
+  photoItem,
+  type TestItem,
+} from "../../../../packages/core/src/photos/inspect/testing-heic.ts";
+import {
+  ascii,
+  countedFile,
+  joined,
+  jpeg,
+  type Size,
+  u32,
+} from "../../../../packages/core/src/photos/inspect/testing-photo.ts";
+import { createFakeFiles } from "../../test/fakes/fake-files.ts";
+import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world.ts";
+import type { StreamedMedia } from "../lazy-media.ts";
+import type { ConvertAnswer, ConvertJob } from "./convert-port.ts";
+import { createFormats, type FormatsPort, MAX_KEPT, type OpenShownOptions } from "./formats.ts";
 import type { OriginalRef } from "./open-original.ts";
 
-type Name = "ada" | "ben" | "dan";
-type Standing = ReturnType<FormatAlbum["standingOf"]>;
+const SMALL = { width: 64, height: 48 };
+const BEACH = heic({ items: [photoItem(1, SMALL)] });
+const JPEG = jpeg(SMALL);
+const NOTE = "/data/convert-crash-1.json";
+const WORK = "/cache/converting";
 
-interface Phone {
-  formats: Formats;
-  fs: FakeFiles;
-  jobs: ConvertJob[];
-  states: (OriginalState | undefined)[];
-  own: Drive;
-  photo: OriginalRef;
-  open(options?: { isWanted(): boolean }): Promise<StreamedMedia | undefined>;
-}
+type Convert = (job: ConvertJob) => Promise<ConvertAnswer>;
 
-interface AlbumOptions {
-  convert?: (job: ConvertJob, fs: FakeFiles) => ReturnType<HostConvert>;
-  /** Files already on every phone when the app starts. */
-  files?: Record<string, string>;
-}
-
-const NAMES: readonly Name[] = ["ada", "ben", "dan"];
-const wanted = { isWanted: () => true };
-
-function convertWell(job: ConvertJob, fs: FakeFiles): ReturnType<HostConvert> {
-  fs.writeFileSync(job.out, CONVERTED);
-  return Promise.resolve("made");
-}
-
-/** Ada added a photo and Ben has it too. Dan is a Viewer whose phone converts nothing. */
-async function album(options: AlbumOptions = {}) {
-  const { convert = convertWell, files = {} } = options;
-  const clock = VirtualClock();
-  /** `bytes`: the most that fits on Dan's phone. */
-  const room = { isLeft: true, bytes: Infinity };
-  const phones = createPhones();
-  const stores = new Map(NAMES.map((name) => [name, phones.add()]));
-  const keys = new Map<Name, string>();
-  for (const [name, store] of stores) keys.set(name, (await store.openOwn("summer")).key);
-  const adders: Name[] = ["ada", "ben"];
-  const standings = new Map<string, Standing>(NAMES.map((name) => [name, "in"]));
-  const takenOut = new Set<string>();
-  const online = new Set<Name>(NAMES);
-  const holders = new Set<Name>(["ada", "ben"]);
-  const all = new Map<Name, Phone>();
-  const adaStore = stores.get("ada");
-  if (adaStore === undefined) throw new Error("no store");
-  const added = await putPhoto(await adaStore.openOwn("summer"), { id: "beach" });
-  // Its bytes are a JPEG, as nothing here can make a HEIC.
-  const facts: OriginalFacts = { ...added.facts, format: "heic" };
-  await added.drive.put(added.path, (await added.drive.readBytes(added.path)) ?? new Uint8Array(), {
-    metadata: { original: facts },
-  });
-
-  async function start(name: Name): Promise<Phone> {
-    const store = stores.get(name);
-    if (store === undefined) throw new Error("no store");
-    const drives = new Map<Name, Drive>();
-    for (const [other, key] of keys) {
-      const own = other === name ? await store.openOwn("summer") : undefined;
-      const [, opened] = own ? [null, own] : await store.open(key, { timeoutMs: 100 });
-      if (opened !== null) drives.set(other, testDrive(opened));
-    }
-    const ownDrive = drives.get(name);
-    const adaDrive = drives.get("ada");
-    if (ownDrive === undefined || adaDrive === undefined) throw new Error("no drive");
-    if (holders.has(name)) await adaDrive.download(added.path, { timeoutMs: 100 });
-    const fs = createFakeFiles();
-    fs.mkdirSync("/data", { recursive: true });
-    for (const [path, text] of Object.entries(files)) fs.writeFileSync(path, text);
-    const jobs: ConvertJob[] = [];
-    const states: Phone["states"] = [];
-    const summer: FormatAlbum = {
-      folderId: "summer",
-      discoveryKey: "a".repeat(64),
-      drives: [...drives.values()],
-      ownDrive,
-      mayAdd: adders.includes(name),
-      standingOf: (identity) => standings.get(identity) ?? "out",
-      adders: () =>
-        adders
-          .filter((other) => other !== name)
-          .flatMap((identity) => {
-            const drive = drives.get(identity);
-            return drive ? [{ identity, drive, holds: () => holders.has(identity) }] : [];
-          }),
-      takenOut: () => Promise.resolve(takenOut),
-    };
-    const formats = createFormats({
-      fs,
-      clock,
-      storageDir: "/data",
-      cacheDir: "/cache",
-      appVersion: "1.0.0",
-      convert(job) {
-        jobs.push(job);
-        return name === "dan" ? Promise.resolve("cannot") : convert(job, fs);
-      },
-      hash: (text) => createHash("sha256").update(text).digest("hex"),
-      newId: () => `${name}-${Math.random()}`,
-      connections: () =>
-        [...online]
-          .filter((other) => other !== name && online.has(name))
-          .map((identity) => ({ conn: NAMES.indexOf(identity), identity })),
-      provenIdentity: (conn) => Promise.resolve(NAMES[conn]),
-      albums: () => [summer],
-      isSaved: () => true,
-      isDownloadAll: () => false,
-      hasRoom: (bytes) => room.isLeft && (name !== "dan" || bytes <= room.bytes),
-      ownDriveOf: () => ownDrive,
-      driveIn: ({ driveKey }) => [...drives.values()].find(({ key }) => key === driveKey),
-      send(conn, message) {
-        const to = all.get(NAMES[conn] ?? name);
-        to?.formats.received({ conn: NAMES.indexOf(name), identity: name }, message);
-        return to !== undefined;
-      },
-      onState: (_photo, state) => states.push(state),
-    });
+/** One phone whose page draws no HEIC, with originals that are here. */
+async function phone() {
+  const fs = createFakeFiles();
+  const hub = createFakeHub();
+  const drive = await createFakeDriveStore({ hub, node: addFakeNode(hub) }).openOwn("ada");
+  const jobs: ConvertJob[] = [];
+  const told: string[] = [];
+  const fetched: string[] = [];
+  function made(job: ConvertJob): Promise<ConvertAnswer> {
+    fs.writeFileSync(job.out, JPEG);
+    return Promise.resolve("made");
+  }
+  const world = { convert: made as Convert };
+  const port: FormatsPort = {
+    fs,
+    clock: VirtualClock(),
+    storageDir: "/data",
+    cacheDir: "/cache",
+    appVersion: "1",
+    convert(job) {
+      jobs.push(job);
+      return world.convert(job);
+    },
+    hasRoom: () => true,
+    onCannotShow: ({ id }) => told.push(id),
+  };
+  function start(change: Partial<FormatsPort> = {}) {
+    const formats = createFormats({ ...port, ...change });
     formats.setShown(["jpeg", "png", "webp"]);
-    formats.phonesChanged();
-    const photo = { ...added, facts, drive: adaDrive };
-    function openOriginal(): Promise<StreamedMedia> {
-      throw new Error("the page cannot draw it");
+    async function open(photo: OriginalRef, options: Partial<OpenShownOptions> = {}) {
+      const media = await formats
+        .open(photo, {
+          isWanted: () => true,
+          isCleared: () => false,
+          isListed: () => true,
+          openOriginal() {
+            fetched.push(photo.id);
+            return Promise.resolve(ORIGINAL);
+          },
+          ...options,
+        })
+        .catch(() => undefined);
+      return media?.mime ?? (media && "original");
     }
-    const open: Phone["open"] = (asked = wanted) =>
-      formats.open(photo, { ...asked, openOriginal }).catch(() => undefined);
-    return { formats, fs, jobs, states, own: ownDrive, photo, open };
+    return { formats, open };
   }
-
-  for (const name of NAMES) all.set(name, await start(name));
-  await settle();
-  function phone(name: Name): Phone {
-    const found = all.get(name);
-    if (found === undefined) throw new Error("no phone");
-    return found;
+  async function add(id: string, bytes: Uint8Array = BEACH): Promise<OriginalRef> {
+    const path = `/photos/${id}.heic`;
+    await drive.put(path, bytes);
+    const inspected = await inspectPhoto(countedFile(bytes).read, { size: bytes.length });
+    const facts = inspected.ok
+      ? inspected.facts
+      : ({ v: 1, format: "heic", bytes: bytes.length, hdr: "no", ...SMALL } as const);
+    return { folderId: "summer", id, drive, path, facts: { ...facts, format: "heic" } };
   }
-  function phonesChanged(): void {
-    for (const { formats } of all.values()) formats.phonesChanged();
-  }
-  return { clock, room, phone, standings, takenOut, online, holders, phonesChanged };
+  const jpegsHere = () => fs.readdirSync(WORK).length;
+  return { fs, jobs, told, fetched, world, made, start, add, jpegsHere };
 }
 
-/** Which paths of converted photos this phone has bytes of. */
-async function madeHere(drive: Drive): Promise<string[]> {
-  const entries = await listMade(drive);
-  const isHere = await Promise.all(entries.map(({ path }) => drive.has(path)));
-  return entries.filter((_, at) => isHere[at]).map(({ path }) => path);
+const ORIGINAL: StreamedMedia = { size: 1, stream: () => Promise.reject(new Error("unread")) };
+
+function cropped(item: TestItem, shown: Size): TestItem {
+  return { ...item, properties: [...item.properties, clap(shown)] };
 }
 
-async function bytesOf(media: StreamedMedia | undefined): Promise<Buffer> {
-  const pieces: Uint8Array[] = [];
-  if (media !== undefined) for await (const piece of await media.stream()) pieces.push(piece);
-  return Buffer.concat(pieces);
+interface TiledHeicOptions {
+  tile: Size;
+  shown: Size;
+  /** Of the grid before its crop. All tiles together when left out. */
+  whole?: Size;
 }
 
-describe("a phone that cannot show a photo", () => {
-  it("gets a JPEG from a phone that has it, a Viewer's phone too", async () => {
-    const { phone } = await album();
-    const dan = phone("dan");
-    const media = await dan.open();
-    expect({
-      mime: media?.mime,
-      isJpeg: (await bytesOf(media)).equals(CONVERTED),
-      states: dan.states,
-    }).toEqual({
-      mime: "image/jpeg",
-      isJpeg: true,
-      states: ["waitingForFormat", undefined],
-    });
+function tiledHeic(options: TiledHeicOptions): Uint8Array {
+  const { tile, shown } = options;
+  const columns = Math.ceil(shown.width / tile.width);
+  const rows = Math.ceil(shown.height / tile.height);
+  const all = { width: columns * tile.width, height: rows * tile.height };
+  const { whole = all } = options;
+  const ids = Array.from({ length: rows * columns }, (_, at) => at + 2);
+  const first = photoItem(2, tile);
+  return heic({
+    items: [
+      cropped(gridItem(1, { ...whole, rows, columns }), shown),
+      ...ids.map((id) => ({ ...first, id })),
+    ],
+    references: [{ type: "dimg", from: 1, to: ids }],
+  });
+}
+
+describe("a photo the page cannot draw", () => {
+  it("is fetched, and shown as a JPEG this phone makes", async () => {
+    const ada = await phone();
+    const { open } = ada.start();
+    expect(await open(await ada.add("beach"))).toBe("image/jpeg");
+    expect([ada.fetched, ada.jobs.length, ada.told]).toEqual([["beach"], 1, []]);
+    expect(ada.jpegsHere()).toBe(1);
   });
 
-  it("asks the phone of whoever added the photo first", async () => {
-    const { phone } = await album();
-    const asked: string[] = [];
-    for (const name of ["ada", "ben"] as const) {
-      phone(name).formats.received = () => void asked.push(name);
-    }
-    const dan = phone("dan");
-    function openOriginal(): Promise<StreamedMedia> {
-      return Promise.reject(new Error("the page cannot draw it"));
-    }
-    for (let index = 0; index < 8; index++) {
-      const photo = { ...dan.photo, id: `photo-${index}` };
-      void dan.formats.open(photo, { ...wanted, openOriginal }).catch(() => undefined);
-      await settle();
-    }
-    expect(asked).toEqual(Array.from({ length: 8 }, () => "ada"));
+  it("is not made again when it is opened again, until the app starts again", async () => {
+    const ada = await phone();
+    const beach = await ada.add("beach");
+    const { open } = ada.start();
+    await open(beach);
+    expect([await open(beach), ada.jobs.length]).toEqual(["image/jpeg", 1]);
+    const again = ada.start();
+    expect(ada.jpegsHere()).toBe(0);
+    expect([await again.open(beach), ada.jobs.length]).toEqual(["image/jpeg", 2]);
   });
 
-  it("converts its own copy itself first", async () => {
-    const { phone } = await album();
-    const ben = phone("ben");
-    const media = await ben.open();
-    expect([(await bytesOf(media)).equals(CONVERTED), phone("ada").jobs]).toEqual([true, []]);
-    // The page never says that another phone is asked.
-    expect(ben.states).toEqual([]);
+  it("takes little space: the JPEGs used longest ago go, and those of an album that is forgotten", async () => {
+    const ada = await phone();
+    const { formats, open } = ada.start();
+    for (let at = 0; at < MAX_KEPT + 3; at++) await open(await ada.add(`photo${at}`));
+    expect(ada.jpegsHere()).toBe(MAX_KEPT);
+    formats.forgetAlbum("winter");
+    expect(ada.jpegsHere()).toBe(MAX_KEPT);
+    formats.forgetAlbum("summer");
+    expect(ada.jpegsHere()).toBe(0);
   });
 
-  it("is told that nobody can open it, and gets it from the next phone that connects", async () => {
-    const { phone, online, clock, phonesChanged } = await album();
-    online.delete("ada");
-    online.delete("ben");
-    phonesChanged();
-    const dan = phone("dan");
-    const opening = dan.open();
+  it("leaves no JPEG when it was deleted meanwhile", async () => {
+    const ada = await phone();
+    const { open } = ada.start();
+    expect(await open(await ada.add("beach"), { isListed: () => false })).toBeUndefined();
+    expect(ada.jpegsHere()).toBe(0);
+  });
+
+  it("is not converted when it was closed before its turn", async () => {
+    const ada = await phone();
+    const { open } = ada.start();
+    expect(await open(await ada.add("beach"), { isWanted: () => false })).toBeUndefined();
+    expect([ada.jobs, ada.told]).toEqual([[], []]);
+  });
+
+  it("waits while another one is converted", async () => {
+    const ada = await phone();
+    let finish = (): void => {};
+    ada.world.convert = async (job) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return ada.made(job);
+    };
+    const { open } = ada.start();
+    const photos = [await ada.add("beach"), await ada.add("cake")];
+    const opened = photos.map((photo) => open(photo));
     await settle();
-    expect(dan.formats.stateOf(dan.photo)).toBeUndefined();
-    clock.advance(3_000);
-    expect(dan.formats.stateOf(dan.photo)).toBe("nobodyCanOpen");
-    online.add("ben");
-    phonesChanged();
-    expect((await bytesOf(await opening)).equals(CONVERTED)).toBe(true);
-    expect(dan.states).toEqual(["nobodyCanOpen", "waitingForFormat", undefined]);
-  });
-
-  it("stops asking once nobody waits for the photo", async () => {
-    const { phone, online, clock, phonesChanged } = await album();
-    online.clear();
-    phonesChanged();
-    const dan = phone("dan");
-    let isWanted = true;
-    const opening = dan.open({ isWanted: () => isWanted });
+    expect(ada.jobs).toHaveLength(1);
+    finish();
     await settle();
-    isWanted = false;
-    clock.advance(1_000);
-    expect([await opening, dan.formats.stateOf(dan.photo)]).toEqual([undefined, undefined]);
+    expect(ada.jobs).toHaveLength(2);
+    finish();
+    expect(await Promise.all(opened)).toEqual(["image/jpeg", "image/jpeg"]);
   });
 });
 
-describe("HDR", () => {
-  it("is never lost on the way: a dull JPEG is not shown, and the next phone is not asked for one either", async () => {
-    const dull = jpeg({ width: 64, height: 48 });
-    const { phone, clock } = await album({
-      convert(job, fs) {
-        fs.writeFileSync(job.out, dull);
-        return Promise.resolve("made");
-      },
-    });
-    const dan = phone("dan");
-    void dan.open();
-    await settle();
-    clock.advance(3_000);
-    expect([dan.formats.stateOf(dan.photo), await madeHere(dan.photo.drive)]).toEqual([
-      "nobodyCanOpen",
-      [],
+it("shows the original itself when the page draws it, and waits for the page to tell only about HEIC", async () => {
+  const ada = await phone();
+  const { formats, open } = ada.start();
+  const beach = await ada.add("beach");
+  expect(await open({ ...beach, facts: { ...beach.facts, format: "jpeg" } })).toBe("original");
+  formats.setShown(["jpeg", "heic"]);
+  expect([await open(beach), formats.cannotShow(beach), ada.jobs]).toEqual(["original", false, []]);
+});
+
+describe("a phone that cannot make the JPEG", () => {
+  it("fetches the original and tells the page, once for each time it is opened", async () => {
+    const ada = await phone();
+    ada.world.convert = () => Promise.resolve("cannot");
+    const beach = await ada.add("beach");
+    const { formats, open } = ada.start();
+    expect([formats.cannotShow(beach), await open(beach)]).toEqual([false, undefined]);
+    expect([formats.cannotShow(beach), ada.told]).toEqual([true, ["beach"]]);
+    await open(beach);
+    expect([ada.jobs.length, ada.told]).toEqual([1, ["beach", "beach"]]);
+    expect(ada.jpegsHere()).toBe(0);
+  });
+
+  it("tries again next time when it was only short of memory or space", async () => {
+    const ada = await phone();
+    ada.world.convert = () => Promise.resolve("later");
+    const beach = await ada.add("beach");
+    const { formats, open } = ada.start();
+    expect([await open(beach), ada.told]).toEqual([undefined, ["beach"]]);
+    ada.world.convert = ada.made;
+    expect([formats.cannotShow(beach), await open(beach)]).toEqual([false, "image/jpeg"]);
+    const full = ada.start({ hasRoom: () => false });
+    expect([await full.open(beach), full.formats.cannotShow(beach)]).toEqual([undefined, false]);
+  });
+
+  it("knows it before the first photo when it has no converter, as a computer", async () => {
+    const ada = await phone();
+    const { formats, open } = ada.start({ convert: undefined });
+    const beach = await ada.add("beach");
+    expect(formats.cannotShow(beach)).toBe(true);
+    expect([await open(beach), ada.fetched, ada.told]).toEqual([undefined, ["beach"], ["beach"]]);
+  });
+
+  it("does not fetch a cleared original again for it", async () => {
+    const ada = await phone();
+    const beach = await ada.add("beach");
+    const cleared = { isCleared: () => true };
+    const { open } = ada.start({ convert: undefined });
+    expect([await open(beach, cleared), ada.fetched, ada.told]).toEqual([undefined, [], ["beach"]]);
+    expect([await ada.start().open(beach, cleared), ada.fetched]).toEqual([
+      "image/jpeg",
+      ["beach"],
     ]);
   });
-});
 
-describe("who gets a JPEG", () => {
-  it.each(["out", "in"] as const)("somebody who is %s of the album", async (standing) => {
-    const { phone, standings } = await album();
-    standings.set("dan", standing);
-    void phone("dan").open();
-    await settle();
-    const jobs = [...phone("ada").jobs, ...phone("ben").jobs];
-    expect(jobs).toHaveLength(standing === "in" ? 1 : 0);
-  });
-
-  it("waits for the album's lists after a start instead of saying no", async () => {
-    const { phone, standings, clock } = await album();
-    standings.set("dan", "unsaid");
-    const opening = phone("dan").open();
-    await settle();
-    const before = [...phone("ada").jobs, ...phone("ben").jobs].length;
-    standings.set("dan", "in");
-    clock.advance(500);
-    await opening;
-    const after = [...phone("ada").jobs, ...phone("ben").jobs].length;
-    expect([before, after]).toEqual([0, 1]);
-  });
-
-  it("nobody, from the phone of a Viewer", async () => {
-    const { phone } = await album();
-    const dan = phone("dan");
-    const { photo } = dan;
-    const ask = { kind: "formatAsk", ask: "1", album: "a".repeat(64), photo: photo.id } as const;
-    const message = { ...ask, drive: photo.drive.discoveryKey, want: "jpeg-1" } as const;
-    dan.formats.received({ conn: 1, identity: "ben" }, message);
-    await settle();
-    expect(dan.jobs).toEqual([]);
-  });
-
-  it("somebody just let in, whose no came from a phone that had not heard of it", async () => {
-    const { clock, phone, standings } = await album();
-    standings.set("dan", "out");
-    const opening = phone("dan").open();
-    await settle();
-    standings.set("dan", "in");
-    clock.advance(10 * 60_000);
-    await settle();
-    expect((await opening)?.size).toBe(CONVERTED.length);
-  });
-
-  it("gets nothing of a photo the Admin took out", async () => {
-    const { phone, takenOut } = await album();
-    const dan = phone("dan");
-    takenOut.add(`${dan.photo.drive.key}:beach`);
-    void dan.open();
-    await settle();
-    expect([...phone("ada").jobs, ...phone("ben").jobs]).toEqual([]);
+  it("counts an answer of made without a file as cannot", async () => {
+    const ada = await phone();
+    ada.world.convert = () => Promise.resolve("made");
+    const beach = await ada.add("beach");
+    const { formats, open } = ada.start();
+    expect([await open(beach), formats.cannotShow(beach)]).toEqual([undefined, true]);
   });
 });
 
-describe("deleting a photo", () => {
-  it("deletes its JPEG on the phone that made it and the one that got it", async () => {
-    const { phone, takenOut } = await album();
-    const dan = phone("dan");
-    await dan.open();
-    await settle();
-    const makers = [phone("ada"), phone("ben")];
-    const made = await Promise.all(makers.map((maker) => madeHere(maker.own)));
-    expect(made.flat()).toEqual(["/made/beach/1.jpg"]);
-    takenOut.add(`${dan.photo.drive.key}:beach`);
-    const everybody = [...makers, dan];
-    await Promise.all(everybody.map(({ formats }) => formats.dropDeleted("summer")));
-    expect({
-      entries: (await Promise.all(makers.map(({ own }) => listMade(own)))).flat(),
-      bytes: everybody.map(({ formats }) => formats.cacheBytes()),
-    }).toEqual({ entries: [], bytes: [0, 0, 0] });
+describe("what is not given to the converter", () => {
+  it.each([
+    ["an iPhone", { width: 8064, height: 6048 }],
+    ["a Samsung", { width: 8160, height: 6120 }],
+    ["a wide panorama, with more behind its edges,", { width: 13_000, height: 3900 }],
+  ])("a HEIC of %s with 50 megapixels in tiles is", async (_name, shown) => {
+    const ada = await phone();
+    const photo = await ada.add("beach", tiledHeic({ tile: { width: 512, height: 512 }, shown }));
+    expect(await ada.start().open(photo)).toBe("image/jpeg");
   });
 
-  it("leaves the JPEGs of photos that are still there", async () => {
-    const { phone } = await album();
-    const ben = phone("ben");
-    await ben.open();
-    await ben.formats.dropDeleted("summer");
-    expect(await madeHere(ben.own)).toEqual(["/made/beach/1.jpg"]);
+  const large = { width: 15_000, height: 15_000 };
+  it.each([
+    ["a photo over 52 megapixels", jpeg({ width: 10_000, height: 5_201 })],
+    ["a large photo behind a crop", heic({ items: [cropped(photoItem(1, large), SMALL)] })],
+    ["a large photo behind a grid", tiledHeic({ tile: large, shown: SMALL, whole: SMALL })],
+    ["a video", joined(u32(20), ascii("ftypisom"), u32(0), ascii("mp42"))],
+  ])("%s, whatever its record says", async (_name, bytes) => {
+    const ada = await phone();
+    const photo = await ada.add("wall", bytes);
+    const { open } = ada.start();
+    expect(await open({ ...photo, facts: { ...photo.facts, ...SMALL } })).toBeUndefined();
+    expect([ada.jobs, ada.told]).toEqual([[], ["wall"]]);
+  });
+
+  it("a file whose size is not the one in its record", async () => {
+    const ada = await phone();
+    const photo = await ada.add("cut");
+    const facts = { ...photo.facts, bytes: photo.facts.bytes + 1 };
+    expect(await ada.start().open({ ...photo, facts })).toBeUndefined();
+    expect(ada.jobs).toEqual([]);
   });
 });
 
-it("empties the cache, and makes the JPEG again when it is opened", async () => {
-  const { phone, clock } = await album();
-  const ben = phone("ben");
-  await ben.open();
-  const freed = await ben.formats.emptyCache();
-  const left = ben.formats.cacheBytes();
-  clock.advance(1_000);
-  await ben.open();
-  expect({ freed, left, jobs: ben.jobs.length }).toEqual({
-    freed: CONVERTED.length,
-    left: 0,
-    jobs: 2,
-  });
-});
-
-describe("Download all", () => {
-  it("takes the JPEG, and leaves out a photo nobody can open now", async () => {
-    const { phone, clock, room, online, phonesChanged } = await album();
-    const dan = phone("dan");
-    online.clear();
-    phonesChanged();
-    const none = dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
-    await settle();
-    clock.advance(1_000);
-    await none;
-    const before = dan.formats.cacheBytes();
-    for (const name of NAMES) online.add(name);
-    phonesChanged();
-    await settle();
-    room.isLeft = false;
-    const ends: unknown[] = [];
-    const pass = { photos: [dan.photo], ...wanted, onEnd: (why?: string) => ends.push(why) };
-    await dan.formats.keepJpegs("summer", pass);
-    const withoutRoom = dan.formats.cacheBytes();
-    room.isLeft = true;
-    await dan.formats.keepJpegs("summer", pass);
-    expect(ends).toEqual(["noSpace", undefined]);
-    expect([before, withoutRoom, dan.formats.cacheBytes()]).toEqual([0, 0, CONVERTED.length]);
-  });
-});
-
-it("Download all stops before a JPEG that is larger than its photo and does not fit; opening it still works", async () => {
-  const { clock, phone, room } = await album();
-  const dan = phone("dan");
-  room.bytes = CONVERTED.length - 1;
-  const small = { ...dan.photo, facts: { ...dan.photo.facts, bytes: 10 } };
-  const ends: unknown[] = [];
-  void dan.formats.keepJpegs("summer", {
-    photos: [small],
-    ...wanted,
-    onEnd: (why) => ends.push(why),
-  });
-  for (let second = 0; second < 5; second++) {
-    await settle();
-    clock.advance(1_000);
+describe("the crash note", () => {
+  /** The app ends in the middle of the beach photo this many times, and then converts well. */
+  async function endedMidway(options: { times: number }) {
+    const ada = await phone();
+    const beach = await ada.add("beach");
+    ada.world.convert = () => new Promise(() => {});
+    for (let at = 0; at < options.times; at++) {
+      void ada.start().open(beach);
+      await settle();
+    }
+    const during = String(ada.fs.readFileSync(NOTE, "utf8"));
+    ada.world.convert = ada.made;
+    return { ada, beach, during };
   }
-  await settle();
-  const kept = dan.formats.cacheBytes();
-  const opened = await dan.open();
-  expect([ends, kept, opened?.size]).toEqual([["noSpace"], 0, CONVERTED.length]);
-});
 
-it("Download all waits once for phones that do not answer, not for every photo", async () => {
-  const { clock, phone } = await album();
-  phone("ada").formats.received = () => {};
-  phone("ben").formats.received = () => {};
-  const dan = phone("dan");
-  const photos = Array.from({ length: 20 }, (_, index) => ({
-    ...dan.photo,
-    id: `photo-${index}`,
-  }));
-  const ends: unknown[] = [];
-  const pass = { photos, ...wanted, onEnd: (why?: string) => ends.push(why) };
-  void dan.formats.keepJpegs("summer", pass);
-  while (ends.length === 0 && clock.now() < 6_000_000) {
-    await settle();
-    clock.advance(1_000);
-  }
-  // 150 seconds for each of the two, and a few for each photo.
-  expect(clock.now()).toBeLessThan(400_000);
-});
-
-it("an update forgets which photos the app ended on", async () => {
-  const note = { ends: [["summer/key/beach", 2]] };
-  const file = "/data/convert-crash-0.9.0.json";
-  const { phone } = await album({ files: { [file]: JSON.stringify(note) } });
-  expect(phone("dan").fs.existsSync(file)).toBe(false);
-});
-
-it("Download all gets the JPEG later from a phone that is busy now", async () => {
-  let isBusy = true;
-  const { clock, phone } = await album({
-    convert: (job, fs) => (isBusy ? Promise.resolve("later") : convertWell(job, fs)),
+  it("is on disk while the phone converts, and gone after", async () => {
+    const { ada, beach, during } = await endedMidway({ times: 1 });
+    expect(await ada.start().open(beach)).toBe("image/jpeg");
+    const after = String(ada.fs.readFileSync(NOTE, "utf8"));
+    expect([during.includes("beach"), after.includes("beach")]).toEqual([true, false]);
   });
-  const dan = phone("dan");
-  const pass = dan.formats.keepJpegs("summer", { photos: [dan.photo], ...wanted });
-  for (let second = 0; second < 5; second++) {
-    await settle();
-    clock.advance(1_000);
-  }
-  await pass;
-  const before = await madeHere(dan.own);
-  isBusy = false;
-  clock.advance(30_000);
-  await settle();
-  expect([before, dan.formats.cacheBytes()]).toEqual([[], CONVERTED.length]);
+
+  it("found twice means cannot for that photo, until the app is updated", async () => {
+    const { ada, beach } = await endedMidway({ times: 2 });
+    const { open } = ada.start();
+    expect([await open(beach), await open(await ada.add("cake"))]).toEqual([
+      undefined,
+      "image/jpeg",
+    ]);
+    expect(await ada.start({ appVersion: "2" }).open(beach)).toBe("image/jpeg");
+    expect(ada.fs.existsSync(NOTE)).toBe(false);
+  });
+
+  it("that cannot be written stops the conversion", async () => {
+    const ada = await phone();
+    const { renameSync } = ada.fs;
+    ada.fs.renameSync = (from, to) => {
+      if (to === NOTE) throw new Error("disk full");
+      renameSync(from, to);
+    };
+    expect(await ada.start().open(await ada.add("beach"))).toBeUndefined();
+    expect(ada.jobs).toEqual([]);
+  });
+
+  it("that cannot be taken back costs neither the JPEG nor the next photo", async () => {
+    const ada = await phone();
+    const { renameSync } = ada.fs;
+    ada.world.convert = (job) => {
+      ada.fs.renameSync = (from, to) => {
+        if (to === NOTE) throw new Error("disk full");
+        renameSync(from, to);
+      };
+      return ada.made(job);
+    };
+    const { open } = ada.start();
+    expect(await open(await ada.add("beach"))).toBe("image/jpeg");
+    ada.fs.renameSync = renameSync;
+    expect(await open(await ada.add("cake"))).toBe("image/jpeg");
+  });
 });
 
-it("fetches the original when the page draws it, and waits for the page to tell only about HEIC", async () => {
-  const { phone, clock } = await album();
-  const { formats, photo } = phone("dan");
-  const original: StreamedMedia = { size: 1, stream: () => Promise.reject(new Error("unread")) };
-  const openOriginal = () => Promise.resolve(original);
-  const jpegs = { ...photo, facts: { ...photo.facts, format: "jpeg" as const } };
-  expect(await formats.open(jpegs, { ...wanted, openOriginal })).toBe(original);
-  expect([formats.needsJpeg(jpegs.facts), formats.needsJpeg(photo.facts)]).toEqual([false, true]);
-  formats.setShown(["jpeg", "heic"]);
-  expect(await formats.open(photo, { ...wanted, openOriginal })).toBe(original);
-  expect(clock.now()).toBe(0);
-});
+/** Lets everything that waits for no timer finish. */
+async function settle(): Promise<void> {
+  for (let round = 0; round < 60; round++) await new Promise((resolve) => setImmediate(resolve));
+}

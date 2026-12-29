@@ -160,9 +160,8 @@ function smallCopyLabel(photo: Photo, now: FullPhotoState): TemplateResult | typ
 }
 
 function labelText(photo: Photo, now: FullPhotoState): TemplateResult | undefined {
-  if (now === "waitingForFormat") return t("originals.waiting_for_format");
-  if (now === "nobodyCanOpen") return t("originals.nobody_can_open");
   if (now === "nobodyHasIt") return t("originals.nobody_has_it");
+  if (now === "cannotShow") return t("originals.cannot_show");
   if (now === "cannotOpen") return t("originals.cannot_open");
   if (isHeldHere(photo)) return undefined;
   if (now !== "showingSmallCopy" && now !== "requestFailed") return undefined;

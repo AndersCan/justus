@@ -17,19 +17,12 @@ export type HolderMark = "elsewhere" | "notSeenLately" | "onlyHere";
 /**
  * Why an original is not on screen yet. A photo without one can be loaded.
  * - `fetching`: it is on its way from another phone.
- * - `waitingForFormat`: this phone cannot show it, and a phone was asked for a JPEG.
- * - `nobodyCanOpen`: every phone asked said no; asked again when another one connects.
  * - `cleared`: its space was cleared here; opening it fetches it again.
  * - `nobodyHasIt`: no phone connected now has it.
+ * - `cannotShow`: it is here, but this phone cannot show this kind of photo.
  * - `cannotOpen`: the file is damaged, refused, or of a kind Justus never opens.
  */
-export type OriginalState =
-  | "fetching"
-  | "waitingForFormat"
-  | "nobodyCanOpen"
-  | "cleared"
-  | "nobodyHasIt"
-  | "cannotOpen";
+export type OriginalState = "fetching" | "cleared" | "nobodyHasIt" | "cannotShow" | "cannotOpen";
 
 /** For cause "original": where one original stands now. Without `state` it can be loaded: load its `url` again. */
 export type OriginalChange = { id: string; state?: OriginalState };
@@ -78,13 +71,6 @@ export type ClearResult = {
 /** Backend → web push payload for the `photos.clearing` dispatch. `done` counts photos cleared or kept. */
 export type ClearProgress = { folderId: string; done: number; total: number };
 
-export type EmptyResult = {
-  /** What the phone has back now: 0 while the space is still to come back. */
-  freedBytes: number;
-  /** As in `StorageReport`. */
-  isSpaceOwed?: true;
-};
-
 export type MarkTotal = { count: number; bytes: number };
 
 export type AlbumStorage = {
@@ -103,8 +89,6 @@ export type StorageReport = {
   totalBytes: number;
   /** Free on the whole phone. */
   freeBytes: number;
-  /** What "Empty" frees. A converted photo it leaves, as Download all is on, counts under its album. */
-  cacheBytes: number;
   albums: AlbumStorage[];
   /** Set while photos are being cleared. */
   clearing?: ClearProgress;

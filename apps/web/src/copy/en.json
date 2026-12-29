@@ -6551,15 +6551,8 @@
     "who": "People in an Originals album",
     "screen": ""
   },
-  "originals.waiting_for_format": {
-    "text": "This phone can't show it. Getting a copy from another phone…",
-    "status": "approved",
-    "where": "Photo › line over the photo",
-    "who": "People in an Originals album",
-    "screen": ""
-  },
-  "originals.nobody_can_open": {
-    "text": "This phone can't show the photo. Waiting for a phone that can.",
+  "originals.cannot_show": {
+    "text": "Can't show the full photo here.",
     "status": "approved",
     "where": "Photo › line over the photo",
     "who": "People in an Originals album",
@@ -6821,41 +6814,6 @@
     "text": "Close Justus and open it again to add or clear photos.",
     "status": "approved",
     "where": "Settings › Storage",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.cache": {
-    "text": "Copies made to show originals",
-    "status": "approved",
-    "where": "Settings › Storage › what was made to show photos of a kind the phone can't show",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.empty": {
-    "text": "Clear copies",
-    "status": "approved",
-    "where": "Settings › Storage › button",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.empty_label": {
-    "text": "Clear copies made to show originals",
-    "status": "approved",
-    "where": "Settings › Storage › button, for a screen reader",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.emptied": {
-    "text": "{size} is free again.",
-    "status": "approved",
-    "where": "Settings › Storage › result",
-    "who": "People who open Storage from Settings",
-    "screen": ""
-  },
-  "storage.could_not_empty": {
-    "text": "Couldn't clear copies. Try again.",
-    "status": "approved",
-    "where": "Settings › Storage › error",
     "who": "People who open Storage from Settings",
     "screen": ""
   },

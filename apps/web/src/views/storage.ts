@@ -52,11 +52,6 @@ function focusResult(): void {
   document.querySelector<HTMLElement>("[data-clearing]")?.focus();
 }
 
-function emptyCache(): void {
-  storage.emptyCache();
-  focusResult();
-}
-
 interface PageOptions {
   /** Something is being cleared or counted, or Justus must start again first, so nothing else can start. */
   isBusy: boolean;
@@ -169,33 +164,18 @@ function albumsCard({ albums }: StorageReport, options: PageOptions) {
   </section>`;
 }
 
-function restCard(report: StorageReport, options: PageOptions) {
-  const { totalBytes, cacheBytes, albums } = report;
+function restCard(report: StorageReport) {
+  const { totalBytes, albums } = report;
   const inAlbums = albums.reduce((sum, { bytes }) => sum + bytes, 0);
-  const other = totalBytes - inAlbums - cacheBytes;
-  const cacheRow = html`<li class="flex items-center justify-between gap-3 py-2">
-    <div class="min-w-0">
-      <p class="text-fg">${t("storage.cache")}</p>
-      <p class="text-sm text-muted">${sizeText(cacheBytes)}</p>
-    </div>
-    <button
-      class="ui-btn-ghost min-h-11 shrink-0"
-      type="button"
-      aria-label=${copy("storage.empty_label")}
-      ?disabled=${options.isBusy}
-      @click=${emptyCache}
-    >
-      ${t("storage.empty")}
-    </button>
-  </li>`;
+  const other = totalBytes - inAlbums;
   const otherRow = html`<li class="flex items-center justify-between gap-3 py-2">
     <p class="text-fg">${t("storage.other")}</p>
     <span class="text-sm text-muted">${sizeText(other)}</span>
   </li>`;
-  if (cacheBytes === 0 && other < OTHER_BYTES) return nothing;
+  if (other < OTHER_BYTES) return nothing;
   return html`<section class="ui-card p-5">
     <ul class="divide-y divide-line">
-      ${cacheBytes > 0 ? cacheRow : nothing}${other >= OTHER_BYTES ? otherRow : nothing}
+      ${otherRow}
     </ul>
   </section>`;
 }
@@ -220,22 +200,15 @@ function endingText(ending: StorageEnding): string {
   switch (ending.kind) {
     case "cleared":
       return clearedText(ending.result);
-    case "emptied":
-      return ending.isSpaceOwed
-        ? copy("storage.owed")
-        : copy("storage.emptied", { size: sizeText(ending.freedBytes) });
     case "notCleared":
       return copy("storage.could_not_clear");
-    case "notEmptied":
-      return copy("storage.could_not_empty");
   }
 }
 
 /** The bar while photos are cleared, then how it ended. The status region stays, so a screen reader hears both ends. */
 function clearingPart(state: string, { progress, ending }: StorageContext) {
   const isClearing = state === "clearingSpace" || state === "followingClear";
-  const isWorking = isClearing || state === "emptyingCache";
-  const said = isWorking ? copy("storage.clearing") : ending ? endingText(ending) : "";
+  const said = isClearing ? copy("storage.clearing") : ending ? endingText(ending) : "";
   const { done, total } = progress ?? { done: 0, total: 0 };
   const bar = html`<p class="mt-1 text-sm text-muted" aria-hidden="true">
       ${t("storage.done_of_total", { done, total })}
@@ -253,14 +226,11 @@ function clearingPart(state: string, { progress, ending }: StorageContext) {
 }
 
 /** Space that was cleared and is not back. A store that is locked is said first: nothing works until it is opened again. */
-function spaceNote({ needsRestart, isSpaceOwed }: StorageReport, { ending }: StorageContext) {
+function spaceNote({ needsRestart, isSpaceOwed }: StorageReport) {
   if (needsRestart) {
     return html`<p class="text-sm text-fg" role="alert">${t("storage.needs_restart")}</p>`;
   }
-  const isSaid = ending?.kind === "emptied" && ending.isSpaceOwed;
-  return isSpaceOwed && !isSaid
-    ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>`
-    : nothing;
+  return isSpaceOwed ? html`<p class="text-sm text-muted">${t("storage.owed")}</p>` : nothing;
 }
 
 interface ReportOptions extends PageOptions {
@@ -268,8 +238,8 @@ interface ReportOptions extends PageOptions {
 }
 
 function reportPart(report: StorageReport, options: ReportOptions) {
-  return html`${spaceNote(report, options.context)} ${totals(report)} ${marksCard(report)}
-  ${albumsCard(report, options)} ${restCard(report, options)}`;
+  return html`${spaceNote(report)} ${totals(report)} ${marksCard(report)}
+  ${albumsCard(report, options)} ${restCard(report)}`;
 }
 
 function pageBody(state: string, context: StorageContext) {

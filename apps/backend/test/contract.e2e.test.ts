@@ -427,7 +427,7 @@ describe("backend -> web contract, from real backend output", () => {
 
     // Every result the web reads was exercised, except the legacy direct enroll and the rest of what Originals albums do.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
-    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats", "photos.emptyCache"]);
+    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats"]);
 
     const pushes = [...admin.changes, ...joiner.changes];
     expect(pushes.length).toBeGreaterThan(0);

@@ -17,7 +17,6 @@ import { bareVideoMedia } from "./video-media.ts";
 import { createBareFiles } from "../../src/adapters/bare-files.ts";
 import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
-import { askForFormatMachine } from "../../src/originals/ask-for-format-machine.ts";
 import { VirtualClock } from "@mantaq/core";
 import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.ts";
 import { membershipMachine } from "../../src/membership/membership-machine.ts";
@@ -307,23 +306,6 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
     failed++;
     console.log(
       `FAIL person-in-album-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-    );
-  }
-}
-{
-  const started = Date.now();
-  try {
-    const asking = askForFormatMachine.create({ clock: VirtualClock(), phones: ["own", "ben"] });
-    asking.send({ type: "phoneRefused", payload: { phone: "own", why: "cannot" } });
-    asking.send({ type: "jpegMade", payload: { phone: "ben", path: "/made/p1/1.jpg" } });
-    await asking.settled();
-    const got = String(asking.state.name);
-    if (got !== "gotJpeg") throw new Error(`unexpected state ${got}`);
-    console.log(`ok   ask-for-format-machine: ask for a JPEG (${Date.now() - started}ms)`);
-  } catch (e) {
-    failed++;
-    console.log(
-      `FAIL ask-for-format-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
     );
   }
 }

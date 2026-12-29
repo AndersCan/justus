@@ -280,8 +280,6 @@ interface WrapOptions {
 /** Folders a photo's files and thumbnails are stored in. */
 const DRIVE_DIR_PHOTOS = "/photos";
 const DRIVE_DIR_THUMBS = "/thumbs";
-/** JPEGs made of a photo for phones that cannot show it. */
-const DRIVE_DIR_MADE = "/made";
 
 /** A phone sent part of a file this lately can still be waiting for the rest. */
 const RECEIVING_MS = 10_000;
@@ -371,9 +369,9 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     }
     return { files, complete };
   }
-  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`, `/made/<id>/1.jpg`) belongs to one of the ids. */
+  /** True when an entry key (`/photos/<id>.ext`, `/thumbs/<id>.jpg`) belongs to one of the ids. */
   function namesId(key: string, options: NamesIdOptions): boolean {
-    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS, DRIVE_DIR_MADE]) {
+    for (const dir of [DRIVE_DIR_PHOTOS, DRIVE_DIR_THUMBS]) {
       if (!key.startsWith(`${dir}/`)) continue;
       const base = key.slice(dir.length + 1);
       if (

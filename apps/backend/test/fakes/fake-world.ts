@@ -214,10 +214,10 @@ function notifyLater(replica: Replica): void {
   });
 }
 
-/** True when `path` is a file of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs` and `/made`. */
+/** True when `path` is a file of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs`. */
 function photoOf(path: string, ids: readonly string[]): boolean {
   return ids.some((id) =>
-    ["/photos/", "/thumbs/", "/made/"].some(
+    ["/photos/", "/thumbs/"].some(
       (dir) => path.startsWith(`${dir}${id}.`) || path.startsWith(`${dir}${id}/`),
     ),
   );

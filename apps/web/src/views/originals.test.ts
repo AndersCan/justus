@@ -194,9 +194,8 @@ test("somebody else's photo without a grid picture asks for a small one, over it
 });
 
 test.each([
-  ["waitingForFormat", "Getting a copy from another phone"],
-  ["nobodyCanOpen", "Waiting for a phone that can"],
   ["nobodyHasIt", "No phone with this photo"],
+  ["cannotShow", "Can't show the full photo here."],
   ["cannotOpen", "Justus can't open"],
 ] satisfies [FullPhotoState, string][])("the viewer says it when a photo is %s", (now, text) => {
   const host = document.createElement("div");

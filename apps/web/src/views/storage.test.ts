@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-import type { EmptyResult, StorageReport } from "@justus/core";
+import type { StorageReport } from "@justus/core";
 import { render } from "lit-html";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 
 const hoisted = vi.hoisted(() => ({
   storage: vi.fn(),
   clearSpace: vi.fn(),
-  emptyCache: vi.fn(),
   confirmAction: vi.fn(),
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted }));
@@ -37,7 +36,6 @@ const home = {
 const report: StorageReport = {
   totalBytes: 20_000_000,
   freeBytes: 3_000_000_000,
-  cacheBytes: 0,
   albums: [trip, home],
 };
 
@@ -94,21 +92,6 @@ test("after Clear space the focus is where the result is said, not on a button t
   host.remove();
 });
 
-test("while copies are emptied the page says that it is at work", async () => {
-  const host = await shown({ ...report, cacheBytes: 5 });
-  hoisted.confirmAction.mockResolvedValue(true);
-  let finish = (_answer: [null, EmptyResult]) => {};
-  hoisted.emptyCache.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-  [...host.querySelectorAll("button")]
-    .find((button) => button.getAttribute("aria-label")?.startsWith("Clear copies"))
-    ?.click();
-  await vi.waitFor(() => expect(hoisted.emptyCache).toHaveBeenCalled());
-  expect(host.querySelector("[data-clearing]")?.textContent).toContain("Clearing space…");
-  finish([null, { freedBytes: 5 }]);
-  await storageActor.settled();
-  expect(host.querySelector("[data-clearing]")?.textContent).not.toContain("Clearing space…");
-});
-
 function owedLines(host: HTMLElement): string[] {
   const lines = [...host.querySelectorAll("p")].map((line) => line.textContent.trim());
   return lines.filter((line) => line.startsWith("Some cleared space"));
@@ -117,21 +100,6 @@ function owedLines(host: HTMLElement): string[] {
 test("space that is not back yet is told", async () => {
   const host = await shown({ ...report, isSpaceOwed: true });
   expect(owedLines(host)).toEqual(["Some cleared space isn't free yet."]);
-});
-
-test.each([
-  [{ freedBytes: 4_800_000 }, "4.8 MB is free again."],
-  [{ freedBytes: 0, isSpaceOwed: true }, "Some cleared space isn't free yet."],
-] satisfies [EmptyResult, string][])("Empty says %o once, as it is", async (result, text) => {
-  const owed = "isSpaceOwed" in result ? { isSpaceOwed: result.isSpaceOwed } : {};
-  const host = await shown({ ...report, ...owed });
-  hoisted.emptyCache.mockResolvedValue([null, result]);
-  storage.emptyCache();
-  await vi.waitFor(() => expect(storageActor.snapshot().context.ending).toBeDefined());
-  await storageActor.settled();
-  render(storageView(), host);
-  expect(host.querySelector("[data-clearing] [role=status]")?.textContent).toBe(text);
-  expect(host.textContent.split(text)).toHaveLength(2);
 });
 
 test("a store that is locked says to open Justus again, and nothing can be cleared", async () => {
