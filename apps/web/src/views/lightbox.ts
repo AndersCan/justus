@@ -80,6 +80,12 @@ export function step(dir: 1 | -1): void {
   lightboxActor.send(lightboxEvents.stepped.create({ dir, photos: openSequence() }));
 }
 
+/** A screen reader can press these with the ⋮ menu open. The menu closes first, or it would keep this photo's items for the next one. */
+function stepByButton(dir: 1 | -1): void {
+  Object.assign(document.querySelector("[data-lightbox] wa-dropdown[open]") ?? {}, { open: false });
+  step(dir);
+}
+
 // A photo deleted elsewhere must not stay open: tell the lightbox whenever the album's list is replaced.
 let lastPhotos = galleryActor.snapshot().context.photos;
 galleryActor.on("change", {
@@ -559,8 +565,8 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         controls,
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
-        previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
-        next: { label: copy("welcome.next"), onClick: () => step(1) },
+        previous: { label: copy("lightbox.previous_photo"), onClick: () => stepByButton(-1) },
+        next: { label: copy("welcome.next"), onClick: () => stepByButton(1) },
         info,
         onPhotoTap: tapPhoto,
       })}

@@ -9,10 +9,16 @@
   touch-action: pan-x pan-y pinch-zoom;
 }
 
-/* Panning past the edge of a zoomed photo, or a finger on the open ⋮ menu, must not scroll the gallery behind. */
-html[data-page-zoomed]:has([data-lightbox]),
-html:has([data-lightbox] wa-dropdown[open]) {
+/* Panning past the edge of a zoomed photo must not scroll the gallery behind it. */
+html[data-page-zoomed]:has([data-lightbox]) {
   overflow: hidden;
+}
+
+/* Nor must a finger on the open ⋮ menu. With a mouse the scrollbar stays, or the photo would jump sideways. */
+@media (pointer: coarse) {
+  html:has([data-lightbox] wa-dropdown[open]) {
+    overflow: hidden;
+  }
 }
 
 /* The open picture between its neighbours. A finger sets the drag properties; without one the picture

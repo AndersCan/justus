@@ -451,6 +451,20 @@ describe("the open photo shows Share", () => {
     expect(menu).toEqual(["Details", "Report"]);
   });
 
+  test("Next pressed by a screen reader with the menu open gives the next photo its own items", () => {
+    albumHolds(undefined, { role: "reader" });
+    const mine = photo({ id: "mine", mine: true, folderId: undefined });
+    const host = mountWith(mine);
+    openLightbox(mine, [mine, others]);
+    render(lightboxView(), host);
+    const menu = host.querySelector("wa-dropdown");
+    menu?.setAttribute("open", "");
+    Object.assign(menu ?? {}, { open: true });
+    host.querySelector<HTMLElement>("button[aria-label='Next']")?.click();
+    render(lightboxView(), host);
+    expect(viewerMenuItems(host)).toEqual(["Details", "Report"]);
+  });
+
   test("a photo without a folder gets Details only", () => {
     const { menu } = openIn(undefined, { photo: photo({ id: "c", folderId: undefined }) });
     expect(menu).toEqual(["Details"]);
