@@ -1064,17 +1064,24 @@
     "screen": ""
   },
   "album.it_disappears_from_this_phone": {
-    "text": "It disappears from this phone, along with the photos and videos you added. To come back you need an invite link from {adminName}.",
+    "text": "It disappears from this phone, along with the photos and videos you added.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
     "screen": ""
   },
-  "album.it_disappears_from_this_phone_2": {
-    "text": "It disappears from this phone. To come back you need an invite link from {adminName}.",
-    "status": "approved",
-    "where": "Album › People › text",
-    "who": "Album members, whenever they open an album's people",
+  "album.leave_no_way_back": {
+    "text": " You can't come back.",
+    "status": "draft",
+    "where": "Album › Leave dialog",
+    "who": "People leaving an album whose Admin has a new phone",
+    "screen": ""
+  },
+  "album.leave_led_by_lost_phone": {
+    "text": "It disappears from this phone, and from your computer after 30 days. You can't get it back.",
+    "status": "draft",
+    "where": "Album › Leave dialog, on a new phone",
+    "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
   "album.and": {
@@ -3786,18 +3793,18 @@
     "who": "Admins sending invites; people joining by a link",
     "screen": ""
   },
-  "invite.add_a_friend": {
-    "text": "Invite from friends list",
-    "status": "approved",
-    "where": "Invite & join › button; Sharing › album you tapped Join on",
-    "who": "Admins sending invites; people joining by a link or a friend's invite",
-    "screen": ""
-  },
   "invite.nobody_new_can_join": {
     "text": "{admin} has a new phone. Nobody new can join this album.",
     "status": "draft",
     "where": "Album › People › text",
     "who": "People in an album whose Admin has a new phone",
+    "screen": ""
+  },
+  "invite.add_a_friend": {
+    "text": "Invite from friends list",
+    "status": "approved",
+    "where": "Invite & join › button; Sharing › album you tapped Join on",
+    "who": "Admins sending invites; people joining by a link or a friend's invite",
     "screen": ""
   },
   "invite.all_friends_in_or_invited": {
