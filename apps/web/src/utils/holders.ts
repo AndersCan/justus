@@ -12,16 +12,29 @@ import { nameList, shownName } from "./people";
 import { type PresenceClock, presenceOf } from "./presence";
 import { formatDay } from "./time";
 
-/** What the sheet says over its lists where they can't: nobody is known yet, only this phone has it, or how a video gets to the others. */
-export function holdersNote(photo: Pick<Photo, "holders" | "video">): string | undefined {
+interface HoldersNoteOptions {
+  /** The person has a computer of their own. Whether it has this one is not known. */
+  hasComputer?: boolean;
+}
+
+/** What the sheet says over its lists where they can't: nobody is known yet, only this person has it, or how a video gets to the others. */
+export function holdersNote(
+  photo: Pick<Photo, "holders" | "video">,
+  options: HoldersNoteOptions = {},
+): string | undefined {
   const { holders, video } = photo;
+  const { hasComputer = false } = options;
   if (holders === undefined) {
     return video === undefined
       ? copy("holders.can_t_tell_who_has")
       : copy("holders.can_t_tell_who_has_video");
   }
-  if (isOnlyYours(holders)) return copy("holders.only_on_your_phone");
-  return video !== undefined && isOnlyHere(holders) ? copy("holders.video_only_here") : undefined;
+  if (isOnlyYours(holders)) {
+    // "Only on your phone" would be false once a computer of theirs can have it.
+    return hasComputer ? copy("holders.on_your_phone_removed") : copy("holders.only_on_your_phone");
+  }
+  const saysOnlyHere = !hasComputer && video !== undefined && isOnlyHere(holders);
+  return saysOnlyHere ? copy("holders.video_only_here") : undefined;
 }
 
 /** Whether every phone in the album said what it has, there is another one, and only this one has the video. */
@@ -126,12 +139,12 @@ function removedKeeps(names: readonly string[]): string {
 }
 
 interface DeleteDetailOptions {
-  /** The person added it, and a computer of theirs has it. */
-  isOnOwnComputer: boolean;
+  /** The person added it and has a computer of their own. */
+  canBeOnComputer: boolean;
 }
 
 function computerKeeps(options?: DeleteDetailOptions): string {
-  return options?.isOnOwnComputer ? copy("lightbox.your_computer_keeps_it") : "";
+  return options?.canBeOnComputer ? copy("lightbox.your_computer_keeps_it") : "";
 }
 
 /** The delete dialog's text for a photo: it leaves everyone's album, who was removed but keeps a copy, and who has no full photo. */

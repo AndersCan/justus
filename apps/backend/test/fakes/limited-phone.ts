@@ -50,6 +50,8 @@ export interface Reach {
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
   /** Runs before this phone lets go of a drive, with its key. */
   beforeRelease?: (key: string) => Promise<void>;
+  /** What another phone has now arrives on this one only once this is done. */
+  updateAfter?: Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
   beforeRead?: (path: string) => Promise<void>;
   /** Each file waits for this before it is copied to another drive. One that never ends is an app killed meanwhile. */
@@ -141,6 +143,11 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         const isUnnamed = reach.hidden === drive.key || reach.unnamed?.has(drive.key);
         return path === DEVICE && (!reach.devices || isUnnamed === true);
       }
+      const updateFrom = drive.updateFrom.bind(drive);
+      drive.updateFrom = async (...asked: Parameters<Drive["updateFrom"]>) => {
+        await reach.updateAfter;
+        return updateFrom(...asked);
+      };
       const readSmall = drive.readSmall.bind(drive);
       const readBytes = drive.readBytes.bind(drive);
       drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {

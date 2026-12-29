@@ -323,10 +323,10 @@ export function joinSheet() {
       asked: watch(foldersActor, (f) => {
         const ask = f.context.asks.find((a) => a.code === invite.code);
         if (!ask || ask.closed) return undefined;
-        const declined = ask.status === "declined" || ask.declinedEarlier;
-        const line = declined
-          ? t("invite.didn_t_accept_your_request", { owner: ownerShown(invite.ownerName, "start") })
-          : t("join_request.your_request_wasn_t_answered");
+        const isDeclined = ask.status === "declined" || ask.declinedEarlier;
+        if (!isDeclined) return undefined;
+        const owner = ownerShown(invite.ownerName, "start");
+        const line = t("invite.didn_t_accept_your_request", { owner });
         return html`<p class="mt-3 text-sm text-fg">${line}</p>`;
       }),
       checkCode: watch(foldersActor, (f) =>
