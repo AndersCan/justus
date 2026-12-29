@@ -50,6 +50,7 @@ import { adminName, inviteSection } from "./invite";
 import { copyText } from "./share-text";
 import { inviteSheet } from "./invite-sheet";
 import { albumNotice } from "./notices";
+import { originalsLine } from "./originals";
 import { peoplePageButton } from "./people-page-button";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { type AlbumPart, friendSheetView, rememberFocus, SHEET_ROW } from "./friend-sheet";
@@ -976,6 +977,7 @@ function albumBody(
   const inviteLinks = status.folder.invite?.links ?? [];
   const isWaiting = !removed && status.folder.pending;
   const waitingLabel = isWaiting ? roleLabel(status.folder.role, true) : undefined;
+  const kindLine = isWaiting || removed ? nothing : originalsLine(status.folder);
   function albumPart(identity: string) {
     const person = vm.people.find((member) => member.identity === identity);
     return person ? albumPartOf(vm, person) : undefined;
@@ -993,7 +995,7 @@ function albumBody(
       title: t("album.people_title"),
       role: waitingLabel,
       action: peoplePageButton(status.folder, { isAlone }),
-      about: html`${albumNotice(status.folder.notice, status.folder.name)}`,
+      about: html`${albumNotice(status.folder.notice, status.folder.name)}${kindLine}`,
       problem: html`${errorBanner(pageError, {
         whatFailed: copy("error.couldn_t_open_that_album"),
         onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.refresh() : undefined,

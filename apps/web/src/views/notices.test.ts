@@ -10,6 +10,7 @@ import {
   joinedText,
   noHelperNotice,
   photosLeftOutText,
+  peersBehindLines,
   updateBanner,
   updateLines,
   updateStoreUrl,
@@ -58,19 +59,15 @@ describe("updateStoreUrl", () => {
   const url = "https://apps.apple.com/app/id6849627255";
 
   it("passes the URL when this phone must update", () => {
-    expect(updateStoreUrl({ updateNeeded: true, peersBehind: [] }, url)).toBe(url);
+    expect(updateStoreUrl({ updateNeeded: true }, url)).toBe(url);
   });
 
   it("drops the URL when this phone does not need to update", () => {
-    expect(updateStoreUrl({ updateNeeded: false, peersBehind: [] }, url)).toBeUndefined();
+    expect(updateStoreUrl({ updateNeeded: false }, url)).toBeUndefined();
   });
 
   it("drops the URL when there is no status", () => {
     expect(updateStoreUrl(null, url)).toBeUndefined();
-  });
-
-  it("drops the URL when only peers are behind", () => {
-    expect(updateStoreUrl({ updateNeeded: false, peersBehind: ["Nils"] }, url)).toBeUndefined();
   });
 });
 
@@ -115,15 +112,29 @@ describe("albumNoticeText", () => {
 describe("updateLines", () => {
   it("is empty when everyone matches", () => {
     expect(updateLines(null)).toEqual([]);
-    expect(updateLines({ updateNeeded: false, peersBehind: [] })).toEqual([]);
+    expect(updateLines({ updateNeeded: false })).toEqual([]);
   });
 
-  it("says who must update", () => {
-    expect(updateLines({ updateNeeded: true, peersBehind: ["Nils", "Ida"] })).toEqual([
+  it("says when this phone must update", () => {
+    expect(updateLines({ updateNeeded: true })).toEqual([
       "Update Justus to see new photos and videos",
-      "Nils needs to update Justus",
-      "Ida needs to update Justus",
     ]);
+  });
+});
+
+describe("peersBehindLines", () => {
+  it("is nothing when nobody is behind", () => {
+    expect(peersBehindLines(null)).toBeNull();
+    expect(peersBehindLines({ peersBehind: [] })).toBeNull();
+  });
+
+  it("says who must update, one line each, in a status region", () => {
+    const div = document.createElement("div");
+    render(peersBehindLines({ peersBehind: ["Nils", "Ida"] }), div);
+    const lines = [...div.querySelectorAll('[role="status"] p')].map((line) =>
+      line.textContent?.trim(),
+    );
+    expect(lines).toEqual(["Nils needs to update Justus", "Ida needs to update Justus"]);
   });
 });
 
@@ -164,7 +175,7 @@ describe("photosLeftOutText", () => {
 });
 
 it("what was saved was damaged: a line says so, also when a phone runs another version", () => {
-  const status = { updateNeeded: true, peersBehind: [] };
+  const status = { updateNeeded: true };
   expect(updateLines({ ...status, savedDamage: "restored" })).toEqual([
     copy("notices.saved_data_restored"),
     copy("notices.update_justus_to_keep_syncing"),

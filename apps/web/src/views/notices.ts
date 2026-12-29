@@ -36,17 +36,15 @@ export function deletedNoticeText(album: DeletedAlbum): string {
   });
 }
 
-/** The lines shown on every page when what was saved was damaged, or a phone runs another Justus version. */
+/** The lines shown on every page when what was saved was damaged, or this phone must update. */
 export function updateLines(
-  status: Pick<SyncStatus, "updateNeeded" | "peersBehind" | "savedDamage"> | null,
+  status: Pick<SyncStatus, "updateNeeded" | "savedDamage"> | null,
 ): string[] {
   if (!status) return [];
   const lines: string[] = [];
   if (status.savedDamage === "restored") lines.push(copy("notices.saved_data_restored"));
   if (status.savedDamage === "lost") lines.push(copy("notices.saved_data_lost"));
   if (status.updateNeeded) lines.push(copy("notices.update_justus_to_keep_syncing"));
-  for (const name of status.peersBehind)
-    lines.push(copy("notices.needs_to_update_justus", { name }));
   return lines;
 }
 
@@ -63,7 +61,7 @@ export function albumNotice(notice: FolderSummary["notice"], albumName: string) 
 
 /** The store link for the update banner: only when this phone is the one that must update. */
 export function updateStoreUrl(
-  status: Pick<SyncStatus, "updateNeeded" | "peersBehind"> | null,
+  status: Pick<SyncStatus, "updateNeeded"> | null,
   storeUrl: string | undefined,
 ): string | undefined {
   return status?.updateNeeded === true ? storeUrl : undefined;
@@ -80,6 +78,26 @@ export function updateBanner(lines: string[], storeUrl?: string) {
   >
     ${lines.map((line) => html`<p>${line}</p>`)}
     ${storeLink}
+  </div>`;
+}
+
+/** Who else must update Justus: quiet lines, since nothing is to be done on this phone. */
+export function peersBehindLines(status: Pick<SyncStatus, "peersBehind"> | null) {
+  const names = status?.peersBehind ?? [];
+  if (names.length === 0) return null;
+  return html`<div class="mb-2 space-y-1 text-sm text-muted" role="status" data-peers-behind>
+    ${names.map(
+      (name) =>
+        html`<p class="flex items-baseline gap-2">
+          <span
+            class="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-trust-amber"
+            aria-hidden="true"
+          ></span>
+          <span class="min-w-0 [overflow-wrap:anywhere]"
+            >${t("notices.needs_to_update_justus", { name })}</span
+          >
+        </p>`,
+    )}
   </div>`;
 }
 

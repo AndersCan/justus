@@ -164,6 +164,10 @@ test("links, tabs and lines that unfold are 44 px high", async ({ page }) => {
     return all.evaluateAll((found) => found.map((each) => each.getBoundingClientRect().height));
   }
   await startAlbum(page, { name: NAME });
+  await expect(page.locator("[data-album-menu]")).toBeVisible();
+  const inHeader = await heights("[data-back-link], [data-people-link], [data-album-menu]");
+  expect(inHeader).toHaveLength(3);
+  expect(Math.min(...inHeader)).toBeGreaterThanOrEqual(44);
   await page.goto("/albums");
   expect(Math.min(...(await heights("a.ui-tab, a.ui-tab-selected")))).toBeGreaterThanOrEqual(44);
   await page.goto("/settings/storage");
