@@ -47,6 +47,16 @@ test("a failed load shows plain words and no raw error text", async () => {
   await vi.waitFor(() => expect(host.textContent).toContain("Couldn't load logs"));
   expect(host.textContent).toContain("Trying again.");
   expect(host.textContent).not.toContain("secret worker detail");
+  // It stands alone: a log that could not be read is not known to be empty.
+  expect(host.textContent).not.toContain("No log entries yet.");
+  expect(host.textContent?.split("Couldn't load logs")).toHaveLength(2);
+});
+
+test("an empty log offers no source and no technical entries", async () => {
+  render(logsPage(), host);
+  await vi.waitFor(() => expect(host.textContent).toContain("No log entries yet."));
+  expect(host.textContent).not.toContain("Source");
+  expect(host.textContent).not.toContain("technical entries");
 });
 
 test("Clear sits outside the Copy and Download group", () => {

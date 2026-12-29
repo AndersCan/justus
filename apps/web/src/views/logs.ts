@@ -287,10 +287,13 @@ function logsBody(ctx: {
   const plain = groups.filter((group) => group.sentence !== undefined);
   const shown = technical ? groups : plain;
   const technicalCount = groups.length - plain.length;
-  const rows = shown.length === 0 ? emptyText(technicalCount) : logGroups(shown);
   const errorLine = error
     ? html`<p class="text-sm text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
     : nothing;
+  const isEmpty = shown.length === 0;
+  const whyEmpty = error && technicalCount === 0 ? errorLine : emptyText(technicalCount);
+  // A chosen source stays, so that it can be turned off when its lines are gone.
+  const offered = [...new Set([...available, ...sources])];
   return html`
     <div
       class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,env(safe-area-inset-top)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
@@ -328,22 +331,7 @@ function logsBody(ctx: {
           <option value="error" ?selected=${level === "error"}>${copy("logs.error")}</option>
         </select>
 
-        <span class="text-xs text-muted">${t("logs.source")}</span>
-        ${
-          available.length === 0
-            ? html`<span class="text-xs text-muted">—</span>`
-            : available.map(
-                (s) => html`
-                  <button
-                    class=${sources.includes(s) ? "ui-chip-on" : "ui-chip"}
-                    @click=${() => c.toggleSource(s)}
-                    aria-pressed=${sources.includes(s)}
-                  >
-                    ${s}
-                  </button>
-                `,
-              )
-        }
+        ${offered.length === 0 ? nothing : sourceChips(offered, { chosen: sources, onTap: (source) => c.toggleSource(source) })}
 
         <span class="ml-auto flex gap-2">
           <button
@@ -363,9 +351,9 @@ function logsBody(ctx: {
         </span>
       </div>
 
-      ${errorLine}
+      ${isEmpty && whyEmpty === errorLine ? nothing : errorLine}
 
-      ${technicalButton({ isShown: technical, count: technicalCount, onTap: c.toggleTechnical })}
+      ${technicalCount === 0 ? nothing : technicalButton({ isShown: technical, count: technicalCount, onTap: () => c.toggleTechnical() })}
 
       <div
         class="min-h-0 flex-1 overflow-auto rounded-2xl border border-line p-3"
@@ -373,7 +361,7 @@ function logsBody(ctx: {
           if (!c.actor.snapshot().context.paused) c.setPaused(true);
         }}
       >
-        ${rows}
+        ${isEmpty ? whyEmpty : logGroups(shown)}
       </div>
 
       <button
@@ -387,6 +375,29 @@ function logsBody(ctx: {
       </button>
     </div>
   `;
+}
+
+interface SourceChipsOptions {
+  chosen: readonly string[];
+  onTap: (source: string) => void;
+}
+
+/** The parts of the app that lines come from; the word and its chips stay together on a narrow screen. */
+function sourceChips(offered: readonly string[], options: SourceChipsOptions) {
+  const { chosen, onTap } = options;
+  const chips = offered.map(
+    (source) => html`<button
+      class=${chosen.includes(source) ? "ui-chip-on" : "ui-chip"}
+      @click=${() => onTap(source)}
+      aria-pressed=${chosen.includes(source)}
+    >
+      ${source}
+    </button>`,
+  );
+  return html`<span class="flex flex-wrap items-center gap-2">
+    <span class="text-xs text-muted">${t("logs.source")}</span>
+    ${chips}
+  </span>`;
 }
 
 interface TechnicalButtonOptions {
