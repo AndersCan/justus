@@ -451,6 +451,17 @@ describe("the open photo shows Share", () => {
     expect(menu).toEqual(["Details", "Report"]);
   });
 
+  test("a menu left open does not keep its items when another photo takes its place", () => {
+    albumHolds(undefined, { role: "reader" });
+    const host = mountWith(photo({ id: "mine", mine: true, folderId: undefined }));
+    const before = host.querySelector("wa-dropdown");
+    Object.assign(before ?? {}, { open: true });
+    openLightbox(others);
+    render(lightboxView(), host);
+    expect(host.querySelector("wa-dropdown")).not.toBe(before);
+    expect(viewerMenuItems(host)).toEqual(["Details", "Report"]);
+  });
+
   test("a photo without a folder gets Details only", () => {
     const { menu } = openIn(undefined, { photo: photo({ id: "c", folderId: undefined }) });
     expect(menu).toEqual(["Details"]);

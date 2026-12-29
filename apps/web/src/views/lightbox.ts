@@ -1,4 +1,5 @@
 import { html, nothing, svg, type TemplateResult } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -120,13 +121,15 @@ const drag = viewerDrag({
   now: () => performance.now(),
 });
 
-/** While the page is zoomed, one finger pans the photo. A video full screen or under a finger on its scrubber keeps the touch. */
+/** While the page is zoomed, one finger pans the photo. A video full screen or under a finger on its scrubber keeps the touch, and so does the open ⋮ menu. */
 function isLeftAlone(touchEvent: TouchEvent): boolean {
   if (isPageZoomed(window.visualViewport ?? undefined) || document.fullscreenElement) {
     return true;
   }
-  const isStart = touchEvent.type === "touchstart";
-  return isStart && isOnVideoControls(touchEvent.target, touchEvent.touches[0].clientY);
+  if (touchEvent.type !== "touchstart") return false;
+  const { target } = touchEvent;
+  if (target instanceof Element && target.closest("wa-dropdown[open]")) return true;
+  return isOnVideoControls(target, touchEvent.touches[0].clientY);
 }
 
 const touchStart = { handleEvent: drag.touchStarted, passive: true };
@@ -452,7 +455,7 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
     if (value === "copy") copyPhotos.start(photosToCopy([photo], { folderId }));
     if (value === "save") sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "save" });
   }
-  return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
+  const menu = html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
     <button
       class="ui-icon-btn"
       slot="trigger"
@@ -473,6 +476,8 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
     </button>
     ${steadyEntries(values, (value) => moreItem(value, deleting))}
   </wa-dropdown>`;
+  // Another photo gets a menu of its own: one still open would act on it with the items of the photo before.
+  return keyed(photoKey(photo), menu);
 }
 
 function moreItem(value: MoreValue, deleting: boolean) {

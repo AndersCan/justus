@@ -4447,7 +4447,7 @@
   "lightbox.delete_2": {
     "text": "Delete",
     "status": "approved",
-    "where": "Photo viewer › text",
+    "where": "Photo viewer › More options menu and the question it asks",
     "who": "Everyone who opens a photo",
     "screen": ""
   },
@@ -4503,7 +4503,7 @@
   "lightbox.deleting": {
     "text": "Deleting…",
     "status": "approved",
-    "where": "Photo viewer › text",
+    "where": "Photo viewer › More options menu",
     "who": "Everyone who opens a photo",
     "screen": ""
   },

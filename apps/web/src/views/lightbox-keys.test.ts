@@ -195,6 +195,32 @@ describe("swipe in the lightbox", () => {
     expect(lightboxActor.snapshot().context.photo?.id).toBe("c");
   });
 
+  it("leaves a touch on the open menu to the menu", () => {
+    const photos = ["a", "b"].map((id): Photo => ({ ...photo, id, name: id }));
+    galleryHolds(photos);
+    openLightbox(photos[0], photos);
+    const host = document.createElement("div");
+    render(lightboxView(), host);
+    const menu = host.querySelector("wa-dropdown");
+    const entry = menu?.querySelector("wa-dropdown-item");
+    function swipeLeftOnEntry() {
+      for (const [type, clientX] of [
+        ["touchstart", 300],
+        ["touchend", 100],
+      ] as const) {
+        const touches = [{ clientX, clientY: 0 }];
+        const touchEvent = new Event(type, { bubbles: true });
+        entry?.dispatchEvent(Object.assign(touchEvent, { touches, changedTouches: touches }));
+      }
+    }
+    menu?.setAttribute("open", "");
+    swipeLeftOnEntry();
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("a");
+    menu?.removeAttribute("open");
+    swipeLeftOnEntry();
+    expect(lightboxActor.snapshot().context.photo?.id).toBe("b");
+  });
+
   describe("down", () => {
     const swipe = (from: [number, number], to: [number, number]) => {
       const photos = [photo];
