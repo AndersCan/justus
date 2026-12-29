@@ -62,6 +62,8 @@ class SharedOutTest {
     @Test fun `gives any type for mixed or unknown files`() {
         assertEquals("*/*", sharedOutType(listOf("justus-a.jpg", "justus-c.mp4")))
         assertEquals("*/*", sharedOutType(listOf("justus-a.txt")))
+        assertEquals("*/*", sharedOutType(listOf("justus-a.bin")))
+        assertEquals("*/*", sharedOutType(listOf("justus-a.jpg", "justus-b.bin")))
         assertEquals("*/*", sharedOutType(emptyList()))
     }
 }
