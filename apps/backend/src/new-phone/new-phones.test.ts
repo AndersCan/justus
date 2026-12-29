@@ -465,6 +465,21 @@ describe("new phones", () => {
     expect([...phonesReplacedBy(view(), { phone: speaker() })]).toEqual(earlier);
   });
 
+  it("does not count a phone that broke as replaced once it was refused", async () => {
+    const first = await naming(fresh);
+    hear(first);
+    pass(SILENCE_MS);
+    hear(await naming(next, { by: mac, counter: 2 }));
+    pass(SILENCE_MS);
+    expect([...phonesReplacedBy(view(), { phone: speaker() })]).toEqual([
+      old.identity,
+      fresh.identity,
+    ]);
+    hear({ ...first, answers: [await answer(old, { phone: fresh, says: "no" })] });
+    expect(refusedPhones(view())).toEqual(new Set([fresh.identity]));
+    expect([...phonesReplacedBy(view(), { phone: speaker() })]).toEqual([old.identity]);
+  });
+
   it("does not shut out the computer of a phone that broke", async () => {
     hear(await naming(fresh));
     pass(SILENCE_MS);
