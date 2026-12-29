@@ -2698,8 +2698,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (person === ownDrive.key || person === ownPerson()) return true;
       // A new computer gave this person its word, and waits for the list that names it.
       if (lastWordOf(devices.trusted(), { identity: ownDrive.key })?.person === phone) return true;
-      // Their other devices are blocked too, also while no album here has them.
-      if (isFriendPerson(person) || isTheirsBlocked(phone)) return true;
+      if (isFriendPerson(person)) return true;
+      // Their other devices are blocked too, also while no album here has them. Computers do not count: they could make any number.
+      const isPhone = phone === person || newPhones.phonesFor(person).includes(phone);
+      if (isPhone && isTheirsBlocked(phone)) return true;
       return servingAlbums().some((album) => isPersonOf(album, { person }));
     },
     isClose: isClosePerson,
@@ -15967,10 +15969,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     deniedRequesters.delete(key);
     if (!failed) return true;
-    // Only the "out" note can have failed.
-    await refreshViewers(rt);
-    const { members } = await readRegistryIn(rt.folderDrive);
-    return !(key in members) && !(key in rt.viewers);
+    // Only the "out" note can have failed. Lists that cannot be read take nobody off.
+    await refreshServing(rt);
+    const { areNewest = false, members = [], viewers = [] } = rt.servingLists ?? {};
+    const isListed = members.includes(key) || viewers.includes(key);
+    return areNewest && !isListed && movingPlace(rt, { identity }) === undefined;
   }
 
   const oneEndingAtATime = oneAtATime();
