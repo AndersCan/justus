@@ -2,6 +2,7 @@
 # Take the raw store captures (StoreCaptures.kt) on the emulator and pull them to apps/android/store-captures.
 # Usage: bash scripts/store-captures.sh <adb serial> [phone|seven|ten|chromebook]   (run from apps/android)
 # Large-screen profiles override the display size and density, and file their captures in a folder per form factor.
+# The captures that were taken are pulled even when the run fails, so the artifact upload has them.
 set -euo pipefail
 serial="$1"
 profile="${2:-phone}"
@@ -13,6 +14,7 @@ case "$profile" in
   chromebook) size=1920x1080; density=200; dir=chromebookScreenshots ;;
   *) echo "usage: store-captures.sh <serial> [phone|seven|ten|chromebook]" >&2; exit 2 ;;
 esac
+log=/tmp/store-captures.log
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 $adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 $adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -21,16 +23,23 @@ if [ -n "$size" ]; then
   $adb shell wm size "$size"
   $adb shell wm density "$density"
 fi
+# A failed step does not stop the run; the result is read from the log below.
 $adb shell am instrument -w -e class io.justus.app.StoreCaptures -e profile "$profile" \
-  no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/store-captures.log
+  no.cankode.justus.test/androidx.test.runner.AndroidJUnitRunner | tee "$log" || true
+passed=0
+grep -q "^OK" "$log" && passed=1
 # On failure, every level and buffer for the tags that show what the app and the system did (grep: no match is not an error).
-grep -q "^OK" /tmp/store-captures.log || {
+if [ "$passed" = 0 ]; then
   $adb logcat -d -b all -v threadtime | grep -E " (ActivityManager|ActivityTaskManager|AndroidRuntime|DEBUG|libc|StoreCaptures)( |:)" || true
   $adb logcat -d -s StoreCaptures TestRunner AndroidRuntime || true
-  exit 1
-}
+fi
+# Pull whatever was captured, pass or fail.
 rm -rf store-captures
-$adb pull /sdcard/Android/data/no.cankode.justus/files/store-captures store-captures
+$adb pull /sdcard/Android/data/no.cankode.justus/files/store-captures store-captures || echo "no captures on the device" >&2
+if [ "$passed" = 0 ]; then
+  echo "store captures failed: see the StoreCaptures lines in $log" >&2
+  exit 1
+fi
 if [ -n "$dir" ]; then
   mkdir -p "store-captures/$dir"
   # Numbers follow the ids in store-listing.json: invite is 03_you_decide, settings is 04_app_lock, help is 05_help.

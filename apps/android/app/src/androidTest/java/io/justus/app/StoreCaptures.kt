@@ -36,6 +36,8 @@ class StoreCaptures {
   private val photos = listOf("happy-dog.jpg", "swing.jpg", "vacation.jpg")
   // phone, seven, ten or chromebook: the script sets the display size to match.
   private val profile = InstrumentationRegistry.getArguments().getString("profile", "phone")
+  // Captures that failed. Each one is retried by nothing: the run goes on and fails once at the end.
+  private val failedSteps = mutableListOf<String>()
 
   // System UI demo mode: full battery, no notifications, fixed clock. Shell commands, so no app permission.
   private fun demo(vararg args: String) {
@@ -122,13 +124,26 @@ class StoreCaptures {
   }
 
   // The terms screen is full screen and comes before the intro on a fresh install: agree first, as the Maestro flows do.
-  // A phone that already agreed never shows it, so wait briefly and move on if it is absent.
+  // The web view can be slow to show it, and an early tap can land before its handlers bind: keep tapping Agree until
+  // it has stayed gone for three checks. A phone that already agreed never shows it, so that ends after about 15 s.
   private fun agreeTerms() {
-    repeat(5) {
-      val agree = device.wait(Until.findObject(By.text("Agree")), 10000) ?: return
-      agree.click()
-      if (device.wait(Until.gone(By.text("Agree")), 5000)) return
+    val deadline = System.currentTimeMillis() + 60000
+    var absent = 0
+    while (absent < 3 && System.currentTimeMillis() < deadline) {
+      val agree = device.wait(Until.findObject(By.text("Agree")), 5000)
+      if (agree == null) {
+        absent++
+        continue
+      }
+      absent = 0
+      try {
+        agree.click()
+      } catch (e: StaleObjectException) {
+        // The screen redrew under the tap: the next check looks again.
+      }
+      Thread.sleep(1500)
     }
+    if (device.hasObject(By.text("Agree"))) fail("terms still showing", "Agree")
   }
 
   // The first tap can land before the web view binds its handlers, so tap Skip until the name field shows.
@@ -154,11 +169,45 @@ class StoreCaptures {
     return !bounds.isEmpty && bounds.top >= 0 && bounds.bottom <= device.displayHeight
   }
 
-  @Test
-  fun captures() {
+  private fun launchApp() {
     val intent = target.packageManager.getLaunchIntentForPackage(target.packageName)!!
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     target.startActivity(intent)
+  }
+
+  // The album is open: from any main page the Photos tab leads to it. The album persists, so it is found by its name.
+  private fun openAlbum() {
+    if (device.hasObject(By.text("Add photos or videos"))) return
+    if (device.wait(Until.findObject(By.text("Summer 2026")), 3000) == null) find("Photos", 10).click()
+    find("Summer 2026", 20).click()
+    find("Add photos or videos", 20)
+  }
+
+  // After a failed capture the page is unknown (a sheet or a menu may still be open): start the app again and open the album.
+  private fun recoverAlbum() {
+    launchApp()
+    Thread.sleep(3000)
+    openAlbum()
+  }
+
+  // One capture. A failure is logged with the screen, then the app goes back to the album, so the next capture still runs.
+  private fun step(name: String, body: () -> Unit) {
+    try {
+      body()
+    } catch (e: Throwable) {
+      logScreen("step $name failed: ${e.message}")
+      failedSteps += name
+      try {
+        recoverAlbum()
+      } catch (recover: Throwable) {
+        logScreen("could not get back to the album after $name: ${recover.message}")
+      }
+    }
+  }
+
+  @Test
+  fun captures() {
+    launchApp()
     agreeTerms()
     skipIntro()
     typeInField("Sam")
@@ -199,21 +248,50 @@ class StoreCaptures {
     }
     Thread.sleep(1000)
     cleanBars()
-    capture("album")
 
-    device.findObjects(By.text(Pattern.compile("View .*\\.jpg"))).first().click()
-    Thread.sleep(5000)
-    capture("photo")
+    step("album") {
+      capture("album")
+    }
+    step("photo") {
+      openAlbum()
+      device.findObjects(By.text(Pattern.compile("View .*\\.jpg"))).first().click()
+      Thread.sleep(5000)
+      capture("photo")
+      find("Close", 10).click()
+      Thread.sleep(1000)
+    }
+    step("invite") {
+      openAlbum()
+      invite()
+    }
+    step("settings") {
+      openAlbum()
+      settings()
+    }
+    step("help") {
+      openAlbum()
+      find("Settings", 10).click()
+      help()
+    }
+    step("originals") {
+      openAlbum()
+      originals()
+    }
+    step("keep") {
+      openAlbum()
+      // The album's options menu: Download all, as it is on the album page. Tapping the same button again closes it.
+      find("Album options", 10).click()
+      find("Download all", 10)
+      Thread.sleep(1000)
+      capture("keep")
+    }
 
-    find("Close", 10).click()
-    Thread.sleep(1000)
-    // The album's options menu: Download all, as it is on the album page. Tapping the same button again closes it.
-    device.wait(Until.findObject(By.desc("Album options")), 10000)?.click()
-    find("Download all", 10)
-    Thread.sleep(1000)
-    capture("keep")
-    device.wait(Until.findObject(By.desc("Album options")), 5000)?.click()
-    Thread.sleep(1000)
+    if (failedSteps.isNotEmpty()) {
+      throw AssertionError("captures failed: " + failedSteps.joinToString(", "))
+    }
+  }
+
+  private fun invite() {
     var opened = false
     for (attempt in 1..4) {
       if (opened) break
@@ -236,21 +314,19 @@ class StoreCaptures {
     device.wait(Until.hasObject(By.text("Show QR code")), 5000)
     find("Close", 10).click()
     Thread.sleep(1000)
+  }
 
-    // New album from Photos: the sheet asks for a name and what the album holds. Hide the keyboard that the name field opens.
-    find("Photos", 10).click()
-    find("New album", 20).click()
-    find("Originals", 20)
-    device.executeShellCommand("input keyevent 111")
-    Thread.sleep(1000)
-    find("Originals", 10).click()
-    Thread.sleep(500)
-    capture("originals")
-    find("Cancel", 10).click()
-    Thread.sleep(1000)
-
+  private fun settings() {
     // App lock is only usable on a phone with a screen lock: set a PIN for the Settings capture and clear it after.
     device.executeShellCommand("locksettings set-pin 1234")
+    try {
+      settingsCapture()
+    } finally {
+      device.executeShellCommand("locksettings clear --old 1234")
+    }
+  }
+
+  private fun settingsCapture() {
     // The App lock card appears after a status read, and the tap on Settings can land before the web view
     // binds its handlers: on a miss go to Photos and back to Settings.
     var locked = false
@@ -319,8 +395,9 @@ class StoreCaptures {
     }
     Thread.sleep(1000)
     capture("settings")
-    device.executeShellCommand("locksettings clear --old 1234")
+  }
 
+  private fun help() {
     // Help is a row below App lock, possibly under the fold.
     repeat(4) {
       if (device.findObject(By.text("Help")) == null) swipeUp()
@@ -329,6 +406,20 @@ class StoreCaptures {
     find("What is Justus?", 10).click()
     Thread.sleep(1000)
     capture("help")
+  }
+
+  private fun originals() {
+    // New album from Photos: the sheet asks for a name and what the album holds. Hide the keyboard that the name field opens.
+    find("Photos", 10).click()
+    find("New album", 20).click()
+    find("Originals", 20)
+    device.executeShellCommand("input keyevent 111")
+    Thread.sleep(1000)
+    find("Originals", 10).click()
+    Thread.sleep(500)
+    capture("originals")
+    find("Cancel", 10).click()
+    Thread.sleep(1000)
   }
 
   private fun capture(name: String) {
