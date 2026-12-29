@@ -1,6 +1,6 @@
 name: store-captures-ios
 
-# Takes the Settings and Help screens framed in the App Store images on an iPhone Simulator
+# Takes the Settings, Help, invite and originals screens framed in the App Store images on an iPhone Simulator
 # (`node scripts/maestro-ios.ts --captures`) and uploads them as artifact `store-captures-ios`.
 # Unzip it into store-listing/captures/ios/ and commit. Manual only: it needs a Mac.
 on:

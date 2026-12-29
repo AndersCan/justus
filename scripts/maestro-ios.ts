@@ -43,7 +43,7 @@ const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
  * looks them up by name after the walk and copies them to where the store images read them.
  */
 const capturesDir = path.join(root, "store-listing/captures/ios");
-const captureNames = ["settings", "help"];
+const captureNames = ["settings", "help", "invite", "originals"];
 const faceMatchNote = "com.apple.BiometricKit_Sim.pearl.match";
 const startedAt = Date.now();
 

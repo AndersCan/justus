@@ -1,6 +1,7 @@
 appId: no.cankode.justus
 ---
-# The two app screens framed in the App Store images (store-listing.json: "settings", "help"), on an
+# The four app screens framed in the App Store images (store-listing.json: "settings", "help",
+# "invite", "originals"), on an
 # iPhone Simulator. Run with `node scripts/maestro-ios.ts --captures`, which answers the Face ID prompt
 # and copies the store-capture-*.png files Maestro writes to store-listing/captures/ios/.
 - launchApp:
@@ -32,12 +33,62 @@ appId: no.cankode.justus
 - tapOn:
     text: "Not now"
     waitToSettleTimeoutMs: 500
-# No album is needed: the tab bar is already on the Start sharing page. Its album field takes focus,
-# and the keyboard covers the tab bar until it is put away.
+# The Start sharing page: its album field takes focus. Naming an album opens it.
 - extendedWaitUntil:
     visible: "Start sharing"
     timeout: 20000
+- tapOn:
+    text: "Album name"
+    waitToSettleTimeoutMs: 500
+- inputText: "Summer 2026"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "No photos or videos in this album yet."
+    timeout: 20000
+# The invite sheet, with its QR code. The date the link works until is left out of the frame.
+- tapOn:
+    text: "People"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Invite people"
+    timeout: 15000
+- tapOn:
+    text: "Invite people"
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: "Show QR code"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "They scan this with.*"
+    timeout: 15000
+- takeScreenshot: store-capture-invite
+- tapOn:
+    text: "Close"
+    waitToSettleTimeoutMs: 500
+# The new album tile on the Photos page opens the sheet that asks what the album holds. Its name
+# field takes focus, so the keyboard is put away before Originals is chosen.
+- tapOn:
+    text: ".*All albums"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "New album"
+    timeout: 15000
+- tapOn:
+    text: "New album"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Originals"
+    timeout: 15000
 - hideKeyboard
+- tapOn:
+    text: "Originals"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- takeScreenshot: store-capture-originals
+- tapOn:
+    text: "Cancel"
+    waitToSettleTimeoutMs: 500
 - tapOn:
     text: "Settings"
     waitToSettleTimeoutMs: 500
@@ -69,11 +120,11 @@ appId: no.cankode.justus
 # The Help row reads as one label with its subtitle.
 - scrollUntilVisible:
     element:
-      text: "Help How peer to peer works.*"
+      text: "Help How Justus works and who can see an album.*"
     direction: DOWN
     timeout: 10000
 - tapOn:
-    text: "Help How peer to peer works.*"
+    text: "Help How Justus works and who can see an album.*"
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
@@ -85,6 +136,6 @@ appId: no.cankode.justus
     retryTapIfNoChange: false
     waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
-    visible: "What is peer to peer\\?.*"
+    visible: "Justus is an app for sharing photos and videos.*"
     timeout: 10000
 - takeScreenshot: store-capture-help
