@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
+import { pickViewerItem } from "../album-pages.ts";
 import { addComputer, button, COMPUTERS } from "./computer-steps.ts";
 import {
   createAlbum,
@@ -21,7 +22,7 @@ interface DeletePhotoOptions {
 async function deletePhoto(ada: Page, options: DeletePhotoOptions): Promise<void> {
   const { file } = options;
   await ada.getByRole("button", { name: words("gallery.view", { name: file }) }).click();
-  await button(ada, { id: "lightbox.delete_2" }).click();
+  await pickViewerItem(ada, { id: "lightbox.delete_2" });
   await ada
     .locator("wa-dialog[open]")
     .getByRole("button", { name: words("lightbox.delete_2") })

@@ -48,7 +48,8 @@ import { openFullPhoto, tellFullPhoto } from "./full-photo";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
-import { closeDetails, detailsButton, detailsSheet, notHereYet } from "./photo-holders";
+import { closeDetails, detailsSheet, notHereYet, openDetails } from "./photo-holders";
+import { steadyEntries } from "./steady-menu";
 import { viewerBack } from "./viewer-back";
 import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
@@ -397,9 +398,6 @@ function viewerButton(button: ViewerButton): TemplateResult {
 const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
   <path d="M7 11H5v10h14V11h-2" />`;
 
-const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
-
 /** Sends the open photo or video to another app. */
 function shareButton(photo: Photo, options: AlbumOptions) {
   const { folderId } = photo;
@@ -411,53 +409,56 @@ function shareButton(photo: Photo, options: AlbumOptions) {
   });
 }
 
-function deleteButton(photo: Photo) {
-  return watch(galleryActor, (s) => {
-    const isDisabled = galleryViewModel(s, null).state === "removingPhoto";
-    return viewerButton({
-      label: isDisabled ? copy("lightbox.deleting") : copy("lightbox.delete_2"),
-      icon: deleteIcon,
-      isDisabled,
-      onClick: () => void deleteFromLightbox(photo),
-    });
-  });
-}
-
 interface ChosenAction {
+  currentTarget: HTMLElement;
   detail: { item: { value: string } };
 }
 
-/** What is used less: saving a photo, copying your own, or reporting someone else's. */
-function moreMenu(photo: Photo, options: AlbumOptions) {
+type MoreValue = "details" | "save" | "copy" | "report" | "delete";
+
+function moreLabel(value: MoreValue, deleting: boolean): string {
+  if (value === "details") return copy("lightbox.details");
+  if (value === "save")
+    return isStoreApp()
+      ? copy("share_photos.save_to_photos")
+      : copy("share_photos.save_to_downloads");
+  if (value === "copy") return copy("copy_photos.one_photo");
+  if (value === "report") return copy("lightbox.report");
+  return deleting ? copy("lightbox.deleting") : copy("lightbox.delete_2");
+}
+
+/** Details, then what is used less (saving, copying your own, reporting someone else's), then delete. */
+function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, deleting: boolean) {
   const { folderId } = photo;
-  if (folderId === undefined) return nothing;
-  const from = { folderId };
-  // Nothing is copied from an Originals album to another album.
-  const canCopy = photo.mine === true && options.kind === undefined;
-  const canSave = canSaveOut(photo, options);
-  const isEmpty = photo.mine === true && !canCopy && !canSave;
-  if (isEmpty) return nothing;
+  const values: MoreValue[] = ["details"];
+  if (folderId !== undefined) {
+    // Nothing is copied from an Originals album to another album.
+    if (canSaveOut(photo, options)) values.push("save");
+    if (photo.mine === true && options.kind === undefined) values.push("copy");
+    if (photo.mine !== true) values.push("report");
+  }
+  if (canDelete) values.push("delete");
   function chosen(event: ChosenAction): void {
     const { value } = event.detail.item;
+    if (value === "details") openDetails();
+    if (value === "delete") {
+      // The confirm returns focus to the menu's trigger when it closes, so it has to be there.
+      const trigger = event.currentTarget.querySelector<HTMLElement>("[data-viewer-menu]");
+      trigger?.focus();
+      void deleteFromLightbox(photo);
+    }
+    if (folderId === undefined) return;
     if (value === "report") reportPhoto(photo);
-    if (value === "copy") copyPhotos.start(photosToCopy([photo], from));
-    if (value === "save")
-      sharePhotos.now({ folderId: from.folderId, photos: [pickOf(photo)], aim: "save" });
+    if (value === "copy") copyPhotos.start(photosToCopy([photo], { folderId }));
+    if (value === "save") sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "save" });
   }
-  const saveLabel = isStoreApp()
-    ? copy("share_photos.save_to_photos")
-    : copy("share_photos.save_to_downloads");
-  const saveItem = canSave
-    ? html`<wa-dropdown-item value="save">${saveLabel}</wa-dropdown-item>`
-    : nothing;
-  const copyItem = canCopy
-    ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
-    : nothing;
-  const reportItem = photo.mine
-    ? nothing
-    : html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`;
   return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
-    <button class="ui-icon-btn" slot="trigger" aria-label=${copy("lightbox.more_options")}>
+    <button
+      class="ui-icon-btn"
+      slot="trigger"
+      data-viewer-menu
+      aria-label=${copy("lightbox.more_options")}
+    >
       <svg
         width="20"
         height="20"
@@ -470,8 +471,18 @@ function moreMenu(photo: Photo, options: AlbumOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${saveItem} ${copyItem} ${reportItem}
+    ${steadyEntries(values, (value) => moreItem(value, deleting))}
   </wa-dropdown>`;
+}
+
+function moreItem(value: MoreValue, deleting: boolean) {
+  const isDelete = value === "delete";
+  return html`<wa-dropdown-item
+    value=${value}
+    variant=${isDelete ? "danger" : "default"}
+    ?disabled=${isDelete && deleting}
+    >${moreLabel(value, deleting)}</wa-dropdown-item
+  >`;
 }
 
 interface AlbumsOptions {
@@ -483,16 +494,17 @@ function sharingOptionsOf(photo: Photo, options: AlbumsOptions): AlbumOptions {
   return { kind: album?.kind, isLeft: hasLeft(album) };
 }
 
-/** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
+/** Share, then the ⋮ menu with details, the rest, and delete. */
 function viewerActions(photo: Photo) {
   const share = watch(foldersActor, (f) => shareButton(photo, sharingOptionsOf(photo, f.context)));
-  const remove = watch(foldersActor, (f) =>
-    canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
-  );
-  const more = watch(foldersActor, (f) => moreMenu(photo, sharingOptionsOf(photo, f.context)));
-  return html`<div class="flex shrink-0 items-center gap-1">
-    ${share} ${detailsButton()} ${remove} ${more}
-  </div>`;
+  const more = watch(foldersActor, (f) => {
+    const options = sharingOptionsOf(photo, f.context);
+    const canDelete = canRemove(photo, roleFor(photo, f.context.folders));
+    return watch(galleryActor, (s) =>
+      moreMenu(photo, options, canDelete, galleryViewModel(s, null).state === "removingPhoto"),
+    );
+  });
+  return html`<div class="flex shrink-0 items-center gap-1">${share} ${more}</div>`;
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {

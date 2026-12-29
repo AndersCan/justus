@@ -15,6 +15,9 @@ import { lightboxActor } from "../machines/lightbox-machine";
 import { scopePhotos } from "./gallery";
 import { deleteFromLightbox, lightboxView, openLightbox } from "./lightbox";
 import { toast } from "./toast";
+import { confirmAction } from "./confirm";
+import { chooseInViewerMenu } from "./viewer-menu.test-helper";
+import { folders, foldersActor } from "../machines/folders-machine";
 
 /** Newest first, as the grid shows them. */
 const [first, middle, last] = ["first", "middle", "last"].map((id, at): Photo => ({
@@ -98,4 +101,29 @@ test("when somebody else deletes the open photo, focus is on the photo after it"
   await albumHolds([first, last]);
   expect(lightboxActor.snapshot().context.photo).toBeUndefined();
   await vi.waitFor(() => expect(focusedTile()).toBe(photoKey(last)));
+});
+
+test("cancelling Delete from the ⋮ menu leaves focus on the menu's button", async () => {
+  hoisted.gateway.folders.mockResolvedValueOnce([
+    null,
+    { folders: [{ id: "f1", name: "Album", role: "creator" }], asks: [], offers: [] },
+  ]);
+  folders.refresh();
+  await foldersActor.settled();
+  const owned = { ...middle, folderId: "f1", mine: true };
+  await albumHolds([owned]);
+  openLightbox(owned, [owned]);
+  const trigger = document.querySelector<HTMLElement>("[data-viewer-menu]");
+  expect(trigger).not.toBeNull();
+  // An opened photo first gives focus to Close; the menu is picked after that.
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Close"));
+  let focusWhenAsked: Element | null = null;
+  vi.mocked(confirmAction).mockImplementationOnce(async () => {
+    focusWhenAsked = document.activeElement;
+    return false;
+  });
+  chooseInViewerMenu(document, { value: "delete" });
+  await vi.waitFor(() => expect(confirmAction).toHaveBeenCalledOnce());
+  expect(focusWhenAsked).toBe(trigger);
+  expect(document.activeElement).toBe(trigger);
 });

@@ -26,6 +26,14 @@ const photo: Photo = {
 };
 const see = (id: string, members: unknown[]) =>
   syncActor.send(statusSeen.create({ status: { folder: { id }, members } as never }));
+/** The grid's list, in an otherwise real gallery. */
+function galleryHolds(photos: Photo[]): void {
+  const now = galleryActor.snapshot();
+  vi.spyOn(galleryActor, "snapshot").mockReturnValue({
+    ...now,
+    context: { ...now.context, photos },
+  });
+}
 const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
 describe("Escape in the lightbox", () => {
@@ -170,7 +178,7 @@ describe("swipe in the lightbox", () => {
   it("still steps when a status arrives between touchstart and touchend", () => {
     const mk = (id: string): Photo => ({ ...photo, id, name: id });
     const photos = [mk("a"), mk("b"), mk("c")];
-    vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos } } as never);
+    galleryHolds(photos);
     openLightbox(photos[1], photos);
     const el = document.createElement("div");
     render(lightboxView(), el);
@@ -190,7 +198,7 @@ describe("swipe in the lightbox", () => {
   describe("down", () => {
     const swipe = (from: [number, number], to: [number, number]) => {
       const photos = [photo];
-      vi.spyOn(galleryActor, "snapshot").mockReturnValue({ context: { photos } } as never);
+      galleryHolds(photos);
       openLightbox(photo);
       const el = document.createElement("div");
       render(lightboxView(), el);

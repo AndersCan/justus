@@ -4251,7 +4251,7 @@
   "lightbox.details": {
     "text": "Details",
     "status": "approved",
-    "where": "Photo viewer › details button and the title of its sheet",
+    "where": "Photo viewer › More options menu and the title of its sheet",
     "who": "Everyone who opens a photo or video",
     "screen": "lightbox"
   },

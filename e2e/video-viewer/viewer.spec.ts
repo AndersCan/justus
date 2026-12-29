@@ -1,4 +1,5 @@
 import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
+import { pickViewerItem } from "../album-pages.ts";
 import { closeFrom } from "../closing-start.ts";
 import type { Photo } from "../../packages/core/src/photos/types.ts";
 import { copyText } from "../copy.ts";
@@ -181,7 +182,7 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   const viewer = page.getByRole("dialog", { name: NAME });
   const uses = copyText("lightbox.video_uses_data", { length: LENGTH, size: SIZE });
   await expect(viewer.getByText(uses, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.details" });
   const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
   await expect(details.getByText(SIZE)).toBeVisible();
   await details.getByRole("button", { name: copyText("photo_holders.close") }).click();
@@ -488,7 +489,7 @@ test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves
   const photo = page.locator("[data-photo-tile]").last();
   await photo.click();
   await expect(viewer).toHaveCount(1);
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   await expect(page.getByRole("dialog", { name: /^Delete/ })).toBeVisible();
 
   await page.goBack();
@@ -638,7 +639,7 @@ test("Delete in the viewer stops the video and takes it out of the album", async
   const count = await tiles.count();
   const video = await playIt(page);
 
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   const title = copyText("lightbox.delete", { name: NAME });
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
   expect((await spokenSheet(page)).name).toBe(title);

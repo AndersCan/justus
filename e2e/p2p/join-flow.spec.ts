@@ -7,7 +7,7 @@
  *
  * Set JUSTUS_HUB_DHT_PORT / JUSTUS_HUB_BASE_PORT when the defaults are taken.
  */
-import { albumCard, openAlbum, openPeopleOf, startAlbum } from "../album-pages.ts";
+import { albumCard, openAlbum, openPeopleOf, pickViewerItem, startAlbum } from "../album-pages.ts";
 import { askToRemove, collaboratorSwitch, openPersonSheet } from "../person-sheet.js";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
@@ -611,7 +611,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
   // A deletes the photo B kept: B's phone still says only its own copy, also after a reload.
   await openAlbum(a);
   await a.getByRole("button", { name: copyText("gallery.view", { name: PHOTO }) }).click();
-  await a.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(a, { id: "lightbox.delete_2" });
   const deleteDialog = a.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: PHOTO }),
   });

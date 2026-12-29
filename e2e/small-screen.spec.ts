@@ -1,4 +1,4 @@
-import { openAlbum, openPeople, startAlbum } from "./album-pages.ts";
+import { openAlbum, openPeople, pickViewerItem, startAlbum } from "./album-pages.ts";
 import { expect, type Locator, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
 import { actAsPhoneApp } from "./phone-app.ts";
@@ -143,7 +143,7 @@ test("Undo after a delete is 44 px high, and from the keyboard it leaves focus o
   const tile = page.locator("[data-photo-tile]").first();
   const key = await tile.getAttribute("data-photo-tile");
   await tile.click();
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   await page
     .locator("wa-dialog[open]")
     .getByRole("button", { name: copyText("lightbox.delete_2") })
