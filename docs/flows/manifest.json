@@ -13,8 +13,6 @@
   "join-an-album": [
     "apps/web/src/machines/sharing/join-request-machine.ts",
     "apps/web/src/machines/requests-machine.ts",
-    "apps/backend/src/albums/album-key-machine.ts",
-    "apps/backend/src/members/admission-machine.ts",
     "apps/backend/src/albums/person-in-album-machine.ts",
     "apps/backend/src/membership/membership-machine.ts",
     "apps/web/src/machines/sync-machine.ts",
@@ -24,7 +22,6 @@
     "apps/web/src/machines/gallery-machine.ts",
     "apps/web/src/machines/photo-add-machine.ts",
     "apps/web/src/machines/refresh-machine.ts",
-    "apps/web/src/machines/reach-hint-machine.ts",
     "apps/web/src/machines/seen-machine.ts",
     "apps/web/src/machines/shared-photos-machine.ts",
     "apps/web/src/machines/copy-photos/copy-photos-machine.ts",
@@ -34,7 +31,6 @@
     "apps/web/src/machines/video/add-video-machine.ts",
     "apps/web/src/machines/video/player-machine.ts",
     "apps/web/src/machines/storage/storage-machine.ts",
-    "apps/backend/src/originals/clear-photos-machine.ts",
     "apps/backend/src/originals/ask-for-format-machine.ts"
   ],
   "internals": [
@@ -56,12 +52,10 @@
     "apps/web/src/machines/friend-link/answer-friend-link-machine.ts"
   ],
   "your-own-computer": [
-    "apps/web/src/machines/own-computer/add-computer-machine.ts",
-    "apps/web/src/machines/own-computer/computer-code-machine.ts",
+    "apps/web/src/machines/own-computer/bring-code-machine.ts",
+    "apps/web/src/machines/own-computer/shown-code-machine.ts",
     "apps/web/src/machines/own-computer/own-computers-machine.ts",
     "apps/web/src/machines/deleted-photos/deleted-photos-machine.ts",
-    "apps/web/src/machines/own-computer/new-phone-machine.ts",
-    "apps/web/src/machines/own-computer/new-phone-code-machine.ts",
     "apps/web/src/machines/own-computer/phone-place-machine.ts"
   ],
   "archive-or-delete": ["apps/backend/src/albums/album-lifecycle-machine.ts"],

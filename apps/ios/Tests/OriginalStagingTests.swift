@@ -21,13 +21,13 @@ final class OriginalStagingTests: XCTestCase {
     return file
   }
 
-  func testAPickedPhotoKeepsItsBytesAndGetsItsRealExtension() throws {
+  func testAPickedPhotoKeepsItsBytes() throws {
     let file = try picked(HdrPictures.photo, name: "IMG_1.heic")
     guard case .file(let staged) = OriginalStaging.take(file, into: originals, free: nil) else {
       return XCTFail("not staged")
     }
     XCTAssertEqual(try Data(contentsOf: staged), HdrPictures.photo)
-    XCTAssertEqual(staged.pathExtension, "jpg")
+    XCTAssertEqual(staged.pathExtension, "bin")
     let item = OriginalStaging.item(staged, name: "IMG_1")
     XCTAssertEqual(item["path"] as? String, staged.path)
     XCTAssertEqual(item["name"] as? String, "IMG_1")
@@ -36,6 +36,14 @@ final class OriginalStagingTests: XCTestCase {
     let thumb = try XCTUnwrap(item["thumb"] as? String)
     XCTAssertTrue(FileManager.default.fileExists(atPath: thumb))
     XCTAssertEqual(try Data(contentsOf: staged), HdrPictures.photo)
+  }
+
+  func testAHeicGetsAGridPictureUnderANameWithoutItsFormat() throws {
+    let file = try picked(HdrPictures.isoHeic, name: "IMG_2.heic")
+    guard case .file(let staged) = OriginalStaging.take(file, into: originals, free: nil) else {
+      return XCTFail("not staged")
+    }
+    XCTAssertNotNil(OriginalStaging.item(staged, name: "IMG_2")["thumb"])
   }
 
   func testAPhotoThisPhoneCannotOpenIsKeptWithoutAGridPicture() throws {

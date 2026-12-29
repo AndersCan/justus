@@ -57,7 +57,7 @@ async function writeFile(drive: Drive): Promise<void> {
 /** A phone with an album, as the app makes it. */
 async function phone() {
   const net = await bareNet(`${dir}/${step}`);
-  const { store, storageDir } = await net.peer("adder", undefined, { videoSwitch: "on" });
+  const { store, storageDir } = await net.peer("adder");
   const [failure] = await store.createFolder("Trip");
   if (failure) throw failure;
   const uploadsDir = path.join(storageDir, "cache", "uploads");

@@ -66,9 +66,6 @@ const READ_VIDEOS_TIMEOUT_MS = 3_600_000;
  * morning. The person can cancel any time. */
 const SHRINK_TIMEOUT_MS = 86_400_000;
 
-/** Pushed by the host while a video shrinks; the payload is a `VideoProgress`. */
-export const VIDEO_PROGRESS_EVENT = "media.videoProgress";
-
 /** Most photos and videos one pick or one share may hold (each is staged on the device first). */
 export const MAX_PICK = 200;
 

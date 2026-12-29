@@ -66,7 +66,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
       // While another phone has its turn a silent one stays out of the row: two of them would take turns for ever.
       const isStillSilent = turn !== undefined && msLeftOfSilence(phone) > 0;
       if (isStillSilent) pauses.start(phone);
-      else actor.send({ type: "pauseOver", payload: { phone } });
+      else actor.send({ type: "phoneReady", payload: { phone } });
     },
   });
 
@@ -117,7 +117,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
   function phoneAnswers(phone: string): void {
     if (!pauses.isRunning(phone) || msLeftOfNo(phone) > 0) return;
     pauses.forget(phone);
-    actor.send({ type: "pauseOver", payload: { phone } });
+    actor.send({ type: "phoneReady", payload: { phone } });
   }
 
   function refused(phone: string, answer: Pick<FormatNo, "why">): void {
@@ -232,7 +232,7 @@ export function startPhotoAsk(photo: OriginalRef, options: PhotoAskOptions): Pho
     }
     for (const phone of added) {
       connected.set(phone, willing.get(phone) ?? 0);
-      if (!waitsForPause(phone)) actor.send({ type: "phoneConnected", payload: { phone } });
+      if (!waitsForPause(phone)) actor.send({ type: "phoneReady", payload: { phone } });
     }
   }
 

@@ -143,6 +143,29 @@ test("a link of somebody who is blocked says so", async () => {
   tap("Close");
 });
 
+test("each of several answers shows in its turn, with that friend's own ID", async () => {
+  const kari = { secret: "5f".repeat(32), owner: "0b".repeat(32), name: "Kari" };
+  const cyrus = { secret: "60".repeat(32), owner: "0c".repeat(32), name: "Cyrus" };
+  backend.accepted = [
+    ...acceptedAs("linkOff"),
+    { ...kari, state: "friends", identity: "k1" },
+    { ...cyrus, state: "friends", identity: "c1" },
+  ];
+  await readFriendLinks();
+  expect(title()).toBe("This friend link no longer works.");
+  for (const [name, identity] of [
+    ["Kari", "k1"],
+    ["Cyrus", "c1"],
+  ]) {
+    tap("Close");
+    await settled();
+    expect(title()).toBe(`You and ${name} are friends`);
+    expect(document.querySelector("[data-friend-words]")?.textContent).toBe(`words of ${identity}`);
+  }
+  tap("Close");
+  expect(title()).toBeUndefined();
+});
+
 test("a full link and a full friends list say so where the link was, and where somebody came", async () => {
   backend.full = "link";
   backend.came = [BEN];

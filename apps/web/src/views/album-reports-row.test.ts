@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import type { SyncStatus } from "@justus/core";
 import { flags, flagsList, flagsSheetOpen } from "../machines/flags-machine";
-import { people } from "../machines/people-machine";
 import { statusSeen, syncActor } from "../machines/sync-machine";
 import { albumView } from "./album";
 
@@ -52,7 +51,6 @@ const statusFor = (role: string) =>
 
 const open = (role: string) => {
   syncActor.send(statusSeen.create({ status: statusFor(role) }));
-  people.open();
   const host = document.createElement("div");
   render(albumView("f1"), host);
   return host;

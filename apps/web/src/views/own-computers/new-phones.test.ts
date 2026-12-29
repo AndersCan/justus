@@ -368,7 +368,10 @@ test("a computer shows a QR code and a link to copy", async () => {
   const app = await load();
   mount(app.code.newPhoneCodePart());
   await settled();
-  backend.replies.showCode = [null, { code: { ...CODE, endsAt: Date.now() + 15 * 60_000 } }];
+  backend.replies.showCode = [
+    null,
+    { questions: [], code: { ...CODE, endsAt: Date.now() + 15 * 60_000 } },
+  ];
   tap(copy("own_computers.show_code"));
   await settled();
   expect(document.querySelector("[data-computer-code] svg")?.getAttribute("aria-label")).toBe(
@@ -405,6 +408,43 @@ test("a named phone is said to wait for a yes", async () => {
   mount(app.code.newPhoneCodePart());
   await settled();
   expect(textOf("[data-named-phone]")).toBe(copy("new_phone.waits_for_yes"));
+});
+
+test("a phone that uses the code is said to wait, and the code of the next one runs out", async () => {
+  const code = { ...CODE, endsAt: Date.now() + 15 * 60_000 };
+  const named = { state: "waiting", isOnline: true, endsAt: Date.now() + DAY } as const;
+  const app = await load({ summary: { code } });
+  mount(app.code.newPhoneCodePart());
+  await settled();
+  backend.summary = { questions: [], named };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-named-phone]")).toBe(
+    copy("new_phone.replaces_after", { end: endText(named.endsAt) }),
+  );
+  backend.replies.showCode = [null, { questions: [], code, named }];
+  tap(copy("own_computers.show_new_code"));
+  await settled();
+  expect(document.querySelector("[data-computer-code]")).not.toBeNull();
+  backend.summary = { questions: [], named: { ...named, isOnline: false } };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.code_ran_out"));
+});
+
+test("a phone the answer to Show code names already did not use that code", async () => {
+  const code = { ...CODE, endsAt: Date.now() + 15 * 60_000 };
+  const named = { state: "waiting", isOnline: true, endsAt: Date.now() + DAY } as const;
+  const app = await load();
+  mount(app.code.newPhoneCodePart());
+  await settled();
+  backend.replies.showCode = [null, { questions: [], code, named }];
+  tap(copy("own_computers.show_code"));
+  await settled();
+  backend.summary = { questions: [], named };
+  await app.started.readNewPhone();
+  await settled();
+  expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.code_ran_out"));
 });
 
 test("a page without albums says they are coming back while the new phone waits", async () => {
@@ -479,7 +519,7 @@ test("albums that are refused after the sheet was closed say so", async () => {
     refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
   });
   tap(copy("new_phone.get_albums"));
-  tap(copy("own_computers.keep_looking"));
+  await vi.waitFor(() => tap(copy("own_computers.keep_looking")));
   expect(textOf("dialog h3")).toBe("");
   refuse();
   await vi.waitFor(() => expect(textOf("dialog [role=alert]")).toBe(copy("new_phone.not_new")));

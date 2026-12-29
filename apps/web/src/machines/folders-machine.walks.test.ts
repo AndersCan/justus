@@ -26,7 +26,8 @@ const listed = {
   payload: { folders: [], asks: [], offers: [], activeId: null },
 } as const;
 
-const ask = { type: "ASK_TO_ADD_PHOTOS", payload: { folderId: "summer", name: "Summer" } } as const;
+const summer = { folderId: "summer", name: "Summer" };
+const ask = { type: "CHANGE_ALBUM", payload: { kind: "askToAdd", ...summer } } as const;
 
 test("A Viewer asks to add photos and videos", async () => {
   const actor = make.create();
@@ -44,12 +45,11 @@ test("Ben is asked again before he leaves with the last copy of two photos", asy
   actor.send({ type: "REFRESH" });
   actor.inject(listed);
   await actor.settled();
-  const summer = { folderId: "summer", name: "Summer" };
-  actor.send({ type: "LEAVE_ALBUM", payload: { ...summer, lastCopies: 0 } });
+  actor.send({ type: "CHANGE_ALBUM", payload: { kind: "leave", ...summer, lastCopies: 0 } });
   actor.inject({ type: "LAST_COPIES_FOUND", payload: { lastCopies: 2 } });
   await actor.settled();
   expect(actor.snapshot().context.lastCopies).toEqual({ lastCopies: 2 });
-  actor.send({ type: "LEAVE_ALBUM", payload: { ...summer, lastCopies: 2 } });
+  actor.send({ type: "CHANGE_ALBUM", payload: { kind: "leave", ...summer, lastCopies: 2 } });
   actor.inject(listed);
   await actor.settled();
   expect(actor.state.name).toBe("showingAlbums");
@@ -60,12 +60,11 @@ test("Ben is told that his phone could not check for last copies, and leaves any
   actor.send({ type: "REFRESH" });
   actor.inject(listed);
   await actor.settled();
-  const summer = { folderId: "summer", name: "Summer" };
-  actor.send({ type: "LEAVE_ALBUM", payload: { ...summer, lastCopies: 0 } });
+  actor.send({ type: "CHANGE_ALBUM", payload: { kind: "leave", ...summer, lastCopies: 0 } });
   actor.inject({ type: "LAST_COPIES_FOUND", payload: { isUnchecked: true } });
   await actor.settled();
   expect(actor.snapshot().context.lastCopies).toEqual({ isUnchecked: true });
-  actor.send({ type: "LEAVE_ALBUM", payload: { ...summer, isUnchecked: true } });
+  actor.send({ type: "CHANGE_ALBUM", payload: { kind: "leave", ...summer, isUnchecked: true } });
   actor.inject(listed);
   await actor.settled();
   expect(actor.state.name).toBe("showingAlbums");
@@ -77,12 +76,15 @@ test("Asking to add photos fails and the button comes back", async () => {
   actor.inject(listed);
   await actor.settled();
   actor.send(ask);
-  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "no" } });
+  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "no", code: "" } });
   await actor.settled();
   expect(actor.state.name).toBe("couldNotChangeAlbum");
 });
 
-const home = { type: "CHOOSE_COMPUTER", payload: { identity: "home", name: "Home" } } as const;
+const home = {
+  type: "CHANGE_ALBUM",
+  payload: { kind: "computer", identity: "home", name: "Home" },
+} as const;
 
 test("Anna picks her computer to take requests while her phone is off", async () => {
   const actor = make.create();
@@ -101,7 +103,7 @@ test("Anna's choice of a computer is not saved and the switch goes back", async 
   actor.inject(listed);
   await actor.settled();
   actor.send(home);
-  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "disk full" } });
+  actor.inject({ type: "ALBUM_CHANGE_FAILED", payload: { message: "disk full", code: "" } });
   await actor.settled();
   expect(actor.state.name).toBe("couldNotChangeAlbum");
 });

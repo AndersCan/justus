@@ -56,7 +56,7 @@ function headings() {
 }
 
 beforeEach(() => {
-  people.close();
+  people.leavePage("f1");
   document.body.append(host);
 });
 
@@ -90,6 +90,5 @@ test("a tap on a row opens the invite sheet with the People page", async () => {
   const row = host.querySelector<HTMLAnchorElement>("[data-invite-album]");
   row?.addEventListener("click", (event) => event.preventDefault());
   row?.click();
-  people.open();
   expect(peopleActor.snapshot().context.invitePart).toBe("link");
 });

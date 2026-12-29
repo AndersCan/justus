@@ -64,11 +64,26 @@ describe("flags machine", () => {
   test("dismiss removes the report and calls dismissFlag", async () => {
     const { actor, port } = await setup({ flags: [flag("a"), flag("b", 2)] });
     actor.send({ type: "DISMISS_REPORT", payload: { id: "a" } } as never);
-    expect(actor.state.name).toBe("dismissingFlag");
+    expect(actor.state.name).toBe("handlingFlag");
     await actor.settled();
     expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
     expect(actor.state.name).toBe("flagsIdle");
     expect(ids(actor)).toEqual(["b"]);
+  });
+
+  test("a report that could not be dismissed stays, and the app is told nothing", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { actor, port, outputs } = await setup({
+      flags: [flag("a")],
+      dismiss: async () => [new Error("down"), null],
+    });
+    actor.send({ type: "DISMISS_REPORT", payload: { id: "a" } } as never);
+    await actor.settled();
+    expect(port.remove).not.toHaveBeenCalled();
+    expect(port.removeMember).not.toHaveBeenCalled();
+    expect(ids(actor)).toEqual(["a"]);
+    expect(outputs).toEqual([]);
+    errSpy.mockRestore();
   });
 
   test("act removePhoto removes the photo, then dismisses the report", async () => {

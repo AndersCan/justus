@@ -66,7 +66,7 @@ export async function originalsAlbum(options: AlbumOptions = {}): Promise<Origin
     const loopback = server as unknown as PhotoStoreDeps["server"];
     const made = { convert, convertedCacheBytes };
     const kind = { isBlocked: own?.isBlocked, isUnmetered: own?.isUnmetered };
-    const deps = { videoSwitch: "on", server: loopback, ...made, fs, ...kind };
+    const deps = { server: loopback, ...made, fs, ...kind };
     const peer = await net.peer(name, storageDir, deps as Parameters<Net["peer"]>[2]);
     return { peer, server };
   }

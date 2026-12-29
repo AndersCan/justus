@@ -65,13 +65,16 @@ describe("what the bar says", () => {
   });
 });
 
-describe("the line in the sheet", () => {
+describe("the note over the lists", () => {
   const line = (p: Photo) =>
     draw(detailsSheet(p, nobody, 0)).querySelector(".justus-holders-text")?.textContent;
-  it("says who has it, in one line over the list", () => {
-    expect(line(photo(h({ waiting: [w("Nils")] })))).toBe(
-      "On your phone. On its way to Nils's phone",
-    );
+  it("says nothing the lists say", () => {
+    expect(line(photo(h({ waiting: [w("Nils")] })))).toBeUndefined();
+    expect(line(photo(h({ here: false, others: [m("Ada")], former: ["Ola"] })))).toBeUndefined();
+  });
+  it("says how the others get a video only this phone has", () => {
+    const mine = { ...photo(h({ waiting: [w("Nils")] })), video };
+    expect(line(mine)).toBe("Only on your phone until someone else plays all of it.");
   });
   it("says it can't tell, and lists nobody", () => {
     expect(line(photo(undefined))).toContain("Can't tell who has this photo yet");
@@ -88,8 +91,10 @@ describe("the line in the sheet", () => {
     const el = document.createElement("div");
     render(detailsSheet(photo(h({})), nobody, 0), el);
     const before = el.querySelector(".justus-holders-text");
-    render(detailsSheet(photo(h({ others: [m("Ben")] })), nobody, 0), el);
-    expect(el.querySelector(".justus-holders-text")).not.toBe(before);
+    render(detailsSheet(photo(undefined), nobody, 0), el);
+    const after = el.querySelector(".justus-holders-text");
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
   });
 });
 
@@ -167,11 +172,7 @@ describe("a removed phone's sheet", () => {
     expect(note(el)).toBeUndefined();
     expect(
       [...el.querySelectorAll("p")].map((p) => p.textContent?.replace(/\s+/g, " ").trim()),
-    ).toEqual([
-      "Size: 0.1 MB",
-      "On your phone",
-      "Copies someone saved or sent outside Justus aren't shown here.",
-    ]);
+    ).toEqual(["Size: 0.1 MB", "Copies someone saved or sent outside Justus aren't shown here."]);
   });
   it("leaves the note out on a phone still in the album", () => {
     const el = draw(detailsSheet({ ...photo(h({})), mine: true }, removedBen));
@@ -216,6 +217,19 @@ describe("detailsSheet leavers", () => {
 });
 
 describe("detailsSheet waiting", () => {
+  function details(shown: Photo) {
+    const rows = draw(detailsSheet(shown, nobody, 0)).querySelectorAll("li .text-xs");
+    return [...rows].map((detail) => detail.textContent);
+  }
+  it("says whose phone the photo is on its way to, and whose is not connected", () => {
+    const waiting = [w("Ben"), w("Cy", false)];
+    expect(details(photo(h({ waiting })))).toEqual(["On its way", "Not connected"]);
+  });
+  it("says neither for a video, which comes when they play it, nor while this phone waits too", () => {
+    const waiting = [w("Ben"), w("Cy", false)];
+    expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
+    expect(details(photo(h({ here: false, waiting })))).toEqual(["Arriving…"]);
+  });
   it("names the phones a waiting friend gets the photo from, above Hasn't said yet", () => {
     const el = draw(detailsSheet(photo(h({ waiting: [w("Maya")], unsure: [m("Jo")] })), nobody));
     const text = el.textContent ?? "";

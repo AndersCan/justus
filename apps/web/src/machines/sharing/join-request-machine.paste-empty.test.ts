@@ -16,11 +16,11 @@ function setup(options: Parameters<typeof joinRequestMachine.create>[0] = {} as 
   return { actor, send };
 }
 
-describe("pasteFoundNothing in the already-in-album state", () => {
+describe("pasteFoundNothing after a link opened an album", () => {
   test("shows how to copy the link, as a blank Ask to join does there", async () => {
     const s = setup({ known: { kind: "own", folderId: "f1" } } as never);
     await s.send("openLink", { text: LINK });
-    expect(s.actor.state.name).toBe("alreadyInAlbum");
+    expect(s.actor.state.name).toBe("noInviteOpen");
     await s.send("pasteFoundNothing");
     expect(s.actor.state.name).toBe("showingHowToCopy");
   });

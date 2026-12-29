@@ -150,7 +150,7 @@ test("the row being ended is disabled; the others are not", () => {
   const other = now + 2 * DAY;
   draw(folderOf(), {
     links: [linkOf(ending), linkOf(other)],
-    view: viewOf({ state: "endingLink", endingEndsAt: ending }),
+    view: viewOf({ state: "turningOffLinks", endingEndsAt: ending }),
   });
   const [endingRow, otherRow] = rows();
   expect(endingRow.querySelector("button")?.disabled).toBe(true);
@@ -160,7 +160,7 @@ test("the row being ended is disabled; the others are not", () => {
 test("while turning off, every button is disabled", () => {
   draw(folderOf(), {
     links: [linkOf(now + DAY), linkOf(now + 2 * DAY)],
-    view: viewOf({ state: "turningOff" }),
+    view: viewOf({ state: "turningOffLinks", isTurningOffAll: true }),
   });
   const disabled = [...host.querySelectorAll("button")].map((b) => b.disabled);
   expect(disabled).toEqual([true, true, true]);

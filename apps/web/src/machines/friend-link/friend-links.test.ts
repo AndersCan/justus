@@ -142,7 +142,7 @@ test("a wait that couldn't be stopped is said, and shows again", async () => {
 test("an answer that was seen stays closed when the disk is full", async () => {
   backend.accepted = [{ ...LINK, state: "friends" }];
   await readFriendLinks();
-  expect(answerFriendLinkActor.state.name).toBe("becameFriends");
+  expect(answerFriendLinkActor.state.name).toBe("answered");
   backend.isDiskFull = true;
   answerFriendLink.close();
   await new Promise((resolve) => setTimeout(resolve, 0));

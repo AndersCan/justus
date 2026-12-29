@@ -114,7 +114,7 @@
         },
         {
           "kind": "event",
-          "event": "phoneConnected",
+          "event": "phoneReady",
           "payload": {
             "phone": "ben"
           }
@@ -151,7 +151,7 @@
         },
         {
           "kind": "event",
-          "event": "pauseOver",
+          "event": "phoneReady",
           "payload": {
             "phone": "ben"
           }
@@ -201,7 +201,7 @@
         },
         {
           "kind": "event",
-          "event": "phoneConnected",
+          "event": "phoneReady",
           "payload": {
             "phone": "ben"
           }

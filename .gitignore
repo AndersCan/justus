@@ -82,8 +82,6 @@ docs/site/src/assets/store-screenshots/
 # Rendered store images
 store-listing/out/
 apps/android/store-captures/
-# Alt+E copy edits (dev only)
-.copy-edits*
 # iOS release output (`fastlane build`) and fastlane reports
 apps/ios/fastlane/report.xml
 apps/ios/fastlane/README.md

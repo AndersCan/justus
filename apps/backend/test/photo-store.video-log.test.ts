@@ -43,7 +43,7 @@ function writeDown(...event: Parameters<P2pLog>) {
 
 async function phoneWithAlbum() {
   const served = new ServedLoopback();
-  const deps = fakeStoreDeps({ videoSwitch: "on", server: served, log: writeDown });
+  const deps = fakeStoreDeps({ server: served, log: writeDown });
   const store = createPhotoStore(deps);
   await store.ready();
   await store.createFolder("Grandma turns 90");

@@ -3,12 +3,10 @@ import { appLockMachine } from "./app-lock-machine";
 import { blocksMachine } from "./blocks-machine";
 import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machine";
 import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
-import { addComputerMachine } from "./own-computer/add-computer-machine";
-import { computerCodeMachine } from "./own-computer/computer-code-machine";
-import { newPhoneCodeMachine } from "./own-computer/new-phone-code-machine";
-import { newPhoneMachine } from "./own-computer/new-phone-machine";
+import { bringCodeMachine } from "./own-computer/bring-code-machine";
 import { ownComputersMachine } from "./own-computer/own-computers-machine";
 import { phonePlaceMachine } from "./own-computer/phone-place-machine";
+import { shownCodeMachine } from "./own-computer/shown-code-machine";
 import { deletedPhotosMachine } from "./deleted-photos/deleted-photos-machine";
 import { flagsMachine } from "./flags-machine";
 import { foldersMachine, wireFoldersToSync } from "./folders-machine";
@@ -19,15 +17,14 @@ import { kidModeMachine } from "./kid-mode-machine";
 import { downloadSpeedMachine } from "./download-speed-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
-import { peopleMachine, wirePeopleToRequests } from "./people-machine";
+import { peopleMachine } from "./people-machine";
 import { picturesMachine } from "./pictures-machine";
 import { prefsMachine } from "./prefs-machine";
 import { presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
-import { reachMachine, wireReachToSync } from "./reach-hint-machine";
 import { reportMachine } from "./report-machine";
 import { refreshEverything } from "./refresh-everything";
 import { refreshMachine } from "./refresh-machine";
-import { refresh, requestsMachine, wireRequestsToSync } from "./requests-machine";
+import { requestsMachine } from "./requests-machine";
 import { routerMachine } from "./router-machine";
 import { copyPhotosMachine } from "./copy-photos/copy-photos-machine";
 import { sharePhotosMachine } from "./share-photos/share-photos-machine";
@@ -53,18 +50,13 @@ export const justusMachine = machine("justus", {
     const folders = foldersMachine.create();
     const sync = syncMachine.create();
     const onboarding = onboardingMachine.create();
-    const people = peopleMachine.create();
     const requests = requestsMachine.create();
-    const reach = reachMachine.create({ clock });
     const join = joinRequestMachine.create({ clock });
     const gallery = galleryMachine.create();
     const presenceClock = presenceClockMachine.create({ clock });
     wireOnboardingToFolders(onboarding, folders);
     wireFoldersToSync(folders, sync);
-    wireReachToSync(reach, sync);
     wirePresenceClock(presenceClock, { sync, gallery, folders });
-    wireRequestsToSync(requests, sync);
-    wirePeopleToRequests(people, { refresh: () => requests.send(refresh.create()) });
     wireAsksToJoin(folders, join);
     const addVideo = addVideoMachine.create({ clock });
     const photoAdd = photoAddMachine.create({
@@ -87,12 +79,11 @@ export const justusMachine = machine("justus", {
       lightbox: lightboxMachine.create(),
       logs: logsMachine.create(),
       onboarding,
-      people,
+      people: peopleMachine.create(),
       pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
       presenceClock,
       downloadSpeed: downloadSpeedMachine.create({ clock }),
-      reach,
       seen: seenMachine.create({}),
       sharedPhotos: sharedPhotosMachine.create({}),
       listRefresh: refreshMachine.create({
@@ -106,10 +97,8 @@ export const justusMachine = machine("justus", {
       shareFriendLink: shareFriendLinkMachine.create({}),
       answerFriendLink: answerFriendLinkMachine.create({}),
       ownComputers: ownComputersMachine.create({}),
-      addComputer: addComputerMachine.create({ clock }),
-      computerCode: computerCodeMachine.create({}),
-      newPhone: newPhoneMachine.create({ clock }),
-      newPhoneCode: newPhoneCodeMachine.create({}),
+      bringCode: bringCodeMachine.create({ clock }),
+      shownCode: shownCodeMachine.create({}),
       phonePlace: phonePlaceMachine.create({}),
       deletedPhotos: deletedPhotosMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),

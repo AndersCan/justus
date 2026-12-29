@@ -34,8 +34,8 @@ function made(phone: string) {
   return { type: "jpegMade", payload: { phone, path: BEACH } } as const;
 }
 
-function connected(phone: string) {
-  return { type: "phoneConnected", payload: { phone } } as const;
+function ready(phone: string) {
+  return { type: "phoneReady", payload: { phone } } as const;
 }
 
 test("Ada's own phone makes the JPEG, and nobody else is asked", async () => {
@@ -66,7 +66,7 @@ test("Ben's phone takes too long and Eva's goes away, so the photo waits for the
   clock.advance(MAKER_TIME_MS);
   actor.send({ type: "phoneLeft", payload: { phone: "eva" } });
   expect({ state: actor.state.name, asked }).toEqual({ state: "waitingForPhone", asked: phones });
-  actor.send(connected("ben"));
+  actor.send(ready("ben"));
   actor.send(made("ben"));
   await actor.settled();
   expect({ state: actor.state.name, asked }).toEqual({
@@ -81,7 +81,7 @@ test("Ben's phone said it cannot, and is not asked again when it comes back", ()
   actor.send(refused("this phone", { why: "cannot" }));
   actor.send(refused("ben", { why: "cannot" }));
   actor.send(refused("eva", { why: "later" }));
-  actor.send(connected("ben"));
+  actor.send(ready("ben"));
   expect({ state: actor.state.name, asked }).toEqual({ state: "waitingForPhone", asked: phones });
 });
 
@@ -91,7 +91,7 @@ test("Ben's phone saves its battery, and makes the JPEG when it is asked again",
   actor.send(refused("this phone", { why: "cannot" }));
   actor.send(refused("ben", { why: "later" }));
   actor.send(refused("eva", { why: "cannot" }));
-  actor.send({ type: "pauseOver", payload: { phone: "ben" } });
+  actor.send(ready("ben"));
   actor.send(made("ben"));
   await actor.settled();
   expect({ state: actor.state.name, asked }).toEqual({
@@ -127,9 +127,8 @@ const target: InspectTarget = {
       { phone: "this phone", why: "cannot" },
       { phone: "ben", why: "later" },
     ],
-    phoneConnected: [{ phone: "ben" }],
+    phoneReady: [{ phone: "ben" }],
     phoneLeft: [{ phone: "ben" }],
-    pauseOver: [{ phone: "ben" }],
   },
 };
 

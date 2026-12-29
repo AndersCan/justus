@@ -342,7 +342,7 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
 test.describe("holders", () => {
   test.use({ viewport: { width: 320, height: 568 } });
-  test("holders: a photo's line says who has it, and its sheet closes before the photo", async ({
+  test("holders: a photo's sheet says only you have it, and its sheet closes before the photo", async ({
     page,
   }) => {
     await page.goto("/");

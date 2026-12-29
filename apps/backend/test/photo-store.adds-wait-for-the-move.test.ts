@@ -104,7 +104,7 @@ function phone(hub: Hub, deviceName: string, options: { rec?: Recorder } = {}) {
   const node = addFakeNode(hub);
   setFakeNodeConnected({ hub, node, connected: true });
   const server = new FakeLoopbackServer();
-  const deps = fakeStoreDeps({ hub, node, deviceName, server, videoSwitch: "on" });
+  const deps = fakeStoreDeps({ hub, node, deviceName, server });
   let drives = deps.drives;
   if (options.rec) drives = recordingDrives({ ...deps, drives }, options.rec);
   const store = createPhotoStore({ ...deps, drives });

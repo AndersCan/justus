@@ -2,7 +2,7 @@ import { Actor, event, state, type Snapshot, machine } from "@mantaq/core";
 import type { LockStatus } from "@justus/core";
 import type { JoinInvite } from "../utils/invite-link";
 import { gateway } from "../gateway";
-import { fatalErrorOf, runInvoke, stateNameOf } from "./actor-utils";
+import { askBackend, fatalErrorOf, stateNameOf } from "./actor-utils";
 import { INTRO_CARD_COUNT } from "../views/intro-cards";
 import { foldersActor, nameSeen, type FoldersActor } from "./folders-machine";
 
@@ -295,12 +295,13 @@ export const onboardingMachine = machine("onboarding", {
                 emit(saveFailed.create({ message: copy("onboarding.enter_a_name_to_continue") }));
                 return;
               }
-              return runInvoke(
-                signal,
-                () => port.setName(name),
-                (result) =>
-                  emit(saved.create({ name: (result as { name?: string } | null)?.name ?? name })),
-                (message) => emit(saveFailed.create({ message })),
+              return askBackend(
+                { signal, emit },
+                {
+                  ask: () => port.setName(name),
+                  done: (result) => saved.create({ name: result?.name ?? name }),
+                  failed: ({ message }) => saveFailed.create({ message }),
+                },
               );
             },
           })
@@ -365,18 +366,13 @@ export const onboardingMachine = machine("onboarding", {
           .effect({
             name: "turningOnAppLock",
             sends: [appLockTurnedOn, appLockLeftOff, appLockFailed],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.lock.setEnabled(true),
-                (result) =>
-                  emit(
-                    (result as { enabled?: boolean } | null)?.enabled === true
-                      ? appLockTurnedOn.create()
-                      : appLockLeftOff.create(),
-                  ),
-                () => emit(appLockFailed.create({ message: APP_LOCK_FAILED_MESSAGE })),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.lock.setEnabled(true),
+                done: (result) =>
+                  result?.enabled ? appLockTurnedOn.create() : appLockLeftOff.create(),
+                failed: () => appLockFailed.create({ message: APP_LOCK_FAILED_MESSAGE }),
+              }),
           })
           /** The person confirmed: App lock is on and they move on. */
           .on(appLockTurnedOn, {

@@ -25,11 +25,6 @@ export function joinedText(albumName: string): string {
   return copy("notices.now_in_album", { albumName });
 }
 
-/** Ben's line on Your albums after he left an album. */
-export function youLeftText(albumName: string): string {
-  return copy("notices.you_left", { albumName });
-}
-
 /** The line on Your albums about a deleted album: the Admin deleted it, or you did and phones still have it. */
 export function deletedNoticeText(album: DeletedAlbum): string {
   if (album.stillToDrop) {
@@ -71,13 +66,6 @@ export function albumNotice(notice: FolderSummary["notice"], albumName: string) 
     role="status"
   >
     ${text}
-  </p>`;
-}
-
-/** One quiet line under the title, on the album the person was just let into. No box: it is not a notice that needs an answer. */
-export function joinedNotice(albumName: string) {
-  return html`<p class="text-sm text-muted" role="status">
-    ${joinedText(albumName)}
   </p>`;
 }
 

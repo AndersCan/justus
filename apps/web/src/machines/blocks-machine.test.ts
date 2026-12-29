@@ -85,7 +85,7 @@ describe("blocks machine", () => {
       list: async () => [null, { blocked: [{ identity: "k1", name: "Kim", at: 1 }] }],
     });
     actor.send(unblock("k1"));
-    expect(actor.state.name).toBe("removingBlock");
+    expect(actor.state.name).toBe("savingBlock");
     await actor.settled();
     expect(port.remove).toHaveBeenCalledWith("k1");
     expect(actor.state.name).toBe("blocksIdle");

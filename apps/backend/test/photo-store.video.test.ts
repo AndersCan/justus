@@ -31,7 +31,7 @@ async function start(deps: FakeStoreDeps): Promise<Phone> {
 
 /** A phone with one album of its own, videos on. */
 async function phoneWithAlbum(overrides: Partial<PhotoStoreDeps> = {}): Promise<Phone> {
-  const phone = await start(fakeStoreDeps({ videoSwitch: "on", ...overrides }));
+  const phone = await start(fakeStoreDeps(overrides));
   const [failure] = await phone.store.createFolder("Trip");
   expect(failure).toBeNull();
   return phone;
@@ -216,13 +216,6 @@ describe("a refused video leaves nothing behind", () => {
     await phone.store.close();
   });
 
-  it("switched off", async () => {
-    const phone = await phoneWithAlbum({ videoSwitch: "off" });
-    const result = await phone.store.addVideo(requestOn(phone.deps));
-    expectRefused(phone, result, { code: PhotoError.VIDEO_OFF });
-    await phone.store.close();
-  });
-
   it("too large, before a byte is read", async () => {
     const phone = await phoneWithAlbum();
     const request = requestOn(phone.deps, { size: 900_000_000 });
@@ -246,7 +239,7 @@ describe("a refused video leaves nothing behind", () => {
   });
 
   it("in an album this phone may only look at", async () => {
-    const phone = await start(fakeStoreDeps({ videoSwitch: "on" }));
+    const phone = await start(fakeStoreDeps());
     const [, joined] = await phone.store.join("0123456789abcdef".repeat(4));
     expect(joined).toBeTruthy();
     const { folders } = await phone.store.folders();
@@ -336,7 +329,7 @@ describe("an add that does not get to its end", () => {
   });
 
   it("is cleared at the next start when the app was killed before the video landed", async () => {
-    const deps = fakeStoreDeps({ videoSwitch: "on" });
+    const deps = fakeStoreDeps();
     const stall = { isOn: false };
     const killed = await start({ ...deps, drives: withStalledWrites(deps.drives, stall) });
     await killed.store.createFolder("Trip");
@@ -405,7 +398,7 @@ describe("copying a video to another album", () => {
   });
 
   it("is cleared at the next start when the app was killed before the copy landed", async () => {
-    const deps = fakeStoreDeps({ videoSwitch: "on" });
+    const deps = fakeStoreDeps();
     const stall = { isOn: false };
     const { phone, trip, family } = await phoneWithTwoAlbums({
       ...deps,

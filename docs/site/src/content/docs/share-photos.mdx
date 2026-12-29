@@ -10,8 +10,8 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 | An open album's photos                                                                                                              | Taps "Add photos or videos"  | `gallery.showingPhotos`                     |
 | "Adding 3 of 14" and a row for the photos while they are added; afterwards a summary of added, already there and failed, with Retry | Waits, taps Stop, or retries | `photoAdd.addingPhotos`                     |
 | Other phones reload the grid when photos arrive                                                                                     | Nothing                      | `gallery.loadingPhotos`                     |
-| Nobody in the album can be reached for a while                                                                                      | Waits                        | `reach.waitingBeforeWifiHint`               |
-| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi             | `reach.showingWifiHint`                     |
+| Nobody in the album can be reached for a while                                                                                      | Waits                        | `presenceClock.someoneNotConnected`         |
+| "Can't reach anyone in this album yet. If you're on mobile data, try WiFi."                                                         | Switches to WiFi             | `presenceClock.someoneNotConnected`         |
 | Photos shared from another app: a sheet "Add 3 photos to" with her albums                                                           | Taps an album                | `sharedPhotos.choosingAlbumForSharedPhotos` |
 | The album, "Adding 1 of 3"                                                                                                          | Waits                        | `sharedPhotos.addingSharedPhotos`           |
 | A spinner above the page while photos, albums, requests and sync status are read again                                              | Pulls to refresh             | `listRefresh.refreshing`                    |
@@ -34,8 +34,6 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 <Machine src="apps/web/src/machines/photo-add-machine.ts" />
 
 <Machine src="apps/web/src/machines/refresh-machine.ts" />
-
-<Machine src="apps/web/src/machines/reach-hint-machine.ts" />
 
 <Machine src="apps/web/src/machines/seen-machine.ts" />
 
@@ -96,9 +94,9 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 | What the person sees                                                                          | What they do                           | State                                                                    |
 | --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
 | The video is checked, then made smaller                                                       | Waits                                  | `addVideo.checking`, `addVideo.shrinking`                                |
-| The video is made smaller; a switch offers High, with the size of each choice                 | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.shrinking`                              |
+| The video is made smaller; a switch offers High, with the size of each choice                 | Switches; only this video starts again | `addVideo.cleaningUp`, `addVideo.checking`, `addVideo.shrinking`         |
 | The shrunk video is written to the album                                                      | Waits                                  | `addVideo.saving`                                                        |
-| The temporary files are removed, and the next video starts                                    | Waits                                  | `addVideo.cleaningUp`                                                    |
+| The work for that video stops, and the next video starts                                      | Waits                                  | `addVideo.cleaningUp`                                                    |
 | The video was interrupted twice and is not added; the next one starts                         | Retries, or closes the list            | `addVideo.cleaningUp`, `addVideo.nothingToAdd`                           |
 | Videos wait while photos are added                                                            | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
 | The video's poster; nothing is fetched yet                                                    | Presses play                           | `videoPlayer.poster`                                                     |
@@ -116,19 +114,12 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 
 An Originals album holds every photo as it was picked; videos are made smaller as in any album. Such an album can be made once Originals albums is on in Settings › Advanced. A phone can take originals off itself again, and only the ones another phone says it has and keeps.
 
-| What happens                                               | What the person does | State                                                                      |
-| ---------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------- |
-| The phone stops saying that it has the photos              | Waits                | `clearPhotos.withdrawingNotes`                                             |
-| The connected phones are asked, and have 10 seconds        | Waits                | `clearPhotos.askingPhones`                                                 |
-| The photos another phone keeps are deleted here            | Waits                | `clearPhotos.clearingBytes`                                                |
-| The others stay, and the phone says again that it has them | Waits                | `clearPhotos.puttingNotesBack`                                             |
-| All photos are off the phone, some are, or none is         | Nothing              | `clearPhotos.clearedAll`, `clearPhotos.clearedSome`, `clearPhotos.keptAll` |
+The person only waits, while the phone does this for up to 200 photos at a time:
 
-- [Ben has both photos, and Ada's phone clears them](?machine=clearPhotos&run=Ben%20has%20both%20photos%2C%20and%20Ada%27s%20phone%20clears%20them)
-- [Ben has one of the two photos, and the other stays on Ada's phone](?machine=clearPhotos&run=Ben%20has%20one%20of%20the%20two%20photos%2C%20and%20the%20other%20stays%20on%20Ada%27s%20phone)
-- [Nobody answers Ada's phone, and both photos stay](?machine=clearPhotos&run=Nobody%20answers%20Ada%27s%20phone%2C%20and%20both%20photos%20stay)
-
-<Machine src="apps/backend/src/originals/clear-photos-machine.ts" />
+1. It stops saying that it has the photos.
+2. It asks the connected phones, which have 10 seconds to answer.
+3. It deletes the photos another phone keeps.
+4. The others stay, and the phone says again that it has them.
 
 Settings › Storage shows what Justus keeps on the phone, and starts the clearing:
 

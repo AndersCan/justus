@@ -721,9 +721,11 @@ describe("the line reads the photo, not the open album", () => {
     openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
-    expect(host.querySelector(".justus-holders-text")?.textContent).toBe(
-      "On your phone. Waiting for Ben's phone",
-    );
+    const rows = [...host.querySelectorAll("li")].map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringContaining("You"),
+      expect.stringMatching(/Ben\s+Not connected/),
+    ]);
     render(null, host);
   });
 });
@@ -1036,7 +1038,7 @@ describe("the line ages with the presence clock", () => {
     vi.restoreAllMocks();
   });
 
-  it("reads on its way inside 30 s of Ben's last contact, and waiting once the clock passes 30 s", () => {
+  it("reads on its way inside 30 s of Ben's last contact, and not connected once the clock passes 30 s", () => {
     const t0 = 5_000_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(t0);
     const p = {
@@ -1060,11 +1062,11 @@ describe("the line ages with the presence clock", () => {
     openDetails();
     const host = document.createElement("div");
     render(lightboxView(), host);
-    const line = () => host.querySelector(".justus-holders-text")?.textContent;
-    expect(line()).toBe("On your phone. On its way to Ben's phone");
+    const line = () => host.querySelector("li .text-xs")?.textContent;
+    expect(line()).toBe("On its way");
     now.mockReturnValue(t0 + 25_000);
     presenceClockActor.send(membersChanged.create({ someoneNotConnected: true }));
-    expect(line()).toBe("On your phone. Waiting for Ben's phone");
+    expect(line()).toBe("Not connected");
     render(null, host);
   });
 });

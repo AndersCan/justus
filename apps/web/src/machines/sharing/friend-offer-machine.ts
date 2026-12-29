@@ -1,6 +1,7 @@
 import { Actor, event, state, machine } from "@mantaq/core";
 import type { Clock } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
+import { askBackend, type Reply } from "../actor-utils";
 
 /**
  * A friend's invite in the albums list. The friend taps Join; there is no
@@ -10,7 +11,7 @@ import { withTimeout } from "@mantaq/sugar";
 
 /** Joins from an invite; resolves `[error, result]` like the gateway. */
 export type FriendOfferPort = {
-  joinOffer(code: string, owner: string): Promise<[unknown, unknown]>;
+  joinOffer(code: string, owner: string): Promise<Reply<unknown>>;
 };
 
 /** An invite from a friend, as the albums list shows it. */
@@ -55,14 +56,6 @@ export const openAlbum = event("openAlbum")<{ folderId: string }>();
 /** Asks the app to say "Couldn't join <album>. <owner> needs Justus open too." */
 export const couldNotJoin = event("couldNotJoin")<{ albumName: string; ownerName: string }>();
 
-/** The backend's error code, or "" when the error carries none. */
-function codeOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return typeof error.code === "string" ? error.code : "";
-  }
-  return "";
-}
-
 const allowAll: FriendOfferPort = { joinOffer: async () => [undefined, {}] };
 
 export const friendOfferMachine = machine("friendOffer", {
@@ -103,20 +96,15 @@ export const friendOfferMachine = machine("friendOffer", {
           .effect({
             name: "joinOffer",
             sends: [offerGone, joinFailed],
-            fn: async ({ signal, emit, state: current }) => {
-              const { code, owner } = current.payload.offer;
-              let outcome: [unknown, unknown];
-              try {
-                outcome = await port.joinOffer(code, owner);
-              } catch {
-                if (!signal.aborted) emit(joinFailed.create());
-                return;
-              }
-              if (signal.aborted) return;
-              const [error] = outcome;
-              if (!error) return;
-              const gone = codeOf(error) === OFFER_GONE_CODE;
-              emit(gone ? offerGone.create() : joinFailed.create());
+            fn: (input) => {
+              const { code, owner } = input.state.payload.offer;
+              return askBackend(input, {
+                ask: () => port.joinOffer(code, owner),
+                // The request is out; the Admin's answer comes as `askAnswered`.
+                done: () => undefined,
+                failed: (why) =>
+                  why.code === OFFER_GONE_CODE ? offerGone.create() : joinFailed.create(),
+              });
             },
           })
           /** Waits 5 seconds for the Admin's phone. */

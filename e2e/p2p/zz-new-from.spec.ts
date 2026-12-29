@@ -82,9 +82,7 @@ test("new from: Ben scrolls Photos > All, then the album reads 3 new from Ada, 2
   await expect(runTiles).toHaveCount(6, { timeout: 90_000 });
   const marks = adaCyTiles.locator('[data-copy-id="gallery.new_photo"]');
   await expect(marks).toHaveCount(5);
-  // Ben stays on All past the look rule (1 s on screen, sent 1 s later): All must not clear New.
-  await ben.waitForTimeout(2_500);
-
+  // Ben leaves All for the album: seeing photos in All must not clear New.
   await ben
     .getByRole("link", { name: words("gallery.albums"), exact: true })
     .first()

@@ -138,7 +138,9 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
       const { folderId } = video;
       const file = { folderId, sha256: picked.sha256 };
       const isTwin = twinsOfAdded.has(`${folderId}/${video.id}`);
-      if (isTwin || options.isInAlbum(file)) {
+      // A quality switch stopped the last save: the album's list may still show the entry it took out again.
+      const isListed = !jobIds.has(video.id) && options.isInAlbum(file);
+      if (isTwin || isListed) {
         options.takeBackDelete(file);
         return { reason: "alreadyThere" };
       }
@@ -187,8 +189,8 @@ export function createVideoPort(options: VideoPortOptions): VideoPort {
         return result;
       });
     },
-    async cleanUp(request) {
-      const stopped = Promise.resolve(running.get(request.video.id)).then(
+    async cleanUp(video) {
+      const stopped = Promise.resolve(running.get(video.id)).then(
         () => true,
         () => true,
       );

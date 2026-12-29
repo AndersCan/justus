@@ -1,7 +1,7 @@
 {
   "justus": [
     {
-      "name": "a saved name, an opened album, a sync status, a waiting request, an open sheet and a refresh each reach the machine they are wired to",
+      "name": "a saved name, an opened album, a sync status, a waiting request and a refresh each reach the machine they are wired to",
       "end": "showingPage",
       "steps": [
         {
@@ -226,36 +226,13 @@
         },
         {
           "kind": "event",
-          "event": "UNREACHABLE",
-          "payload": {
-            "name": "Maya"
-          },
-          "actor": {
-            "region": "reach"
-          }
-        },
-        {
-          "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
-            "someoneNotConnected": true
+            "someoneNotConnected": true,
+            "unreachable": "Maya"
           },
           "actor": {
             "region": "presenceClock"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "MEMBERS_SEEN",
-          "payload": {
-            "folderId": "f1",
-            "keys": [
-              "me",
-              "a"
-            ]
-          },
-          "actor": {
-            "region": "requests"
           }
         },
         {
@@ -294,26 +271,11 @@
           "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
-            "someoneNotConnected": true
+            "someoneNotConnected": true,
+            "unreachable": "Maya"
           },
           "actor": {
             "region": "presenceClock"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "OPEN",
-          "payload": {},
-          "actor": {
-            "region": "people"
-          }
-        },
-        {
-          "kind": "event",
-          "event": "REFRESH",
-          "payload": {},
-          "actor": {
-            "region": "requests"
           }
         },
         {
@@ -381,7 +343,8 @@
           "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
-            "someoneNotConnected": true
+            "someoneNotConnected": true,
+            "unreachable": "Maya"
           },
           "actor": {
             "region": "presenceClock"
@@ -420,7 +383,8 @@
           "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
-            "someoneNotConnected": true
+            "someoneNotConnected": true,
+            "unreachable": "Maya"
           },
           "actor": {
             "region": "presenceClock"

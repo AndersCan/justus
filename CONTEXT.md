@@ -137,7 +137,7 @@ A mantaq state machine that owns a slice of app state. All state in Justus is mo
 _Avoid_: reducer, store, controller
 
 **Admission**:
-One person's way into and out of an album on the Admin's phone, as an actor (`apps/backend/src/members/admission-machine.ts`): not asked, asking, let in, in the album, removed. Answering a request and removing someone go through it, so an Accept with no waiting request, an Accept after removal and a Remove before someone is in change nothing.
+One person's way into and out of an album on the Admin's phone (`apps/backend/src/members/respond.ts` and `remove-member.ts`): not asked, asking, in the album, removed. An Accept with no waiting request, an Accept after removal and a Remove before someone is in change nothing.
 _Avoid_: membership (that machine is a person already in the album), enrollment
 
 **Encryption**:
@@ -168,7 +168,7 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | Video             | **Video**                                 | Counted apart from photos: "3 photos and 2 videos".                                                                                                                                |
 | Shrinking         | **Shrinking**, **a smaller copy**         | "Shrinking from 90 MB to about 20 MB…". A video that already fits: "Making a copy, about 20 MB…". Never "compress" or "convert".                                                   |
 | High (profile)    | **High quality**                          | The switch on a video being added, with the size of each choice. Under a playing video: "Size: 38 MB, high quality".                                                               |
-| Default (profile) | **Normal quality**                        | Named only when switching back: "Starting again in normal quality…".                                                                                                               |
+| Default (profile) | **Normal quality**                        | Never named: it is what a video gets unless you turn on High quality.                                                                                                              |
 | Poster            | _(hidden)_                                | People see a picture with a play button.                                                                                                                                           |
 
 **Holding record**:

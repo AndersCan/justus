@@ -12,7 +12,6 @@ import { refuse, toCoreError } from "./video-refusal.ts";
 export const VIDEO_UPLOAD_ROUTE = "/photos/video";
 
 const STATUS_BY_CODE = new Map<string, 403 | 404 | 409 | 413 | 422 | 500 | 507>([
-  [PhotoError.VIDEO_OFF, 403],
   [PhotoError.NOT_A_MEMBER, 403],
   [PhotoError.HANDOVER_REFUSED, 403],
   [PhotoError.NO_ACTIVE_FOLDER, 404],

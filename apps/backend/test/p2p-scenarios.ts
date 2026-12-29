@@ -104,7 +104,6 @@ export type Net = {
       friends?: string[];
       offerReachMs?: number;
       enrolmentWaitMs?: number;
-      videoSwitch?: "on" | "off";
       isUnmetered?: boolean;
       pictures?: boolean;
       /** The phone's own code that makes JPEGs; without it the phone converts nothing. */

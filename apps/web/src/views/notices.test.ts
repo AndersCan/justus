@@ -14,7 +14,6 @@ import {
   updateBanner,
   updateLines,
   updateStoreUrl,
-  youLeftText,
 } from "./notices";
 
 describe("updateBanner", () => {
@@ -165,12 +164,6 @@ describe("albumNoticeText removed", () => {
 describe("joinedText", () => {
   it("says the person is now in the album", () => {
     expect(joinedText("Summer")).toBe("You're now in “Summer”.");
-  });
-});
-
-describe("youLeftText", () => {
-  it("says the person left the album", () => {
-    expect(youLeftText("Summer")).toBe("You left “Summer”.");
   });
 });
 

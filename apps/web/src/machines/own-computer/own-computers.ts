@@ -1,8 +1,7 @@
-import type { ComputerCode, ComputersSummary } from "@justus/core";
+import type { ComputersSummary } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
-import { isAnswer } from "../../utils/is-answer";
 import { askPhone } from "../../kid-mode/ask-phone";
 import { kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
@@ -11,114 +10,52 @@ import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
-import {
-  addComputerMachine,
-  addingRead,
-  agreeToComputer,
-  closeAddComputer,
-  computerCodeRead,
-  forgetAdding,
-  noComputerCodeRead,
-  openAddComputer,
-  refusedAfterClose,
-  stopAddingComputer,
-  whyRefused,
-} from "./add-computer-machine";
-import {
-  computerCodeMachine,
-  endCode,
-  hideCode,
-  ownStandRead,
-  showCode,
-} from "./computer-code-machine";
+import { askLast } from "./ask-last";
+import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
+import { codeSheet } from "./code-sheet";
 import {
   closeComputer,
   computersRead,
   openComputer,
   ownComputersMachine,
 } from "./own-computers-machine";
-
-/** The sheet hears a refusal only while it is open, so the machine is told of it here too. A late answer is none: the computer can still be added. */
-async function add(code: ComputerCode): Promise<Answer> {
-  const answer = await gateway.computers.add(code);
-  const [error] = answer;
-  if (error && isAnswer(error)) {
-    addComputerActor.send(refusedAfterClose.create({ code, why: whyRefused(error) }));
-  }
-  return answer;
-}
+import { shownCode } from "./shown-code";
+import { endCode, shownCodeRead } from "./shown-code-machine";
 
 export const ownComputersActor = ownComputersMachine.create({});
-export const addComputerActor = addComputerMachine.create({
+export const addComputer = codeSheet({
   port: {
-    add,
+    ...addsComputer,
     askPhone: () => askPhone({ isPhoneApp: isStoreApp, confirm: gateway.lock.confirm }),
   },
+  parse: parseComputerLink,
 });
-export const computerCodeActor = computerCodeMachine.create({});
+export const addComputerActor = addComputer.actor;
+/** On a computer that is nobody's: the code for the phone of its person. */
+export const computerCode = shownCode<ComputersSummary>({
+  make: () => gateway.computers.showCode(),
+  tell: tellMachines,
+});
+export const computerCodeActor = computerCode.actor;
 
 export const ownComputers = {
   open: (identity: string) => ownComputersActor.send(openComputer.create({ identity })),
   close: () => ownComputersActor.send(closeComputer.create()),
 };
 
-export const addComputer = {
-  open: () => addComputerActor.send(openAddComputer.create()),
-  /** The link of a computer was opened. */
-  follow: (code: ComputerCode) => addComputerActor.send(computerCodeRead.create({ code })),
-  /** Takes what the person pasted. */
-  paste(text: string) {
-    const code = parseComputerLink(text);
-    addComputerActor.send(
-      code === undefined ? noComputerCodeRead.create() : computerCodeRead.create({ code }),
-    );
-  },
-  agree: () => addComputerActor.send(agreeToComputer.create()),
-  close: () => addComputerActor.send(closeAddComputer.create()),
-  stop: () => addComputerActor.send(stopAddingComputer.create()),
-};
-
-export const computerCode = {
-  show: () => computerCodeActor.send(showCode.create()),
-  hide: () => computerCodeActor.send(hideCode.create()),
-};
-
-type Answer = Awaited<ReturnType<typeof gateway.computers.read>>;
-
-/** Only the answer to the last question counts: an older one can say what was put away since. */
-let lastAsked = 0;
-
-/** How long after a read that got no answer the next one follows: the backend can still be starting. */
-const READ_AGAIN_MS = 3_000;
-
-/** What the backend answered; undefined when it did not do it, or said nothing in time. */
-async function answerTo(question: () => Promise<Answer>): Promise<ComputersSummary | undefined> {
-  const answer = await question().catch((error: unknown) => {
-    console.error("computers: could not ask", error);
-  });
-  return answer?.[1] ?? undefined;
-}
-
-/** Asks the backend something, and shows how the computers stand after it. False when it was not done. */
-async function ask(question: () => Promise<Answer>): Promise<boolean> {
-  lastAsked += 1;
-  const asked = lastAsked;
-  const summary = await answerTo(question);
-  if (summary === undefined) {
-    // It can have been done all the same, and an answer before this one was not shown.
-    if (asked === lastAsked) setTimeout(readOwnComputers, READ_AGAIN_MS);
-    return false;
-  }
-  if (asked === lastAsked) tellMachines(summary);
-  return true;
-}
+const ask = askLast<ComputersSummary>({
+  read: () => gateway.computers.read(),
+  tell: tellMachines,
+});
 
 function tellMachines(summary: ComputersSummary): void {
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
-  addComputerActor.send(addingRead.create({ adding }));
-  computerCodeActor.send(ownStandRead.create({ owner, code }));
+  addComputerActor.send(attemptRead.create({ attempt: adding }));
+  // A computer that is somebody's shows no code.
+  const isUsed = owner !== undefined;
+  computerCodeActor.send(shownCodeRead.create({ code: isUsed ? undefined : code, isUsed }));
   void deletedPhotosTold(summary.deletedPhotos ?? 0);
 }
 
@@ -184,7 +121,7 @@ export async function startOver(options: { isWanted: boolean }): Promise<void> {
 /** Does what the machines tell the app to do, and shows how the computers stand. */
 export function startOwnComputers(): void {
   onOutput(addComputerActor, (output) => {
-    if (forgetAdding.is(output)) void ask(gateway.computers.stopAdding);
+    if (forgetCode.is(output)) void ask(gateway.computers.stopAdding);
   });
   onOutput(computerCodeActor, (output) => {
     if (endCode.is(output)) void ask(gateway.computers.hideCode);

@@ -4,19 +4,21 @@ import { renderAlbumFull } from "./album-full.ts";
 import { presenceDot } from "#design/components/presence-dot.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import { ref } from "lit-html/directives/ref.js";
-import { keyed } from "lit-html/directives/keyed.js";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
 import { blocksActor, isBlocked } from "../machines/blocks-machine";
 import { friends, friendsActor } from "../machines/friends-machine";
 import { folders } from "../machines/folders-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
-import { people, peopleActor, peopleViewModel } from "../machines/people-machine";
+import {
+  people,
+  peopleActor,
+  type PeopleChange,
+  peopleViewModel,
+} from "../machines/people-machine";
 import {
   acceptAllKeys,
   type AcceptedBatch,
-  acceptedPersonLeft,
   allAccepted,
   answerSent,
   declineHeld,
@@ -30,16 +32,9 @@ import {
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
-import { onPageChange } from "../machines/router-machine";
+import { isAlbumOpen, isPeoplePage, onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
-import {
-  nameKey,
-  nameList,
-  requestRowOf,
-  requestsHint,
-  withLetIn,
-  type Person,
-} from "../utils/people";
+import { nameKey, nameList, requestsHint, withLetIn, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
@@ -83,31 +78,13 @@ const removedPeople = new Map<
   }
 >();
 
-onOutput(peopleActor, (e) => {
-  if (e.type !== "viewerLetAddPhotos" && e.type !== "VIEWER_LET_ADD_PHOTOS") return;
-  const { name } = e.payload as { name: string };
-  toast(copy("album.can_add_photos_now", { name: name || copy("album.they") }));
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type !== "memberMadeViewer" && e.type !== "MEMBER_MADE_VIEWER") return;
-  const key = (e.payload as { memberKey: string }).memberKey;
+function tellMadeViewer(key: string) {
   const name = memberNames.get(key);
   toast(name ? copy("album.is_a_viewer_now", { name }) : copy("album.they_re_a_viewer_now"));
   memberNames.delete(key);
-});
+}
 
-onOutput(peopleActor, (e) => {
-  if (e.type !== "inviteWithdrawn" && e.type !== "INVITE_WITHDRAWN") return;
-  const name = (e.payload as { name: string }).name;
-  toast(
-    name ? copy("invite.took_back_name_s_invite", { name }) : copy("invite.took_back_the_invite"),
-  );
-});
-
-onOutput(peopleActor, (e) => {
-  if (e.type !== "memberRemoved" && e.type !== "MEMBER_REMOVED") return;
-  const key = (e.payload as { memberKey: string }).memberKey;
+function tellRemoved(key: string) {
   const removed = removedPeople.get(key);
   removedPeople.delete(key);
   if (!removed) return;
@@ -117,6 +94,22 @@ onOutput(peopleActor, (e) => {
   toast(text);
   const { name, albumId } = removed;
   alertIfComputerUnreachable([albumId], { removed: { name, keys: [key] } });
+}
+
+onOutput(peopleActor, (e) => {
+  if (e.type !== "PEOPLE_CHANGED") return;
+  const change = e.payload as PeopleChange;
+  if (change.kind === "remove") tellRemoved(change.memberKey);
+  if (change.kind === "makeViewer") tellMadeViewer(change.memberKey);
+  if (change.kind === "letAdd") {
+    toast(copy("album.can_add_photos_now", { name: change.name || copy("album.they") }));
+  }
+  if (change.kind === "takeBackInvite") {
+    const { name } = change;
+    toast(
+      name ? copy("invite.took_back_name_s_invite", { name }) : copy("invite.took_back_the_invite"),
+    );
+  }
 });
 
 /** The toast when Decline is tapped: who was declined, with Undo until it closes. */
@@ -124,19 +117,6 @@ export function declinedToast(requesterName: string): string {
   return requesterName && requesterName !== copy("requests.they")
     ? copy("album.declined", { requesterName })
     : copy("album.declined_unnamed");
-}
-
-/** After Accept the card leaves and the new row can sit below the fold: bring the row to the middle of the screen and focus it. The row can arrive after the answer, so wait for it. */
-export function revealMember(key: string, tries = 60): void {
-  const row = [...document.querySelectorAll<HTMLElement>("[data-member-key]")].find(
-    (el) => el.dataset.memberKey === key,
-  );
-  if (row) {
-    row.scrollIntoView({ block: "center" });
-    row.focus({ preventScroll: true });
-    return;
-  }
-  if (tries > 0) setTimeout(() => revealMember(key, tries - 1), 100);
 }
 
 /** The one toast after Accept all: how many are in, and what they can do. */
@@ -152,15 +132,28 @@ export function acceptAllToast(batch: AcceptedBatch): string {
     : copy("album.people_are_in_as_viewers", { count });
 }
 
-onOutput(requestsActor, (e) => {
-  if (e.type === acceptedPersonLeft.type) {
-    // The card is about to go: a focus on it moves to the link to the same place.
-    const card = document.querySelector('[data-motion-key="section:accepted"]');
-    if (card?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>("[data-back-link]")?.focus();
-    }
-    return;
+type SentAnswer = ReturnType<typeof answerSent.create>["payload"];
+
+/** The toast after one Accept: who is in, by your own name for a friend. */
+function isInToast(answer: SentAnswer): string {
+  const saved = friendsActor.snapshot().context.friends;
+  const name = saved[answer.requesterIdentity ?? ""] ?? answer.requesterName;
+  if (name === "" || name === copy("requests.they")) {
+    return acceptAllToast({ count: 1, role: answer.role, folderId: answer.folderId });
   }
+  return copy("album.name_is_in", { name });
+}
+
+/** Accept takes the tapped button away: focus goes to those still asking, else to the way back to the album. */
+function focusAfterAccept(folderId: string): void {
+  const isFocusLost = document.activeElement === document.body;
+  if (!isPeoplePage(folderId) || !isFocusLost) return;
+  const stillAsking = document.querySelector<HTMLElement>("[data-requests-heading]");
+  const next = stillAsking ?? document.querySelector<HTMLElement>("[data-back-link]");
+  next?.focus({ preventScroll: true });
+}
+
+onOutput(requestsActor, (e) => {
   if (e.type === allAccepted.type && isAcceptedBatch(e.payload)) {
     toast(acceptAllToast(e.payload));
     alertIfComputerUnreachable([e.payload.folderId]);
@@ -195,10 +188,13 @@ onOutput(requestsActor, (e) => {
     toast(copy("album.cancelled_this_request", { requesterName }));
     return;
   }
-  if (e.type !== answerSent.type) return;
-  const a = e.payload as { folderId: string; requesterName: string; approve: boolean };
-  if (a.approve) alertIfComputerUnreachable([a.folderId]);
-  else toast(declinedToast(a.requesterName));
+  if (!answerSent.is(e)) return;
+  const answer = e.payload;
+  // It does not name the album, so on another page it would say who is in the wrong one.
+  if (isAlbumOpen(answer.folderId)) toast(isInToast(answer));
+  alertIfComputerUnreachable([answer.folderId]);
+  // The card is still on the page here.
+  setTimeout(() => focusAfterAccept(answer.folderId));
 });
 
 interface DropLineOptions {
@@ -432,7 +428,7 @@ function memberActions(page: PeopleVm, person: Member) {
       confirmLabel: copy("album.make_viewer"),
       cancelLabel: copy("album.keep_as_collaborator"),
     });
-    if (!ok) return;
+    if (!ok || !isPeoplePage(folderId)) return;
     memberNames.set(key, name);
     people.makeViewer(folderId, key);
   }
@@ -451,7 +447,7 @@ function memberActions(page: PeopleVm, person: Member) {
       confirmLabel: copy("album.remove_2"),
       tone: "danger",
     });
-    if (!ok) return;
+    if (!ok || !isPeoplePage(folderId)) return;
     removedPeople.set(key, {
       name,
       album: folder?.name ?? "",
@@ -644,7 +640,7 @@ function requestRow(
   askers = 1,
 ) {
   const accept = (role: "reader" | "member") => () =>
-    requests.respond(r.folderId, r.requesterKey, true, role, r.requesterIdentity);
+    requests.accept(r.folderId, r.requesterKey, role, r.requesterIdentity);
   const notAnswered = copy("gallery.ask_put_away_failed", {
     name: r.requesterName || copy("requests.them"),
   });
@@ -770,35 +766,6 @@ function requestsSection(vm: PeopleVm, id: string, reqVm: ReturnType<typeof requ
     </ul>
     ${acceptAllRow}
   </section>`;
-}
-
-/** Accept removes the focused button: put focus on the card's link. */
-function focusOnce(el: Element | undefined) {
-  if (!(el instanceof HTMLElement)) return;
-  queueMicrotask(() => el.focus({ preventScroll: true }));
-}
-
-/** After Accept: who is in, and a button to the album. Inviting stays the page's primary action. */
-function acceptedCard(
-  id: string,
-  reqVm: ReturnType<typeof requestsViewModel>,
-  friends: Record<string, string>,
-) {
-  const accepted = reqVm.accepted;
-  if (accepted === null || accepted.folderId !== id) return null;
-  const name = requestRowOf(accepted, friends).name;
-  return keyed(
-    accepted.requesterKey,
-    html`<section class="ui-card p-5" data-motion-key="section:accepted">
-      <p class="text-sm text-fg">${t("album.name_is_in", { name })}</p>
-      <a
-        ${ref(focusOnce)}
-        class="ui-btn-ghost mt-3 inline-flex items-center"
-        href="/albums/${encodeURIComponent(id)}"
-        >${t("album.see_photos")}</a
-      >
-    </section>`,
-  );
 }
 
 interface DeclinedLinesOptions {
@@ -1044,10 +1011,10 @@ function albumBody(
       about: html`${albumNotice(status.folder.notice, status.folder.name)} ${handingLine(status.folder)}`,
       problem: html`${errorBanner(pageError, {
         whatFailed: copy("error.couldn_t_open_that_album"),
-        onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.retry() : undefined,
+        onRetry: state === "couldNotCheckAlbum" && !fatal ? () => sync.refresh() : undefined,
         onReload: fatal ? () => window.location.reload() : undefined,
       })}`,
-      requests: html`${requestsSection(vm, id, reqVm)}${acceptedCard(id, reqVm, friends)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
+      requests: html`${requestsSection(vm, id, reqVm)}${answersLine([status.folder], { friends })}${declinedLines({ id, reqVm, links: inviteLinks })}${reportsRow(vm)}`,
       invite: html`<div data-motion-key="section:invite">
         ${inviteSection(status.folder, {
           admin: adminName(status),
@@ -1106,7 +1073,7 @@ function reportsSheetSlot() {
 /** Leaving the page with the Accept all sheet open closes it, so no other album is left with disabled buttons. */
 onPageChange(() => {
   reportsLoadedFor = undefined;
-  requests.forgetAccepted();
+  requests.forgetLetIn();
   if (requests.state() === "confirmingAcceptAll") requests.cancelAcceptAll();
 });
 

@@ -15,10 +15,6 @@ const STATES: Readonly<
   shrinking: (row) =>
     row.sizes === undefined ? copy("video_add.checking") : shrinkingText(row.sizes, row),
   saving: () => copy("settings.saving"),
-  restarting: (row) =>
-    row.quality === "high"
-      ? copy("video_add.restarting_high")
-      : copy("video_add.restarting_default"),
   added: () => copy("video_add.added"),
 };
 

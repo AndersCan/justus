@@ -24,7 +24,7 @@ function choiceIn(snapshot: FoldersSnapshot, options: Pick<ComputerSwitchOptions
   const { context } = snapshot;
   const { state } = foldersViewModel(snapshot);
   const change = context.pendingChange;
-  const isSaving = state === "choosingComputer" && change?.kind === "computer";
+  const isSaving = state === "changingAlbum" && change?.kind === "computer";
   return computerChoice({
     identity,
     albums: [...context.folders, ...context.archived],
