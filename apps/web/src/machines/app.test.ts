@@ -208,5 +208,6 @@ test("every timed part runs on the clock the app is given", () => {
     join: true,
     friendOffer: true,
     inviteLink: true,
+    sharePhotos: true,
   });
 });
