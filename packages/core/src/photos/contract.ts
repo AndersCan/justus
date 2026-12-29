@@ -289,6 +289,7 @@ export const folderSummarySchema = s.object({
       answersOnTheWay: s.number,
     }),
   ),
+  hasNoHelper: s.optional(s.true),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -321,6 +322,7 @@ export const offerSummarySchema = s.object({
       people: s.array(s.object({ name: s.string, identity: s.optional(s.string) })),
     }),
   ),
+  asked: s.optional(s.true),
 });
 
 export const deletedAlbumSchema = s.object({
@@ -340,6 +342,7 @@ export const syncStatusSchema = s.object({
   members: s.array(syncMemberSchema),
   updateNeeded: s.boolean,
   peersBehind: s.array(s.string),
+  savedDamage: s.optional(s.oneOf("restored", "lost")),
 });
 
 export const joinRequestSchema = s.object({

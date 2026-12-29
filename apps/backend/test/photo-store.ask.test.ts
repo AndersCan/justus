@@ -409,7 +409,9 @@ describe("ask", () => {
       s.admin.deps.fs.readFileSync(join(s.admin.deps.storageDir, "justus.json"), "utf8"),
     );
     expect(saved.folders[0].answers).toEqual({ [s.outboxKey]: "accepted" });
-    expect(saved.folders[0].declinedAsks ?? {}).toEqual({});
+    // Only the end of this yes goes by it: a newer ask is a request again.
+    const { requestedAt } = file.requests[`invite:${s.invite.code}`];
+    expect(saved.folders[0].declinedAsks).toEqual({ [s.outboxKey]: requestedAt });
     expect(saved.folders[0].declines).toBeUndefined();
     await s.close();
   });
@@ -1118,6 +1120,25 @@ describe("turning off invite links", () => {
     await reopened.ready();
     const summary = (await reopened.folders()).folders.find((f) => f.id === s.folderId);
     expect(summary!.invite!.code).toBe(code);
+    await reopened.close();
+    await s.joiner.store.close();
+  });
+
+  it("the album says how its last link ended, also after a restart", async () => {
+    const s = await scenario();
+    const lastEnded = async (store: Pick<typeof s.admin.store, "folders">) =>
+      (await store.folders()).folders.find((f) => f.id === s.folderId)?.invite?.lastEnded;
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    const endsAt = Date.now() + 86_400_000;
+    await s.admin.store.saveInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toBeUndefined();
+    await s.admin.store.endInviteLink(s.folderId, endsAt);
+    expect(await lastEnded(s.admin.store)).toEqual({ why: "turnedOff", endsAt });
+    await s.admin.store.turnOffInvite(s.folderId);
+    await s.admin.store.close();
+    const reopened = createPhotoStore(restarted(s.admin.deps));
+    await reopened.ready();
+    expect(await lastEnded(reopened)).toEqual({ why: "turnedOff" });
     await reopened.close();
     await s.joiner.store.close();
   });

@@ -291,14 +291,6 @@
           "kind": "event",
           "event": "closeFriendRequest",
           "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "ownerIdRead",
-          "payload": {
-            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
-            "words": "the ID of 0b"
-          }
         }
       ]
     },
@@ -345,14 +337,6 @@
                 "state": "waiting"
               }
             ]
-          }
-        },
-        {
-          "kind": "event",
-          "event": "ownerIdRead",
-          "payload": {
-            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
-            "words": "the ID of 0b"
           }
         }
       ]
@@ -470,8 +454,8 @@
       ]
     },
     {
-      "name": "Ben sees Anders's ID before accepting, and Kari's when Kari's link opens instead",
-      "end": "showingFriendRequest",
+      "name": "Ben opens the link of somebody Ben blocked, and hears why nothing happens",
+      "end": "noFriendLinkOpen",
       "steps": [
         {
           "kind": "event",
@@ -486,37 +470,126 @@
         },
         {
           "kind": "event",
-          "event": "ownerIdRead",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptSaved",
           "payload": {
-            "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
-            "words": "the ID of 0a"
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "waiting"
+              }
+            ]
           }
         },
         {
           "kind": "event",
           "event": "acceptsRead",
           "payload": {
-            "accepted": []
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "blocked"
+              }
+            ]
           }
         },
+        {
+          "kind": "event",
+          "event": "closeFriendRequest",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben sees Anders's real ID once they're friends, and none before",
+      "end": "noFriendLinkOpen",
+      "steps": [
         {
           "kind": "event",
           "event": "followFriendLink",
           "payload": {
             "link": {
-              "secret": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
-              "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
-              "name": "Kari"
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
             }
           }
         },
         {
           "kind": "event",
-          "event": "ownerIdRead",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptSaved",
           "payload": {
-            "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
-            "words": "the ID of 0b"
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "waiting"
+              }
+            ]
           }
+        },
+        {
+          "kind": "event",
+          "event": "acceptsRead",
+          "payload": {
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "friends",
+                "identity": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              },
+              {
+                "secret": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
+                "owner": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                "name": "Kari",
+                "state": "waiting"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "wordsRead",
+          "payload": {
+            "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+            "words": "the ID of a1"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptsRead",
+          "payload": {
+            "accepted": [
+              {
+                "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "state": "friends",
+                "identity": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "closeFriendRequest",
+          "payload": {}
         }
       ]
     },
@@ -559,6 +632,35 @@
           "event": "takeBackAccept",
           "payload": {
             "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ben's friends list is full, and the accept is not taken",
+      "end": "acceptNotSaved",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "followFriendLink",
+          "payload": {
+            "link": {
+              "secret": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "owner": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "name": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "acceptFriend",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "acceptRefused",
+          "payload": {
+            "why": "listFull"
           }
         }
       ]

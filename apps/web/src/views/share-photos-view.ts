@@ -16,8 +16,8 @@ import {
 } from "./share-photos-bar";
 
 /** A page's buttons at the end of its top line. */
-export const ALBUM_TOOLS = "flex shrink-0 items-center gap-1";
-const UNSEEN_TOOLS = "invisible flex shrink-0 items-center gap-1";
+export const ALBUM_TOOLS = "ml-auto flex shrink-0 items-center gap-1";
+const UNSEEN_TOOLS = "invisible ml-auto flex shrink-0 items-center gap-1";
 
 type Snapshot = ReturnType<typeof sharePhotosActor.snapshot>;
 

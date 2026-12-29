@@ -21,7 +21,7 @@ export type GivenAlbums = {
   given: readonly GivenAlbum[];
   /** Phone: albums the computers must still let go. */
   gone: readonly GoneAlbum[];
-  /** Phone: how many photos each computer lacks, by computer and album id. */
+  /** Phone: how many photos each computer lacks, by computer and album id. At most MAX_GIVEN_ALBUMS of each computer. */
   photosLeft: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Computer: the person's friends, for a new phone when theirs is lost. */
   friends: readonly NamedPerson[];
@@ -112,13 +112,16 @@ interface CountOptions {
   photosLeft: number;
 }
 
+/** The count said last stays: a stolen computer can name albums that do not exist. */
 export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbums {
   const { computer, id, photosLeft } = options;
   const before = albums.photosLeft[computer] ?? {};
   if (before[id] === photosLeft) return albums;
+  const { [id]: _said, ...others } = before;
+  const counts = [...Object.entries(others), [id, photosLeft] as const].slice(-MAX_GIVEN_ALBUMS);
   return {
     ...albums,
-    photosLeft: { ...albums.photosLeft, [computer]: { ...before, [id]: photosLeft } },
+    photosLeft: { ...albums.photosLeft, [computer]: Object.fromEntries(counts) },
   };
 }
 

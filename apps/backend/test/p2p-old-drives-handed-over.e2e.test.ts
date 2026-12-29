@@ -9,6 +9,7 @@ import { createHyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { albumKeyOn, eventually, realNet, type Net } from "./real-peers.ts";
 import { albumIn } from "./p2p-scenarios.ts";
 import { ok, addPhoto, letIn, open, pathsOn, ask } from "./p2p-old-drives.helpers.ts";
+import { smallPhoto } from "./small-photo.ts";
 import { writeHandover } from "./fakes/handed-over-album.ts";
 
 const nets: Net[] = [];
@@ -30,7 +31,7 @@ describe("the old drives of an album that moved", () => {
     // As the move left it when the app closed before the clear: the album's photo is on both drives.
     const drives = createHyperDriveStore(join(ada.storageDir, "corestore"));
     const old = await drives.openOwn("moved-from", { albumKey });
-    await old.put(one!.photo, new Uint8Array([10, 11, 12]));
+    await old.put(one!.photo, smallPhoto(10, 11, 12));
     await old.put("/photos/late.jpg", new Uint8Array([9, 9]));
     await drives.close();
     const statePath = join(ada.storageDir, "justus.json");

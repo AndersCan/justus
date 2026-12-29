@@ -1,6 +1,6 @@
 import type { StorageReport } from "@justus/core";
 import { recordRuns } from "@mantaq/inspect/record";
-import { expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   clearAsked,
   emptyAsked,
@@ -18,6 +18,10 @@ const goesWell: StoragePort = {
   clear: () => Promise.resolve({ cleared: 2, freedBytes: 4, kept: [] }),
   emptyCache: () => Promise.resolve({ freedBytes: 3 }),
 };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 async function opened(change: Partial<StoragePort> = {}) {
   const actor = make.create({ port: { ...goesWell, ...change } });
@@ -76,4 +80,34 @@ test("Ada's phone cannot count, and Retry counts again", async () => {
   actor.send(pageOpened.create());
   await actor.settled();
   expect(actor.state.name).toBe("showingStorage");
+});
+
+test("Justus restarts while Ada's photos are cleared, and the bar goes", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let now: StorageReport = { ...report, clearing: { folderId: "trip", done: 1, total: 3 } };
+  const actor = await opened({ read: () => Promise.resolve(now) });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("followingClear");
+  now = report;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(actor.state.name).toBe("showingStorage");
+  expect(actor.snapshot().context).toEqual({ report });
+});
+
+test("The phone isn't asked while the bar of Ada's clearing moves", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let reads = 0;
+  const clearing = { folderId: "trip", done: 1, total: 3 };
+  const actor = await opened({
+    read() {
+      reads += 1;
+      return Promise.resolve({ ...report, clearing });
+    },
+  });
+  actor.send(progressed.create({ ...clearing, done: 2 }));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(reads).toBe(1);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(reads).toBe(2);
+  expect(actor.snapshot().context.progress).toEqual({ ...clearing, done: 2 });
 });

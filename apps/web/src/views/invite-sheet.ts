@@ -1,3 +1,4 @@
+import { blocksActor, isBlocked } from "../machines/blocks-machine";
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -200,7 +201,12 @@ export function friendsRow(
   folder: FolderSummary,
   options: InviteSheetOptions,
 ): TemplateResult | typeof nothing {
-  const { friends, memberIdentities } = options;
+  const { memberIdentities } = options;
+  const blocked = blocksActor.snapshot();
+  // Somebody blocked could not join.
+  const friends = Object.fromEntries(
+    Object.entries(options.friends).filter(([identity]) => !isBlocked(blocked, identity)),
+  );
   if (Object.keys(friends).length === 0) return nothing;
   const invited = (folder.invitedFriends ?? []).map((f) => f.identity);
   const taken = [...memberIdentities, ...invited];

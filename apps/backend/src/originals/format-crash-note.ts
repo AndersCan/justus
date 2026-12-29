@@ -11,10 +11,14 @@ export interface CrashNoteDeps {
 
 /** So often the app may end while it converts a photo before that is the photo's fault: people close apps too. */
 const MAX_ENDS = 2;
+/** So many photos that ended the app that often are no chance: the converter has a fault, or somebody sends such photos. */
+const MAX_CRASHING_PHOTOS = 3;
 
 /** Remembers which photo was being converted when the app ended, so that one that crashes it is not tried for ever. */
 export interface CrashNote {
   hasCrashed(photo: string): boolean;
+  /** Too many photos ended the app: convert only what this phone's own page asks for, until the app is updated. */
+  isForOwnPageOnly(): boolean;
   /** On disk when this returns. Throws when it could not be written: then do not convert. */
   begin(photo: string): void;
   /** The app lived. A note that cannot be taken back counts as one end of the app. */
@@ -34,6 +38,10 @@ export function createCrashNote(deps: CrashNoteDeps): CrashNote {
 
   return {
     hasCrashed: (photo) => (ends.get(photo) ?? 0) >= MAX_ENDS,
+    isForOwnPageOnly() {
+      const crashing = [...ends.values()].filter((count) => count >= MAX_ENDS);
+      return crashing.length >= MAX_CRASHING_PHOTOS;
+    },
     begin(photo) {
       converting = photo;
       write();

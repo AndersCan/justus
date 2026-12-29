@@ -16,13 +16,14 @@ import {
   ownComputers,
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
+import { settingsLink } from "./back-links";
 import { computerCodePart, startOverPart } from "./own-computers/computer-code-part";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
 import { personBadge } from "./person-badge";
 
-/** "Connected" or "Unreachable": the one state word for a home computer. */
+/** "Connected" or "Not connected": the one state word for a home computer. */
 export function computerStatusWords(computer: HomeComputer, clock: PresenceClock): string {
   return presenceOf(computer, clock) === "connected"
     ? copy("home_computers.connected")
@@ -235,9 +236,8 @@ export function homeComputersView() {
         watch(presenceClockActor, ({ context: clock }) => {
           const others = otherComputers(context, summary);
           const body = pageBody(summary, { names: friends, clock, others });
-          const settingsPath = pathFor("settings");
           return html`<div class="mx-auto max-w-2xl space-y-4">
-            <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+            ${settingsLink()}
             <h1 class="text-2xl font-semibold tracking-tight text-fg">
               ${t("home_computers.title")}
             </h1>

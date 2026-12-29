@@ -11,6 +11,7 @@ import {
   NO_NEW_PHONES,
 } from "./namings";
 import {
+  isReplacedAgain,
   NO_DELETE_MS,
   nextNamingCounter,
   nextSilenceEnds,
@@ -216,6 +217,33 @@ describe("new phones", () => {
     expect(isIn(fresh, next)).toBe(false);
   });
 
+  it("knows whose a computer was by the person's first phone, and by the one that listed it", async () => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    listed.add(both(fresh, mac));
+    hear(await naming(next, { replaces: fresh, counter: 2 }));
+    pass(SILENCE_MS);
+    function formerlyOf(...before: Device[]) {
+      const formerly = before.map(({ identity }) => identity);
+      const base = { person: laptop.identity, isShutOut: false, formerly };
+      return standsFor(view(), { identity: laptop.identity, base }).formerly;
+    }
+    expect(formerlyOf(next)).toEqual([next.identity, old.identity]);
+    expect(formerlyOf(fresh, old)).toEqual([fresh.identity, old.identity]);
+    expect(formerlyOf(ben)).toEqual([ben.identity]);
+  });
+
+  it("ends when phones are named for each other", async () => {
+    listed.add(both(fresh, laptop));
+    // Named first with the higher counter: else the second is no naming that counts.
+    hear(await naming(fresh, { counter: 2 }));
+    hear(await naming(old, { by: laptop, replaces: fresh }));
+    expect(view().namingOf(old.identity)?.said.old).toBe(fresh.identity);
+    expect(view().namingOf(fresh.identity)?.said.old).toBe(old.identity);
+    const base = { person: mac.identity, isShutOut: false, formerly: [fresh.identity] };
+    expect(standsFor(view(), { identity: mac.identity, base })).toEqual(base);
+  });
+
   it("does not take silence for a yes while it is connected to nobody", async () => {
     isConnected = false;
     hear(await naming(fresh));
@@ -400,6 +428,19 @@ describe("new phones", () => {
     pass(SILENCE_MS);
     hear({ ...later, answers: [await answer(fresh, { phone: next, says: "no" })] });
     expect(refusedPhones(view())).toEqual(new Set([next.identity]));
+  });
+
+  it.each([
+    { told: "takes a phone that the same computer replaced for hers", isSame: true },
+    { told: "takes no phone for hers that another computer named", isSame: false },
+  ])("$told", async ({ isSame }) => {
+    hear(await naming(fresh));
+    pass(SILENCE_MS);
+    hear(await naming(next, { by: isSame ? mac : laptop, counter: 2 }));
+    pass(SILENCE_MS);
+    const [gone] = [fresh, next].filter(({ identity }) => identity !== speaker());
+    expect(isReplacedAgain(view(), { phone: gone?.identity ?? "" })).toBe(isSame);
+    expect(isReplacedAgain(view(), { phone: speaker() })).toBe(false);
   });
 
   it("does not shut out the computer of a phone that broke", async () => {

@@ -1,4 +1,4 @@
-import { VirtualClock } from "@mantaq/core";
+import { type Clock, VirtualClock } from "@mantaq/core";
 import { expect, test } from "vite-plus/test";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
 import { createSaidYes, YES_COUNTS_MS } from "./said-yes.ts";
@@ -62,4 +62,40 @@ test.each([
   clock.advance(YES_COUNTS_MS);
   expect(said.isUnknown()).toBe(false);
   expect(start(files).said.isUnknown()).toBe(false);
+});
+
+test("a yes said 1,000 times leaves one timer and one write, and ends once", () => {
+  const files = createFakeFiles();
+  const clock = VirtualClock();
+  const timers = new Set<number>();
+  let writes = 0;
+  const { renameSync } = files;
+  files.renameSync = (from, to) => {
+    writes += 1;
+    renameSync(from, to);
+  };
+  const counted: Clock = {
+    now: () => clock.now(),
+    setInterval: clock.setInterval,
+    clearInterval: clock.clearInterval,
+    setTimeout(ms, { cb }) {
+      const timer = clock.setTimeout(ms, {
+        cb() {
+          timers.delete(timer);
+          cb();
+        },
+      });
+      timers.add(timer);
+      return timer;
+    },
+    clearTimeout(timer) {
+      timers.delete(timer);
+      clock.clearTimeout(timer);
+    },
+  };
+  const said = createSaidYes({ fs: files, file: FILE, clock: counted, log: () => {} });
+  for (let n = 0; n < 1_000; n++) said.add([beach, cabin]);
+  const during = [timers.size, writes];
+  clock.advance(YES_COUNTS_MS);
+  expect([during, timers.size, writes, said.has(beach)]).toEqual([[1, 1], 0, 2, false]);
 });

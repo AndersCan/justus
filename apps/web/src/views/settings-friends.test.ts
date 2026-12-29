@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import type { FolderSummary } from "@justus/core";
 import { html, render } from "lit-html";
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { friendsMachine, type FriendsPort } from "../machines/friends-machine";
-import type { FriendAlbum } from "../utils/friend-albums";
+import { type FriendAlbum, isOutOfReach } from "../utils/friend-albums";
 
 const hoisted = vi.hoisted(() => ({
   confirmAction: vi.fn(),
@@ -110,6 +111,27 @@ describe("Settings › Friends", () => {
     await Promise.resolve();
     expect(port.remove).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Ben");
+  });
+});
+
+describe("a friend this phone cannot find", () => {
+  const album = { id: "s", name: "Summer", role: "creator", members: 2 };
+  const withBen = { ...album, identities: [{ key: "bs", identity: BEN }] } as FolderSummary;
+  const nobodyRead = { ...album, identities: [] } as unknown as FolderSummary;
+
+  test.each([
+    { met: [], folders: [], isOut: true, when: "came along to a new phone" },
+    { met: [BEN], folders: [], isOut: false, when: "came by a friend link" },
+    { met: [], folders: [withBen], isOut: false, when: "shares an album" },
+    {
+      met: [],
+      folders: [nobodyRead],
+      isOut: false,
+      when: "may be in an album that is not read yet",
+    },
+    { met: undefined, folders: [], isOut: false, when: "was not looked up yet" },
+  ])("$isOut when the friend $when", ({ met, folders, isOut }) => {
+    expect(isOutOfReach({ identity: BEN, met, folders, archived: [] })).toBe(isOut);
   });
 });
 

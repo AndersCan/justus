@@ -31,7 +31,14 @@ import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-
 import { reportsSheet } from "./reports-sheet.ts";
 import { onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
-import { nameKey, nameList, requestRowOf, requestsHint, type Person } from "../utils/people";
+import {
+  nameKey,
+  nameList,
+  requestRowOf,
+  requestsHint,
+  withLetIn,
+  type Person,
+} from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
 import { countItems, itemsText } from "../utils/items-text";
 import { photosInScope } from "../utils/photo-scope";
@@ -349,7 +356,7 @@ function memberRow(vm: PeopleVm, p: PeopleVm["people"][number]) {
   }
   const line = tappable
     ? html`<button
-        class="flex w-full min-w-0 items-center gap-3 text-left"
+        class="flex min-h-11 w-full min-w-0 items-center gap-3 text-left"
         data-person-open
         @click=${openPerson}
       >
@@ -917,7 +924,7 @@ function advancedSection(syncVm: ReturnType<typeof syncViewModel>, status: Statu
   // Somebody's own computer is not one of the people.
   const memberCount = status.members.length - (status.folder.keptForPerson ? 1 : 0);
   return html`<details class="text-xs text-muted" data-motion-key="section:advanced">
-    <summary class="ui-label cursor-pointer select-none">${t("album.advanced")}</summary>
+    <summary class="ui-label ui-fold">${t("album.advanced")}</summary>
     <dl class="mt-3 grid grid-cols-2 gap-y-2 text-sm">
       <dt class="text-muted">${t("album.peers_reachable")}</dt>
       <dd>${status.peers}</dd>
@@ -1078,13 +1085,14 @@ export function albumView(id: string) {
         watch(friendsActor, (fs) =>
           watch(presenceClockActor, (pc) => {
             const syncVm = syncViewModel(ss);
+            const requestsVm = requestsViewModel(rs);
             const vm = peopleViewModel(ps, {
-              status: syncVm.status,
+              status: withLetIn(syncVm.status, requestsVm),
               requests: rs.context.requests,
               friends: fs.context.friends,
               presence: pc.context,
             });
-            return albumBody(id, vm, syncVm, fs.context.friends, requestsViewModel(rs));
+            return albumBody(id, vm, syncVm, fs.context.friends, requestsVm);
           }),
         ),
       ),

@@ -399,6 +399,7 @@ it.each<{ what: string; isLetIn: boolean }>([
     await new Promise((resolve) => setTimeout(resolve, 4_000));
     expect([adaAgain.sent.length, macAgain.sent.length]).toEqual(quiet);
     expect(await helperIn(adaAgain, folderId)).toMatchObject({ answersOnTheWay: 0 });
+    // Only her own phone can tell that she did not come, so until it is on the helper has no answer for her.
     expect(keptBy(macAgain)).toMatchObject({ asks: [zoeId], answered: isLetIn ? [zoeId] : [] });
     await adaAgain.stop();
 
@@ -406,11 +407,64 @@ it.each<{ what: string; isLetIn: boolean }>([
     await meeting(zoeAgain, macAgain);
     if (isLetIn) {
       await until(async () => (await zoeAgain.store.folders()).folders.length === 1, "the album");
-    } else await settled();
+    } else {
+      await settled();
+      expect((await zoeAgain.store.folders()).asks).toMatchObject([{ status: "waiting" }]);
+      const deps = Object.assign(restarted(adaAgain.deps), { isBlocked });
+      const adaLast = await startPhone(deps);
+      await until(async () => {
+        return (await zoeAgain.store.folders()).asks[0]?.status === "declined";
+      }, "the no");
+      await adaLast.stop();
+    }
     const { folders } = await zoeAgain.store.folders();
     expect(folders.map((album) => album.shareKey)).toEqual(isLetIn ? [shareKey] : []);
   },
   60_000,
+);
+
+it.each<{ what: string; helperHasYes: boolean }>([
+  { what: "the helper is off", helperHasYes: false },
+  { what: "the helper already has the yes", helperHasYes: true },
+])(
+  "after an unblock, a yes the Admin accepted before the block is not handed on: $what",
+  async ({ helperHasYes }) => {
+    const { ada, mac, zoe, zoeId, folderId } = await askedWhileOff();
+    if (!helperHasYes) {
+      await mac.stop();
+    }
+    await answer(ada, { folderId, approve: true });
+    await until(() => choiceOf(ada).answers[0]?.letter !== undefined, "the yes to be signed");
+    if (helperHasYes)
+      await until(() => keptBy(mac).answered.includes(zoeId), "the yes on the helper");
+    await ada.stop();
+
+    // The yes ends first, then the block goes.
+    const blocked = new Set<string>();
+    const adaAgain = await startPhone(
+      Object.assign(restarted(ada.deps), {
+        isBlocked: (identity: string) => blocked.has(identity),
+      }),
+    );
+    // The helper that has the yes is met before the unblock; the other one only after it.
+    if (helperHasYes) await meeting(adaAgain, mac);
+    blocked.add(zoeId);
+    await adaAgain.store.blockEnding({ identity: zoeId });
+    blocked.delete(zoeId);
+    adaAgain.store.blocksChanged();
+    const macAgain = helperHasYes ? mac : await startAgain(mac);
+    if (!helperHasYes) await meeting(adaAgain, macAgain);
+    await settled();
+    await until(() => keptBy(macAgain).answered.length === 0, "the yes gone from the helper");
+    await adaAgain.stop();
+
+    const zoeAgain = await startAgain(zoe);
+    await meeting(zoeAgain, macAgain);
+    await settled();
+    expect((await zoeAgain.store.folders()).folders).toEqual([]);
+    await Promise.all([macAgain.stop(), zoeAgain.stop()]);
+  },
+  90_000,
 );
 
 it("keeps the yes on the helper until the asker's disk has it", async () => {

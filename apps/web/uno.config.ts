@@ -50,7 +50,8 @@ export default defineConfig({
     "ui-sheet": `${sheetClass()} pb-[max(1.25rem,env(safe-area-inset-bottom))] mt-auto sm:mb-auto`,
     // The toast host ignores taps, so each toast takes them back; placing toasts is app code.
     "ui-toast": `${toastClass()} pointer-events-auto`,
-    "ui-toast-action": toastActionClass(),
+    // 44px to tap, in a toast that stays as high as its text needs.
+    "ui-toast-action": `${toastActionClass()} !-my-3 min-h-11 min-w-11`,
     "ui-error-banner": errorBannerClass(),
     "ui-error-banner-action": errorBannerActionClass(),
     // An avatar's or dot's background is the person's colour, set by the view.
@@ -64,10 +65,11 @@ export default defineConfig({
     "ui-presence-dot-none": presenceDotsItemClass("neutral"),
     // White card so the grey secondary buttons show.
     "ui-request-card": requestCardClass("classic"),
-    "ui-tabs": tabsClass(),
+    // Large text wraps the tabs, so none is cut.
+    "ui-tabs": `${tabsClass()} flex-wrap`,
     // justus animates its own tabs; motion is app code.
-    "ui-tab": `${tabClass("unselected")} transition`,
-    "ui-tab-selected": `${tabClass("selected")} transition`,
+    "ui-tab": `${tabClass("unselected")} !min-h-11 transition`,
+    "ui-tab-selected": `${tabClass("selected")} !min-h-11 transition`,
     "ui-tab-badge": tabBadgeClass("accent"),
     "ui-icon-btn": iconButtonClass({
       variant: "ghost",
@@ -76,14 +78,16 @@ export default defineConfig({
       radius: "full",
     }),
     // justus animates its own choice cards; motion is app code.
-    "ui-radio-card": `${radioCardsItemClass({ checked: false, size: "sm" })} transition`,
-    "ui-radio-card-checked": `${radioCardsItemClass({ checked: true, size: "sm" })} transition`,
+    "ui-radio-card": `${radioCardsItemClass({ checked: false, size: "sm" })} min-h-11 transition`,
+    "ui-radio-card-checked": `${radioCardsItemClass({ checked: true, size: "sm" })} min-h-11 transition`,
     // Filter chips: Radix's soft badge, grey off and indigo on.
-    "ui-chip": badgeClass({ variant: "soft", tone: "neutral", size: "md", radius: "full" }),
+    "ui-chip": `${badgeClass({ variant: "soft", tone: "neutral", size: "md", radius: "full" })} min-h-11`,
     "ui-new": badgeClass({ variant: "solid", tone: "accent", size: "sm", radius: "full" }),
-    "ui-chip-on": badgeClass({ variant: "soft", tone: "accent", size: "md", radius: "full" }),
+    "ui-chip-on": `${badgeClass({ variant: "soft", tone: "accent", size: "md", radius: "full" })} min-h-11`,
     // A link standing alone gets the 44px tap height; that is app layout.
     "ui-link": `${linkClass({ size: "md", weight: "bold", underline: "always" })} inline-flex min-h-11 items-center`,
     "ui-label": sectionHeadingClass(),
+    // The line of a <details> that opens it: 44px with one line of small text.
+    "ui-fold": "cursor-pointer select-none py-3.5",
   },
 });

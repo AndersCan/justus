@@ -114,21 +114,29 @@ describe("moveAlbum", () => {
     expect(Buffer.from((await copy.readBytes("/thumbs/two.jpg")) ?? []).toString()).toBe("t2");
   });
 
-  it("leaves out a photo the album removed from the copy", async () => {
-    const drives = phone();
-    const old = await oldAlbum(drives);
-    const ada = await adaDrive(drives);
-    await old.put("/removed.json", json({ version: 1, removed: { [`${ada.key}:two`]: 1 } }));
-    const [err] = await run(drives, old, {
-      record: { id: "f1", name: "Trip", earlier: [{ key: ada.key, name: "Ada" }] },
-      earlierAdmins: [{ drive: ada }],
-    });
-    expect(err).toBeNull();
-    const copy = await drives.openOwn("folder/f1/m1/a0");
-    expect(await copy.readBytes("/photos/two.jpg")).toBeUndefined();
-    expect(await copy.readBytes("/thumbs/two.jpg")).toBeUndefined();
-    expect(await copy.readBytes("/photos/one.jpg")).toBeDefined();
-  });
+  it.each([0, 8_000])(
+    "leaves out a photo the album removed from the copy, after %i other deletes",
+    async (others) => {
+      const drives = phone();
+      const old = await oldAlbum(drives);
+      const ada = await adaDrive(drives);
+      const before = Array.from({ length: others }, (_, i) => [
+        `${M}:${i}`,
+        { memberKey: M, removedAt: i, note: "x".repeat(100) },
+      ]);
+      const removed = { ...Object.fromEntries(before), [`${ada.key}:two`]: 1 };
+      await old.put("/removed.json", json({ version: 1, removed }));
+      const [err] = await run(drives, old, {
+        record: { id: "f1", name: "Trip", earlier: [{ key: ada.key, name: "Ada" }] },
+        earlierAdmins: [{ drive: ada }],
+      });
+      expect(err).toBeNull();
+      const copy = await drives.openOwn("folder/f1/m1/a0");
+      expect(await copy.readBytes("/photos/two.jpg")).toBeUndefined();
+      expect(await copy.readBytes("/thumbs/two.jpg")).toBeUndefined();
+      expect(await copy.readBytes("/photos/one.jpg")).toBeDefined();
+    },
+  );
 
   it("keeps the original as a source when one photo cannot be fetched, and the move still works", async () => {
     const drives = phone();

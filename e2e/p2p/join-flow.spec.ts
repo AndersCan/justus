@@ -596,7 +596,7 @@ test("A makes B a Viewer: B loses Add photos, B's photo stays on both phones; A 
     .click();
   await expect(a.getByText(`is no longer in ${album}`)).toBeVisible({ timeout: 60_000 });
 
-  await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
+  await expect(b.getByText(copyText("gallery.you_re_no_longer_in"))).toBeVisible({
     timeout: 60_000,
   });
   await expect(b.getByText(/connected now/)).toHaveCount(0);
@@ -748,7 +748,7 @@ test("Back trip: A removes B while C waits on the same link; the link and C's as
     a.getByRole("status").filter({ hasText: `is no longer in ${album}.` }),
     "remove · Ada: the toast is said once",
   ).toHaveCount(1);
-  await expect(b.getByText(copyText("gallery.you_re_no_longer_in", { name: album }))).toBeVisible({
+  await expect(b.getByText(copyText("gallery.you_re_no_longer_in"))).toBeVisible({
     timeout: 60_000,
   });
 

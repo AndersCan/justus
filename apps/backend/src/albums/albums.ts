@@ -6,6 +6,7 @@
 import type { Drive, DriveStore } from "../ports/drive-store";
 import type {
   AdminChange,
+  EndedInviteLink,
   FolderNotice,
   FolderSummary,
   InvitedFriend,
@@ -23,7 +24,7 @@ import {
 import { copyAlbumEntries } from "../rotate-album";
 import { liveOwed, type OwedOffers } from "../membership/offers";
 import { errText, type P2pLog } from "../p2p-log.ts";
-import { readRecord } from "../membership/join.ts";
+import { MAX_REMOVED_BYTES, readRecord } from "../membership/join.ts";
 
 const DRIVE_PATH_DEVICE = "/device.json";
 const DRIVE_PATH_FOLDER = "/folder.json";
@@ -102,6 +103,11 @@ export type AlbumSummarySource = {
     shareKey: string;
     createdAt: number;
     invite?: { code: string; owner?: string; links?: readonly LinkTime[] };
+    /** Codes that were taken back, the last one at the end. */
+    retiredInvites?: readonly string[];
+    retiredWhy?: Readonly<Record<string, "turnedOff" | "replaced">>;
+    /** One for each code an earlier Admin handed over, the one in use then too. */
+    handoverChains?: Readonly<Record<string, unknown>>;
     offerOwed?: OwedOffers;
     invited?: string[];
     invitedRoles?: Record<string, "reader" | "member">;
@@ -142,6 +148,42 @@ function liveLinks(record: AlbumSummarySource["record"], now: number): InviteLin
       ...(l.by !== undefined ? { madeBy: l.by } : {}),
       ...(l.from <= lastRemoveAt ? { beforeRemove: true } : {}),
     }));
+}
+
+interface LastEndedOptions {
+  now: number;
+}
+
+/** When the link stopped working: turned off, else run out. */
+function stoppedAt(link: LinkTime): number {
+  return link.ended ?? link.to;
+}
+
+/** The link this phone made that stopped working last. One made by an earlier Admin does not count: this person did not send it. */
+function lastEndedLink(
+  record: AlbumSummarySource["record"],
+  options: LastEndedOptions,
+): EndedInviteLink | undefined {
+  const { now } = options;
+  const ended = (record.invite?.links ?? [])
+    .filter((link) => link.by === undefined && stoppedAt(link) <= now)
+    .sort((a, b) => stoppedAt(b) - stoppedAt(a));
+  const [last] = ended;
+  if (last) return { why: last.ended === undefined ? "ranOut" : "turnedOff", endsAt: last.to };
+  // Turning off all links gives the album a new code, which has no links yet.
+  const retired = record.retiredInvites?.at(-1);
+  // With the code that was handed over still in use, whoever had the album before turned them off.
+  const isByEarlierAdmin = record.handoverChains?.[record.invite?.code ?? ""] !== undefined;
+  if (isByEarlierAdmin) return undefined;
+  const isAllOff = retired !== undefined && record.retiredWhy?.[retired] === "turnedOff";
+  return isAllOff ? { why: "turnedOff" } : undefined;
+}
+
+/** What only the Admin's phone gets about the album's links. */
+function adminLinks(record: AlbumSummarySource["record"], options: LastEndedOptions) {
+  const { now } = options;
+  const lastEnded = lastEndedLink(record, options);
+  return { links: liveLinks(record, now), ...(lastEnded ? { lastEnded } : {}) };
 }
 
 type AlbumSummaryOptions = {
@@ -239,7 +281,7 @@ export function albumSummary(
           invite: {
             code: record.invite.code,
             owner: record.invite.owner ?? options.ownIdentity,
-            ...(role === "creator" ? { links: liveLinks(record, Date.now()) } : {}),
+            ...(role === "creator" ? adminLinks(record, { now: Date.now() }) : {}),
           },
         }
       : {}),
@@ -315,9 +357,11 @@ export async function rotateAlbum(
       .map((m) => ({ key: m.key, name: m.name }));
     const keys = new Set(earlier.map((e) => e.key));
     const removed = Object.fromEntries(
-      Object.entries(parseRemoved(await readRecord(old, { path: DRIVE_PATH_REMOVED, log }))).filter(
-        ([id]) => keys.has(id.split(":")[0]),
-      ),
+      Object.entries(
+        parseRemoved(
+          await readRecord(old, { path: DRIVE_PATH_REMOVED, log, maxBytes: MAX_REMOVED_BYTES }),
+        ),
+      ).filter(([id]) => keys.has(id.split(":")[0])),
     );
     await target.put(DRIVE_PATH_DEVICE, await device(target.key));
     await target.put(

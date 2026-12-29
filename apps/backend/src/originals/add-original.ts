@@ -1,5 +1,6 @@
 import {
   type InspectedPhoto,
+  mayOpenFromOthers,
   type OriginalFacts,
   readTakenAt,
   RENDITION_EXT,
@@ -42,8 +43,10 @@ export interface AddOriginalDeps {
   inspect(path: string): Promise<InspectedPhoto>;
   /** sha256 of the whole file, 64 hex. */
   hashFile(path: string): Promise<string>;
+  /** The same of a listed photo, read from its bytes on this phone. Rejects when they cannot be read. */
+  hashListed(ref: ClearedRef): Promise<string>;
   freeBytes(): number;
-  /** Every photo the album lists with these bytes. */
+  /** Every photo the album lists with this sha256. For somebody else's that is only what their phone wrote. */
   listedAs(sha256: string): Promise<ListedOriginal[]>;
   /** A phone connected now surely has this original. */
   isHeldByConnected(ref: ClearedRef): Promise<boolean>;
@@ -58,7 +61,7 @@ export interface AddOriginalDeps {
 
 export type AddOriginalResult =
   | { kind: "added"; id: string; path: string; addedAt: number; facts: OriginalFacts }
-  /** Nothing was stored: this phone has the same bytes, now also of an own photo it had not, or a connected phone has them. */
+  /** Nothing was stored: this phone has the same bytes, now also of an own photo it had not. */
   | { kind: "alreadyHere"; ref: ClearedRef }
   | { kind: "refused"; why: "wrongFolder" | "notAPhoto" | "tooLarge" | "noSpace" | "writeFailed" };
 
@@ -97,8 +100,8 @@ export function isStagedOriginal(path: string, options: StagingOptions): boolean
  * `/photos/<id><ext>` with `writeStream`, then this phone's own `/held/<id>`, then delete the staged files.
  * `ext` follows the first bytes, `.bin` for format "other". A photo the album lists counts only when its bytes can
  * be had now. An own one that is not on this phone: fetched when a connected phone holds it, else stored under a
- * new id with the old date before the old entry goes. Somebody else's that no connected phone holds: stored as this
- * person's own. A path that was written is never written again. On any failure nothing of the photo stays on the drive.
+ * new id with the old date before the old entry goes. Somebody else's counts only when its bytes on this phone are
+ * the same; else the photo is stored as this person's own, as the picked file may be deleted after this. A path that was written is never written again. On any failure nothing of the photo stays on the drive.
  * A refused file stays staged, so a retry can use it again.
  */
 export async function addOriginal(
@@ -132,10 +135,14 @@ async function inspectAndAdd(
   const inspected = await deps.inspect(file.path);
   if (!inspected.ok) return { kind: "refused", why: toRefusedWhy(inspected.why) };
   const { facts } = inspected;
+  // One too large for a decoder opens on no phone, this one included. Of format "other" nobody expects it.
+  if (facts.format !== "other" && !mayOpenFromOthers(inspected)) {
+    return { kind: "refused", why: "tooLarge" };
+  }
   const sha256 = await deps.hashFile(file.path);
 
   const listed = await deps.listedAs(sha256);
-  const ref = await findAvailable(listed, deps);
+  const ref = await findAvailable(listed, { ...deps, sha256 });
   if (ref) return { kind: "alreadyHere", ref };
 
   if (deps.freeBytes() < facts.bytes + SPARE_BYTES) return { kind: "refused", why: "noSpace" };
@@ -148,19 +155,34 @@ async function inspectAndAdd(
   return { kind: "added", ...added, addedAt, facts };
 }
 
+interface PickedOptions extends AddOriginalDeps {
+  /** Of the picked file. */
+  sha256: string;
+}
+
 /** The listed photo that makes storing the picked file needless, if any. */
 async function findAvailable(
   listed: readonly ListedOriginal[],
-  deps: AddOriginalDeps,
+  options: PickedOptions,
 ): Promise<ClearedRef | undefined> {
-  const here = listed.find(({ isHere }) => isHere);
-  if (here) return toRef(here);
-  for (const photo of listed) {
+  for (const photo of listed.filter(({ isHere }) => isHere)) {
+    if (photo.isMine || (await isSameHere(photo, options))) return toRef(photo);
+  }
+  for (const photo of listed.filter(({ isMine }) => isMine)) {
     const ref = toRef(photo);
-    if (!(await deps.isHeldByConnected(ref))) continue;
-    if (!photo.isMine || (await isFetchedAgain(ref, deps))) return ref;
+    const isHeld = await options.isHeldByConnected(ref);
+    if (isHeld && (await isFetchedAgain(ref, options))) return ref;
   }
   return undefined;
+}
+
+async function isSameHere(photo: ListedOriginal, options: PickedOptions): Promise<boolean> {
+  try {
+    return (await options.hashListed(toRef(photo))) === options.sha256;
+  } catch (thrown: unknown) {
+    options.log("error", { where: "original.hashListed", err: errText(thrown) });
+    return false;
+  }
 }
 
 function toRef({ folderId, driveKey, id }: ClearedRef): ClearedRef {

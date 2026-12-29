@@ -232,6 +232,7 @@ it("keeps what its person deleted for 30 days, and nobody else's photos", async 
   expect(await restarted.store.saveDeleted(ids)).toEqual([null, { saved: 1, failed: 0 }]);
   const downloads = join(mac.storageDir, "downloads");
   const [saved] = readdirSync(downloads);
+  expect(photos[0]?.name).toBe(saved);
   expect(readFileSync(join(downloads, saved ?? ""))).toHaveLength(200_000);
 }, 120_000);
 

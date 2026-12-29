@@ -3,11 +3,13 @@ import { Directive, directive } from "lit-html/directive.js";
 import { arrivalFocus } from "./arrival-focus";
 import { takenMonthLine } from "./taken-month";
 import { repeat } from "lit-html/directives/repeat.js";
+import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { onOutput } from "@mantaq/sugar";
+import { FOR_GRID } from "@justus/core";
 import type {
   DownloadSpeed,
   FolderSummary,
@@ -60,6 +62,7 @@ import {
   albumCards,
   groupPhotos,
   photosInScope,
+  photosStillHere,
   sortPhotos,
   type AlbumCard,
   type PhotoScope,
@@ -90,6 +93,7 @@ import { stillToDropLine } from "./still-to-drop";
 import {
   adminChangedNotice,
   joinedNotice,
+  noHelperNotice,
   photosLeftOutNotice,
   whoJoinedNotice,
   whoJoinedNotices,
@@ -157,6 +161,7 @@ function addDropped(scope: PhotoScope, files: FileList | File[] | null | undefin
   }
   const folderId = addableAlbum(scope.id);
   if (!folderId) return;
+  refuseOtherFiles(files);
   if (holdsOriginals(folderId)) void addDroppedFiles(folderId, { images, videos });
   else addFiles(folderId, { images, videos });
 }
@@ -214,8 +219,7 @@ if (typeof document !== "undefined" && !inNativeShell()) {
     const scope = routeScope();
     const target = e.target as HTMLElement | null;
     if (!scope || target?.closest("input, textarea, [contenteditable]")) return;
-    const pasted = e.clipboardData?.files;
-    const files = [...imageFiles(pasted), ...addableVideos(pasted)];
+    const files = [...(e.clipboardData?.files ?? [])];
     if (files.length === 0) return;
     e.preventDefault();
     addDropped(scope, files);
@@ -247,6 +251,10 @@ onOutput(photoAddActor, (e) => {
   if (nothingHappened) {
     photoAdd.dismiss(folderId);
     return;
+  }
+  const { unopened } = batch;
+  if (unopened !== undefined) {
+    toast(copy("originals.added_unopened", { n: unopened }), { duration: DUPLICATES_TOAST_MS });
   }
   if (failed && onAlbum) return;
   const takeAnother =
@@ -314,9 +322,11 @@ function photosPageOf(
   requests: JoinRequest[],
   prefs: { density: Density; sort: PhotoSort; isKidMode?: boolean },
 ) {
+  const list = galleryViewModel(g, status);
   return {
-    ...galleryViewModel(g, status),
+    ...list,
     ...albums,
+    photos: photosStillHere(list.photos, albums.folders),
     status,
     requests,
     ...prefs,
@@ -421,6 +431,16 @@ function tileName(photo: Photo, options: TileNameOptions): string {
     : copy("gallery.view_video", { name, length, date, adder: adder.name });
 }
 
+/**
+ * What a grid or a cover loads. An original can be huge, on another phone, or of a kind the page cannot draw, so
+ * only its grid picture is asked for. The whole file of somebody else is sent only while it is small enough.
+ */
+function smallPictureUrl(photo: Photo): string | undefined {
+  const { thumbUrl, original, mine, url } = photo;
+  if (thumbUrl !== undefined || original !== undefined) return thumbUrl;
+  return mine ? url : `${url}${FOR_GRID}`;
+}
+
 /** The tile's picture. A video shows its poster only: its own address is the whole video. */
 function tilePicture(photo: Photo): TemplateResult {
   if (photo.video !== undefined) {
@@ -431,16 +451,26 @@ function tilePicture(photo: Photo): TemplateResult {
       class: "transition duration-200 group-hover:brightness-90",
     });
   }
-  // An original can be huge, on another phone, or of a kind the page cannot draw: only its grid picture is asked for.
-  if (photo.original !== undefined && photo.thumbUrl === undefined) {
+  const src = smallPictureUrl(photo);
+  if (photo.thumbUrl === undefined && !(photo.mine && src)) {
+    // The name stays where no picture comes: one that is not sent draws nothing over it.
     return html`<div
-      class="flex aspect-square w-full items-center justify-center bg-subtle p-2 text-center text-xs text-muted"
+      class="relative flex aspect-square w-full items-center justify-center bg-subtle p-2 text-center text-xs text-muted"
       data-no-picture
     >
       <span class="line-clamp-3 [overflow-wrap:anywhere]">${photo.name}</span>
+      ${when(
+        src,
+        (known) => html`<img
+          class="absolute inset-0 h-full w-full object-cover"
+          src=${known}
+          alt=""
+          referrerpolicy="no-referrer"
+          loading="lazy"
+        />`,
+      )}
     </div>`;
   }
-  const src = photo.thumbUrl ?? photo.url;
   return html`<img
     class="aspect-square w-full object-cover transition duration-200 group-hover:brightness-90"
     src="${src}"
@@ -497,7 +527,7 @@ function sortControl(sort: PhotoSort) {
   function option(value: PhotoSort, label: string) {
     const on = sort === value;
     return html`<button
-      class="ui-focus min-h-8 rounded-md px-2 text-xs font-medium transition ${
+      class="ui-focus min-h-11 rounded-md px-2 text-xs font-medium transition ${
         on ? "bg-surface text-fg shadow-sm ring-1 ring-line" : "text-muted hover:text-fg"
       }"
       role="radio"
@@ -520,7 +550,7 @@ function sortControl(sort: PhotoSort) {
 }
 
 /** The first heading on the sort's line: as tall as the sort, and as wide as its words, so it drops below where they do not fit. */
-const BESIDE_SORT = "min-h-9 w-max max-w-full items-center";
+const BESIDE_SORT = "min-h-12 w-max max-w-full items-center";
 
 interface PhotoTimelineOptions {
   sort: PhotoSort;
@@ -585,6 +615,8 @@ interface ScopePhotosView {
   sort: PhotoSort;
   density: Density;
   empty: () => unknown;
+  /** The albums the photos are in. */
+  folders?: readonly FolderSummary[];
   members?: readonly SyncMember[];
   isKidMode?: boolean;
 }
@@ -594,12 +626,14 @@ interface ScopePhotosView {
  * when photos arrive or leave. */
 export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
   return watch(actor, (s) => {
-    const photos = photosInScope(shownPhotos(s.context), view.scope);
+    const here = photosStillHere(shownPhotos(s.context), view.folders ?? []);
+    const photos = photosInScope(here, view.scope);
     const keys = sortPhotos(photos, view.sort).map(photoKey);
     const settle = photoSettle(view.scope, view);
     const shown = photos.length === 0 ? view.empty() : sortedPhotos(photos, view);
     return html`<div
-      class="space-y-5"
+      class="space-y-5 outline-none"
+      tabindex="-1"
       data-album-photos
       ${gridMotion({ keys, settle, hold: holdAnchor })}
     >
@@ -780,7 +814,7 @@ export function albumAddRow(page: PhotosPage, album: FolderSummary) {
   const removed = album.notice?.kind === "removed";
   // Visually hidden while empty, so it takes no room in the spaced column.
   return html`<div class=${removed ? "text-sm text-muted" : "sr-only"} role="status">
-      ${removed ? t("gallery.you_re_no_longer_in", { name: album.name }) : nothing}
+      ${removed ? t("gallery.you_re_no_longer_in") : nothing}
     </div>${removed ? nothing : albumAddBody(page, album)}`;
 }
 
@@ -950,7 +984,8 @@ function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   const toolsClass = albumId === undefined ? ALBUM_TOOLS : albumToolsClass(albumId);
   const title = line ? "sr-only" : "text-2xl font-semibold tracking-tight text-fg";
   // The album's own title follows close under its way back.
-  const space = tools === undefined ? "" : "-mb-3";
+  // With larger text the buttons go below the way back.
+  const space = tools === undefined ? "" : "-mb-3 flex-wrap";
   return html`<div class="relative flex items-center justify-between gap-3 ${space}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
@@ -1151,6 +1186,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
           : null,
       )}
       ${adminChangedNotice(album, !page.foldersCanChange)}
+      ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}
       ${whoJoinedNotice(album, !page.foldersCanChange)} ${whoLeftNotice(album, !page.foldersCanChange)}
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
@@ -1334,7 +1370,10 @@ function pageNotices(page: PhotosPage, options: PageNoticesOptions) {
   if (page.isKidMode) return nothing;
   const asks = options.scope === "album" ? nothing : pendingAsks();
   const joined =
-    options.scope === "all" ? whoJoinedNotices(page.folders, !page.foldersCanChange) : nothing;
+    options.scope === "all"
+      ? html`${noHelperNotice(page.folders, !page.foldersCanChange)}
+        ${whoJoinedNotices(page.folders, !page.foldersCanChange)}`
+      : nothing;
   return html`${waitingForAdmin()} ${asks} ${options.goneAlbums ?? nothing} ${joined}`;
 }
 
@@ -1353,6 +1392,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           scope,
           sort: page.sort,
           density: page.density,
+          folders: page.folders,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),
           isKidMode: page.isKidMode,
@@ -1403,21 +1443,31 @@ function peopleCount({ members, notice, keptForPerson }: FolderSummary) {
   return members === 1 ? t("gallery.only_you") : t("gallery.member", { members });
 }
 
-function albumCard(card: AlbumCard, waiting: number, fresh: number) {
+interface AlbumCardFacts {
+  waiting: number;
+  fresh: number;
+  /** The photo list has arrived. Before that a count would be a guess. */
+  hasList: boolean;
+}
+
+function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const { folder } = card;
-  // An original is never loaded for a cover: only its grid picture is.
-  const isOriginalOnly = card.cover?.original !== undefined && card.cover.thumbUrl === undefined;
-  const cover = isOriginalOnly ? undefined : card.cover;
+  const { waiting, fresh, hasList } = facts;
+  const coverUrl = card.cover && smallPictureUrl(card.cover);
+  const cover = coverUrl === undefined ? undefined : card.cover;
   const albumItems = itemsText(card.count);
   // Nobody can add to an album they were removed from.
-  const plus =
-    folder.notice?.kind === "removed" ? nothing : html`<span aria-hidden="true">＋</span>`;
+  const isKnownEmpty = hasList && folder.notice?.kind !== "removed";
+  const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
+  const label = hasList
+    ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
+    : folder.name;
   return html`<li>
     <a
       class="ui-focus group block rounded-2xl"
       href="/albums/${folder.id}"
       data-album-card=${folder.id}
-      aria-label=${copy("gallery.photo_2", { name: folder.name, items: albumItems })}
+      aria-label=${label}
     >
       <div class="relative aspect-square overflow-hidden rounded-2xl bg-subtle ring-1 ring-line">
         ${
@@ -1425,7 +1475,7 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
             ? html`<img
                 class="h-full w-full object-cover transition duration-200 group-hover:brightness-90"
                 data-album-cover=${photoKey(cover)}
-                src="${cover.thumbUrl ?? cover.url}"
+                src=${coverUrl}
                 alt=""
                 referrerpolicy="no-referrer"
                 loading="lazy"
@@ -1451,8 +1501,8 @@ function albumCard(card: AlbumCard, waiting: number, fresh: number) {
         }
       </div>
       <p class="mt-2 truncate text-sm font-medium text-fg">${folder.name}</p>
-      <p class="text-xs text-muted" data-album-items>
-        ${albumItems} ${albumNote(folder)}
+      <p class="min-h-4 text-xs text-muted" data-album-items>
+        ${hasList ? html`${albumItems} ${albumNote(folder)}` : nothing}
       </p>
     </a>
   </li>`;
@@ -1515,13 +1565,14 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
                 cards,
                 (card) => card.folder.id,
                 (card) =>
-                  albumCard(
-                    card,
-                    card.folder.role === "creator" && !page.isKidMode
-                      ? page.requests.filter((r) => r.folderId === card.folder.id).length
-                      : 0,
-                    newCount(options.seenNow, page.photos, [card.folder.id]),
-                  ),
+                  albumCard(card, {
+                    waiting:
+                      card.folder.role === "creator" && !page.isKidMode
+                        ? page.requests.filter((r) => r.folderId === card.folder.id).length
+                        : 0,
+                    fresh: newCount(options.seenNow, page.photos, [card.folder.id]),
+                    hasList: page.hasList,
+                  }),
               )}
               ${page.isKidMode ? nothing : unlessSomebodys(newAlbumTile)}
             </ul>`

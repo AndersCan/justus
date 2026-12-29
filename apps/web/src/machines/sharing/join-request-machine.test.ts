@@ -908,6 +908,7 @@ describe("answers with no sheet open", () => {
 });
 
 describe("the welcome", () => {
+  const CUT_OFF = "justus://join?i=abc123";
   const known = (kind: Known["kind"]): Known =>
     kind === "member" ? { kind, folderId: "f1" } : ({ kind } as Known);
 
@@ -942,11 +943,32 @@ describe("the welcome", () => {
     expect(error(s)).toBe("");
   });
 
-  test("an unusable link during the welcome is dropped", async () => {
+  test("a cut-off link during the welcome is told of after it", async () => {
+    const plain = setup();
+    await plain.send("openLink", { text: CUT_OFF });
     const s = setup();
     await s.send("welcomeStarted");
-    await s.send("openLink", { text: "hello" });
-    expect(s.actor.state.name).toBe("showingWelcome");
+    await s.send("openLink", { text: CUT_OFF });
+    expect(error(s)).toBe("");
+    await s.send("welcomeEnded");
+    expect(s.actor.state.name).toBe("showingLinkProblem");
+    expect(error(s)).toBe(error(plain));
+    expect(error(s)).not.toBe("");
+  });
+
+  test("a usable link after a cut-off one during the welcome opens with no error", async () => {
+    const s = setup();
+    await s.send("welcomeStarted");
+    await s.send("openLink", { text: CUT_OFF });
+    await s.send("openLink", { text: LINK });
+    expect(error(s)).toBe("");
+    await s.send("welcomeEnded");
+    expect(s.actor.state.name).toBe("decidingToAsk");
+  });
+
+  test("the welcome ends with nothing open when no link came", async () => {
+    const s = setup();
+    await s.send("welcomeStarted");
     await s.send("welcomeEnded");
     expect(s.actor.state.name).toBe("noInviteOpen");
     expect(error(s)).toBe("");

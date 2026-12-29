@@ -42,6 +42,8 @@ export interface Reach {
   signedFor?: { driveKey: string; text: string };
   /** No note about anybody arrives from other phones. */
   isWithoutNotes?: boolean;
+  /** Notes from other phones arrive once this is done. */
+  notesAfter?: Promise<void>;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
@@ -57,14 +59,22 @@ export interface Reach {
 /** The parts of a saved album these tests change. */
 export interface SavedAlbum {
   id?: string;
+  shareKey?: string;
+  lifecycle?: string;
   answers?: Record<string, string>;
   holders?: Record<string, string>;
-  notes?: Record<string, { state: string }>;
-  standings?: Record<string, { name: string; counter: number }>;
+  notes?: Record<string, { state: string; counter?: number }>;
+  standings?: Record<
+    string,
+    { name: string; counter: number; seat?: { key: string; role: string } }
+  >;
   invite?: { code: string; owner?: string };
   removals?: Record<string, unknown>;
   unknownRemovals?: Record<string, unknown>;
   outOwed?: string[];
+  unsureYeses?: string[];
+  moving?: Record<string, unknown>;
+  movingUnknown?: Record<string, unknown>;
   retiredInvites?: string[];
 }
 
@@ -98,7 +108,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.network.start = (...[identityKey, onEvent, ...rest]: Parameters<PeerNetwork["start"]>) => {
     function hear(event: PeerEvent): void {
       const isNote = event.type === "answer" && kindOf(event.value) === "membershipNote";
-      if (!reach.isWithoutNotes || !isNote) onEvent(event);
+      if (isNote && reach.isWithoutNotes) return;
+      if (isNote && reach.notesAfter) void reach.notesAfter.then(() => onEvent(event));
+      else onEvent(event);
     }
     start(identityKey, hear, ...rest);
   };
@@ -263,6 +275,22 @@ export async function acceptAsk(admin: Phone, options: AcceptOptions): Promise<s
   });
   expect(error).toBeNull();
   return requesterKey;
+}
+
+export interface BlockOptions {
+  identity: string;
+}
+
+/** Like the Block button: the page's list first, then the album store hears of it. */
+export function block(admin: Phone, options: BlockOptions): void {
+  admin.deps.isBlocked = (identity) => identity === options.identity;
+  admin.store.blocksChanged();
+}
+
+export async function unblock(admin: Phone, options: BlockOptions): Promise<void> {
+  await admin.store.blockEnding(options);
+  admin.deps.isBlocked = () => false;
+  admin.store.blocksChanged();
 }
 
 interface FileOnOptions {

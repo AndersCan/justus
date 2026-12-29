@@ -1,4 +1,4 @@
-import type { Friend, FriendLink, FriendWords } from "@justus/core";
+import type { Friend, FriendLink, FriendsFull, FriendWords } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 import { gateway } from "../../gateway";
 import { runInvoke } from "../actor-utils";
@@ -11,8 +11,14 @@ import { runInvoke } from "../actor-utils";
 
 export type ShareFriendLinkPort = Pick<typeof gateway.friends, "link" | "renewLink" | "words">;
 
-/** `newcomers`: who came by the link and was not shown yet, the one on screen first. `words`: the ID of that one, undefined until read. */
-type ShareFriendLinkContext = { newcomers: readonly Friend[]; words: string | undefined };
+/** `newcomers`: who came by the link and was not shown yet, the one on screen first. `words`: the ID of that one, undefined until read. `full`: why nobody else gets in. */
+type ShareFriendLinkContext = {
+  newcomers: readonly Friend[];
+  words: string | undefined;
+  full?: FriendsFull;
+};
+
+type LinkAnswer = { link: FriendLink; full?: FriendsFull };
 
 const nobodyCame: ShareFriendLinkContext = { newcomers: [], words: undefined };
 
@@ -20,8 +26,8 @@ const nobodyCame: ShareFriendLinkContext = { newcomers: [], words: undefined };
 const showingFriends = state("showingFriends")();
 /** The sheet is open and the link is being read. The first time, it is made. */
 const readingFriendLink = state("readingFriendLink")();
-/** The friend link shows, as a QR code and as text to send. It works until a new one takes its place. */
-const showingFriendLink = state("showingFriendLink")<{ link: FriendLink }>();
+/** The friend link shows, as a QR code and as text to send. It works until a new one takes its place, or until it is full: then the sheet says so instead. */
+const showingFriendLink = state("showingFriendLink")<LinkAnswer>();
 /** A new link is being made. The one before stops working. */
 const renewingFriendLink = state("renewingFriendLink")();
 /** The link could not be read or made. */
@@ -36,12 +42,15 @@ export const renewFriendLink = event("renewFriendLink")();
 /** The person closes the sheet. */
 export const closeFriendSheet = event("closeFriendSheet")();
 /** The backend says who came by the link and was not shown yet. */
-export const newcomersRead = event("newcomersRead")<{ friends: readonly Friend[] }>();
+export const newcomersRead = event("newcomersRead")<{
+  friends: readonly Friend[];
+  full?: FriendsFull;
+}>();
 /** The person does not know who accepted, and removes them again. */
 export const removeNewFriend = event("removeNewFriend")<{ identity: string }>();
 
 /** The backend gave the link that works now. */
-const linkRead = event("linkRead")<{ link: FriendLink }>();
+const linkRead = event("linkRead")<LinkAnswer>();
 /** The backend gave no link. */
 const linkNotRead = event("linkNotRead")();
 /** The ID of the new friend was worked out. */
@@ -86,7 +95,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
                 const newcomers = e.payload.friends;
                 const [first] = newcomers;
                 if (first === undefined) return {};
-                context.set({ newcomers, words: undefined });
+                context.set({ newcomers, words: undefined, full: e.payload.full });
                 return { state: friendAdded.create(first) };
               },
             });
@@ -133,7 +142,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
               runInvoke(
                 signal,
                 () => port.link(),
-                (result) => emit(linkRead.create(result as { link: FriendLink })),
+                (result) => emit(linkRead.create(result as LinkAnswer)),
                 () => emit(linkNotRead.create()),
               ),
           });
@@ -156,7 +165,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
               runInvoke(
                 signal,
                 () => port.renewLink(),
-                (result) => emit(linkRead.create(result as { link: FriendLink })),
+                (result) => emit(linkRead.create(result as LinkAnswer)),
                 () => emit(linkNotRead.create()),
               ),
           });
@@ -192,13 +201,13 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             to: [friendAdded, showingFriends],
             handler: (e, { state: current, context }) => {
               const shown = current.payload.identity;
-              const { friends } = e.payload;
+              const { friends, full } = e.payload;
               if (friends.some(({ identity }) => identity === shown)) {
                 const others = friends.filter(({ identity }) => identity !== shown);
-                context.set({ ...context.get(), newcomers: [current.payload, ...others] });
+                context.set({ ...context.get(), newcomers: [current.payload, ...others], full });
                 return {};
               }
-              context.set({ newcomers: friends, words: undefined });
+              context.set({ newcomers: friends, words: undefined, full });
               const [first] = friends;
               return { state: first === undefined ? showingFriends : friendAdded.create(first) };
             },
@@ -210,7 +219,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
               // The question was about somebody who left the screen meanwhile.
               if (e.payload.identity !== current.payload.identity) return {};
               const [, ...others] = context.get().newcomers;
-              context.set({ newcomers: others, words: undefined });
+              context.set({ ...context.get(), newcomers: others, words: undefined });
               const [next] = others;
               return {
                 state: next === undefined ? showingFriends : friendAdded.create(next),
@@ -223,7 +232,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             to: [friendAdded, showingFriends],
             handler: (_e, { state: current, context }) => {
               const [, ...others] = context.get().newcomers;
-              context.set({ newcomers: others, words: undefined });
+              context.set({ ...context.get(), newcomers: others, words: undefined });
               const [next] = others;
               return {
                 state: next === undefined ? showingFriends : friendAdded.create(next),

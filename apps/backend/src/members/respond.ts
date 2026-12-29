@@ -153,6 +153,10 @@ export async function respond(
   const found = await ports.readRequests();
   const registry = await ports.readRegistry();
   const removedKeys = await readRemovedPeople(ports.folderDrive, { log: ports.log });
+  // Nobody is let in on a list of removed people that could not be read.
+  if (removedKeys === undefined) {
+    return err(PhotoError.SAVED_DATA_UNREADABLE, "The list of removed people cannot be read");
+  }
   const who = ports.requester(key);
   const filed = found.some((request) => request.request.requesterKey === key);
   let listed: Role | undefined;

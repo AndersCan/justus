@@ -10,8 +10,16 @@ import type { FriendMessage, NewPhoneNews } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
 import type { DriveStore } from "../ports/drive-store";
 import { writePhoneAnswer } from "./new-phone-texts";
-import { hearNewPhone, isAgreed, type NewPhone, type NewPhones, newsOf } from "./namings";
 import {
+  hearNewPhone,
+  isAgreed,
+  isFollowed,
+  type NewPhone,
+  type NewPhones,
+  newsOf,
+} from "./namings";
+import {
+  isReplacedAgain,
   namingsBefore,
   nextSilenceEnds,
   noDeleteUntil,
@@ -32,8 +40,19 @@ import {
 export const LOOK_AGAIN_MS = 60_000;
 /** Somebody who just connected can bring a no that waited: they are heard first, before a silence counts. */
 export const HEAR_FIRST_MS = 5_000;
+/**
+ * Longest that those who just connected can keep a silence that is over from counting, in time this device is
+ * connected: one peer that connects again and again must not stop it for good. Phones that come and go leave a
+ * quiet moment long before that. A no that comes later still undoes it.
+ */
+export const HEAR_ALL_MS = 10 * 60_000;
 /** The shortest wait before it looks again. */
 const SOON_MS = 1_000;
+/**
+ * Counters go by the clock of the computer. One further ahead than this was made up, and could leave none above it
+ * for a later phone. A hundred years: no real clock is off by that, not even one that starts at 1970.
+ */
+const MAX_COUNTER_AHEAD_MS = 100 * 365 * 24 * 60 * 60_000;
 /** The oldest goes first. */
 const MAX_EARLY = 200;
 const MAX_EARLY_PER_SENDER = 20;
@@ -50,7 +69,7 @@ export interface NewPhoneMessagePorts {
   ownIdentity(): string;
   verify: DriveStore["verifyIdentity"];
   sign: DriveStore["signAsIdentity"];
-  connections(): Connected[];
+  connections(): (Connected & { isProven?: boolean })[];
   provenIdentity(conn: number): Promise<string | undefined>;
   send(conn: number, message: NewPhoneMessage): boolean;
   kept: KeptJsonFile<NewPhones>;
@@ -109,6 +128,8 @@ export interface NewPhoneMessages {
   phonesOf(person: string): string[];
   /** The new phones that can speak for the device's person: those followed. One that still waits speaks for itself and its own computers. */
   phonesFor(identity: string): readonly string[];
+  /** The person's phones from before the one this device follows, which the same computer named: they broke or went missing. They speak for nobody. */
+  phonesThatBroke(identity: string): readonly string[];
   /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
   isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
@@ -135,10 +156,6 @@ function versionOf(naming: NewPhone): string {
   return signatures.join();
 }
 
-function isFollowed(naming: NewPhone): boolean {
-  return naming.followedAt !== undefined || isAgreed(naming);
-}
-
 export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMessages {
   const { kept, computers } = ports;
   /** What a full disk did not take: it counts all the same, and is saved with the next change. */
@@ -148,11 +165,15 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   /** Whose each device is, until something changes. */
   const answered = new Map<string, Whose>();
   const phonesAnswered = new Map<string, readonly string[]>();
+  const brokenAnswered = new Map<string, readonly string[]>();
   let refused: ReadonlySet<string> | undefined;
   let lastView: PhonesView | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Since when this device knows each open connection. */
   let connectedAt = new Map<number, number>();
+  /** How long a silence that is over has waited for those who just connected. */
+  let waitedMs = 0;
+  let lookedAt = 0;
   let isStarted = false;
   let isClosed = false;
 
@@ -206,6 +227,17 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     return phones;
   }
 
+  function phonesThatBroke(identity: string): readonly string[] {
+    if (all().length === 0) return [];
+    const known = brokenAnswered.get(identity);
+    if (known) return known;
+    const phones = phonesOf(whose(identity).person).filter((phone) =>
+      isReplacedAgain(view(), { phone }),
+    );
+    brokenAnswered.set(identity, phones);
+    return phones;
+  }
+
   function isLeftOut(computer: string): boolean {
     const base = ports.baseOf(computer);
     return base.person !== computer && !base.isShutOut && whose(computer).isShutOut;
@@ -224,6 +256,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   function forgetAnswers(): void {
     answered.clear();
     phonesAnswered.clear();
+    brokenAnswered.clear();
     refused = undefined;
     lastView = undefined;
   }
@@ -242,15 +275,33 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     }
   }
 
-  /** Whether somebody is connected, and all of them had the time to tell what they know. */
+  /** Whether somebody is connected, and all of them had the time to tell what they know, or others came for too long. */
   function isEverybodyHeard(): boolean {
     const now = ports.now();
     const open = ports.connections().map(({ conn }): [number, number] => {
       // A clock that was set back must not make the wait longer.
       return [conn, Math.min(connectedAt.get(conn) ?? now, now)];
     });
+    const wasConnected = connectedAt.size > 0;
     connectedAt = new Map(open);
-    return open.length > 0 && open.every(([, since]) => now - since >= HEAR_FIRST_MS);
+    const isQuiet = open.length > 0 && open.every(([, since]) => now - since >= HEAR_FIRST_MS);
+    const end = nextSilenceEnds(view());
+    const isWaiting = end !== undefined && end <= now;
+    if (isQuiet || !isWaiting) waitedMs = 0;
+    // A phone that slept looks again hours later: only as long as somebody can be new counts.
+    else if (wasConnected) waitedMs += Math.min(Math.max(now - lookedAt, 0), HEAR_FIRST_MS);
+    lookedAt = now;
+    return isQuiet || (open.length > 0 && waitedMs >= HEAR_ALL_MS);
+  }
+
+  /** Whether that phone connected a moment ago, and proved that it is that phone. */
+  function isJustHere(phone: string): boolean {
+    const theirs = ports.connections().filter(({ identity, isProven }) => {
+      return isProven && identity === phone;
+    });
+    return theirs.some(({ conn }) => {
+      return ports.now() - (connectedAt.get(conn) ?? ports.now()) < HEAR_FIRST_MS;
+    });
   }
 
   function settled(phones: NewPhones): NewPhones {
@@ -258,7 +309,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     const isConnected = connectedAt.size > 0;
     // This phone knows its own answer: once it was replaced, it may not act as before for a moment.
     function mayStillHear(old: string): boolean {
-      return !isHeard && old !== ports.ownIdentity();
+      return old !== ports.ownIdentity() && (!isHeard || isJustHere(old));
     }
     const isClose = (phone: string) => ports.isClose(phone);
     const now = ports.now();
@@ -370,6 +421,11 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
       const isThere = before.some((each) => each.byComputer.text === news.byComputer.text);
       return isThere && (unsaved === undefined || save(before, options));
     }
+    const known = new Set(before.map(({ byComputer }) => byComputer.text));
+    const isMadeUpCounter = heard.some(({ said, byComputer }) => {
+      return !known.has(byComputer.text) && said.counter > ports.now() + MAX_COUNTER_AHEAD_MS;
+    });
+    if (isMadeUpCounter) return false;
     const after = isStarted ? settled(heard) : heard;
     const isSaved = save(after, options);
     if (!isSaved && options.mustSave) return false;
@@ -393,6 +449,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     listedBy: (phone) => view().listedBy(phone),
     phonesOf,
     phonesFor,
+    phonesThatBroke,
     isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {

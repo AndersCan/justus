@@ -12,13 +12,20 @@ const PHOTO = {
 };
 const { thumb: _thumb, ...NO_PICTURE } = PHOTO;
 
+const LEFT = { file: "3e4f.jpg.part", endsAt: 1_000, countedAt: 500 };
+
 function read(photos: unknown) {
-  return keptPhotosFromJson({ version: 1, photos });
+  return keptPhotosFromJson({ version: 1, photos })?.photos;
 }
 
 test("the list comes back as it was saved", () => {
-  const saved = JSON.stringify(keptPhotosToJson([PHOTO, NO_PICTURE]));
-  expect(keptPhotosFromJson(JSON.parse(saved))).toEqual([PHOTO, NO_PICTURE]);
+  const kept = {
+    photos: [{ ...PHOTO, countedAt: 500 }, NO_PICTURE],
+    ended: ["0c2d"],
+    left: [LEFT],
+  };
+  const saved = JSON.stringify(keptPhotosToJson(kept));
+  expect(keptPhotosFromJson(JSON.parse(saved))).toEqual(kept);
 });
 
 test("a file name that leaves the folder is never read or deleted", () => {
@@ -29,6 +36,12 @@ test("a file name that leaves the folder is never read or deleted", () => {
 
 test.each([[null], [{ version: 2, photos: [] }], [{ version: 1 }]])("%j is no list", (parsed) => {
   expect(keptPhotosFromJson(parsed)).toBeUndefined();
+});
+
+test("a list from before files without a photo were counted is read", () => {
+  expect(keptPhotosFromJson({ version: 1, photos: [PHOTO] })?.left).toEqual([]);
+  const left = [LEFT, { file: "soon.jpg", endsAt: "soon" }, null];
+  expect(keptPhotosFromJson({ version: 1, photos: [], left })?.left).toEqual([LEFT]);
 });
 
 test("a photo that cannot be read leaves the others in the list", () => {

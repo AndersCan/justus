@@ -119,8 +119,10 @@ export function stoppedLine(why: LinkOffWhy | undefined, ownerName: string): str
 const noInviteOpen = state("noInviteOpen")();
 /** The first-run welcome is on screen and no invite link is waiting. */
 const showingWelcome = state("showingWelcome")();
-/** An invite link arrived during the welcome. No sheet shows; the question opens when the name is saved. */
-const holdingInviteUntilWelcomeEnds = state("holdingInviteUntilWelcomeEnds")<JoinInvite>();
+/** What came during the welcome: a usable link, or the line about one that is not. */
+export type HeldLink = JoinInvite | { problem: string };
+/** An invite link arrived during the welcome. No sheet shows; the question, or what is wrong with the link, shows when the name is saved. */
+const holdingInviteUntilWelcomeEnds = state("holdingInviteUntilWelcomeEnds")<HeldLink>();
 /** The opened text is not a link that works; the reason shows under the paste box. */
 const showingLinkProblem = state("showingLinkProblem")();
 /** The paste box is empty: steps for copying the link from the chat show under it, as help. */
@@ -348,6 +350,10 @@ export const joinRequestMachine = machine("joinRequest", {
     /** The ask did not go out: the line to show and the raw message behind it. */
     function setSendError(context: JoinContextHandle, failed: { message: string; detail: string }) {
       context.set({ ...context.get(), error: failed.message, detail: failed.detail });
+    }
+    function isInAlbum(invite: JoinInvite): boolean {
+      const { kind } = classify(invite);
+      return kind === "own" || kind === "member";
     }
     /** The link's invite with the names this phone heard from the Admin's phone, "" when none. */
     function screenOf(invite: JoinInvite, context: JoinContextHandle): JoinScreen {
@@ -621,14 +627,16 @@ export const joinRequestMachine = machine("joinRequest", {
             },
           });
         m.state(showingWelcome)
-          /** A usable link during the welcome waits; an unusable one is dropped. */
+          /** A link during the welcome waits; of an unusable one, the line that says so. */
           .on(openLink, {
-            to: [holdingInviteUntilWelcomeEnds, showingWelcome],
+            to: [holdingInviteUntilWelcomeEnds],
             handler: (e) => {
               const parsed = parseInviteLink(e.payload.text);
-              return parsed.kind === "invite"
-                ? { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) }
-                : { state: showingWelcome };
+              if (parsed.kind === "invite") {
+                return { state: holdingInviteUntilWelcomeEnds.create(parsed.invite) };
+              }
+              const problem = parsed.kind === "old" ? oldLinkMessage("") : GARBLED_LINK;
+              return { state: holdingInviteUntilWelcomeEnds.create({ problem }) };
             },
           })
           /** The name is saved with no link waiting: nothing opens. */
@@ -644,18 +652,20 @@ export const joinRequestMachine = machine("joinRequest", {
               const parsed = parseInviteLink(e.payload.text);
               return {
                 state: holdingInviteUntilWelcomeEnds.create(
-                  parsed.kind === "invite"
-                    ? parsed.invite
-                    : (actor.snapshot().payload as JoinInvite),
+                  parsed.kind === "invite" ? parsed.invite : (actor.snapshot().payload as HeldLink),
                 ),
               };
             },
           })
-          /** The name is saved: the held link opens the screen that fits it now. */
+          /** The name is saved: the held link opens the screen that fits it now, or its problem shows under the box. */
           .on(welcomeEnded, {
             to: [choosingWhichScreenToShow],
-            handler: (_e, { actor }) =>
-              choose({ kind: "link", invite: actor.snapshot().payload as JoinInvite }),
+            handler: (_e, { actor }) => {
+              const held = actor.snapshot().payload as HeldLink;
+              return "problem" in held
+                ? choose({ kind: "linkProblem", error: held.problem })
+                : choose({ kind: "link", invite: held });
+            },
           });
         for (const from of [noInviteOpen, showingLinkProblem, showingHowToCopy, alreadyInAlbum]) {
           m.state(from)
@@ -787,7 +797,11 @@ export const joinRequestMachine = machine("joinRequest", {
             signal,
             () => port.ask(current.payload as JoinInvite),
             () => emit(requestSent.create()),
-            (detail) => emit(requestFailed.create({ message: SEND_FAILED, detail })),
+            (detail) => {
+              // Refused because this phone is in the album: nothing has to be sent.
+              if (isInAlbum(current.payload as JoinInvite)) emit(requestSent.create());
+              else emit(requestFailed.create({ message: SEND_FAILED, detail }));
+            },
           );
         m.state(sendingRequest)
           /** The request is handed to the phone's sharing layer. */
@@ -796,11 +810,12 @@ export const joinRequestMachine = machine("joinRequest", {
             sends: [requestSent, requestFailed],
             fn: sendFn,
           })
-          /** The request is on its way: "Waiting for <Admin>". */
+          /** The request is on its way: "Waiting for <Admin>". When this phone turns out to be in the album, the album opens. */
           .on(requestSent, {
             to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
+              if (isInAlbum(invite)) return choose({ kind: "link", invite });
               remember(context, askOf(invite, clock.now()));
               return choose({
                 kind: "pending",
@@ -824,11 +839,12 @@ export const joinRequestMachine = machine("joinRequest", {
             sends: [requestSent, requestFailed],
             fn: sendFn,
           })
-          /** The declined request is on its way again. */
+          /** The declined request is on its way again, or the album opens as above. */
           .on(requestSent, {
             to: [choosingWhichScreenToShow],
             handler: (_e, { actor, context }) => {
               const invite = actor.snapshot().payload as JoinScreen;
+              if (isInAlbum(invite)) return choose({ kind: "link", invite });
               remember(context, {
                 ...askOf(invite, clock.now()),
                 albumName: invite.album,

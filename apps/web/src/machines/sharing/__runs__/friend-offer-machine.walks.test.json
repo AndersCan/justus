@@ -1,6 +1,33 @@
 {
   "friendOffer": [
     {
+      "name": "Anders's phone is off when Ben joins Summer house, and Ben's card waits for Anders",
+      "end": "waitingForAdminsPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "join",
+          "payload": {
+            "offer": {
+              "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+              "owner": "6161616161616161616161616161616161616161616161616161616161616161",
+              "albumName": "Summer house",
+              "ownerName": "Anders"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "noAnswerYet",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ben accepts Anders's friend link, and Anders adds Ben to Summer house",
       "end": "showingFriendOffers",
       "steps": [
@@ -24,33 +51,6 @@
             "answer": "accepted",
             "folderId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
           }
-        }
-      ]
-    },
-    {
-      "name": "Ben's phone is off when Anders adds Ben to Summer house, and his join gives up after the wait",
-      "end": "showingFriendOffers",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "join",
-          "payload": {
-            "offer": {
-              "code": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
-              "owner": "6161616161616161616161616161616161616161616161616161616161616161",
-              "albumName": "Summer house",
-              "ownerName": "Anders"
-            }
-          }
-        },
-        {
-          "kind": "advance",
-          "ms": 30000
-        },
-        {
-          "kind": "event",
-          "event": "joinFailed",
-          "payload": {}
         }
       ]
     },

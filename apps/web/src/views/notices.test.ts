@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vite-plus/test";
+import type { FolderSummary } from "@justus/core";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { copy } from "../copy/copy";
 import { render } from "lit-html";
+import { folders } from "../machines/folders-machine";
 import {
   adminChangedText,
   albumNoticeText,
   deletedNoticeText,
   joinedText,
+  noHelperNotice,
   photosLeftOutText,
   updateBanner,
   updateLines,
@@ -32,6 +36,23 @@ describe("updateBanner", () => {
     render(updateBanner(lines), div);
     expect(div.querySelectorAll("a")).toHaveLength(0);
     expect(div.textContent).toContain("Update Justus to see new photos and videos");
+  });
+});
+
+describe("noHelperNotice", () => {
+  const plain = { id: "f1", name: "Trip", role: "creator" } as FolderSummary;
+
+  it("is there once for all albums, until the Admin wants no computer", () => {
+    expect(noHelperNotice([plain], false)).toBeNull();
+    const choose = vi.spyOn(folders, "chooseComputer").mockImplementation(() => {});
+    const told: FolderSummary = { ...plain, hasNoHelper: true };
+    const div = document.createElement("div");
+    render(noHelperNotice([plain, told, { ...told, id: "f2" }], false), div);
+    expect(div.querySelectorAll("[role=status]")).toHaveLength(1);
+    expect(div.textContent).toContain("No computer takes join requests while your phone is off.");
+    div.querySelector("button")?.click();
+    expect(choose).toHaveBeenCalledWith({ identity: null, name: "Trip" });
+    choose.mockRestore();
   });
 });
 
@@ -184,4 +205,15 @@ describe("adminChangedText", () => {
       "Ada handed “Summer” to The Admin. The Admin is the Admin now and accepts new people.",
     );
   });
+});
+
+it("what was saved was damaged: a line says so, also when a phone runs another version", () => {
+  const status = { updateNeeded: true, peersBehind: [] };
+  expect(updateLines({ ...status, savedDamage: "restored" })).toEqual([
+    copy("notices.saved_data_restored"),
+    copy("notices.update_justus_to_keep_syncing"),
+  ]);
+  expect(updateLines({ ...status, updateNeeded: false, savedDamage: "lost" })).toEqual([
+    copy("notices.saved_data_lost"),
+  ]);
 });

@@ -7,9 +7,10 @@ import {
   comparePhotoActor,
   type ComparePhotoContext,
 } from "../machines/compare-photo-machine";
-import { onPageChange, pathFor } from "../machines/router-machine";
+import { onPageChange } from "../machines/router-machine";
 import { resetPageZoom } from "../utils/page-zoom";
 import { videoSize } from "../utils/video-words";
+import { settingsLink } from "./back-links";
 import { inNativeShell } from "./photo-picker";
 
 import "./compare-photo.css";
@@ -254,10 +255,9 @@ export function comparePhotoView() {
   return watch(comparePhotoActor, (snapshot) => {
     const [at] = snapshot.path;
     const problem = at === "couldNotLoadPhoto" ? failure() : nothing;
-    const settingsPath = pathFor("settings");
     const picker = pickButton(at === "loadingPhoto");
     return html`<div class="mx-auto max-w-2xl space-y-4">
-      <a class="text-sm text-muted hover:text-fg" href=${settingsPath}>${t("help.settings")}</a>
+      ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">
         ${t("compare_photo.compare_photo_quality")}
       </h1>

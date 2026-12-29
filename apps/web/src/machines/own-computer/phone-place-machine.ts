@@ -1,6 +1,6 @@
 import type { NewPhoneQuestion, NewPhoneSummary } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
-import { gateway } from "../../gateway";
+import { gateway, type NewPhoneAnswer } from "../../gateway";
 import type { PhoneUnlock } from "../kid-mode-machine";
 
 /**
@@ -47,10 +47,10 @@ const refusedByOldPhone = state("refusedByOldPhone")();
 
 /** The backend says how this phone stands. */
 export const phonePlaceRead = event("phonePlaceRead")<{ stand: Stand }>();
-/** The person says whether the new phone is theirs. */
-export const answerNewPhone = event("answerNewPhone")<Answer>();
-/** The person closes the sheet without an answer. */
-export const answerLater = event("answerLater")();
+/** The person says whether the new phone is theirs. `phone`: the one on their screen. */
+export const answerNewPhone = event("answerNewPhone")<NewPhoneAnswer>();
+/** The person closes the sheet without an answer. `phone`: the one on their screen. */
+export const answerLater = event("answerLater")<Pick<NewPhoneAnswer, "phone">>();
 /** The person opens the question again. */
 export const openQuestion = event("openQuestion")();
 
@@ -173,10 +173,22 @@ export const phonePlaceMachine = machine("phonePlace", {
             /** Yes gives the albums to the new phone. No sends it away, with the computer that brought it. */
             .on(answerNewPhone, {
               to: [savingAnswer],
-              handler: (e) => ({ state: savingAnswer.create(e.payload) }),
+              handler: (e, { context }) => {
+                const { phone, isMine } = e.payload;
+                // The answer was about a phone that left the screen meanwhile.
+                if (phone !== context.get().asked?.phone) return {};
+                return { state: savingAnswer.create({ isMine }) };
+              },
             })
             /** The sheet closes. Silence is a yes once the time is over. */
-            .on(answerLater, { to: [answeringLater], handler: () => ({ state: answeringLater }) });
+            .on(answerLater, {
+              to: [answeringLater],
+              handler: (e, { context }) => {
+                return e.payload.phone === context.get().asked?.phone
+                  ? { state: answeringLater }
+                  : {};
+              },
+            });
         }
 
         m.state(savingAnswer)
@@ -194,16 +206,18 @@ export const phonePlaceMachine = machine("phonePlace", {
               if (!signal.aborted) emit(done);
             },
           })
-          /** The answer counts from here. */
+          /** The answer counts from here. Another new phone's question is put off, as after "Not now". */
           .on(answerSaved, {
             to: places,
             handler: (e, { context, state: current }) => {
               const { asked } = context.get();
-              const next = showing(e.payload.stand, { isLater: false });
+              const { stand } = e.payload;
+              // The next question waits to be opened: a second tap would else answer it too.
+              const next = showing(stand, { asked: stand.questions[0], isLater: true });
               context.set(next.context);
               const isNo = !current.payload.isMine && asked !== undefined;
               const said =
-                isNo && mayRemoveComputer(e.payload.stand)
+                isNo && mayRemoveComputer(stand)
                   ? [saidNotMine.create({ computer: asked.computer })]
                   : [];
               return { state: next.state, emit: said };

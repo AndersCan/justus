@@ -439,6 +439,29 @@ describe("the limits", () => {
     expect([lookups, ben.answers.length]).toEqual([4, 996]);
   });
 
+  it("looks up 1,200 asks of one person in an hour, also when each ends in no", async () => {
+    const ben = await world();
+    let lookups = 0;
+    ben.deps.photoFor = () => {
+      lookups += 1;
+      return Promise.resolve(undefined);
+    };
+    for (let n = 0; n < 1_300; n++) {
+      ben.maker.received("dan", askFor("gone"));
+      await settle();
+    }
+    const ofDan = [lookups, whys(ben).filter((why) => why === "later").length];
+    ben.maker.received("eva", askFor("gone"));
+    await settle();
+    ben.clock.now += HOUR;
+    ben.maker.received("dan", askFor("gone"));
+    await settle();
+    expect([ofDan, whys(ben).slice(-2)]).toEqual([
+      [1_200, 100],
+      ["no", "no"],
+    ]);
+  });
+
   it("lets 4 asks of one person wait for the album's lists, and holds nothing of the others", async () => {
     const ben = await world();
     let waiting = 0;
@@ -564,6 +587,30 @@ describe("the crash note", () => {
       "cannot",
       "cannot",
     ]);
+  });
+
+  it("that names three photos stops converting for others, not for this phone's own page", async () => {
+    async function askAfterCrashes(crashing: readonly string[]) {
+      const { ben } = await slowWorld();
+      const cake = await ben.add("cake");
+      for (const id of crashing) await ben.add(id);
+      for (const id of crashing.flatMap((name) => [name, name])) {
+        createFormatMaker(ben.deps).received("dan", askFor(id));
+        await settle();
+      }
+      ben.deps.convert = (job) => {
+        ben.fs.writeFileSync(job.out, CONVERTED);
+        return Promise.resolve("made");
+      };
+      const again = createFormatMaker(ben.deps);
+      again.received("dan", askFor("cake"));
+      await settle();
+      const own = await again.makeHere(cake);
+      return [whys(ben).at(-1), typeof own === "string" ? own : own.path];
+    }
+    const path = "/made/cake/1.jpg";
+    expect(await askAfterCrashes(["one", "two"])).toEqual(["made", path]);
+    expect(await askAfterCrashes(["one", "two", "three"])).toEqual(["later", path]);
   });
 
   it("that cannot be taken back costs neither the JPEG nor the next try", async () => {

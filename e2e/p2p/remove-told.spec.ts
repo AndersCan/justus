@@ -91,9 +91,7 @@ test("Ada removes Ben while his phone is off, reads that it learns later, and Be
   }
   // 120 s: Ben's phone finds Ada's again and hears the removal.
   await expect(
-    b
-      .getByRole("status")
-      .filter({ hasText: words("gallery.you_re_no_longer_in", { name: ALBUM }) }),
+    b.getByRole("status").filter({ hasText: words("gallery.you_re_no_longer_in") }),
     "Ben back · Ben's phone: he is out",
   ).toBeVisible({ timeout: 120_000 });
 });

@@ -27,6 +27,11 @@
         },
         {
           "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "addingBegan",
           "payload": {
             "adding": {
@@ -55,15 +60,8 @@
         },
         {
           "kind": "event",
-          "event": "addingRead",
-          "payload": {
-            "adding": {
-              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
-              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
-              "name": "Home Mac",
-              "state": "tooOld"
-            }
-          }
+          "event": "phoneUnlocked",
+          "payload": {}
         },
         {
           "kind": "event",
@@ -74,6 +72,18 @@
               "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
               "name": "Home Mac",
               "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "addingRead",
+          "payload": {
+            "adding": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "tooOld"
             }
           }
         }
@@ -102,6 +112,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -136,6 +151,65 @@
       ]
     },
     {
+      "name": "Anders agrees but doesn't unlock his phone, and Home Mac isn't added",
+      "end": "confirmingComputer",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneNotUnlocked",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders closes the sheet before he unlocks his phone, and Home Mac isn't added",
+      "end": "noAddComputerSheet",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "closeAddComputer",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Anders closes the sheet while his phone looks for Home Mac, and its yes still shows",
       "end": "computerIsAdded",
       "steps": [
@@ -158,6 +232,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -272,6 +351,11 @@
         },
         {
           "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "addingBegan",
           "payload": {
             "adding": {
@@ -291,6 +375,49 @@
           "kind": "event",
           "event": "stopAddingComputer",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders takes a minute to unlock his phone, and it looks for Home Mac from then on",
+      "end": "reachingComputer",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 60000
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "addingBegan",
+          "payload": {
+            "adding": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
         }
       ]
     },
@@ -345,6 +472,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -405,6 +537,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -482,8 +619,127 @@
         },
         {
           "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "addingRefused",
           "payload": {
+            "why": "failed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "The backend is too slow to say that it looks for Home Mac, and Home Mac is added all the same",
+      "end": "computerIsAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLong",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "addingRead",
+          "payload": {
+            "adding": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "added"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "The code isn't taken after the 30 seconds, and the sheet that is still open says so",
+      "end": "computerNotAdded",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "openAddComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "computerCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "addingBegan",
+          "payload": {
+            "adding": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "state": "reaching"
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 30000
+        },
+        {
+          "kind": "event",
+          "event": "waitedTooLong",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "refusedAfterClose",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac"
+            },
             "why": "failed"
           }
         }
@@ -512,6 +768,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -550,6 +811,11 @@
         },
         {
           "kind": "event",
+          "event": "phoneUnlocked",
+          "payload": {}
+        },
+        {
+          "kind": "event",
           "event": "addingRefused",
           "payload": {
             "why": "failed"
@@ -580,6 +846,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {
@@ -620,6 +891,11 @@
         {
           "kind": "event",
           "event": "agreeToComputer",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneUnlocked",
           "payload": {}
         },
         {

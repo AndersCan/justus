@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ClearProgress, HolderMark, OriginalFacts } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { expect, test, vi } from "vite-plus/test";
@@ -7,7 +8,13 @@ import type { Files } from "../ports/files.ts";
 import { HOLD_ANSWER_MS } from "./clear-photos-machine.ts";
 import { createClearedList } from "./cleared-list.ts";
 import type { HoldAnswer, HoldAsk } from "./hold-messages.ts";
-import { createHolding, type Holding, type HoldingAlbum, LEAVE_LOOK_MS } from "./holding.ts";
+import {
+  createHolding,
+  type Holding,
+  type HoldingAlbum,
+  LEAVE_LOOK_MS,
+  MAX_ASKS_AN_HOUR,
+} from "./holding.ts";
 import type { OriginalRef } from "./open-original.ts";
 import { createSaidYes, YES_COUNTS_MS } from "./said-yes.ts";
 
@@ -45,10 +52,16 @@ interface Phone {
   /** Ends the one that runs; until then it goes on. */
   endCleanup(): void;
   isReadFailing: boolean;
+  /** Nothing it says goes out. */
+  isMute: boolean;
   /** Reads the notes of an album that was not listed yet; undefined when they are read. */
   readNotes?: (() => Promise<void>) | undefined;
   areMarksFailing: boolean;
   lacksPhotos: boolean;
+}
+
+function discoveryKeyOf(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
 }
 
 /** Phones of one album in memory. Everything said between them arrives a moment later. */
@@ -134,6 +147,7 @@ function createTrip() {
       cleanups: 0,
       endCleanup() {},
       isReadFailing: false,
+      isMute: false,
       areMarksFailing: false,
       lacksPhotos: false,
       holding: createHolding({
@@ -148,10 +162,13 @@ function createTrip() {
         albums: () => [album],
         listedIn: () => Promise.resolve(listOf()),
         isGood: ({ id }) => Promise.resolve(!phone.damaged.has(id)),
+        discoveryKeyOf,
         newAskId: () => `${name}-${++asks}`,
         send(conn, message: HoldAsk | HoldAnswer) {
           const from = { conn: connOf(phone), identity: name };
+          if (phone.isMute) return false;
           setTimeout(() => void phones[conn]?.holding.received(message, from), 0);
+          return true;
         },
         giveSpaceBack() {
           phone.cleanups++;
@@ -256,6 +273,16 @@ test("everything stays when nobody else is there, or when nobody answers in time
   expect(ada.holding.clearing()).toBeUndefined();
 });
 
+test("a phone that the ask could not be sent to is not waited for", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  trip.join("ben", [whole("beach")]);
+  ada.isMute = true;
+  const kept = [{ why: "nobodyConfirmed", count: 1 }];
+  expect(await clearOn(ada)).toEqual({ cleared: 0, freedBytes: 0, kept });
+  expect(ada.clock.now()).toBe(0);
+});
+
 test("two phones that clear the same photo at once do not both lose it", async () => {
   const trip = createTrip();
   const ada = trip.join("ada", [whole("beach")]);
@@ -282,7 +309,8 @@ test("somebody who is out of the album gets no answer, and theirs does not count
   expect(bytesOn(ada, "beach")).toBe("whole");
   expect(heard).toEqual([]);
 
-  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
   await ada.holding.received(ask, { conn: 1, identity: "ben" });
   await moment();
   expect(heard).toEqual([]);
@@ -307,13 +335,17 @@ test("a phone that leaves counts what it said yes to a while ago, and confirms n
   expect(await ben.holding.startLeaving(TRIP)).toBe(0);
   ben.marks.set("cabin", "onlyHere");
   expect(await ben.holding.startLeaving(TRIP)).toBe(1);
+  // Whoever has it was not seen for 30 days.
+  ben.marks.set("beach", "notSeenLately");
+  expect(await ben.holding.startLeaving(TRIP)).toBe(2);
 });
 
 test("a phone that leaves gives no yes any more, also to an ask it is looking at", async () => {
   const trip = createTrip();
   const ada = trip.join("ada", [whole("beach")]);
   const ben = trip.join("ben", [whole("beach")]);
-  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", ids: ["beach"] };
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "1", photos };
   const answer = ben.holding.received(ask, { conn: 0, identity: "ada" });
   const lastCopies = await ben.holding.startLeaving(TRIP);
   await answer;
@@ -362,6 +394,32 @@ test("a phone that cannot save its yes says no", async () => {
   expect(savedWhenSent).toEqual([false, true]);
 });
 
+test("a person who asks without end gets a no after 600 asks, for an hour, and others still get a yes", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach")]);
+  const ben = trip.join("ben", [whole("beach")]);
+  const eva = trip.join("eva", [whole("beach")]);
+  const photos = [{ drive: discoveryKeyOf("adas-drive"), id: "beach" }];
+  const answers: string[][] = [];
+  ada.holding.received = (message) => {
+    answers.push(message.photos.map(({ id }) => id));
+    return Promise.resolve();
+  };
+  for (let n = 0; n <= MAX_ASKS_AN_HOUR; n++) {
+    const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: String(n), photos };
+    await ben.holding.received(ask, { conn: 0, identity: "ada" });
+  }
+  await vi.waitFor(() => expect(answers).toHaveLength(MAX_ASKS_AN_HOUR + 1));
+  expect(answers.slice(-2)).toEqual([["beach"], []]);
+
+  await clearedOn(eva);
+  expect(bytesOn(eva, "beach")).toBe("none");
+  ben.clock.advance(3_600_000);
+  const ask: HoldAsk = { kind: "holdAsk", album: ALBUM, ask: "later", photos };
+  await ben.holding.received(ask, { conn: 0, identity: "ada" });
+  await vi.waitFor(() => expect(answers.at(-1)).toEqual(["beach"]));
+});
+
 test("a phone that leaves reads its notes first, also when the album was never listed", async () => {
   const trip = createTrip();
   const ben = trip.join("ben", [whole("beach")]);
@@ -404,6 +462,35 @@ test("a copy on a drive that was replaced, or one of two photos with one id, is 
   ben.onEarlierDrive.clear();
   ada.onEarlierDrive.add("beach");
   await clearOn(ada);
+  expect(bytesOn(ada, "beach")).toBe("whole");
+});
+
+test("a phone that never hears of the new drive of somebody who came back confirms none of its photos", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach", "ada-again")]);
+  const cleo = trip.join("cleo", [whole("beach", "ada-again")]);
+  cleo.isOn = false;
+  let ben = trip.join("ben", [whole("beach")]);
+  await clearOn(ada);
+  ben = trip.restart(ben);
+  await clearOn(ada);
+  ada.isOn = false;
+  cleo.isOn = true;
+  await clearOn(cleo);
+  expect([bytesOn(ada, "beach"), bytesOn(cleo, "beach")]).toEqual(["whole", "whole"]);
+  // It said yes to nothing, so nothing counts as only here.
+  expect(await ben.holding.startLeaving(TRIP)).toBe(0);
+});
+
+test("a photo whose id another member copied is not cleared, and is not lost", async () => {
+  const trip = createTrip();
+  const ada = trip.join("ada", [whole("beach"), { id: "beach", adder: "mallory", bytes: "none" }]);
+  trip.join("ben", [whole("beach")]);
+  expect(await clearOn(ada)).toEqual({
+    cleared: 0,
+    freedBytes: 0,
+    kept: [{ why: "nobodyConfirmed", count: 2 }],
+  });
   expect(bytesOn(ada, "beach")).toBe("whole");
 });
 

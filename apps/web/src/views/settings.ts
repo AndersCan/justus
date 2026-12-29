@@ -1,6 +1,6 @@
 import { listRow } from "#design/components/list-row.ts";
 import { html, nothing, type TemplateResult } from "lit-html";
-import type { FolderSummary } from "@justus/core";
+import type { FolderSummary, Friend } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { repeat } from "lit-html/directives/repeat.js";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
@@ -20,7 +20,7 @@ import { densitySetting, themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
-import { albumsWithFriend, type FriendAlbum } from "../utils/friend-albums";
+import { albumsWithFriend, type FriendAlbum, isOutOfReach } from "../utils/friend-albums";
 import { nameList } from "../utils/people";
 import { gateway } from "../gateway";
 import { kidModeActor } from "../kid-mode/kid-mode";
@@ -268,6 +268,26 @@ export function blockedSection(
   });
 }
 
+const ALBUMS_UNKNOWN = new Set(["albumsNotLoaded", "loadingAlbums", "couldNotLoadAlbums"]);
+
+interface OutOfReachOptions {
+  met: readonly string[] | undefined;
+}
+
+/** After a move to a new phone the friends are on the list, but only an album or a new friend link brings the phones together. */
+function outOfReachLine(friend: Friend, options: OutOfReachOptions) {
+  return watch(foldersActor, ({ path, context }) => {
+    const { folders: shown, archived } = context;
+    const isUnknown = ALBUMS_UNKNOWN.has(path[0] ?? "") && shown.length + archived.length === 0;
+    const { identity, name } = friend;
+    const albums = { folders: shown, archived };
+    if (isUnknown || !isOutOfReach({ identity, met: options.met, ...albums })) return nothing;
+    return html`<p class="w-full text-sm text-muted [overflow-wrap:anywhere]" data-out-of-reach>
+      ${t("settings_friends.out_of_reach", { name })}
+    </p>`;
+  });
+}
+
 export function friendsSection(
   actor: typeof friendsActor = friendsActor,
   remove: (identity: string, albums?: FriendAlbum[]) => void = friends.remove,
@@ -298,9 +318,9 @@ export function friendsSection(
               ${repeat(
                 rows,
                 (f) => f.identity,
-                (f) => html`<li class="flex items-center justify-between gap-3 py-2">
+                (f) => html`<li class="flex flex-wrap items-center justify-between gap-3 py-2">
                   <button
-                    class="ui-btn-ghost min-w-0 flex-1 justify-start gap-3 text-left [overflow-wrap:anywhere]"
+                    class="ui-btn-ghost min-w-0 flex-1 basis-[min-content] flex-wrap justify-start gap-3 text-left"
                     type="button"
                     data-friend-open
                     ?disabled=${removing}
@@ -310,7 +330,7 @@ export function friendsSection(
                     }}
                   >
                     ${personBadge({ name: f.name, identity: f.identity })}
-                    <span class="min-w-0">${f.name}</span>
+                    <span class="min-w-0 flex-1 basis-[min-content] break-words">${f.name}</span>
                   </button>
                   <button
                     class="ui-btn-ghost"
@@ -327,6 +347,7 @@ export function friendsSection(
                   >
                     ${t("settings_friends.remove")}
                   </button>
+                  ${outOfReachLine(f, { met: snapshot.context.met })}
                 </li>`,
               )}
             </ul>`
@@ -338,7 +359,7 @@ export function friendsSection(
 
 function advancedSection() {
   return html`<details class="text-xs text-muted">
-    <summary class="ui-label cursor-pointer select-none">${t("settings.advanced")}</summary>
+    <summary class="ui-label ui-fold">${t("settings.advanced")}</summary>
     <div class="mt-3 space-y-5">
       ${listRow({
         title: t("compare_photo.compare_photo_quality"),
@@ -398,6 +419,7 @@ export function settingsView() {
       return html`<div class="max-w-2xl space-y-5">${heading()} ${kidModeSwitch}</div>`;
     }
     void refreshOwnId();
+    void friends.readMet();
     return watch(foldersActor, (fs) =>
       watch(syncActor, (ss) =>
         bindingsBody({

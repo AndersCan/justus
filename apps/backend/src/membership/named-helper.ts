@@ -94,6 +94,8 @@ export interface NamedHelperPorts {
   hasPlace(options: AlbumDriveOptions): boolean;
   /** Looks at the asks of `identity` and brings each answer to {@link NamedHelper.answer}. */
   deliver(identity: string): void;
+  /** The help is about to end by itself, as `isAround` says no. */
+  helpEnds(options: HelperOptions): void;
   /** The device named as the helper is another one now, or none. */
   helperChanged(): void;
   /** What the summary of these albums says changed; every album when unset. */
@@ -129,6 +131,7 @@ export interface NamedHelper {
   /** Names the helper, or ends the help. An error when it cannot be saved. */
   choose(helper: string | undefined): OpenResult<void>;
   isHelper(identity: string): boolean;
+  hasHelper(): boolean;
   /** The helper, when an ask of `identity` came through it. */
   helperOf(identity: string): string | undefined;
   /** Who is in the albums, or a link, may have changed: the helper hears what is new. */
@@ -152,6 +155,8 @@ export interface NamedHelper {
   /** Everybody whose ask came through the helper. */
   askers(): Set<string>;
   summaryOf(folderId: string): HelperSummary | undefined;
+  /** Ends the held yeses of blocked people now, as a block is about to be lifted. */
+  dropBlockedYeses(): Promise<void>;
   forget(conn: number): void;
   close(): void;
 }
@@ -346,7 +351,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
   }
 
   /** Ends each yes that is too old for the helper, or for somebody this Admin blocked, and its ask. The helper brings the ask again when the asker still waits, and that gets a new yes unless they are blocked. */
-  function endYeses(): void {
+  function endYeses(): OverAsk[] {
     const before = load();
     const current = endOldYeses(before, { now: ports.now() });
     keep(
@@ -358,6 +363,15 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const over = before.answers.filter((each) => !answers.some((other) => isSameAsk(each, other)));
     if (over.length > 0) ports.endRelayed(over);
     waitForOldYes();
+    return over;
+  }
+
+  /** Ends the held yeses of blocked people, and tells the helper here what is over. */
+  async function dropBlockedYeses(): Promise<void> {
+    const over = endYeses();
+    const { helper } = load();
+    if (helper === undefined || !isStarted || over.length === 0) return;
+    await tellOver(over, { conns: await helperConnections(helper), helper });
   }
 
   /** The count has to end also when nothing else happens. */
@@ -374,7 +388,10 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     const { helper } = load();
     if (helper === undefined) return;
     // The switch is on their person sheet: without an album together nobody could turn it off.
-    if (!ports.isAround({ helper })) return void choose(undefined);
+    if (!ports.isAround({ helper })) {
+      ports.helpEnds({ helper });
+      return void choose(undefined);
+    }
     const folders = new Set(ports.albums({ helper }).map(({ folderId }) => folderId));
     keep(dropAnswers(load(), ({ folderId }) => !folders.has(folderId)));
   }
@@ -709,6 +726,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     },
     choose,
     isHelper: (identity) => load().helper === identity,
+    hasHelper: () => load().helper !== undefined,
     helperOf: (identity) => (openAsksOf(identity).length > 0 ? load().helper : undefined),
     albumsMayHaveChanged: () => roundSoon(),
     versionsMayHaveChanged() {
@@ -732,6 +750,7 @@ export function createNamedHelper(ports: NamedHelperPorts): NamedHelper {
     answer: giveAnswers,
     askers: () => new Set(ports.relayed().map(({ ask }) => ask.from)),
     summaryOf,
+    dropBlockedYeses,
     forget(conn) {
       forgetTold(conn);
       refusals.delete(conn);

@@ -9,6 +9,7 @@ import {
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
   MAX_PEER_JSON_BYTES,
+  MAX_REMOVED_BYTES,
 } from "../membership/join";
 import {
   type EarlierEntry,
@@ -51,7 +52,8 @@ interface PathOptions {
 /** The newest text, or undefined when the drive has none. Throws when it is not on a phone that is on. */
 function newest(drive: Drive, options: PathOptions): Promise<string | undefined> {
   const { path } = options;
-  return drive.readSmall(path, MAX_PEER_JSON_BYTES, { timeoutMs: READ_MS, older: false });
+  const maxBytes = path === DRIVE_PATH_REMOVED_PHOTOS ? MAX_REMOVED_BYTES : MAX_PEER_JSON_BYTES;
+  return drive.readSmall(path, maxBytes, { timeoutMs: READ_MS, older: false });
 }
 
 function errorOf(thrown: unknown): Error {
@@ -132,9 +134,32 @@ interface MissedOptions extends PeopleOptions {
   seen: readonly string[];
 }
 
+interface Lists {
+  members: RegistryFile["members"];
+  viewers: ViewersFile["viewers"];
+}
+
+async function listsOn(drive: Drive): Promise<Lists> {
+  const [members, viewers] = await Promise.all(
+    [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS].map((path) => newest(drive, { path })),
+  );
+  return {
+    members: parseRegistry(members ?? null).members,
+    viewers: parseViewers(viewers ?? null).viewers,
+  };
+}
+
+function without<Listed>(
+  people: Readonly<Record<string, Listed>>,
+  taken: Readonly<Record<string, unknown>>,
+): Record<string, Listed> {
+  return withoutOut(people, { isOut: (drive) => taken[drive] !== undefined });
+}
+
 /**
- * Adds whom the copy was too old for, and hides the photos the old Admin had deleted by then. Resolves to
- * everybody seen on the old lists now; the same list when there is nobody new.
+ * Adds whom the copy was too old for, takes over a role the old Admin changed after it, and hides the photos the
+ * old Admin had deleted by then. Resolves to everybody whose place is as the old lists had it; the same list when
+ * nothing changed. Whose role was changed on the new phone is on the new lists and not among those.
  */
 export async function takeMissed(
   from: Drive,
@@ -142,35 +167,38 @@ export async function takeMissed(
 ): Promise<OpenResult<readonly string[]>> {
   const { to, seen, isOut } = options;
   try {
-    const [members, viewers, photos] = await Promise.all(
-      [DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, DRIVE_PATH_REMOVED_PHOTOS].map((path) => {
-        return newest(from, { path });
-      }),
-    );
+    const [old, own, photos] = await Promise.all([
+      listsOn(from),
+      listsOn(to),
+      newest(from, { path: DRIVE_PATH_REMOVED_PHOTOS }),
+    ]);
     const known = new Set(seen);
-    // Whoever was on the copy and is not on the new lists was taken off there.
-    function isMissed(drive: string): boolean {
-      return !known.has(drive) && !isOut(drive);
+    /** Whether the old lists still say what the place of that drive is. */
+    function isTheirs(drive: string, here: Readonly<Record<string, unknown>>): boolean {
+      if (isOut(drive)) return false;
+      if (known.has(drive)) return here[drive] !== undefined;
+      // Whoever was on the copy and is not on the new lists was taken off there.
+      return own.members[drive] === undefined && own.viewers[drive] === undefined;
     }
-    const missedMembers = Object.entries(parseRegistry(members ?? null).members).filter(([drive]) =>
-      isMissed(drive),
-    );
-    const missedViewers = Object.entries(parseViewers(viewers ?? null).viewers).filter(([drive]) =>
-      isMissed(drive),
-    );
+    // In both: a change that stopped halfway, and the list of members counts.
+    const oldViewers = without(old.viewers, old.members);
+    const members = withoutOut(old.members, { isOut: (drive) => !isTheirs(drive, own.viewers) });
+    const viewers = withoutOut(oldViewers, { isOut: (drive) => !isTheirs(drive, own.members) });
     await hideDeleted(to, { text: photos ?? null });
-    if (missedViewers.length > 0) {
-      const file = parseViewers((await newest(to, { path: DRIVE_PATH_VIEWERS })) ?? null);
-      const listed = { ...Object.fromEntries(missedViewers), ...file.viewers };
-      await to.put(DRIVE_PATH_VIEWERS, bytesOf({ ...file, viewers: listed }));
-    }
-    if (missedMembers.length > 0) {
-      const file = parseRegistry((await newest(to, { path: DRIVE_PATH_MEMBERS })) ?? null);
-      const listed = { ...Object.fromEntries(missedMembers), ...file.members };
-      await to.put(DRIVE_PATH_MEMBERS, bytesOf({ ...file, members: listed }));
-    }
-    const added = [...missedMembers, ...missedViewers].map(([drive]) => drive);
-    return [null, added.length === 0 ? seen : [...new Set([...seen, ...added])]];
+    const added = [...Object.keys(members), ...Object.keys(viewers)];
+    if (added.length === 0) return [null, seen];
+    // On both lists for a moment, never on none.
+    const listed: ViewersFile = { version: 1, viewers: { ...own.viewers, ...viewers } };
+    if (Object.keys(viewers).length > 0) await to.put(DRIVE_PATH_VIEWERS, bytesOf(listed));
+    const registry: RegistryFile = {
+      version: 1,
+      members: { ...without(own.members, viewers), ...members },
+    };
+    await to.put(DRIVE_PATH_MEMBERS, bytesOf(registry));
+    const left: ViewersFile = { version: 1, viewers: without(listed.viewers, members) };
+    const isSomebodyOff = Object.keys(members).some((drive) => listed.viewers[drive] !== undefined);
+    if (isSomebodyOff) await to.put(DRIVE_PATH_VIEWERS, bytesOf(left));
+    return [null, [...new Set([...seen, ...added])]];
   } catch (thrown: unknown) {
     return [errorOf(thrown), null];
   }

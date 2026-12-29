@@ -38,7 +38,7 @@ import { gateway } from "../gateway";
 
 import { copy, t } from "../copy/copy";
 // A friend's invite opens the album once the Admin's phone lets this phone in;
-// if it never does, the row goes back to Join and says why.
+// until then the row waits. When the join could not go out, it says why.
 onOutput(friendOfferActor, (e) => {
   if (e.type === "openAlbum") open(`/albums/${(e.payload as { folderId: string }).folderId}`);
   if (e.type === "couldNotJoin") {
@@ -256,6 +256,12 @@ function declineInvite(offer: OfferSummary) {
   void gateway.declineOffer(offer.code, offer.owner);
 }
 
+/** Takes the Join back: the card asks again. */
+function cancelJoin(offer: OfferSummary) {
+  document.querySelector<HTMLElement>("[data-sharing-title]")?.focus();
+  void gateway.cancelAsk(offer.code).then(() => folders.refresh());
+}
+
 export function offerRow(offer: OfferSummary) {
   return watch(friendsActor, (f) => {
     const owner = f.context.friends[offer.owner] ?? offer.ownerName;
@@ -272,15 +278,25 @@ export function offerRow(offer: OfferSummary) {
     function decline() {
       declineInvite(offer);
     }
+    function cancel() {
+      cancelJoin(offer);
+    }
     return watch(friendOfferActor, (s) => {
       const joining = s.path[0] === "joiningFriendsAlbum";
       const current = (s.payload as { offer?: OfferSummary } | undefined)?.offer;
       const busy = joining && current?.code === offer.code && current.owner === offer.owner;
-      const invitedText = busy
-        ? copy("albums.joining", { albumName: offer.albumName })
+      const isWaiting = offer.asked === true && !busy;
+      const restingText = isWaiting
+        ? copy("friend_link.waiting_for", { name: owner })
         : copy("albums.invited_you", { owner });
-      const subtitle = html`${invitedText}${peopleRow}`;
-      const trailing = html`<span class="flex flex-wrap justify-end gap-2">
+      const statusText = busy
+        ? copy("albums.joining", { albumName: offer.albumName })
+        : restingText;
+      const subtitle = html`${statusText}${peopleRow}`;
+      const cancelButton = html`<button class="ui-btn-ghost" @click=${cancel}>
+        ${t("invite.cancel_request")}
+      </button>`;
+      const answerButtons = html`<span class="flex flex-wrap justify-end gap-2">
         <button
           class="ui-btn-primary"
           ?disabled=${joining}
@@ -298,6 +314,7 @@ export function offerRow(offer: OfferSummary) {
           ${t("albums.decline_invite")}
         </button>
       </span>`;
+      const trailing = isWaiting ? cancelButton : answerButtons;
       const row = listRow({ title: offer.albumName, subtitle, trailing });
       const motionKey = "invite:" + offerKey(offer);
       return html`<li class="rounded-surface bg-surface" data-motion-key=${motionKey}>${row}</li>`;

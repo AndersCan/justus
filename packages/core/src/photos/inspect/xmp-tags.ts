@@ -11,12 +11,18 @@ export interface XmpTags {
   tags: XmpTag[];
   /** False when the block is damaged, or holds a comment or another part that is neither a tag nor text. */
   isPlain: boolean;
-  /** Has more start tags than any camera or editor writes: they were not all read. */
+  /** Has more tags, attributes or other parts than any camera or editor writes: they were not all read. */
   isTooLong: boolean;
 }
 
-/** Lightroom writes thousands for a photo with many brush strokes. */
+/**
+ * Lightroom writes thousands for a photo with many brush strokes. The length of the text has no limit of its own:
+ * older Google cameras put whole pictures in one attribute, and that is read quickly.
+ */
 const MAX_TAGS = 100_000;
+const MAX_ATTRIBUTES = 100_000;
+/** End tags, comments and the like. */
+const MAX_OTHER_PARTS = 100_000;
 // XML knows these four spaces only. `\s` also takes a byte of a letter such as "à" for one.
 const TAG_NAME = /<(\/?)([^ \t\r\n<>/=]+)/y;
 const ATTRIBUTE = /[ \t\r\n]*([^ \t\r\n<>/=]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/y;
@@ -38,6 +44,8 @@ export function readXmpTags(xmp: string): XmpTags {
   let isPlain = source === xmp;
   let current: XmpTag | undefined;
   let cursor = 0;
+  let attributesLeft = MAX_ATTRIBUTES;
+  let otherPartsLeft = MAX_OTHER_PARTS;
 
   function addText(text: string): void {
     if (current !== undefined) current.text += text;
@@ -49,6 +57,8 @@ export function readXmpTags(xmp: string): XmpTags {
     if (start === -1) return { tags, isPlain, isTooLong: false };
     const special = SPECIAL_PARTS.find((part) => source.startsWith(part.start, start));
     if (special !== undefined) {
+      if (otherPartsLeft === 0) return { tags, isPlain: false, isTooLong: true };
+      otherPartsLeft -= 1;
       const from = start + special.start.length;
       const end = source.indexOf(special.end, from);
       if (end === -1) return { tags, isPlain: false, isTooLong: false };
@@ -57,13 +67,15 @@ export function readXmpTags(xmp: string): XmpTags {
       cursor = end + special.end.length;
       continue;
     }
-    const read = readTag(source, { start });
+    const read = readTag(source, { start, maxAttributes: attributesLeft });
     if (read === undefined) return { tags, isPlain: false, isTooLong: false };
+    if (read === "tooLong") return { tags, isPlain: false, isTooLong: true };
     current = read.tag;
-    if (current !== undefined) {
-      if (tags.length === MAX_TAGS) return { tags, isPlain: false, isTooLong: true };
-      tags.push(current);
-    }
+    const hasRoom = current === undefined ? otherPartsLeft > 0 : tags.length < MAX_TAGS;
+    if (!hasRoom) return { tags, isPlain: false, isTooLong: true };
+    if (current === undefined) otherPartsLeft -= 1;
+    else tags.push(current);
+    attributesLeft -= read.attributeCount;
     cursor = read.end;
   }
   return { tags, isPlain, isTooLong: false };
@@ -71,22 +83,28 @@ export function readXmpTags(xmp: string): XmpTags {
 
 interface ReadTagOptions {
   start: number;
+  maxAttributes: number;
 }
 
 interface ReadTag {
   /** Undefined for an end tag. */
   tag?: XmpTag;
+  /** Counts a name that stands there twice as two. */
+  attributeCount: number;
   end: number;
 }
 
-function readTag(source: string, options: ReadTagOptions): ReadTag | undefined {
+function readTag(source: string, options: ReadTagOptions): ReadTag | "tooLong" | undefined {
   TAG_NAME.lastIndex = options.start;
   const [opening, slash, name] = TAG_NAME.exec(source) ?? [];
   if (opening === undefined || name === undefined) return undefined;
   const attributes = new Map<string, string>();
+  let attributeCount = 0;
   let cursor = options.start + opening.length;
   ATTRIBUTE.lastIndex = cursor;
   for (let found = ATTRIBUTE.exec(source); found !== null; found = ATTRIBUTE.exec(source)) {
+    if (attributeCount === options.maxAttributes) return "tooLong";
+    attributeCount += 1;
     const [, key = "", double, single] = found;
     attributes.set(key, withoutReferences(double ?? single ?? ""));
     cursor = ATTRIBUTE.lastIndex;
@@ -94,7 +112,8 @@ function readTag(source: string, options: ReadTagOptions): ReadTag | undefined {
   TAG_END.lastIndex = cursor;
   if (!TAG_END.test(source)) return undefined;
   const end = TAG_END.lastIndex;
-  return slash === "" ? { tag: { name, attributes, text: "" }, end } : { end };
+  if (slash !== "") return { attributeCount, end };
+  return { tag: { name, attributes, text: "" }, attributeCount, end };
 }
 
 /** Text with its character codes (`&#77;`) as characters. */

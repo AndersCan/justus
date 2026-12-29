@@ -9,6 +9,8 @@ import {
   shutOutComputer,
 } from "../../machines/own-computer/own-computers";
 import { computerIn } from "../../machines/own-computer/own-computers-machine";
+import { foldersActor } from "../../machines/folders-machine";
+import { computerSwitch } from "../computer-switch";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
@@ -59,6 +61,18 @@ async function remove(computer: OwnComputer): Promise<void> {
   if (isSure) await shutOutComputer(computer);
 }
 
+/** The switch for join requests, for who is the Admin of an album: nobody else gets any. */
+function requestsPart(computer: OwnComputer) {
+  const { identity, name } = computer;
+  return watch(foldersActor, ({ context }) => {
+    const albums = [...context.folders, ...context.archived];
+    if (!albums.some(({ role }) => role === "creator")) return nothing;
+    return html`<div class="mt-4 border-y border-line">
+      ${computerSwitch({ identity, name, isPaired: true })}
+    </div>`;
+  });
+}
+
 function computerBody(computer: OwnComputer): TemplateResult {
   const { name, saves } = computer;
   const progress =
@@ -84,6 +98,7 @@ function computerBody(computer: OwnComputer): TemplateResult {
         <button class="ui-btn-primary" type="submit">${t("friend_sheet.save")}</button>
       </div>
     </form>
+    ${requestsPart(computer)}
     <button
       class="ui-btn-ghost mt-6 text-danger-fg"
       type="button"

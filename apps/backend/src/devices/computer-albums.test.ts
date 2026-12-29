@@ -12,6 +12,7 @@ import {
   type GivenAlbums,
   givenAlbumsFromJson,
   givenAlbumsToJson,
+  MAX_GIVEN_ALBUMS,
   NO_GIVEN_ALBUMS,
 } from "./given-albums";
 
@@ -74,6 +75,8 @@ let isDiskFull: boolean;
 let isListed: boolean;
 /** An album that never opens. */
 let broken: string | undefined;
+/** Each album takes until then to open. */
+let isOpened: Promise<void>;
 
 function deviceOf(own: string): Device {
   let kept: GivenAlbums = NO_GIVEN_ALBUMS;
@@ -115,9 +118,10 @@ function deviceOf(own: string): Device {
     albums: () => (own === PHONE ? phoneAlbums : []),
     people: () => phonePeople,
     personNamed: (person) => named.push(person),
-    take({ id }) {
+    async take({ id }) {
       taken.push(id);
-      return Promise.resolve(opens && id !== broken);
+      await isOpened;
+      return opens && id !== broken;
     },
     letGo({ id }) {
       letGo.push(id);
@@ -167,6 +171,7 @@ beforeEach(() => {
   isDiskFull = false;
   isListed = true;
   broken = undefined;
+  isOpened = Promise.resolve();
   phone = deviceOf(PHONE);
   mac = deviceOf(MAC);
 });
@@ -190,6 +195,21 @@ describe("computer albums", () => {
     await roundsPass();
     expect(mac.taken).toEqual(["garden", "beach"]);
     expect(phone.sent.filter(({ kind }) => kind === "yourAlbum")).toHaveLength(2);
+  });
+
+  it("opens a few albums at a time, and all in the end", async () => {
+    phoneAlbums = Array.from({ length: 11 }, (_, at) => {
+      return { ...GARDEN, id: `album-${at}`, shareKey: at.toString(16).padStart(64, "0") };
+    });
+    let open = () => {};
+    isOpened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    await roundsPass();
+    expect(mac.taken).toHaveLength(4);
+    open();
+    await roundsPass();
+    expect(new Set(mac.taken).size).toBe(11);
   });
 
   it("gives nothing to somebody else, or to a computer that was shut out", async () => {
@@ -278,6 +298,18 @@ describe("computer albums", () => {
     mac.albums.counted(GARDEN.id, { photosLeft: 42 });
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 42, albumsLeft: 1 });
+  });
+
+  it("keeps no more counts of a computer than a person has albums, whatever it sends", async () => {
+    await roundsPass();
+    function say(id: string) {
+      return phone.albums.hear({ kind: "albumKept", id, photosLeft: 7 }, { sender: MAC });
+    }
+    const madeUp = Array.from({ length: MAX_GIVEN_ALBUMS + 50 }, (_each, at) => `made up ${at}`);
+    await Promise.all(madeUp.map(say));
+    await say(GARDEN.id);
+    expect(Object.keys(phone.saved().photosLeft[MAC] ?? {})).toHaveLength(MAX_GIVEN_ALBUMS);
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 7, albumsLeft: 1 });
   });
 
   it("keeps an album the phone does not name any more, until it says that it is gone", async () => {
@@ -408,6 +440,22 @@ describe("a new phone, with the lost one off", () => {
     await roundsPass();
     expect(fresh.taken.toSorted()).toEqual([GARDEN.id, BEACH.id].toSorted());
     expect(cameBack.map(({ name }) => name)).toEqual(["Maya"]);
+  });
+
+  it("gets them again when it only hears now that it was named", async () => {
+    const conn = connected.indexOf(FRESH);
+    const { albums } = fresh;
+    // What the computer says before does not count there.
+    devices.delete(FRESH);
+    mac.albums.mayTellMore();
+    await roundsPass();
+    devices.set(FRESH, fresh);
+    mac.albums.mayTellMore();
+    await roundsPass();
+    expect(albums.given()).toEqual([]);
+    mac.albums.tellAgain(conn);
+    await roundsPass();
+    expect(fresh.taken.toSorted()).toEqual([GARDEN.id, BEACH.id].toSorted());
   });
 
   it("gets nothing when it was refused, and is not listened to", async () => {

@@ -39,7 +39,11 @@ vi.mock("../lightbox-machine", () => ({
   },
 }));
 vi.mock("../folders-machine", () => {
-  const context = { folders: [] as unknown[], asks: [] as unknown[] };
+  const context = {
+    folders: [] as unknown[],
+    archived: [] as unknown[],
+    asks: [] as unknown[],
+  };
   return {
     foldersActor: {
       snapshot: () => ({ context }),

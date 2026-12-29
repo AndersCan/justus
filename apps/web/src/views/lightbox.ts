@@ -13,7 +13,7 @@ import {
   galleryViewModel,
   photoKey,
 } from "../machines/gallery-machine";
-import { photoSwap, tileOf } from "./album-transition";
+import { photoSwap } from "./album-transition";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { formatFullDate, formatRelative } from "../utils/time";
 import { memberColor } from "../utils/palette";
@@ -22,6 +22,7 @@ import { openReportSheet } from "./report-sheet";
 import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
+import { hasComputerWithEverything } from "../machines/own-computer/own-computers";
 import { notDeletedText } from "./own-computers/not-allowed-yet";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
@@ -250,14 +251,15 @@ function reportPhoto(photo: Photo) {
 }
 
 export async function deleteFromLightbox(photo: Photo) {
-  if (gallery.state() === "removingPhoto") return;
-  // A delete confirmed during a reload is already waiting: a second would replace it.
-
-  if (galleryActor.snapshot().context.pendingRemove) return;
-  const item = isVideoPhoto(photo) ? "video" : "photo";
+  // Its own delete is on its way already. That of another photo does not hold this one back: `removeWhenFree` waits.
+  if (isHeld(photo)) return;
+  // What somebody else added goes from the person's computer at once.
+  const isOnOwnComputer = photo.mine === true && hasComputerWithEverything();
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: isVideoPhoto(photo) ? videoDeleteDetail(photo) : deleteDetail(photo.holders),
+    detail: isVideoPhoto(photo)
+      ? videoDeleteDetail(photo, { isOnOwnComputer })
+      : deleteDetail(photo.holders, { isOnOwnComputer }),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -272,10 +274,15 @@ export async function deleteFromLightbox(photo: Photo) {
   let undone = false;
   closeLightbox();
   const { friends } = friendsActor.snapshot().context;
-  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now, item), {
+  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now), {
     action: {
       label: copy("albums.undo"),
-      run: () => gallery.undoRemove(photo.id, photo.folderId),
+      run: () => {
+        gallery.undoRemove(photo.id, photo.folderId);
+        // Undo goes with its toast, so focus goes to the photo's tile, unless another photo is open over it.
+        if (lightboxActor.snapshot().context.photo) return;
+        queueMicrotask(() => focusTile(photoKey(photo), []));
+      },
     },
     // Undo takes the hold out first, so a window closed after Undo sends nothing.
     onClose: () => {
@@ -533,16 +540,32 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   `;
 }
 
-/** A tile partly on screen takes focus where it is: scrolling it fully into view would move it. */
-function focusTile(key: string): void {
-  const tile = tileOf(key);
-  if (!tile) return;
+/** The photo's tile, or when the photo is gone the one that shows next, else the one before it. */
+function tileNear(key: string, among: readonly string[]): HTMLElement | undefined {
+  // A photo that just went still fades out as an inert picture.
+  const all = document.querySelectorAll<HTMLElement>("[data-photo-tile]:not([inert])");
+  const tiles = new Map([...all].map((tile) => [tile.dataset.photoTile, tile]));
+  const at = among.indexOf(key);
+  const nearest = [key, ...among.slice(at + 1), ...among.slice(0, Math.max(at, 0)).reverse()];
+  const found = nearest.find((near) => tiles.has(near));
+  return found === undefined ? undefined : tiles.get(found);
+}
+
+/** A tile partly on screen takes focus where it is: scrolling it fully into view would move it. Without a photo left the grid takes it. */
+function focusTile(key: string, among: readonly string[]): void {
+  const tile = tileNear(key, among);
+  if (!tile) {
+    document.querySelector<HTMLElement>("[data-album-photos]")?.focus({ preventScroll: true });
+    return;
+  }
   const box = tile.getBoundingClientRect();
   tile.focus({ preventScroll: box.bottom > 0 && box.top < window.innerHeight });
 }
 
 // The viewer is a dialog: focus goes to Close on open and back to the photo's tile on close.
 let shownKey: string | undefined;
+/** The photos around the open one, in the grid's order, from when it was last among them. */
+let shownAmong: readonly string[] = [];
 lightboxActor.on("change", {
   fn: (s) => {
     const photo = s.context.photo;
@@ -551,9 +574,12 @@ lightboxActor.on("change", {
       queueMicrotask(() => closeButton(document)?.focus());
     }
     if (!photo && key !== undefined) {
-      queueMicrotask(() => focusTile(key));
+      const among = shownAmong;
+      queueMicrotask(() => focusTile(key, among));
     }
     const nextKey = photo ? photoKey(photo) : undefined;
+    const around = photo ? openSequence().map(photoKey) : [];
+    if (nextKey !== undefined && around.includes(nextKey)) shownAmong = around;
     if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
     tellFullPhoto(photo, { changed: nextKey !== key });
     // An open photo that closes or gives way to another leaves the page unzoomed.

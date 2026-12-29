@@ -1,6 +1,7 @@
 import type { Whose } from "../devices/known-devices";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { describe, expect, it } from "vite-plus/test";
+import type { Drive } from "../ports/drive-store";
 import type { Standings } from "./album-standings";
 import { isGivenAlbum } from "./person-in-album-machine";
 import { decideServing } from "./serve-rule";
@@ -14,6 +15,7 @@ import {
   parseHolders,
   parsePeople,
   readNewestLists,
+  readServingLists,
   type ServingAlbumOptions,
   servingAlbumOf,
   standingsIn,
@@ -58,6 +60,7 @@ function lists(overrides: Partial<ServingLists> = {}): ServingLists {
     viewers: [],
     removed: [],
     areNewest: true,
+    isRemovedNewest: true,
     ...overrides,
   };
 }
@@ -319,7 +322,9 @@ describe("an album being joined", () => {
   };
 
   it("has the drives the Admin named, for the Admin only", () => {
-    const { drives, serving } = joiningAlbumOf(ask, { saved: [], whose: ownPerson });
+    const joining = joiningAlbumOf(ask, { saved: [], whose: ownPerson });
+    const { drives, serving, isJoining } = joining;
+    expect(isJoining).toBe(true);
     expect([...drives]).toEqual([SHARE, KEYRING, SELF]);
     expect(decideServing(ADMIN, serving).isServed).toBe(true);
     expect(decideServing(BEN, serving).isServed).toBe(false);
@@ -411,3 +416,25 @@ describe("readNewestLists", () => {
     expect((await readNewestLists(drive, options))?.earlier).toEqual(earlier);
   });
 });
+
+it.each([{ isLate: true }, { isLate: false }])(
+  "says whether the removed list is the newest too, late: $isLate",
+  async ({ isLate }) => {
+    const drive = {
+      async readSmall(path: string, _max: number, options?: { older?: boolean }) {
+        if (path !== "/removed-people.json") return undefined;
+        if (isLate && options?.older === false) throw new Error("not here");
+        return isLate ? undefined : JSON.stringify({ version: 1, keys: [BENS_DRIVE] });
+      },
+    } as unknown as Drive;
+    const read = { log: () => {}, timeoutMs: 50, before: undefined };
+    const found = await readServingLists(drive, read);
+    expect(found).toEqual({
+      members: undefined,
+      viewers: undefined,
+      removed: isLate ? undefined : [{ key: BENS_DRIVE }],
+      areNewest: true,
+      isRemovedNewest: !isLate,
+    });
+  },
+);

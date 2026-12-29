@@ -24,6 +24,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": false
           }
         },
@@ -61,7 +62,9 @@
         {
           "kind": "event",
           "event": "answerLater",
-          "payload": {}
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          }
         },
         {
           "kind": "event",
@@ -88,6 +91,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": true
           }
         },
@@ -127,6 +131,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": false
           }
         },
@@ -165,6 +170,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": true
           }
         },
@@ -219,7 +225,9 @@
         {
           "kind": "event",
           "event": "answerLater",
-          "payload": {}
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          }
         },
         {
           "kind": "event",
@@ -263,12 +271,70 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": true
           }
         },
         {
           "kind": "event",
           "event": "phoneNotUnlocked",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Anders taps Not mine twice while two new phones ask, and only the first is answered",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                },
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "isMine": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerSaved",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "openQuestion",
           "payload": {}
         }
       ]
@@ -297,6 +363,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": false
           }
         },
@@ -311,6 +378,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": false
           }
         },
@@ -321,6 +389,59 @@
             "stand": {
               "questions": []
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Another new phone asks just as Anders taps Not now and Not mine, and his taps answer nothing",
+      "end": "askingAboutNewPhone",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "phonePlaceRead",
+          "payload": {
+            "stand": {
+              "questions": [
+                {
+                  "phone": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+                  "computer": "Home Mac",
+                  "isFollowed": false,
+                  "endsAt": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerLater",
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "answerNewPhone",
+          "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+            "isMine": false
           }
         }
       ]
@@ -349,6 +470,7 @@
           "kind": "event",
           "event": "answerNewPhone",
           "payload": {
+            "phone": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
             "isMine": true
           }
         },

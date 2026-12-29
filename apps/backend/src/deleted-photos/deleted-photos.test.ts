@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { beforeEach, expect, test } from "vite-plus/test";
 import { createFakeFiles, type FakeFiles } from "../../test/fakes/fake-files.ts";
 import type { Drive, DriveEntry, WholeHere } from "../ports/drive-store.ts";
-import type { KeptPhotos } from "./deleted-list.ts";
+import type { KeptPhotos, LeftFile } from "./deleted-list.ts";
 import {
   createDeletedPhotos,
   DELETED_PHOTO_KEPT_MS,
@@ -14,15 +14,20 @@ import {
 const DIR = "/justus/deleted-photos";
 const DOWNLOADS = "/home/downloads";
 const NOW = 1_000_000;
+const DAY = 24 * 60 * 60_000;
 
 let files: FakeFiles;
 let list: KeptPhotos;
+let ended: readonly string[];
+let left: readonly LeftFile[];
 let changes: number;
 
 beforeEach(() => {
   files = createFakeFiles();
   files.mkdirSync("/justus", { recursive: true });
   list = [];
+  ended = [];
+  left = [];
   changes = 0;
 });
 
@@ -69,10 +74,14 @@ async function writeFile(source: AsyncIterable<Uint8Array>, to: string): Promise
 function deletedPhotos(options: Partial<DeletedPhotosPorts> = {}) {
   return createDeletedPhotos({
     dir: DIR,
-    kept: { load: () => list, save: (photos) => void (list = photos) },
+    kept: {
+      load: () => ({ photos: list, ended, left }),
+      save: (saved) => void ({ photos: list, ended, left } = saved),
+    },
     files,
     paths: { join },
     digest: (text) => Buffer.from(text).toString("hex").slice(-32),
+    hashFile: async (path) => files.readFileSync(path).toString(),
     hasRoom: () => true,
     writeFile: writeFile as unknown as DeletedPhotosPorts["writeFile"],
     changed: () => void (changes += 1),
@@ -226,6 +235,34 @@ test("the photos asked for are copied to the folder, and stay here", async () =>
   expect(list).toHaveLength(2);
 });
 
+test("a copy the person changed stays, and the photo is saved next to it once", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith([BEACH]) }));
+  const [{ name }] = list;
+  const photos = deletedPhotos();
+  await photos.saveTo({ dir: DOWNLOADS });
+  files.writeFileSync(join(DOWNLOADS, name), "with a hat on");
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(files.readFileSync(join(DOWNLOADS, name)).toString()).toBe("with a hat on");
+  const second = name.replace(/(\.\w+)$/, " (2)$1");
+  expect(files.readdirSync(DOWNLOADS).toSorted()).toEqual([name, second].toSorted());
+});
+
+test("another file of the same name and size stays, and the photo is saved next to it once", async () => {
+  await deletedPhotos().keep(deleted({ before: driveWith([BEACH]) }));
+  const [{ name }] = list;
+  files.mkdirSync(DOWNLOADS, { recursive: true });
+  const other = BEACH.replace("beach", "sleep");
+  files.writeFileSync(join(DOWNLOADS, name), other);
+  const photos = deletedPhotos();
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  expect(await photos.saveTo({ dir: DOWNLOADS })).toEqual({ saved: 1, failed: 0 });
+  const second = name.replace(/(\.\w+)$/, " (2)$1");
+  expect(files.readdirSync(DOWNLOADS)).toHaveLength(2);
+  expect(files.readFileSync(join(DOWNLOADS, name)).toString()).toBe(other);
+  expect(files.readFileSync(join(DOWNLOADS, second)).toString()).toBe(BEACH);
+});
+
 test("a photo that could not be copied is told, and leaves no part of itself", async () => {
   await deletedPhotos().keep(deleted({ before: driveWith([BEACH, DUCK]) }));
   const photos = deletedPhotos({ writeFile: () => Promise.reject(new Error("disk full")) });
@@ -233,24 +270,97 @@ test("a photo that could not be copied is told, and leaves no part of itself", a
   expect(files.readdirSync(DOWNLOADS)).toEqual([]);
 });
 
+/** The computer looks once a day, on each of the first `days` days. */
+function lookDaily(days: number): void {
+  for (let day = 1; day <= days; day++) deletedPhotos({ now: () => NOW + day * DAY }).endOld();
+}
+
 test("after 30 days the files go, and not before", async () => {
   await deletedPhotos().keep(deleted({ before: driveWith([BEACH, BEACH_THUMB, DUCK]) }));
+  lookDaily(29);
   deletedPhotos({ now: () => NOW + DELETED_PHOTO_KEPT_MS - 1 }).endOld();
   expect(files.readdirSync(DIR)).toHaveLength(2);
   deletedPhotos({ now: () => NOW + DELETED_PHOTO_KEPT_MS }).endOld();
   expect(files.readdirSync(DIR)).toEqual([]);
   expect(list).toEqual([]);
-  expect(changes).toBe(3);
+  expect(changes).toBe(32);
 });
 
-test("a file in no list goes 30 days after it was written", () => {
+test("a clock that was wrong when a photo was put aside does not end its 30 days at once", async () => {
+  let now = NOW;
+  const photos = deletedPhotos({ now: () => now });
+  await photos.keep(deleted({ before: driveWith([BEACH, DUCK]) }));
+  now += 60 * DAY;
+  photos.endOld();
+  expect(list[0]?.endsAt).toBe(now + 29 * DAY);
+  expect(textIn(list[0]?.file ?? "")).toBe(BEACH);
+});
+
+test("what the Admin took out and is still on the drive does not come back after its 30 days", async () => {
+  const live = driveWith([BEACH, DUCK]);
+  const paths = new Set([BEACH, DUCK]);
+  const taken = deleted({ live, paths, removedIds: new Set(["beach"]) });
+  await deletedPhotos().keep(taken);
+  lookDaily(30);
+  expect(list).toEqual([]);
+  expect(await deletedPhotos().keep(taken)).toBe(true);
+  expect(list).toEqual([]);
+  // Its adder's phone is back and deletes it.
+  expect(await deletedPhotos().keep(deleted({ before: live }))).toBe(true);
+  expect(list).toEqual([]);
+});
+
+test("nothing may be cleared while a photo that is here is not read in time", async () => {
+  const before = driveWith([BEACH, DUCK]);
+  const isSlow = { ...before, readRange: () => Promise.resolve({ kind: "timedOut" }) };
+  expect(await deletedPhotos().keep(deleted({ before: isSlow as unknown as Drive }))).toBe(false);
+  expect(await deletedPhotos().keep(deleted({ before }))).toBe(true);
+  expect(list).toHaveLength(1);
+});
+
+test("a photo is safe on the disk before it gets its name, and then its name is", async () => {
+  const steps: string[] = [];
+  const opened = new Map([[0, DIR]]);
+  const watched: FakeFiles = {
+    ...files,
+    openSync(path, mode) {
+      // The files in memory have no folder that can be opened.
+      if (path === DIR) return 0;
+      const handle = files.openSync(path, mode);
+      opened.set(handle, String(path));
+      return handle;
+    },
+    fsyncSync: (handle) => void steps.push(`sync ${opened.get(handle)}`),
+    renameSync(from, to) {
+      const name = String(from);
+      steps.push(`rename ${name}`);
+      files.renameSync(from, to);
+    },
+  };
+  await deletedPhotos({ files: watched }).keep(deleted({ before: driveWith([BEACH, DUCK]) }));
+  const kept = join(DIR, list[0]?.file ?? "");
+  const part = `${kept}.part`;
+  expect(steps).toEqual([`sync ${part}`, `rename ${part}`, `sync ${DIR}`]);
+});
+
+test("a file in no list goes 30 days after the computer saw it first", () => {
   files.mkdirSync(DIR);
   files.writeFileSync(join(DIR, "left.jpg.part"), "part");
-  const written = files.statSync(join(DIR, "left.jpg.part")).mtimeMs;
-  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS - 1 }).endOld();
+  deletedPhotos().endOld();
+  lookDaily(29);
   expect(files.readdirSync(DIR)).toHaveLength(1);
-  deletedPhotos({ now: () => written + DELETED_PHOTO_KEPT_MS }).endOld();
+  lookDaily(30);
   expect(files.readdirSync(DIR)).toEqual([]);
+});
+
+test("a clock that jumps ahead does not end the days of a file in no list", () => {
+  files.mkdirSync(DIR);
+  files.writeFileSync(join(DIR, "left.jpg"), "photo");
+  const written = files.statSync(join(DIR, "left.jpg")).mtimeMs;
+  for (const days of [60, 120]) {
+    deletedPhotos({ now: () => written + days * DAY }).endOld();
+    expect(files.readdirSync(DIR)).toEqual(["left.jpg"]);
+  }
 });
 
 test("two savings run one after the other", async () => {

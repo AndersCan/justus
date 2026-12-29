@@ -35,6 +35,8 @@ export type ServingLists = {
   removed: RemovedPerson[] | undefined;
   /** Both lists of people are the newest this phone knows of, so whoever is on neither is off them. */
   areNewest: boolean;
+  /** The removed list is the newest too. Until then somebody can be off the lists with nothing to say why. */
+  isRemovedNewest: boolean;
 };
 
 /** For an album whose lists cannot be read any more: nothing is left to wait for. */
@@ -43,6 +45,7 @@ export const NO_LISTS: ServingLists = {
   viewers: undefined,
   removed: undefined,
   areNewest: false,
+  isRemovedNewest: false,
 };
 
 /** The drives of the people listed, as one text to compare two readings by. */
@@ -89,15 +92,16 @@ export async function readServingLists(
   const [members, viewers, removed] = await Promise.all([
     readPeopleList(drive, { ...reading, path: DRIVE_PATH_MEMBERS }),
     readPeopleList(drive, { ...reading, path: DRIVE_PATH_VIEWERS }),
-    readRecord(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
+    readPeopleList(drive, { ...reading, path: DRIVE_PATH_REMOVED }),
   ]);
   const { text } = members;
   return {
     members: text === null ? before?.members : Object.keys(parseRegistry(text).members),
     viewers:
       viewers.text === null ? before?.viewers : Object.keys(parseViewers(viewers.text).viewers),
-    removed: removed === null ? before?.removed : removedPeopleIn(removed),
+    removed: removed.text === null ? before?.removed : removedPeopleIn(removed.text),
     areNewest: members.isNewest && viewers.isNewest,
+    isRemovedNewest: removed.isNewest,
   };
 }
 
@@ -142,6 +146,8 @@ export type ServingRecord = {
   leftDrives?: string[];
   answers?: Record<string, "accepted" | "declined">;
   removals?: Record<string, unknown>;
+  /** Admin: let in and then blocked, and it is not known whether they have the album. They get nothing of it. */
+  unsureYeses?: string[];
   moving?: Record<string, { key: string }>;
   movingUnknown?: Record<string, { key: string }>;
   notes?: Record<string, MembershipNote>;
@@ -426,6 +432,14 @@ function unknownHoldersOf(record: ServingRecord, options: ServingAlbumOptions): 
   return new Set(listedDrives(record, options).filter((key) => known[key] === undefined));
 }
 
+function sureStandingsIn(record: ServingRecord): Standings {
+  const standings = standingsIn(record);
+  const { unsureYeses } = record;
+  if (unsureYeses === undefined) return standings;
+  const sure = Object.entries(standings).filter(([identity]) => !unsureYeses.includes(identity));
+  return Object.fromEntries(sure);
+}
+
 /**
  * The album as it is now, to be used at once. Finding the album of one core needs the drives of every
  * album but the people of one or two, so who is in it is worked out only when read.
@@ -448,7 +462,7 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
       serving ??= {
         areListsRead: options.lists !== undefined,
         admin: adminOf(record, options),
-        standings: standingsIn(record),
+        standings: sureStandingsIn(record),
         whose: options.whose,
         phonesOf: options.phonesOf,
         ...(options.self === undefined ? {} : { self: options.self }),
@@ -500,6 +514,7 @@ export function joiningAlbumOf(ask: AcceptedAsk, options: JoiningAlbumOptions): 
     id: `ask/${code}`,
     shareKey,
     isPutAway: false,
+    isJoining: true,
     drives,
     ownDrives,
     provenDrives: ownDrives,

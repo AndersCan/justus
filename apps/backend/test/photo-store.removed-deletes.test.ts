@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { createFakeHub, addFakeNode, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { smallPhoto } from "./small-photo.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -74,7 +75,7 @@ async function removed() {
   await anna.store.setActive(folderId);
   await cleo.store.setActive(cleoId);
   await nils.store.setActive(nilsId);
-  await anna.store.addBytes("sunset.jpg", new Uint8Array([1, 2, 3, 4, 5]));
+  await anna.store.addBytes("sunset.jpg", smallPhoto(1, 2, 3, 4, 5));
   await until(async () => (await cleo.store.list()).length === 1);
   const photo = (await cleo.store.list())[0];
   await cleo.server.getForTest(new URL(photo.url).pathname);

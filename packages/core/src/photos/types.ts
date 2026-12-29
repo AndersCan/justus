@@ -68,7 +68,7 @@ export type Photo = {
    * device). Its bytes are fetched from the member only when it is loaded. */
   url: string;
   /** Loopback-served URL of the thumbnail. Unset for photos added before
-   * thumbnails existed: show `url` instead. */
+   * thumbnails existed: show `url` instead, with `FOR_GRID` when somebody else added it. */
   thumbUrl?: string;
   /** File name, with the extension of the shared copy. */
   name: string;
@@ -191,7 +191,12 @@ export type FolderSummary = {
   /** When this device joined/created the folder (ms epoch). */
   addedAt: number;
   /** The invite code: the creator's own, or the one a joiner asked through. */
-  invite?: { code: string; owner: string; links?: InviteLinkSummary[] };
+  invite?: {
+    code: string;
+    owner: string;
+    links?: InviteLinkSummary[];
+    lastEnded?: EndedInviteLink;
+  };
   /** Set on an album that moved to a new key. */
   notice?: FolderNotice;
   /** Admin only: names of people who left on their own, in the order they left, until the Admin dismisses the line. Unset when none. */
@@ -218,8 +223,10 @@ export type FolderSummary = {
   keepAll?: KeepAll;
   /** Set on somebody's own computer, for an album it has because that person is in it. `endsAt` (ms): the person left or deleted the album, and the computer deletes it then. Also set on a new phone, for an album that came back, until it is decided that it is the person's phone: it can only be looked at. */
   keptForPerson?: { endsAt?: number };
-  /** Admin only: the device this phone named its helper, when it is a Collaborator in the album. */
+  /** Admin only: the device this phone named its helper, when it is a Collaborator in the album or a computer of this person. */
   helper?: AlbumHelper;
+  /** Admin only: no device is the helper since a phone was lost, and the Admin did not say yet whether they want one. `photos.setHelper` ends it. */
+  hasNoHelper?: true;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };
@@ -227,9 +234,9 @@ export type FolderSummary = {
 /** What the helper does for one album while the Admin's phone is off. */
 export type AlbumHelper = {
   identity: string;
-  /** Its key in this album, as `status` lists the album's people. Unset only while this phone does not know it. */
+  /** Its key in this album, as `status` lists the album's people. Unset while this phone does not know it, and for a computer of this person that is no Collaborator there. */
   key?: string;
-  /** Its name in this album, when known. */
+  /** Its name in this album, or on this person's list of computers, when known. */
   name?: string;
   /** True while this phone can reach it. */
   connected: boolean;
@@ -251,6 +258,13 @@ export type InviteLinkSummary = {
   madeBy?: string;
   /** Set when somebody was removed after the link was made: an ask from them through it is not shown, so the app sends a newer one. */
   beforeRemove?: boolean;
+};
+
+/** The link of this phone that stopped working last. Admin's phone only. */
+export type EndedInviteLink = {
+  why: "turnedOff" | "ranOut";
+  /** The end time the link was given (ms since the epoch); missing when all links were turned off at once. */
+  endsAt?: number;
 };
 
 /** A friend the Admin invited who has not joined yet. */
@@ -324,6 +338,8 @@ export type OfferSummary = {
   albumName: string;
   ownerName: string;
   others?: OfferOthers;
+  /** This phone tapped Join, and the Admin's phone has not let it in yet. Worked out for the page, never saved. */
+  asked?: true;
 };
 
 /** This device's read view over the folder it is currently showing. */
@@ -343,6 +359,8 @@ export type SyncStatus = {
   updateNeeded: boolean;
   /** Names of phones on an older Justus that this one refused. */
   peersBehind: string[];
+  /** The saved albums, friends, blocked people or devices were damaged at this start. `restored`: the last good copy is used, which can lack the newest change. `lost`: there was none. */
+  savedDamage?: "restored" | "lost";
 };
 
 /** Pending "wants to join" request surfaced to a folder's creator. */

@@ -2,6 +2,7 @@
 import { join } from "node:path";
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore, PhotoError, type PhotoStore } from "../src/photo-store.ts";
+import type { SyncStatus } from "./p2p-scenarios.ts";
 import {
   addFakeNode,
   albumKeyFor,
@@ -15,6 +16,8 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
+
+type Member = SyncStatus["members"][number];
 
 interface Disk {
   /** The writes that reached the disk since counting began. */
@@ -34,7 +37,10 @@ function writes(disk: Disk, name: string): boolean {
 function savingTo(deps: FakeStoreDeps, disk: Disk): FakeStoreDeps {
   const fs: FakeStoreDeps["fs"] = Object.create(deps.fs);
   fs.renameSync = (from: string, to: string) => {
-    if (!writes(disk, "state")) throw new Error("the app was killed");
+    // Only `justus.json` is counted: its good copy and other files say nothing about the Remove.
+    const isState = to.endsWith("justus.json");
+    const isKilled = isState ? !writes(disk, "state") : disk.done.length >= disk.allowed;
+    if (isKilled) throw new Error("the app was killed");
     deps.fs.renameSync(from, to);
   };
   return { ...deps, fs };
@@ -168,6 +174,12 @@ it("the code of someone whose Remove is unfinished lets nobody in, and the Remov
 
 it("a removed person's code does not let them in again: that takes an invite link", async () => {
   const { plain, ada, ben, benId, benKey, id, shareKey } = await trip();
+  // From here on the Admin's phone can tell whose phone has this code.
+  async function personWithCode() {
+    const { members } = await ada.status();
+    return members.find(({ key }: Member) => key === benKey)?.identity;
+  }
+  await expect.poll(personWithCode, { timeout: 10_000 }).toBe(benId);
   expect((await ada.removeMember(id, benKey))[0]).toBeNull();
   const out = savedAlbum(plain).notes[benId];
   expect(out.state).toBe("out");
@@ -175,7 +187,9 @@ it("a removed person's code does not let them in again: that takes an invite lin
 
   expect((await ada.enroll(benKey))[0]?.code).toBe(PhotoError.PHONE_CODE_UNKNOWN);
 
-  expect(savedAlbum(plain).notes[benId]).toEqual(out);
+  const album = savedAlbum(plain);
+  expect(album.notes[benId]).toEqual(out);
+  expect([album.invited, album.offerOwed]).toEqual([undefined, undefined]);
   const members = await readAlbumFile(plain, { shareKey, path: "/members.json" });
   expect(Object.keys(members.members)).not.toContain(benKey);
   await Promise.all([ada.close(), ben.close()]);

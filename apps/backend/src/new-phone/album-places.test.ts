@@ -113,3 +113,24 @@ it("looks again at once when it follows the phone while it is busy", async () =>
   await vi.advanceTimersByTimeAsync(0);
   expect(asked).toHaveLength(2);
 });
+
+it("one phone cannot make it look for places in more albums than a person has", async () => {
+  connected = [
+    { conn: 1, identity: PHONE },
+    { conn: 2, identity: "maya" },
+  ];
+  give = () => Promise.resolve(false);
+  for (let at = 0; at < 1_005; at += 1) {
+    places.hear({ ...MESSAGE, album: `album-${at}` }, { sender: PHONE });
+  }
+  // It names another drive for one that waits, and somebody else asks too.
+  places.hear({ ...MESSAGE, album: "album-0", drive: "other" }, { sender: PHONE });
+  places.hear(MESSAGE, { sender: "maya" });
+  await vi.advanceTimersByTimeAsync(GIVE_AGAIN_MS);
+  asked = [];
+  await vi.advanceTimersByTimeAsync(GIVE_AGAIN_MS);
+  const theirs = asked.filter(({ phone }) => phone === PHONE);
+  expect(theirs).toHaveLength(1_000);
+  expect(theirs[0]?.drive).toBe("other");
+  expect(asked.filter(({ phone }) => phone === "maya")).toHaveLength(1);
+});

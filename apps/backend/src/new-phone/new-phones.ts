@@ -5,6 +5,7 @@
  */
 import type { Whose } from "../devices/known-devices";
 import {
+  isFollowed,
   groupsOf,
   isAgreed,
   MAX_NAMINGS,
@@ -442,6 +443,15 @@ export function stateOf(
   return { state: "waiting", ...(isEnding ? { endsAt: heardAt + SILENCE_MS } : {}) };
 }
 
+/** Whether this device followed the phone, and then another one the same computer named after it: the person had both. One nobody followed can be anybody's. */
+export function isReplacedAgain(view: PhonesView, options: PhoneOptions): boolean {
+  const naming = view.namingOf(options.phone);
+  if (naming === undefined || !isFollowed(naming)) return false;
+  const { next } = view.lineAfter(naming.said.old);
+  const isNewer = next !== undefined && next.said.counter > naming.said.counter;
+  return isNewer && next.said.computer === naming.said.computer;
+}
+
 interface StandOptions {
   identity: string;
   /** Whose device it is by the lists of computers alone. */
@@ -464,7 +474,12 @@ export function standsFor(view: PhonesView, options: StandOptions): Whose {
     if (isPhone) isShutOut ||= stateOf(view, { phone: person })?.state === "out";
     person = naming.said.old;
   }
-  return { person, isShutOut };
+  if (base.formerly === undefined) return { ...base, person, isShutOut };
+  // The phone that listed it stays too: one that was refused, or still waits, is no phone of that person.
+  const formerly = base.formerly.flatMap((phone) => {
+    return [phone, namingsBefore(view, { phone })[0]?.said.old ?? phone];
+  });
+  return { ...base, person, isShutOut, formerly: [...new Set(formerly)] };
 }
 
 /** The new phones whose lists of computers count for nothing. */

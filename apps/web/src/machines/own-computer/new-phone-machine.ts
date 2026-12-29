@@ -2,6 +2,7 @@ import { type BringingBack, type ComputerCode, NewPhoneError } from "@justus/cor
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
+import { isAnswer } from "../../utils/is-answer";
 
 /**
  * The person lost their phone: a new one gets their albums back from their own computer. It opens the
@@ -47,7 +48,11 @@ const albumsNotBack = state("albumsNotBack")<{ why: NotBackWhy }>();
 /** The person taps "I had Justus before". */
 export const openNewPhone = event("openNewPhone")();
 /** The person pasted a link, or opened the one in the QR code. */
-export const newPhoneCodeRead = event("newPhoneCodeRead")<{ code: ComputerCode }>();
+export const newPhoneCodeRead = event("newPhoneCodeRead")<{
+  code: ComputerCode;
+  /** This phone has albums or a computer, so it is not new. Left out while that is not known. */
+  isInUse?: boolean;
+}>();
 /** What the person pasted holds no code for a new phone. */
 export const noNewPhoneCodeRead = event("noNewPhoneCodeRead")();
 /** The person agrees that this phone gets the albums of that computer, or taps Try again. */
@@ -58,6 +63,12 @@ export const closeNewPhone = event("closeNewPhone")();
 export const stopBringing = event("stopBringing")();
 /** The backend says how bringing the albums back goes. */
 export const bringingRead = event("bringingRead")<Bringing>();
+
+/** The backend did not take the code. The sheet can be closed or have stopped waiting by then, and says so all the same. */
+export const notBroughtAfterClose = event("notBroughtAfterClose")<{
+  code: ComputerCode;
+  why: NotBackWhy;
+}>();
 
 /** The backend took the code. */
 const bringingBegan = event("bringingBegan")<Bringing>();
@@ -92,6 +103,15 @@ function restingOn(bringing: BringingBack | undefined) {
   };
 }
 
+/** The error of a code the backend did not take. */
+interface Refusal {
+  code: string;
+}
+
+export function whyNotBrought(error: Refusal): NotBackWhy {
+  return error.code === NewPhoneError.NOT_NEW ? "notNew" : "failed";
+}
+
 interface BringOptions {
   port: NewPhonePort;
 }
@@ -101,8 +121,9 @@ function bring(code: ComputerCode, options: BringOptions) {
   return options.port.bring(code).then(
     ([error, summary]) => {
       if (error === null) return bringingBegan.create({ bringing: summary.bringing });
-      const why = error.code === NewPhoneError.NOT_NEW ? "notNew" : "failed";
-      return bringingRefused.create({ why });
+      // The backend can have taken it all the same, so nobody knows yet.
+      if (!isAnswer(error)) return waitedForComputer.create();
+      return bringingRefused.create({ why: whyNotBrought(error) });
     },
     () => bringingRefused.create({ why: "failed" }),
   );
@@ -121,6 +142,7 @@ export const newPhoneMachine = machine("newPhone", {
         closeNewPhone,
         stopBringing,
         bringingRead,
+        notBroughtAfterClose,
       ],
       internal: [bringingBegan, bringingRefused, waitedForComputer],
       outputs: [forgetBringing, showAlbums],
@@ -170,11 +192,13 @@ export const newPhoneMachine = machine("newPhone", {
           albumsNotBack,
         ]) {
           m.state(from)
-            /** A code came in: the sheet asks first, whoever the link is from. */
+            /** A code came in: the sheet asks first, whoever the link is from. A phone in use hears at once that it can't. */
             .on(newPhoneCodeRead, {
-              to: [confirmingNewPhone],
+              to: [confirmingNewPhone, albumsNotBack],
               handler: (e, { context }) => {
-                context.set({ ...context.get(), asked: e.payload.code });
+                const { code, isInUse } = e.payload;
+                context.set({ ...context.get(), asked: code });
+                if (isInUse) return { state: albumsNotBack.create({ why: "notNew" }) };
                 return { state: confirmingNewPhone };
               },
             });
@@ -223,7 +247,7 @@ export const newPhoneMachine = machine("newPhone", {
           /** The backend brings the code to the computer, and goes on until the code ran out. */
           .effect({
             name: "bringingCodeForNewPhone",
-            sends: [bringingBegan, bringingRefused],
+            sends: [bringingBegan, bringingRefused, waitedForComputer],
             fn: async ({ signal, emit, context }) => {
               const { bringing, asked } = context.get();
               // It looks for this one already: the sheet was opened again.
@@ -264,6 +288,19 @@ export const newPhoneMachine = machine("newPhone", {
                 event: () => waitedForComputer.create(),
               }),
           });
+
+        for (const from of [noNewPhoneSheet, ownComputerNotReached]) {
+          m.state(from)
+            /** The code this phone went on with was not taken. One that was stopped is no longer asked about. */
+            .on(notBroughtAfterClose, {
+              to: [albumsNotBack],
+              handler: (e, { context }) => {
+                const { code, why } = e.payload;
+                if (context.get().asked?.secret !== code.secret) return {};
+                return { state: albumsNotBack.create({ why }) };
+              },
+            });
+        }
 
         for (const from of looking) {
           m.state(from)

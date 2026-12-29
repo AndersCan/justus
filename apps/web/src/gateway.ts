@@ -326,11 +326,13 @@ export const gateway = {
     words: (identity: string) => invoke(friendEvents.words(identity)),
     ownWords: () => invoke(friendEvents.ownWords()),
     link: () => invoke(friendEvents.link()),
+    linkHolders: () => invoke(friendEvents.linkHolders()),
     renewLink: () => invoke(friendEvents.renewLink()),
     acceptLink: (link: FriendLink) => invoke(friendEvents.acceptLink(link)),
     acceptedLinks: () => invoke(friendEvents.acceptedLinks()),
     forgetAccept: (secret: string) => invoke(friendEvents.forgetAccept(secret)),
     newcomers: () => invoke(friendEvents.newcomers()),
+    met: () => invoke(friendEvents.met()),
     newcomerSeen: (identity: string) => invoke(friendEvents.newcomerSeen(identity)),
   },
   /** This person's own computers, and the code that adds one. */

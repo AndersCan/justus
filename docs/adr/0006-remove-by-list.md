@@ -29,6 +29,10 @@ All that cost fell on the people who stay.
    earlier Remove had other keys: somebody who was off then only knows one of those, so the
    Admin also signs their "out" for each former key. The signed part names the key, so such a
    note counts in no other album. Members who knew that key pass it on.
+   A leave is recorded the same way: before the person comes off the lists, the Admin writes
+   them on the removed list, and the counter of their "out" follows. A phone that knew them
+   only by an "in" note would otherwise go on giving them the album. An accept takes them off
+   it. Nobody is told that a leaver was removed.
 5. **One machine per person decides.** Each phone saves where every person of an album stands
    (`personInAlbum`), and only that state says whether they get its drives. An accept, a
    Remove, a note and a read of the lists are its events. An album saved by an earlier
@@ -86,3 +90,10 @@ All that cost fell on the people who stay.
 - A member's phone passes the news of a deleted album on. It keeps the signed notes for that when
   the album listed somebody it never met: the two then learn from each other's "in" note.
 - Part of peer protocol 7.
+- In an album from v0.6.0 or older a listed drive can have no known holder. While one is listed, the
+  Admin signs no "out" for somebody who only might have held the drive of a person who left: it could
+  put out somebody who stayed. Until then the other members can go on sending new photos to the
+  person who left; the Admin's phone stops at once.
+- In such an album a Remove does sign it, for everybody it could mean, as the removed person must
+  stop getting photos at once. So it can put out somebody who stayed. They hear that they were
+  removed, and come back through a new link. Both end when such albums are no longer opened.

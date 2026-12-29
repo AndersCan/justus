@@ -1,6 +1,7 @@
-import type { ComputerCode, ComputersSummary } from "@justus/core";
+import type { ComputersSummary, ShownComputerCode } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 import { gateway } from "../../gateway";
+import { watchCodeEnd } from "./code-end";
 
 /**
  * The person's own computer, in its window: it shows a code that works once, and then belongs to who
@@ -18,7 +19,7 @@ const noComputerCode = state("noComputerCode")();
 /** The backend makes a code. */
 const makingCode = state("makingCode")();
 /** The code shows as a QR code and as a link. It works once, for 15 minutes. */
-const showingCode = state("showingCode")<{ code: ComputerCode }>();
+const showingCode = state("showingCode")<{ code: ShownComputerCode }>();
 /** Nobody used the code in time. The computer is still nobody's. */
 const codeRanOut = state("codeRanOut")();
 /** No code could be made. */
@@ -44,13 +45,15 @@ export const hideCode = event("hideCode")();
 /** The backend says whose the computer is and which code works. */
 export const ownStandRead = event("ownStandRead")<{
   owner?: Owner;
-  code?: ComputerCode;
+  code?: ShownComputerCode;
 }>();
 
 /** The backend made a code, or said whose the computer is. */
-const codeMade = event("codeMade")<{ owner?: Owner; code?: ComputerCode }>();
+const codeMade = event("codeMade")<{ owner?: Owner; code?: ShownComputerCode }>();
 /** The backend made no code. */
 const codeFailed = event("codeFailed")();
+/** The time of the code is over. */
+const codeEnded = event("codeEnded")();
 
 /** Tells the app to end the code. */
 export const endCode = event("endCode")();
@@ -77,7 +80,7 @@ export const computerCodeMachine = machine("computerCode", {
     const { port = gateway.computers } = options;
     return Actor({
       inputs: [showCode, hideCode, ownStandRead],
-      internal: [codeMade, codeFailed],
+      internal: [codeMade, codeFailed, codeEnded],
       outputs: [endCode],
       states: [
         noComputerCode,
@@ -146,6 +149,19 @@ export const computerCodeMachine = machine("computerCode", {
         }
 
         m.state(showingCode)
+          /** The backend can be late to say so when the computer slept. */
+          .effect({
+            name: "watchingCodeEnd",
+            sends: [codeEnded],
+            fn: ({ signal, emit, state: current }) => {
+              watchCodeEnd(current.payload.code, {
+                signal,
+                isOver: () => emit(codeEnded.create()),
+              });
+            },
+          })
+          /** The code is refused from now on, so it goes. */
+          .on(codeEnded, { to: [codeRanOut], handler: () => ({ state: codeRanOut }) })
           /** A phone used the code, or nobody came within 15 minutes. */
           .on(ownStandRead, {
             to: [codeRanOut, ...owned],

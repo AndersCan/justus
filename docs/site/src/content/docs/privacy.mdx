@@ -32,6 +32,14 @@ description: "What Justus does with your data. Short version: nothing, because t
   in the link, which browsers never send, so it stays on your phone.
 </p>
 
+<h2>Friend links</h2>
+<p>
+  A friend link opens the same page, and what it holds stays after the # too. It names you, and
+  anyone who has it can become your friend until you make a new link. Their device and yours then
+  see each other's ID and IP address. People who open the same link while your device is off can see
+  each other's ID and IP address as well, and that they have the link. Send it to people you know.
+</p>
+
 <h2>What stays on your device</h2>
 <p>
   Your photos, videos, albums, the keys that protect them and the app's settings are stored on your
@@ -68,8 +76,11 @@ description: "What Justus does with your data. Short version: nothing, because t
   </li>
   <li>
     The photos' details (such as the name you give them, when they were taken and when they were
-    added) travel with them. In most albums Justus shares a smaller copy of each photo, without the
-    location and camera details stored in the file. Check your photos before you share them.
+    added) travel with them. So does a code computed from the original photo (its SHA-256), which
+    tells whether the same photo is already in the album. Someone who has the original can compute
+    the same code, and so see that it is the same photo. In most albums Justus shares a smaller copy
+    of each photo, without the location and camera details stored in the file. Check your photos
+    before you share them.
   </li>
   <li>
     An album can be made for originals; it says so under its name. In such an album everyone, also
@@ -133,8 +144,9 @@ description: "What Justus does with your data. Short version: nothing, because t
   Remove an album or a photo in the app, or uninstall the app, to delete what is stored on your
   device. A photo you delete is removed from the app on the other phones in the album the next time
   they open it. Copies someone saved outside Justus stay with them, and you can ask them to delete
-  those. A computer you added keeps the photos you delete for 30 days, for you only, and then
-  deletes them too. Because we hold no data, we have nothing to delete on our side.
+  those. A computer you added keeps the photos you delete for 30 days, longer when it is often off,
+  for you only, and then deletes them too. Because we hold no data, we have nothing to delete on our
+  side.
 </p>
 
 <h2>Children</h2>

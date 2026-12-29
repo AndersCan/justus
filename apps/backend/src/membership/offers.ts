@@ -1,10 +1,14 @@
 import type { OfferOthers, OfferSummary } from "@justus/core";
-import { MAX_OFFER_PEOPLE, peerName } from "./records.ts";
+import { decideServing, isOut } from "../albums/serve-rule.ts";
+import type { ServingAlbum } from "../albums/serving.ts";
+import { type FriendMessage, MAX_OFFER_PEOPLE, peerName } from "./records.ts";
 
 /** The Admin waits this long for a friend's phone to confirm an invite. */
 export const OFFER_REACH_MS = 30_000;
 /** The Admin resends the invite this often while waiting (the receiver is idempotent). */
 export const OFFER_RESEND_MS = 2_000;
+/** An invite that comes again within this time is the same one, sent again: a few resends can get lost. */
+export const SECOND_OFFER_MS = 5 * OFFER_RESEND_MS;
 
 /** A phone holds at most this many invites from one sender; the oldest are dropped. */
 export const MAX_OFFERS_PER_SENDER = 20;
@@ -58,12 +62,90 @@ export function offerOthers(
   return { count: others.length, people: people.slice(0, MAX_OFFER_PEOPLE) };
 }
 
-/** True when a phone may show an invite from `sender`: a friend, or someone it already shares an album with. */
-export function mayShowOfferFrom(
+interface AlbumHere {
+  notice?: { kind: string };
+  lifecycle?: string;
+}
+
+/** Whether this phone is deleting its copy of the album. */
+export function isBeingDeleted(album: AlbumHere): boolean {
+  const { lifecycle } = album;
+  return lifecycle === "leaving" || lifecycle === "deleting";
+}
+
+/** Whether only a copy is left on this phone: the person was removed from the album, or the copy is being deleted. */
+export function isCopyOnly(album: AlbumHere): boolean {
+  return album.notice?.kind === "removed" || isBeingDeleted(album);
+}
+
+interface KnownPeople {
+  isFriend: boolean;
+  albumAdmins: ReadonlySet<string>;
+  /** Everybody whose drive was read since the app started, also of an album this phone left. */
+  metSinceStart: ReadonlySet<string>;
+  /** The albums this phone is in. */
+  albums: readonly Pick<ServingAlbum, "serving" | "unknownHolders">[];
+}
+
+/**
+ * A phone shows an invite from a friend, or from someone it shares an album with. While it does not know yet who
+ * is in its albums it says nothing: a refusal is final.
+ */
+export function answerToOffer(
   sender: string,
-  known: { isFriend: boolean; coMembers: Set<string>; albumAdmins: Set<string> },
-): boolean {
-  return known.isFriend || known.coMembers.has(sender) || known.albumAdmins.has(sender);
+  known: KnownPeople,
+): "show" | "refuse" | "sayNothing" {
+  const { isFriend, albumAdmins, metSinceStart, albums } = known;
+  if (isFriend || albumAdmins.has(sender)) return "show";
+  const places = albums.map(({ serving, unknownHolders }) => {
+    const { isServed, reason } = decideServing(sender, serving);
+    return { isServed, isOut: isOut(reason), isUnread: !serving.areListsRead, unknownHolders };
+  });
+  if (places.some(({ isServed }) => isServed)) return "show";
+  const isKnown = !places.some((place) => place.isOut || place.isUnread);
+  if (isKnown && metSinceStart.has(sender)) return "show";
+  const mayBeIn = places.some((place) => {
+    return !place.isOut && (place.isUnread || place.unknownHolders.size > 0);
+  });
+  return mayBeIn ? "sayNothing" : "refuse";
+}
+
+/** An invite this phone said nothing to yet, and who proved to have sent it. */
+export type UnsureOffer = {
+  connId: number;
+  sender: string;
+  offer: Extract<FriendMessage, { kind: "offer" }>;
+};
+/** Only while this phone reads who is in its albums; one that is pushed out is sent again. */
+export const MAX_UNSURE_OFFERS = 50;
+/** One sender cannot push out the invites of the others. */
+export const MAX_UNSURE_PER_SENDER = 10;
+
+/** `offers` with `incoming` last, in place of the same invite; past a cap the oldest go, and nobody is told. */
+export function holdUnsure(
+  offers: readonly UnsureOffer[],
+  incoming: UnsureOffer,
+): readonly UnsureOffer[] {
+  const { sender, offer } = incoming;
+  const held = [...withoutUnsure(offers, { sender, code: offer.code }), incoming];
+  const fromSender = held.filter((each) => each.sender === sender);
+  const kept = new Set(fromSender.slice(-MAX_UNSURE_PER_SENDER));
+  const fair = held.filter((each) => each.sender !== sender || kept.has(each));
+  return fair.slice(-MAX_UNSURE_OFFERS);
+}
+
+export interface UnsureOfferId {
+  sender: string;
+  code: string;
+}
+
+/** `offers` without the invite its sender took back. */
+export function withoutUnsure(
+  offers: readonly UnsureOffer[],
+  options: UnsureOfferId,
+): readonly UnsureOffer[] {
+  const { sender, code } = options;
+  return offers.filter((each) => each.sender !== sender || each.offer.code !== code);
 }
 
 /** A friend invite nobody answered waits this long on the Admin's phone. */

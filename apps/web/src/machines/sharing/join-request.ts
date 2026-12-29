@@ -25,6 +25,7 @@ import {
   type JoinScreen,
   dismissDecline,
   dismissExpired,
+  type HeldLink,
   notNow,
   openLink,
   reopenRequest,
@@ -76,6 +77,8 @@ export type JoinView = {
 /** What the join screens draw, as a pure function of the actor snapshot. */
 export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
   const name = snapshot.path[0] as JoinView["state"];
+  const isHeldProblem =
+    name === "holdingInviteUntilWelcomeEnds" && "problem" in (snapshot.payload as HeldLink);
   return {
     state: name,
     invite:
@@ -84,7 +87,8 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "showingLinkProblem" ||
       name === "showingHowToCopy" ||
       name === "joinedAlbum" ||
-      name === "alreadyInAlbum"
+      name === "alreadyInAlbum" ||
+      isHeldProblem
         ? null
         : (snapshot.payload as JoinScreen),
     error: (snapshot.context as { error: string }).error,
@@ -99,14 +103,34 @@ export function joinedNow(snapshot: Snapshot<unknown>): { folderId: string } | u
     : undefined;
 }
 
+/** The backend refuses an ask for an album this phone has. */
+const ALREADY_IN_ALBUM = "justus.photos/already-enrolled";
+
+function isListingAlbums(): boolean {
+  const [name] = foldersActor.snapshot().path;
+  return name === "albumsNotLoaded" || name === "loadingAlbums";
+}
+
+/** Runs `next` once the album list was read, or could not be. */
+function onceAlbumsListed(next: () => void): void {
+  if (!isListingAlbums()) {
+    next();
+    return;
+  }
+  const stop = foldersActor.on("change", {
+    fn: () => {
+      if (isListingAlbums()) return;
+      stop();
+      next();
+    },
+  });
+}
+
 export const joinActor = joinRequestMachine.create({
-  known: (invite) =>
-    classifyInvite(
-      invite.code,
-      foldersActor.snapshot().context.folders,
-      foldersActor.snapshot().context.asks,
-      invite.expiresAt,
-    ),
+  known: (invite) => {
+    const { folders: albums, archived, asks } = foldersActor.snapshot().context;
+    return classifyInvite(invite.code, [...albums, ...archived], asks, invite.expiresAt);
+  },
   asked: (code) => foldersActor.snapshot().context.asks.find((a) => a.code === code),
   port: {
     ask: async (invite) => {
@@ -119,7 +143,11 @@ export const joinActor = joinRequestMachine.create({
         },
         ...(invite.keepAll === undefined ? {} : { keepAll: invite.keepAll }),
       });
-      if (!outcome[0]) folders.refresh();
+      const [refused] = outcome;
+      const isIn = refused?.code === ALREADY_IN_ALBUM;
+      if (!refused || isIn) folders.refresh();
+      // The screen that comes next is picked from the list, which did not have the album yet.
+      if (isIn) await new Promise<void>(onceAlbumsListed);
       return outcome;
     },
     checkLink: (invite) => gateway.linkTurnedOff(invite.code, invite.owner),
@@ -227,6 +255,15 @@ export const join = {
   pasteFoundNothing: () => joinActor.send(pasteFoundNothing.create()),
   /** Pasted text, a scanned code or a link the host opened. */
   openLink: (text: string) => joinActor.send(openLink.create({ text })),
+  /** A link from outside the app. It can come before the first album list, which says whether this phone is in the album. */
+  openLinkOnceListed: (text: string) => {
+    const isWelcome = ["showingWelcome", "holdingInviteUntilWelcomeEnds"].includes(
+      joinViewOf(joinActor.snapshot()).state,
+    );
+    // The welcome holds the link itself, and names who invited.
+    if (isWelcome) join.openLink(text);
+    else onceAlbumsListed(() => join.openLink(text));
+  },
   /** A tapped request row in the albums list. */
   reopenRequest: (row: AskSummary) => joinActor.send(reopenRequest.create({ ask: row })),
   /** "Join" under the paste box. */

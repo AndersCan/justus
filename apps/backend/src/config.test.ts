@@ -69,6 +69,20 @@ describe("network=unmetered start argument", () => {
   });
 });
 
+describe("bootstrap start argument", () => {
+  afterEach(() => {
+    delete (globalThis as { Bare?: unknown }).Bare;
+  });
+
+  it("is read from a dev start and a desktop host start, not on a phone", () => {
+    const only = "bootstrap=127.0.0.1:1";
+    expect(startWith(["mode=dev", only]).bootstrap).toEqual(["127.0.0.1:1"]);
+    expect(startWith(["handoff=3", "auth=on", only]).bootstrap).toEqual(["127.0.0.1:1"]);
+    expect(startWith(["handoff=3", "auth=on"]).bootstrap).toBeUndefined();
+    expect(startWith(["/assets", "/storage", only]).bootstrap).toBeUndefined();
+  });
+});
+
 describe("device=phone start argument", () => {
   afterEach(() => {
     delete (globalThis as { Bare?: unknown }).Bare;

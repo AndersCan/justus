@@ -294,7 +294,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
   await expect(
     dialog.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: copyText("confirm.keep") }).click();
+  await dialog.getByRole("button", { name: copyText("invite.cancel") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toHaveCount(0);

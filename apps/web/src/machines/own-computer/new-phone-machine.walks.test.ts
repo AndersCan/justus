@@ -1,4 +1,4 @@
-import { CoreError } from "@ekrooh/bare/core";
+import { CoreError, ErrorCode } from "@ekrooh/bare/core";
 import { type BringingState, type ComputerCode, NewPhoneError } from "@justus/core";
 import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
@@ -12,6 +12,7 @@ import {
   type NewPhonePort,
   noNewPhoneCodeRead,
   openNewPhone,
+  notBroughtAfterClose,
   REACH_OWN_COMPUTER_MS,
   stopBringing,
 } from "./new-phone-machine";
@@ -142,6 +143,15 @@ test("The phone Anders scans the code with isn't new", async () => {
   expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
 });
 
+test("A phone with albums opens the link for a new phone, and hears at once that it can't", () => {
+  const actor = make.create({ clock: VirtualClock(), port });
+  const end = watchWalk(actor);
+  actor.send(newPhoneCodeRead.create({ code, isInUse: true }));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "notNew" }, told: [] });
+  actor.send(closeNewPhone.create());
+  expect(end()).toEqual({ state: "noNewPhoneSheet", payload: undefined, told: ["forgetBringing"] });
+});
+
 test("The new phone can't save what Anders asks, and he tries again", async () => {
   let tries = 0;
   const { actor, end } = await agreed({
@@ -159,6 +169,13 @@ test("The new phone can't save what Anders asks, and he tries again", async () =
   expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
 });
 
+test("The new phone is too slow to say that it looks for Home Mac, and Anders's albums come all the same", async () => {
+  const { actor, end } = await agreed({ port: portThatRefuses(ErrorCode.TIMEOUT) });
+  expect(end()).toEqual({ state: "ownComputerNotReached", payload: undefined, told: [] });
+  actor.send(bringingRead.create(stands(code, "came")));
+  expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
 test("Home Mac answers the new phone while another code is asked about, and the answer shows after it", () => {
   const actor = make.create({ clock: VirtualClock(), port });
   const end = watchWalk(actor);
@@ -167,4 +184,12 @@ test("Home Mac answers the new phone while another code is asked about, and the 
   expect(end()).toEqual({ state: "confirmingNewPhone", payload: undefined, told: [] });
   actor.send(closeNewPhone.create());
   expect(end()).toEqual({ state: "albumsAreBack", payload: undefined, told: [] });
+});
+
+test("The code for the new phone isn't taken after the 30 seconds, and the sheet that is still open says so", async () => {
+  const { actor, clock, end } = await agreed();
+  clock.advance(REACH_OWN_COMPUTER_MS);
+  expect(actor.state.name).toBe("ownComputerNotReached");
+  actor.send(notBroughtAfterClose.create({ code, why: "failed" }));
+  expect(end()).toEqual({ state: "albumsNotBack", payload: { why: "failed" }, told: [] });
 });

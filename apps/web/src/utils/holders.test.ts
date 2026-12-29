@@ -5,13 +5,11 @@ import {
   deleteDetail,
   deletedMessage,
   videoHoldersLine,
-  hasFullPhoto,
   holdersLine as holdersLineAt,
   holdersSheetRows,
   leaverHolders,
   lacksFullPhoto,
   memberKeeps,
-  previewOnly,
   videoDeleteDetail,
 } from "./holders";
 
@@ -325,17 +323,14 @@ describe("holdersSheetRows", () => {
   });
 });
 
-describe("hasFullPhoto and lacksFullPhoto", () => {
+describe("lacksFullPhoto", () => {
   it("say nothing for no names", () => {
-    expect(hasFullPhoto([])).toBe("");
     expect(lacksFullPhoto([])).toBe("");
   });
   it("agree with one name", () => {
-    expect(hasFullPhoto(["Ben"])).toBe("Ben has the full photo.");
     expect(lacksFullPhoto(["Cy"])).toBe("Cy doesn't have the full photo.");
   });
   it("agree with two names", () => {
-    expect(hasFullPhoto(["Ben", "Cy"])).toBe("Ben and Cy have the full photo.");
     expect(lacksFullPhoto(["Cy", "Dan"])).toBe("Cy and Dan don't have the full photo.");
   });
 });
@@ -379,24 +374,14 @@ describe("deletedMessage", () => {
   const rows: [string, Partial<PhotoHolders>, string][] = [
     ["alone", {}, "Deleted “Sunset”."],
     [
-      "one keeps, one never got it",
-      { others: [m("Ben")], waiting: [w("Cy")] },
-      "Deleted “Sunset”. Ben has the full photo. Cy doesn't have the full photo.",
-    ],
-    [
-      "two keep",
-      { others: [m("Ana"), m("Ben")] },
-      "Deleted “Sunset”. Ana and Ben have the full photo.",
-    ],
-    [
-      "waiting away",
-      { waiting: [w("Cy"), w("Dan")] },
-      "Deleted “Sunset”. Cy and Dan don't have the full photo.",
+      "connected phones, whatever they have of it",
+      { others: [m("Ben")], previews: [m("Ana")], waiting: [w("Cy")] },
+      "Deleted “Sunset”.",
     ],
     [
       "holder away",
       { others: [m("Ben"), off("Dan")] },
-      "Deleted “Sunset”. Ben and Dan have the full photo. Dan will see it's gone when connected.",
+      "Deleted “Sunset”. Dan will see it's gone when connected.",
     ],
     [
       "only unsure, former, left",
@@ -414,30 +399,22 @@ describe("deletedMessage", () => {
     expect(
       deletedMessage(
         "Sunset",
-        h({ previews: [{ key: "k1", name: "Ben", identity: "id-b", connected: true }] }),
+        h({ previews: [{ ...off("Ben"), identity: "id-b" }] }),
         { "id-b": "Benny" },
         now,
       ),
-    ).toBe("Deleted “Sunset”. The photo no longer shows for Benny.");
+    ).toBe("Deleted “Sunset”. Benny will see it's gone when connected.");
   });
   it("uses the friend name, else the phone's own name", () => {
-    const others = [
-      { key: "k1", name: "Ben", identity: "id-b", connected: true },
-      { key: "k2", name: "Zed", connected: true },
-    ];
+    const others = [{ ...off("Ben"), identity: "id-b" }, off("Zed")];
     expect(deletedMessage("Sunset", h({ others }), { "id-b": "Benny" }, now)).toBe(
-      "Deleted “Sunset”. Benny and Zed have the full photo.",
+      "Deleted “Sunset”. Benny and Zed will see it's gone when connected.",
     );
   });
 });
 
 describe("previews", () => {
   const gone = "It will be deleted for everyone.";
-  it("previewOnly names who only has a preview", () => {
-    expect(previewOnly([])).toBe("");
-    expect(previewOnly(["Ben"])).toBe("The photo no longer shows for Ben.");
-    expect(previewOnly(["Ben", "Cy"])).toBe("The photo no longer shows for Ben and Cy.");
-  });
   it("the dialog says the same for who only has a preview", () => {
     expect(deleteDetail(h({ previews: [m("Ben")] }))).toBe(
       `${gone} Copies saved outside Justus stay.`,
@@ -446,13 +423,10 @@ describe("previews", () => {
       `${gone} Dan doesn't have the full photo. Copies saved outside Justus stay.`,
     );
   });
-  it("the toast says who only has a preview, and who finds out when connected", () => {
+  it("the toast says who with only a preview finds out when connected", () => {
     const cara = { key: "Cara", name: "Cara", connected: false, lastSeenAt: 1 };
-    expect(deletedMessage("pixel-2.png", h({ previews: [m("Ben")] }), {}, 1_000_000)).toBe(
-      "Deleted “pixel-2.png”. The photo no longer shows for Ben.",
-    );
     expect(deletedMessage("b", h({ previews: [cara] }), {}, 1_000_000)).toBe(
-      "Deleted “b”. The photo no longer shows for Cara. Cara will see it's gone when connected.",
+      "Deleted “b”. Cara will see it's gone when connected.",
     );
   });
   it("sheet rows carry previews", () => {
@@ -648,7 +622,7 @@ describe("a video", () => {
 
   it("does not say who had it once it is deleted", () => {
     const holders = h({ others: [w("Ben", false)], previews: [m("Ana")], waiting: [w("Cy")] });
-    expect(deletedMessage("Sunset", holders, {}, now, "video")).toBe(
+    expect(deletedMessage("Sunset", holders, {}, now)).toBe(
       "Deleted “Sunset”. Ben will see it's gone when connected.",
     );
   });
