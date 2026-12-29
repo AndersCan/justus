@@ -27,7 +27,7 @@ test("Removing Nils fails, Anna sees why, and it is gone when she leaves the pag
     type: "CHANGE_PEOPLE",
     payload: { kind: "remove", folderId: "trip", memberKey: "nils" },
   });
-  actor.inject({ type: "CHANGE_FAILED", payload: { message: "disk full" } });
+  actor.inject({ type: "PEOPLE_CHANGE_FAILED", payload: { message: "disk full" } });
   await actor.settled();
   expect(actor.state.name).toBe("changeNotSaved");
   actor.send({ type: "FORGET_FAILURE", payload: { folderId: "trip" } });

@@ -35,7 +35,7 @@ const changePeople = event("CHANGE_PEOPLE")<PeopleChange>();
 /** The change is saved. `isGone`: the invite or the ask was already gone, so there is nothing to tell. */
 const changeSaved = event("CHANGE_SAVED")<{ isGone: boolean }>();
 /** The change could not be saved. */
-const changeFailed = event("CHANGE_FAILED")<{ message: string }>();
+const peopleChangeFailed = event("PEOPLE_CHANGE_FAILED")<{ message: string }>();
 /** The Admin left the album's People page, or was told about the failure on another page. */
 const forgetFailure = event("FORGET_FAILURE")<{ folderId: string }>();
 
@@ -93,7 +93,7 @@ function endOfFailed(change: PeopleChange, why: Why) {
   const isEnrolled = code === "justus.photos/already-enrolled" || /already enrolled/i.test(message);
   if (change.kind === "letAdd" && isEnrolled) return changeSaved.create({ isGone: false });
   if (code === GONE_CODES[change.kind]) return changeSaved.create({ isGone: true });
-  return changeFailed.create({ message: message || "unknown error" });
+  return peopleChangeFailed.create({ message: message || "unknown error" });
 }
 
 /** A change to the album's members or invites is being saved. */
@@ -152,7 +152,7 @@ export const peopleMachine = machine("people", {
         linkNotCopied,
         linkCopied,
       ],
-      internal: [changeSaved, changeFailed],
+      internal: [changeSaved, peopleChangeFailed],
       outputs: [peopleChanged, peopleNotChanged],
       states: [resting, savingChange, changeNotSaved],
       initial: resting,
@@ -208,7 +208,7 @@ export const peopleMachine = machine("people", {
           /** The change is saved on the Admin's drive. */
           .effect({
             name: "savingChange",
-            sends: [changeSaved, changeFailed],
+            sends: [changeSaved, peopleChangeFailed],
             fn: (input) => {
               const change = input.state.payload;
               return askBackend(input, {
@@ -227,7 +227,7 @@ export const peopleMachine = machine("people", {
             },
           })
           /** Saving failed: the reason is kept for the album's People page, and the view is told. */
-          .on(changeFailed, {
+          .on(peopleChangeFailed, {
             to: [changeNotSaved],
             handler: (e, opts) => {
               const change = opts.state.payload;
