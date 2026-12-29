@@ -10376,8 +10376,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     try {
       await serveAskTopic(code);
       const end = validLinkEnd(link.linkEnd);
-      const linkProtocol = validLinkProtocol(link.linkProtocol);
       const before = state.asks.find((a) => a.code === code);
+      // Asking again through a link that names no version keeps the saved one, as the album name does.
+      const linkProtocol = validLinkProtocol(link.linkProtocol) ?? before?.linkProtocol;
       // A new link's name wins; asking again through the same link keeps the saved one.
       const linkAlbum = peerName(link.linkAlbum, "") || before?.linkAlbum || "";
       // The Admin's phone already named this album: the link's name must not stand in for it again.
