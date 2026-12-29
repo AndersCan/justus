@@ -276,6 +276,7 @@ describe("people of an album from v0.6.0 whose drive nothing on the Admin's phon
     const asAdmin = known({
       adminDrive: SHARE,
       selfDrive: SHARE,
+      ownKeyring: KEYRING,
       identityOf: () => undefined,
       lists: lists({ members: options.members }),
     });
@@ -308,10 +309,14 @@ describe("people of an album from v0.6.0 whose drive nothing on the Admin's phon
     expect([BEN, CYRUS].map(isServed)).toEqual([false, false]);
     for (const identity of [BEN, CYRUS]) {
       expect(album.mayBringName?.(identity, { drive: CYS_DRIVE })).toBe(true);
+      // Their phone cannot open its own drive without the key sealed to it.
+      expect(album.mayBringName?.(identity, { drive: KEYRING })).toBe(true);
       expect(album.mayBringName?.(identity, { drive: SHARE })).toBe(false);
       expect(album.mayBringName?.(identity, { drive: BENS_DRIVE })).toBe(false);
     }
-    expect(album.mayBringName?.(DORA, { drive: CYS_DRIVE })).toBe(false);
+    for (const drive of [CYS_DRIVE, KEYRING]) {
+      expect(album.mayBringName?.(DORA, { drive })).toBe(false);
+    }
   });
 
   it("serves whose drive is known by then, also before the lists name it, and goes on holding the other", () => {

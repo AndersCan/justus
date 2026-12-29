@@ -27,13 +27,36 @@ import {
 
 const DAY_MS = 86_400_000;
 
-it("somebody v0.6.0 let in while their phone was off gets in after one more yes to the same ask", async () => {
-  const { ada, eve, id, doraKey, doraId, eveKey } = await eveAccepted();
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+it("somebody v0.6.0 let in while their phone was off gets in when it comes on, without another yes", async () => {
+  const { ada, eve, doraKey, doraId, eveKey, eveId } = await eveAccepted();
   changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
   const adaAgain = await turnOn(ada, { devices: true });
+  await wait(2_000);
+  // Nothing of Eve's drive came yet, so it still can tell whose it is.
+  expect(savedAlbum(adaAgain.deps).areHoldersKnown).toBeUndefined();
+
+  const eveAgain = await turnOn(eve, { devices: true });
+  await expectInAlbum(eveAgain);
   await expect
     .poll(() => savedAlbum(adaAgain.deps).areHoldersKnown, { timeout: 15_000 })
     .toBe(true);
+  expect(savedAlbum(adaAgain.deps).holders).toEqual({ [doraKey]: doraId, [eveKey]: eveId });
+  await Promise.all([adaAgain.store.close(), eveAgain.store.close()]);
+}, 40_000);
+
+it("somebody v0.6.0 let in whose drive names nobody gets in after one more yes to the same ask", async () => {
+  const { ada, eve, id, doraKey, doraId, eveKey } = await eveAccepted();
+  changeSaved(ada.deps, (album) => ({ ...fromOldVersion(album), holders: { [doraKey]: doraId } }));
+  const unnamed = new Set([eveKey]);
+  const adaAgain = await turnOn(ada, { devices: true, unnamed });
+  await expect
+    .poll(() => savedAlbum(adaAgain.deps).areHoldersKnown, { timeout: 15_000 })
+    .toBe(true);
+  unnamed.clear();
   const eveAgain = await turnOn(eve, { devices: true });
 
   expect(await acceptAsk(adaAgain, { albumId: id })).toBe(eveKey);
@@ -43,13 +66,15 @@ it("somebody v0.6.0 let in while their phone was off gets in after one more yes 
 }, 40_000);
 
 it("somebody whose accept ended, as nobody knew whose drive it was for, asks again and gets in", async () => {
-  const { ada, eve, id, doraKey } = await eveAccepted();
+  const { ada, eve, id, doraKey, eveKey } = await eveAccepted();
   changeSaved(ada.deps, fromOldVersion);
-  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]) };
+  const unnamed = new Set([doraKey, eveKey]);
+  const reach = { devices: false, unread: new Set([DRIVE_PATH_REQUESTS]), unnamed };
   const adaAgain = await turnOn(ada, reach);
-  expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
-  expect(savedAlbum(adaAgain.deps).answers).toEqual({});
+  await adaAgain.store.removeMember(id, doraKey);
+  await expect.poll(() => savedAlbum(adaAgain.deps).answers, { timeout: 8_000 }).toEqual({});
   reach.unread.clear();
+  unnamed.clear();
 
   const eveAgain = await turnOn(eve, { devices: true });
   await askThroughNewLink(eveAgain, { admin: adaAgain, albumId: id });
@@ -61,6 +86,22 @@ it("somebody whose accept ended, as nobody knew whose drive it was for, asks aga
   expect((await adaAgain.store.status()).members).toHaveLength(2);
   await Promise.all([adaAgain.store.close(), eveLast.store.close()]);
 }, 40_000);
+
+it("somebody accepted while their phone was off gets in, though somebody else nobody can name was removed", async () => {
+  const { ada, dora, eve, id, doraKey, eveId } = await eveAccepted();
+  changeSaved(ada.deps, fromOldVersion);
+  const unnamed = new Set([doraKey]);
+  const adaAgain = await turnOn(ada, { devices: true, unnamed });
+  await adaAgain.store.removeMember(id, doraKey);
+  const doraAgain = await turnOn(dora, { devices: true });
+  const eveAgain = await turnOn(eve, { devices: true });
+  await expectInAlbum(eveAgain);
+  await expectRemoved(doraAgain);
+  await expect
+    .poll(() => Object.values(savedAlbum(adaAgain.deps).holders ?? {}), { timeout: 15_000 })
+    .toEqual([eveId]);
+  await Promise.all([adaAgain, doraAgain, eveAgain].map(({ store }) => store.close()));
+}, 60_000);
 
 it("a link made after the Admin's clock was put right brings somebody back who was removed while it ran ahead", async () => {
   const { ada, dora, id, doraKey } = await doraInAdasAlbum();

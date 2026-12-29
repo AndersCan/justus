@@ -64,7 +64,8 @@ All that cost fell on the people who stay.
     can take off a drive that nothing names, and then nothing says who went. As long as there is a listed drive
     without a known holder for each person in the album without a known drive, everybody is in. Once there are
     more such people than such drives, one of them is out, and none of them gets anything from the Admin's phone
-    but the drives without a holder. By those a phone that did not go names itself, which ends it for that person.
+    but the drives without a holder, and the album key sealed to them. With those a phone that did not go names
+    itself, which ends it for that person.
 
 ## Consequences
 

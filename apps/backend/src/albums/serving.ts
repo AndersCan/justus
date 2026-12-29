@@ -27,7 +27,7 @@ export type ServingAlbum = {
   serving: AlbumServing;
   /**
    * Whether they get this drive though they may be out of the album: it can be theirs, and then its first bytes from
-   * their phone tell so. This phone has nothing of it that it did not have before they could be out.
+   * their phone tell so, or their phone needs it to open theirs. Neither gives them a photo added since.
    */
   mayBringName?(identity: string, options: HolderOptions): boolean;
 };

@@ -471,7 +471,9 @@ export function servingAlbumOf(record: ServingRecord, options: ServingAlbumOptio
     },
     mayBringName(identity, { drive }) {
       const maybeOut = maybeOutOf(record, options);
-      return maybeOut !== undefined && maybeOut.has(identity) && maybeOut.unnamed.has(drive);
+      // Each entry on the keyring is sealed to one person, who cannot open the drive of their own without it.
+      const isForNaming = maybeOut?.unnamed.has(drive) || drive === options.ownKeyring;
+      return maybeOut !== undefined && maybeOut.has(identity) && isForNaming;
     },
     get serving() {
       serving ??= {

@@ -54,7 +54,9 @@ it("a drive that nothing says the holder of ends each accept without a drive of 
   expect((await adaAgain.store.removeMember(id, doraKey))[0]).toBeNull();
 
   // Eve has a place of her own.
-  expect(savedAlbum(adaAgain.deps).answers).toEqual({ [eveId]: "accepted" });
+  await expect
+    .poll(() => savedAlbum(adaAgain.deps).answers, { timeout: 8_000 })
+    .toEqual({ [eveId]: "accepted" });
   await adaAgain.store.close();
 }, 40_000);
 

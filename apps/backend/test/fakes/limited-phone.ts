@@ -153,6 +153,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
         await reach.updateAfter;
         return updateFrom(...asked);
       };
+      const version = drive.version.bind(drive);
+      // Something of the drive came, only not that file.
+      drive.version = () => Math.max(version(), reach.unnamed?.has(drive.key) ? 2 : 0);
       const wholeHere = drive.wholeHere.bind(drive);
       drive.wholeHere = async (...asked: Parameters<Drive["wholeHere"]>) =>
         isHidden(asked[0]) ? "notHere" : wholeHere(...asked);
