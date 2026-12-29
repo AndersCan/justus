@@ -231,8 +231,7 @@ describe("Delete", () => {
     vi.mocked(confirmAction).mockResolvedValue(true);
     hasComputers.mockRestore();
     const details = vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => String(detail));
-    const kept =
-      "If your computer has it, it keeps a copy for 30 days. Copies saved outside Justus stay.";
+    const kept = "Your computer may keep a copy for 30 days. Copies saved outside Justus stay.";
     expect(details.map((detail) => detail.endsWith(kept))).toEqual([true, true, false, false]);
   });
 

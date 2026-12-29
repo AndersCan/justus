@@ -8,7 +8,7 @@ import { friendsActor } from "../machines/friends-machine";
 import { people } from "../machines/people-machine";
 import { requestsActor } from "../machines/requests-machine";
 import { requestRowOf } from "../utils/people";
-import { askRow, joinBox, offerKey, offerRow } from "./albums";
+import { askRow, deadLinkSection, joinBox, offerKey, offerRow } from "./albums";
 import { avatarBadge } from "./avatar";
 import { errorBanner } from "./error-banner";
 import { requestLineText } from "./gallery";
@@ -109,17 +109,6 @@ function askedSection(asks: readonly AskSummary[], options: AskedSectionOptions)
   </section>`;
 }
 
-/** Requests that ended without an answer, as their link stopped working: nobody has to wait for them. */
-function deadSection(asks: readonly AskSummary[]) {
-  if (asks.length === 0) return nothing;
-  return html`<section data-motion-key="section:dead" aria-labelledby="couldn-t-join">
-    <h2 class="ui-label mb-2" id="couldn-t-join">${t("albums.couldn_t_join")}</h2>
-    <ul class="space-y-3">
-      ${repeat(asks, (ask) => ask.code, askRow)}
-    </ul>
-  </section>`;
-}
-
 function inviteRow(album: FolderSummary) {
   return html`<li>
     <a
@@ -181,7 +170,7 @@ function sharingSections(options: WaitingSection) {
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
     ${albumsError(view)} ${waitingSection(options)} ${askedSection(open, view)}
-    ${deadSection(dead)}
+    ${deadLinkSection(dead)}
     ${inviteSection(view.folders)}
     <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;

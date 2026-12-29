@@ -163,7 +163,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await askToJoin(b, { link: linkB });
   await b
     .getByRole("dialog")
-    .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
+    .getByRole("button", { name: copyText("invite.ok"), exact: true })
     .click();
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Decline line" })),

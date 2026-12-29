@@ -159,7 +159,8 @@ test("the result says what stayed and why", () => {
 
 const MAC = { identity: "mac", name: "Home Mac", isOnline: false };
 const SAVED_ALL = { ...MAC, saves: { photosLeft: 0, albumsLeft: 0 } };
-const LOSS = "these may be gone from the album";
+const LOSS = "If you lose this phone, these may be gone.";
+const LOSS_WITH_COMPUTER = "Keep this phone until your computer has them.";
 
 function computersAre(summary: Partial<ComputersSummary>): void {
   const all = { isComputer: false, computers: [], ...summary };
@@ -169,33 +170,34 @@ function computersAre(summary: Partial<ComputersSummary>): void {
 afterEach(() => computersAre({}));
 
 test.each([
-  { who: "no computer", summary: {}, on: "this phone", isWarned: true },
+  { who: "no computer", summary: {}, on: "this phone", warning: [LOSS] },
   {
     who: "a computer that did not save all yet",
     summary: { computers: [MAC] },
     on: "your phone or computer",
-    isWarned: true,
+    warning: [LOSS_WITH_COMPUTER],
   },
   {
     // It can have been off since, or have cleared them off.
     who: "a computer that said it saved all",
     summary: { computers: [SAVED_ALL] },
     on: "your phone or computer",
-    isWarned: true,
+    warning: [LOSS_WITH_COMPUTER],
   },
   {
     who: "the computer itself",
     summary: { isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } },
     on: "your phone or computer",
-    isWarned: false,
+    warning: [],
   },
-])("originals nobody else has, with $who", async ({ summary, on, isWarned }) => {
+])("originals nobody else has, with $who", async ({ summary, on, warning }) => {
   const host = await shown(report);
   computersAre(summary);
   await ownComputersActor.settled();
   const row = host.querySelector("[data-mark=onlyHere]")?.textContent ?? "";
   expect(row).toContain(`May be only on ${on}`);
-  expect(row.includes(LOSS)).toBe(isWarned);
+  const said = [LOSS, LOSS_WITH_COMPUTER].filter((each) => row.includes(each));
+  expect(said).toEqual(warning);
   expect(host.querySelector("[data-album=trip]")?.textContent).toContain(`1 may be only on ${on}`);
   // What can be cleared is the same for all.
   expect(host.querySelectorAll("button")).toHaveLength(1);
