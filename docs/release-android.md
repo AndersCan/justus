@@ -51,7 +51,7 @@ Inputs:
 - `production` is off by default: the run stops after Play internal and TestFlight, and nothing reaches public users.
 - `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
 
-With `production` on, Android goes live in the run. iOS waits after approval until a person presses
+With `production` on, Android goes live in the run. iOS waits after approval until `go-live` on the tag, or a person presses
 **Release this version** in App Store Connect, so the stores can run different versions for a while. Phones on different protocols
 do not sync in between.
 
@@ -62,8 +62,8 @@ To send both at once, hold Android:
 
 1. Actions > `release` > Run workflow, with `production` and `hold_android` ticked.
 2. Apple approves the submission.
-3. Release iOS in App Store Connect.
-4. Run `promote-android` on tag `v<version>`, with the version code from the run's summary and rollout `1`.
+3. Run `go-live` on tag `v<version>`. It releases iOS, then promotes Android to 100%. Without it: release iOS in
+   App Store Connect, then run `promote-android` on tag `v<version>`, with the version code from the run's summary and rollout `1`.
 
 Each store and each phone still updates at its own pace: Play and App Store review finish at different times, and
 phones update when their owners install the new version.

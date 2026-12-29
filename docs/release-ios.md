@@ -200,7 +200,9 @@ The review notes (`apps/ios/fastlane/metadata/review_information/notes.txt`) cov
    in What's New, choose the build, and submit for review.
    Run it again for a build that is already in review to set it to manual release,
    if it was submitted to go live by itself.
-4. Once Apple has approved it, it waits. To go live: App Store Connect → the app → the version →
+4. Once Apple has approved it, it waits. To go live, run `go-live` (Actions > `go-live` > Run workflow, with the
+   tag `v<version>` as the ref). It releases iOS, then promotes Android to 100% when iOS is accepted. A `dry_run` run
+   checks everything and changes nothing. Or by hand: App Store Connect → the app → the version →
    **Release this version**.
 
 ## Local builds

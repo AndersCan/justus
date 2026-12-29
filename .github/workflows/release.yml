@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       production:
-        description: "Google Play goes public in this run, and iOS is submitted to App Review (a person releases it after approval). Off: stop after Play internal and TestFlight."
+        description: "Google Play goes public in this run, and iOS is submitted to App Review (go-live or a person releases it after approval). Off: stop after Play internal and TestFlight."
         type: boolean
         default: false
       hold_android:
@@ -204,7 +204,7 @@ jobs:
     secrets: inherit
 
   ios-production:
-    # Only when both uploads succeeded. Submits to App Review; a person releases the build once Apple approves it.
+    # Only when both uploads succeeded. Submits to App Review; go-live on the tag (or a person in App Store Connect) releases it once Apple approves it.
     needs: [preflight, testflight-status, android, ios]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.android.result == 'success' && needs.testflight-status.result == 'success' && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.testflight-status.outputs.passed == 'true')) && inputs.production }}
     uses: ./.github/workflows/submit-ios.yml
@@ -267,5 +267,6 @@ jobs:
             echo "### Android held on Play internal"
             echo "- Version: $VERSION"
             echo "- Version code: $VERSION_CODE"
-            echo "- Once iOS is public, run promote-android on tag v$VERSION with this version code and rollout 1."
+            echo "- Once iOS is approved, run go-live on tag v$VERSION (it releases iOS, then promotes Android)."
+            echo "- Or release iOS in App Store Connect, then run promote-android on tag v$VERSION with this version code and rollout 1."
           } >> "$GITHUB_STEP_SUMMARY"

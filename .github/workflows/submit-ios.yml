@@ -2,7 +2,7 @@ name: submit-ios
 
 # Submits an uploaded TestFlight build for App Store review with `fastlane submit`.
 # The committed listing text and screenshots go up with it.
-# Once Apple approves it, it waits for a person to release it in App Store Connect. Called by release (ios-production) or run by hand.
+# Once Apple approves it, it waits for go-live (on the tag) or a person in App Store Connect to release it. Called by release (ios-production) or run by hand.
 # It never builds a binary and never uploads one.
 # Runbook: docs/release-ios.md
 on:

@@ -1,0 +1,117 @@
+name: go-live
+
+# Releases an approved version to both stores from its tag v<x.y.z>: iOS first (a release request in App Store Connect),
+# then Android promoted to production at 100%. If Apple refuses, Android stays on Play internal.
+# Run by hand: Actions > go-live > Run workflow, with the tag chosen as the ref. Runbook: docs/release-ios.md
+# Without this workflow, release iOS in App Store Connect and run promote-android by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check everything and change nothing: no release request to Apple, no promotion on Play"
+        type: boolean
+        default: false
+
+concurrency:
+  group: go-live
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      version_code: ${{ steps.check.outputs.version_code }}
+    steps:
+      - name: Read the version and the Play version code from the tag
+        id: check
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::go-live runs only from a tag v<x.y.z> (ref type is '$REF_TYPE')"
+            exit 1
+          fi
+          if [[ ! "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::go-live runs only from a tag v<x.y.z>, got '$REF_NAME'"
+            exit 1
+          fi
+          version="${BASH_REMATCH[1]}"
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Read the Play version code from the tag message
+        id: code
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # actions/checkout may turn an annotated tag into a lightweight one: fetch the tag object itself.
+          git fetch --quiet --force --no-tags origin "refs/tags/$REF_NAME:refs/tags/$REF_NAME"
+          message="$(git for-each-ref --format='%(contents)' "refs/tags/$REF_NAME")"
+          code="$(printf '%s\n' "$message" | sed -n 's/^Play version code //p')"
+          if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+            echo "::error::tag $REF_NAME has no 'Play version code <digits>' line in its message; release Android by hand with promote-android (version code from the release run's summary)"
+            exit 1
+          fi
+          echo "version_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Write the outputs
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          VERSION_CODE: ${{ steps.code.outputs.version_code }}
+        run: |
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: app-store
+    env:
+      # A path only. The key itself is written by one step and read by fastlane alone.
+      ASC_KEY_PATH: ${{ github.workspace }}/../app-store-connect.p8
+      VERSION_NAME: ${{ needs.check.outputs.version }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: apps/ios
+      - name: Write the App Store Connect key
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: echo "$ASC_KEY_P8_BASE64" | base64 -d > "$ASC_KEY_PATH"
+      - name: Release on the App Store
+        working-directory: apps/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bundle exec fastlane go_live version_name:"$VERSION_NAME" dry_run:"$DRY_RUN"
+      - name: Remove the key
+        if: ${{ always() }}
+        run: rm -f "$ASC_KEY_PATH"
+
+  # iOS first: when Apple refuses, Android stays on Play internal. A dry run stops before Play.
+  android:
+    needs: [check, ios]
+    if: ${{ needs.ios.result == 'success' && !inputs.dry_run }}
+    uses: ./.github/workflows/promote-android.yml
+    with:
+      action: promote
+      version_code: ${{ needs.check.outputs.version_code }}
+      rollout: "1"
+    secrets: inherit

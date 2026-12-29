@@ -326,3 +326,65 @@ test("a build whose note says it is a test build is never made public", () => {
   expect(orderIn(ios, { texts: noted })).toEqual(noted);
   expect(orderIn(submit, { texts: stopped.toReversed() })).toEqual(stopped);
 });
+
+/** The trimmed lines of a text that match a pattern, in order. */
+function linesMatching(text: string, pattern: RegExp): string[] {
+  const found: string[] = [];
+  for (const line of text.split("\n")) {
+    if (pattern.test(line)) found.push(line.trim());
+  }
+  return found;
+}
+
+test("go-live runs by hand only, from a tag v<x.y.z>", () => {
+  const workflow = read("go-live.yml");
+  const [triggers = ""] = workflow.split("\non:\n")[1]?.split("\n\n") ?? [];
+  expect(linesMatching(triggers, /^ {2}\w/)).toEqual(["workflow_dispatch:"]);
+  const check = jobTexts(workflow).get("check") ?? "";
+  expect(linesMatching(check, /^ *if \[/)).toEqual([
+    'if [ "$REF_TYPE" != "tag" ]; then',
+    'if [[ ! "$REF_NAME" =~ ^v([0-9]+\\.[0-9]+\\.[0-9]+)$ ]]; then',
+  ]);
+});
+
+test("go-live releases iOS before it promotes Android", () => {
+  const workflow = read("go-live.yml");
+  expect(needsOf(workflow, { job: "android" })).toEqual(["check", "ios"]);
+  expect(conditionsOf(workflow, { job: "android" })).toEqual([
+    "${{ needs.ios.result == 'success' && !inputs.dry_run }}",
+  ]);
+});
+
+test("go-live promotes Android to 100% with promote-android, secrets inherited", () => {
+  const android = jobTexts(read("go-live.yml")).get("android") ?? "";
+  const wanted = [
+    "uses: ./.github/workflows/promote-android.yml",
+    "action: promote",
+    'rollout: "1"',
+    "secrets: inherit",
+  ];
+  expect(orderIn(android, { texts: wanted })).toEqual(wanted);
+});
+
+test("go-live reads the Play version code from the tag message and passes dry_run to the lane", () => {
+  const workflow = read("go-live.yml");
+  const check = jobTexts(workflow).get("check") ?? "";
+  expect(linesMatching(check, /git fetch|^ *message=|^ *code=/)).toEqual([
+    'git fetch --quiet --force --no-tags origin "refs/tags/$REF_NAME:refs/tags/$REF_NAME"',
+    'message="$(git for-each-ref --format=\'%(contents)\' "refs/tags/$REF_NAME")"',
+    "code=\"$(printf '%s\\n' \"$message\" | sed -n 's/^Play version code //p')\"",
+  ]);
+  const ios = jobTexts(workflow).get("ios") ?? "";
+  expect(linesMatching(ios, /dry_run:/)).toEqual([
+    'run: bundle exec fastlane go_live version_name:"$VERSION_NAME" dry_run:"$DRY_RUN"',
+  ]);
+});
+
+test("go-live pins its actions to the same SHAs as submit-ios and runs one at a time", () => {
+  const workflow = read("go-live.yml");
+  const uses = [...workflow.matchAll(/uses: (\S+)/g)].map(([, ref = ""]) => ref);
+  const pinned = [...read("submit-ios.yml").matchAll(/uses: (\S+)/g)].map(([, ref = ""]) => ref);
+  expect(uses.filter((ref) => !ref.startsWith("./"))).toEqual([pinned[0], pinned[0], pinned[1]]);
+  const [, concurrency = ""] = workflow.split("\nconcurrency:\n");
+  expect(concurrency.split("\n\n")[0]).toEqual("  group: go-live\n  cancel-in-progress: false");
+});

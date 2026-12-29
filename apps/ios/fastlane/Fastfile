@@ -43,7 +43,7 @@ def marketing_version(version_name)
   version
 end
 
-# Never releases: a person does that in App Store Connect.
+# Never releases: go_live (on the tag) or a person in App Store Connect does that.
 # Returns false when this build is not in review and has still to be submitted.
 def already_submitted(app, version, build_number)
   ios = Spaceship::ConnectAPI::Platform::IOS
@@ -56,13 +56,29 @@ def already_submitted(app, version, build_number)
   case current&.app_version_state
   when states::WAITING_FOR_REVIEW, states::IN_REVIEW
     current.update(attributes: { "releaseType" => Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::MANUAL })
-    UI.success("#{version} (#{build_number}) is in review and waits for a person to release it once approved")
+    UI.success("#{version} (#{build_number}) is in review and waits for go_live or a person to release it once approved")
   when states::PENDING_DEVELOPER_RELEASE
-    UI.success("#{version} (#{build_number}) is approved; release it in App Store Connect")
+    UI.success("#{version} (#{build_number}) is approved; go_live or App Store Connect releases it")
   else
     return false
   end
   true
+end
+
+# The iOS version with this version string that is pending release or already on its way to users, or nil.
+# Filtered by state: get_live_app_store_version returns only the first live version, whichever it is.
+def release_candidate(app, version)
+  states = Spaceship::ConnectAPI::AppStoreVersion::AppVersionState
+  filter = {
+    appVersionState: [
+      states::PENDING_DEVELOPER_RELEASE,
+      states::PENDING_APPLE_RELEASE,
+      states::PROCESSING_FOR_DISTRIBUTION,
+      states::READY_FOR_DISTRIBUTION
+    ].join(","),
+    platform: Spaceship::ConnectAPI::Platform::IOS
+  }
+  app.get_app_store_versions(filter: filter).find { |item| item.version_string == version }
 end
 
 # How What to Test starts for a test build. `submit` knows one by it. The same as on Play (apps/android/fastlane/Fastfile).
@@ -128,7 +144,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. Once approved it waits for a person to release it in App Store Connect. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
+  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. Once approved it waits for go_live or a person in App Store Connect to release it. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -230,5 +246,31 @@ platform :ios do
       run_precheck_before_submit: false,
       force: true
     )
+  end
+
+  desc "Release an approved version to the App Store, the one the tag names. Options: version_name, dry_run (true checks and changes nothing). Already live or on its way: succeeds without a request"
+  lane :go_live do |options|
+    version = marketing_version(options[:version_name])
+    dry_run = options[:dry_run].to_s == "true"
+    key = api_key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("No App Store Connect app for #{BUNDLE_ID}") unless app
+    item = release_candidate(app, version)
+    UI.user_error!("No iOS version #{version} is pending release or live; nothing released") unless item
+    states = Spaceship::ConnectAPI::AppStoreVersion::AppVersionState
+    case item.app_version_state
+    when states::READY_FOR_DISTRIBUTION, states::PROCESSING_FOR_DISTRIBUTION
+      UI.success("#{version} is already on its way to users (#{item.app_version_state}); no release request sent")
+    when states::PENDING_DEVELOPER_RELEASE
+      if dry_run
+        UI.success("Dry run: #{version} would be released now")
+      else
+        item.create_app_store_version_release_request
+        UI.success("#{version} is released to the App Store")
+      end
+    else
+      UI.user_error!("#{version} is #{item.app_version_state}, not approved for release; nothing released")
+    end
   end
 end
