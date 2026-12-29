@@ -57,6 +57,7 @@ do not sync in between.
 
 To try `main` before a release: Actions > `release` > Run workflow with `test_build` ticked, or
 `gh workflow run release.yml -f test_build=true`. No version PR is needed. Repeat it as often as you like.
+A repeat on a commit with a passed `mac/testflight` status uploads to Play only: that commit's build is already on TestFlight.
 
 - The version is the one the pending bump files give (`pnpm exec bumpy status`), applied in the run only: nothing is
   committed or tagged. So every test build is, say, 2.0.0, with a new build number and version code.

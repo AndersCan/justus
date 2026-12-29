@@ -298,7 +298,7 @@ final class VideoShrinkTests: XCTestCase {
       XCTAssertLessThanOrEqual(Double(out.bytes), limit, "width \(request.width)")
       let facts = try await VideoProbe.facts(of: out.file)
       XCTAssertEqual(facts.width, request.width, "width \(request.width)")
-      XCTAssertEqual(facts.height, request.height, "width \(request.width)")
+      XCTAssertEqual(facts.height, request.height, "height \(request.height)")
     }
   }
 
