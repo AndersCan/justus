@@ -845,8 +845,7 @@ describe("album join requests", () => {
   }
 
   test("after Accept a toast says who is in, and Invite people is the page's one button again", async () => {
-    vi.mocked(toast).mockClear();
-    const host = await show([ask("nils", true)]);
+    const host = await onPeoplePage([ask("nils", true)]);
     const folder = { ...status.folder, invite: { code: "c1", owner: "o" } };
     syncActor.send(statusSeen.create({ status: { ...status, folder } }));
     button(host, "Accept, can only look")!.click();
@@ -859,8 +858,7 @@ describe("album join requests", () => {
     ["Accept, can only look", "1 person is in and can only look"],
     ["Accept, can add photos and videos", "1 person is in and can add photos and videos"],
   ])("%s for somebody without a name says one person is in", async (accept, text) => {
-    vi.mocked(toast).mockClear();
-    const host = await show([{ ...ask("nils", true), requesterName: "" }]);
+    const host = await onPeoplePage([{ ...ask("nils", true), requesterName: "" }]);
     button(host, accept)!.click();
     await saysIn(text);
   });
@@ -962,17 +960,34 @@ describe("album join requests", () => {
   });
 
   test("the toast names a saved friend by your name for them", async () => {
-    vi.mocked(toast).mockClear();
     friends.open({ identity: "id-ben", ownName: "Ben" });
     friends.add();
     friends.type("Dad");
     friends.save();
     await friendsActor.settled();
-    const host = await show([
+    const host = await onPeoplePage([
       { ...ask("a", true), requesterName: "Ben", requesterIdentity: "id-ben" },
     ]);
     button(host, "Accept, can only look")!.click();
     await saysIn("Dad is in");
+  });
+
+  test.each([
+    { page: "another album's People", path: "/sharing/f9", says: [] },
+    { page: "another album's photos", path: "/albums/f9", says: [] },
+    { page: "this album's photos", path: "/albums/f1", says: [["nils is in"]] },
+  ])("an Accept that lands on $page says $says", async ({ path, says }) => {
+    const host = await onPeoplePage([ask("nils", true)]);
+    let answer: (outcome: unknown) => void = () => {};
+    vi.mocked(gateway.respond).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)) as never,
+    );
+    accept(host);
+    open(path);
+    answer([null, { ok: true }]);
+    await requestsActor.settled();
+    expect(requests.state()).toBe("showingRequests");
+    expect(vi.mocked(toast).mock.calls).toEqual(says);
   });
 
   test("while two people ask, no Accept is coloured, by link or in an album from before links", async () => {
@@ -1238,8 +1253,7 @@ describe("album join requests", () => {
   });
 
   test("a failed answer shows why on that card, with no toast; Retry sends it again and says who is in", async () => {
-    vi.mocked(toast).mockClear();
-    const host = await show([ask("nils", true), ask("ola", true)]);
+    const host = await onPeoplePage([ask("nils", true), ask("ola", true)]);
     vi.mocked(gateway.respond)
       .mockResolvedValueOnce([new Error("invoke timeout for x"), null] as never)
       .mockResolvedValueOnce([null, { ok: true }] as never);

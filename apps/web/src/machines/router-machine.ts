@@ -110,6 +110,13 @@ export function isPeoplePage(folderId: string): boolean {
   return page?.route === "album" && page.params.id === folderId;
 }
 
+/** The album is on screen: its photos or its People page. */
+export function isAlbumOpen(folderId: string): boolean {
+  const page = currentPage();
+  const isAlbumPage = page?.route === "album" || page?.route === "photoAlbum";
+  return isAlbumPage && page.params.id === folderId;
+}
+
 let shownHref = hasWindow ? location.href : "";
 
 function sync(): void {

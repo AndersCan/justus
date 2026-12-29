@@ -31,7 +31,7 @@ import {
 import { galleryActor, galleryViewModel } from "../machines/gallery-machine";
 import { flags, flagsActor, flagsList, flagsSheetOpen } from "../machines/flags-machine";
 import { reportsSheet } from "./reports-sheet.ts";
-import { isPeoplePage, onPageChange } from "../machines/router-machine";
+import { isAlbumOpen, isPeoplePage, onPageChange } from "../machines/router-machine";
 import { sync, syncActor, syncViewModel } from "../machines/sync-machine";
 import { nameKey, nameList, requestsHint, withLetIn, type Person } from "../utils/people";
 import { leaverHolders, memberKeeps } from "../utils/holders";
@@ -189,7 +189,8 @@ onOutput(requestsActor, (e) => {
   }
   if (!answerSent.is(e)) return;
   const answer = e.payload;
-  toast(isInToast(answer));
+  // It does not name the album, so on another page it would say who is in the wrong one.
+  if (isAlbumOpen(answer.folderId)) toast(isInToast(answer));
   alertIfComputerUnreachable([answer.folderId]);
   // The card is still on the page here.
   setTimeout(() => focusAfterAccept(answer.folderId));
