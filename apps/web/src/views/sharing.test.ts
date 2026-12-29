@@ -3,14 +3,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { copy } from "../copy/copy";
 import { folders, foldersActor } from "../machines/folders-machine";
+import { requests } from "../machines/requests-machine";
 import { people, peopleActor } from "../machines/people-machine";
 import { sharingView } from "./sharing";
 
 const listed = vi.hoisted(() => vi.fn());
+const requested = vi.hoisted(() => vi.fn());
 vi.mock("../gateway", () => ({
   gateway: {
     folders: listed,
-    requests: async () => [null, { requests: [] }],
+    requests: requested,
     status: async () => [null, {}],
     friends: { list: async () => [null, { friends: [] }] },
   },
@@ -51,11 +53,16 @@ function inviteRows() {
   return [...rows].map((row) => [row.querySelector("span")?.textContent, row.getAttribute("href")]);
 }
 
+function pasteFilled() {
+  return host.querySelector("[data-paste]")?.classList.contains("ui-btn-primary") ?? false;
+}
+
 function headings() {
   return [...host.querySelectorAll("h2")].map((heading) => heading.textContent?.trim());
 }
 
 beforeEach(() => {
+  requested.mockResolvedValue([null, { requests: [] }]);
   people.leavePage("f1");
   document.body.append(host);
 });
@@ -91,4 +98,19 @@ test("a tap on a row opens the invite sheet with the People page", async () => {
   row?.addEventListener("click", (event) => event.preventDefault());
   row?.click();
   expect(peopleActor.snapshot().context.invitePart).toBe("link");
+});
+
+test("Paste is grey while a join request waits, and filled once it is answered", async () => {
+  requested.mockResolvedValue([
+    null,
+    { requests: [{ folderId: "a", requesterKey: "r1", requestedAt: 1, name: "Bo" }] },
+  ]);
+  await show([album("a")]);
+  requests.refresh();
+  await vi.waitFor(() => expect(pasteFilled()).toBe(false));
+  expect(host.querySelector("[data-join-box]")?.hasAttribute("data-request-waits")).toBe(true);
+
+  requested.mockResolvedValue([null, { requests: [] }]);
+  requests.refresh();
+  await vi.waitFor(() => expect(pasteFilled()).toBe(true));
 });

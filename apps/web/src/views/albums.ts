@@ -3,6 +3,7 @@ import { html, nothing } from "lit-html";
 import type { AskSummary, DeletedAlbum, OfferSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { onOutput } from "@mantaq/sugar";
+import { ref } from "lit-html/directives/ref.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import {
   FOLDERS_STATES,
@@ -341,7 +342,10 @@ export function applyPrimaryButtons(scope: ParentNode) {
     el?.classList.toggle("ui-btn-ghost", !primary);
   };
   const paste = scope.querySelector("[data-paste]");
-  style(paste, action === "paste");
+  // While someone waits for your answer, Paste stays grey: answering the request is the next step.
+  const requestWaits =
+    link?.closest("[data-join-box]")?.hasAttribute("data-request-waits") ?? false;
+  style(paste, action === "paste" && !requestWaits);
   paste?.classList.toggle("hidden", invite);
   const pasteStep = link?.closest("[data-join-box]")?.querySelector("[data-paste-step]");
   pasteStep?.classList.toggle("hidden", invite);
@@ -552,13 +556,29 @@ export function joinPanel() {
   `;
 }
 
+interface JoinBoxOptions {
+  /** Someone waits for your answer, so Paste stays grey. */
+  requestWaits?: boolean;
+}
+
+/** Applies the box's buttons once the box is drawn with its current `data-request-waits`. */
+function applyBoxButtonsIn(box: Element | undefined) {
+  const input = box?.querySelector("[data-join-input]");
+  if (input instanceof HTMLInputElement) applyBoxButtons(input);
+}
+
 /** What an invite link is, and the box to paste it in. */
-export function joinBox() {
+export function joinBox(options: JoinBoxOptions = {}) {
+  const requestWaits = options.requestWaits ?? false;
   return watch(syncActor, (s) => {
     const syncVm = syncViewModel(s);
     // The join path does not use the sync machine, so "Join" stays on while the album check runs.
     const joinable = syncVm.settled || syncVm.state === "checkingAlbum";
-    return html`<div data-join-box>
+    // A new function each render makes lit call it again, so the buttons follow `requestWaits`.
+    function applyButtons(box?: Element) {
+      applyBoxButtonsIn(box);
+    }
+    return html`<div data-join-box ?data-request-waits=${requestWaits} ${ref(applyButtons)}>
       <p class="mb-3 text-sm text-fg">
         <span data-paste-step>${t("albums.your_friend_sends_the_invite")}</span>
         ${t("albums.your_friend_sees_your_name")}

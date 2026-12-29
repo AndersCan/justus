@@ -147,9 +147,14 @@ function albumsError(view: FoldersView) {
   });
 }
 
+/** The join box; Paste stays grey while a join request waits for the answer. */
+function joinBoxWhileRequests() {
+  return watch(requestsActor, (q) => joinBox({ requestWaits: q.context.requests.length > 0 }));
+}
+
 function joinSection() {
   return html`<h2 class="ui-label mb-2">${t("sharing.join_an_album")}</h2>
-    <div class="ui-card p-4">${joinBox()}</div>`;
+    <div class="ui-card p-4">${joinBoxWhileRequests()}</div>`;
 }
 
 function whoseComputer(owner: ComputerOwner) {
