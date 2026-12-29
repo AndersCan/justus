@@ -75,7 +75,9 @@ describe("album menu offers sharing photos out", () => {
   test("offered in an album that can only be looked at, which nothing can be added to", async () => {
     Object.assign(window, { BareShell: true });
     const folder = { ...status.folder, role: "reader", notice: { kind: "oldVersion" } };
-    const old = { ...status, folder } as unknown as SyncStatus;
+    const ben = { key: "k1", name: "Ben", identity: "ben", connected: false, color: 1 };
+    const members = [...status.members, ben];
+    const old = { ...status, folder, members } as unknown as SyncStatus;
     const host = await menuWith([ownPhoto, othersPhoto], old);
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     const values = items.map((each) => each.getAttribute("value"));
