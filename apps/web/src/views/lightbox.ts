@@ -1,5 +1,4 @@
 import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { keyed } from "lit-html/directives/keyed.js";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -455,7 +454,7 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
     if (value === "copy") copyPhotos.start(photosToCopy([photo], { folderId }));
     if (value === "save") sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "save" });
   }
-  const menu = html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
+  return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
     <button
       class="ui-icon-btn"
       slot="trigger"
@@ -476,8 +475,6 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
     </button>
     ${steadyEntries(values, (value) => moreItem(value, deleting))}
   </wa-dropdown>`;
-  // Another photo gets a menu of its own: one still open would act on it with the items of the photo before.
-  return keyed(photoKey(photo), menu);
 }
 
 function moreItem(value: MoreValue, deleting: boolean) {
