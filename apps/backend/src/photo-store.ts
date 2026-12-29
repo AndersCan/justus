@@ -1450,7 +1450,7 @@ const PROVE_AGAIN_MS = 5_000;
 const PROVE_AGAIN_AT_MOST_MS = 60_000;
 /** So long a stranger gets. A round that runs by then still ends. */
 const MOST_UNPROVEN_MS = 3 * 60_000;
-/** A proof that took longer came too late for who sent something at the greeting: they wait two seconds for it. */
+/** A proof that took longer can be too late for who sent something at the greeting: they wait two seconds, and began a little later. */
 const LATE_PROOF_MS = 1_500;
 /** How long until an album kept in full tries the files whose bytes stopped coming. */
 const KEEP_AGAIN_MS = 60_000;
