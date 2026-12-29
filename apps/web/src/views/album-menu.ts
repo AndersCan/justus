@@ -85,8 +85,10 @@ function leaveOwnDetail(options: LeaveDetailOptions): string {
   const holders = leaverHolders(mine);
   if (holders.kind === "unknown") return base + comeBack;
   const named = people.filter((p) => !p.you && holders.keys.has(p.key));
-  const now = named.filter((p) => p.admin && p.connected).map((p) => p.name);
-  const later = named.filter((p) => !(p.admin && p.connected)).map((p) => p.name);
+  // The phone that is connected can be the Admin's old one, which gets nothing any more.
+  const loseNow = named.filter((p) => p.admin && p.connected && !ledByLostPhone);
+  const now = loseNow.map((p) => p.name);
+  const later = named.filter((p) => !loseNow.includes(p)).map((p) => p.name);
   const nowSays =
     now.length === 0
       ? ""

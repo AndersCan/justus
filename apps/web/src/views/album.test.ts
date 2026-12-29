@@ -2191,6 +2191,14 @@ describe("leave and delete copy", () => {
     }
   });
 
+  test("nobody loses them now by the Admin's old phone", () => {
+    const mine = [photo({ others: [ada], previews: [cy] })];
+    const asked = { role: "member", adminName: "Ada", mine, people } as const;
+    expect(leaveDetail({ ...asked, ledByLostPhone: "theirs" })).toBe(
+      `${base("1 photo")} Ada and Cy lose it the next time their phones connect. You can't come back.`,
+    );
+  });
+
   test("photos from others that nobody can get any more come first, on their own line", () => {
     const shown = { lastCopies: 2 };
     expect(leaveDetail({ role: "reader", adminName: "Ada", mine: undefined, people, shown })).toBe(

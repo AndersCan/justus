@@ -2179,8 +2179,8 @@
   "albums.ask_to_join": {
     "text": "Join",
     "status": "approved",
-    "where": "Your albums › button; Album › ••• › New album with these people; Invite & join › text",
-    "who": "Everyone, every time they open Your albums; Anyone in an album with other people; Admins sending invites; people joining by a link",
+    "where": "Your albums › button; Invite & join › text",
+    "who": "Everyone, every time they open Your albums; Admins sending invites; people joining by a link",
     "screen": "welcome-start"
   },
   "albums.checking_the_link": {
@@ -3782,8 +3782,8 @@
   "invite.invite_people": {
     "text": "Invite people",
     "status": "approved",
-    "where": "Invite & join › heading",
-    "who": "Admins sending invites; people joining by a link",
+    "where": "Invite & join › heading; Album › ••• › New album with these people",
+    "who": "Admins sending invites; people joining by a link; Anyone in an album with other people",
     "screen": "album"
   },
   "invite.ask_for_the_invite_link": {
