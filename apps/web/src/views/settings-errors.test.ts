@@ -118,3 +118,12 @@ test("Remove is outside the group that holds Change picture", async () => {
     removeIs44px: remove.classList.contains("min-h-11"),
   }).toEqual({ removeOutsideChangeGroup: true, removeIs44px: true });
 });
+
+test("a failed sharing check keeps its banner while the name is unknown", async () => {
+  const { host, sync } = await mountSettings({ status: failed });
+  await settled(host);
+  sync.refresh();
+  const { syncActor } = await import("../machines/sync-machine");
+  await vi.waitFor(() => expect(syncActor.snapshot().path[0]).toBe("couldNotCheckAlbum"));
+  await vi.waitFor(() => expect(alerts(host)).toHaveLength(1));
+});
