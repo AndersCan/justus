@@ -211,3 +211,14 @@ it("somebody whose drive went is signed out too when the phone stopped right aft
   expect(await photosOn(adaLast)).toEqual(["dora.jpg"]);
   await adaLast.store.close();
 }, 60_000);
+
+// A look at a new album would make a copy into it start over.
+it("a new album is not looked at", async () => {
+  const { hub } = await doraWithAPhoto();
+  const admin = phone(hub, "Eve");
+  await admin.store.ready();
+  const [error] = await admin.store.createFolder("Best");
+  expect(error).toBeNull();
+  expect(savedAlbum(admin.deps).areHoldersKnown).toBe(true);
+  await admin.store.close();
+});

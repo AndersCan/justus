@@ -785,7 +785,7 @@ type FolderRecord = {
   declines?: Record<string, Decline>;
   /** Creator only: people this album's Admins removed, by phone identity (see Removal). Cleared when they are let back in. */
   removals?: Record<string, Removal>;
-  /** Creator only: this phone knows whose each drive on the lists is, see `knowEveryHolder`. Missing until it looked once. */
+  /** Creator only: this phone knows whose each drive on the lists is, see `knowEveryHolder`. An album from an earlier version lacks it until it looked once. */
   areHoldersKnown?: true;
   /** Creator only: identities whose drive turned out to be somebody else's, until their "out" note is signed. */
   outOwed?: string[];
@@ -9992,6 +9992,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         albumKeys: [albumKey],
         createdAt: Date.now(),
         invite: { code: newInviteCode() },
+        areHoldersKnown: true,
       },
       folderDrive: newDrive,
       selfDrive: newDrive,
