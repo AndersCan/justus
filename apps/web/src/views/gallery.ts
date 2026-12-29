@@ -1429,8 +1429,9 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       }
       ${loadErrorBanner(page)}
       ${photos === null ? null : html`<div data-motion-key="section:photos">${photos}</div>`}
-      ${scope.kind === "album" && !page.isKidMode ? html`${albumFromAlbumSheetView()} ${sharePhotosBar()}` : null}
+      ${scope.kind === "album" && !page.isKidMode ? sharePhotosBar() : null}
     </div>
+    ${scope.kind === "album" && !page.isKidMode ? albumFromAlbumSheetView() : null}
   `;
 }
 

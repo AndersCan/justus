@@ -32,6 +32,7 @@ import {
   refusedPhones,
   settledPhones,
   standsFor,
+  phonesReplacedBy,
   stateOf,
   saidYes,
   viewOf,
@@ -121,6 +122,8 @@ export interface NewPhoneMessages {
   phonesFor(identity: string): readonly string[];
   /** The person's phones from before the one this device follows, which the same computer named: they broke or went missing. They speak for nobody. */
   phonesThatBroke(identity: string): readonly string[];
+  /** The person's earlier phones whose place this one took. None while that is not decided, or when it was refused. */
+  replacedBy(phone: string): ReadonlySet<string>;
   /** Whether the person's new phone took over without this computer: it gets nothing, and nobody removed it. */
   isLeftOut(computer: string): boolean;
   /** What a new phone has to hear before it can be named for that one. */
@@ -431,6 +434,7 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
     phonesOf,
     phonesFor,
     phonesThatBroke,
+    replacedBy: (phone) => phonesReplacedBy(view(), { phone }),
     isLeftOut,
     newsBefore: (phone) => namingsBefore(view(), { phone }).map(newsOf),
     refused() {

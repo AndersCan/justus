@@ -23,6 +23,8 @@ import { viewerInfo } from "./share-photos-view";
 import {
   canSaveOut,
   canShareOut,
+  hasLeft,
+  type AlbumOptions,
   pickOf,
   sharePhotos,
 } from "../machines/share-photos/share-photos";
@@ -398,13 +400,8 @@ const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
 const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
 
-interface AlbumKindOptions {
-  /** What the photo's album holds. */
-  kind: FolderSummary["kind"];
-}
-
 /** Sends the open photo or video to another app. */
-function shareButton(photo: Photo, options: AlbumKindOptions) {
+function shareButton(photo: Photo, options: AlbumOptions) {
   const { folderId } = photo;
   if (!canShareOut(photo, options) || folderId === undefined) return nothing;
   return viewerButton({
@@ -431,7 +428,7 @@ interface ChosenAction {
 }
 
 /** What is used less: saving a photo, copying your own, or reporting someone else's. */
-function moreMenu(photo: Photo, options: AlbumKindOptions) {
+function moreMenu(photo: Photo, options: AlbumOptions) {
   const { folderId } = photo;
   if (folderId === undefined) return nothing;
   const from = { folderId };
@@ -478,20 +475,21 @@ function moreMenu(photo: Photo, options: AlbumKindOptions) {
 }
 
 interface AlbumsOptions {
-  folders: readonly Pick<FolderSummary, "id" | "kind">[];
+  folders: readonly Pick<FolderSummary, "id" | "kind" | "notice" | "keptForPerson">[];
 }
 
-function albumKindOf(photo: Photo, options: AlbumsOptions): AlbumKindOptions {
-  return { kind: options.folders.find(({ id }) => id === photo.folderId)?.kind };
+function sharingOptionsOf(photo: Photo, options: AlbumsOptions): AlbumOptions {
+  const album = options.folders.find(({ id }) => id === photo.folderId);
+  return { kind: album?.kind, isLeft: hasLeft(album) };
 }
 
 /** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
 function viewerActions(photo: Photo) {
-  const share = watch(foldersActor, (f) => shareButton(photo, albumKindOf(photo, f.context)));
+  const share = watch(foldersActor, (f) => shareButton(photo, sharingOptionsOf(photo, f.context)));
   const remove = watch(foldersActor, (f) =>
     canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
   );
-  const more = watch(foldersActor, (f) => moreMenu(photo, albumKindOf(photo, f.context)));
+  const more = watch(foldersActor, (f) => moreMenu(photo, sharingOptionsOf(photo, f.context)));
   return html`<div class="flex shrink-0 items-center gap-1">
     ${share} ${detailsButton()} ${remove} ${more}
   </div>`;

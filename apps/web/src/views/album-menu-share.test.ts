@@ -63,6 +63,12 @@ describe("album menu offers sharing photos out", () => {
     expect(shareItem(host)).not.toBeNull();
   });
 
+  test("offered for photos the person added on the phone this one replaced", async () => {
+    Object.assign(window, { BareShell: true });
+    const host = await menuWith([{ ...othersPhoto, fromOldPhone: true }]);
+    expect(shareItem(host)).not.toBeNull();
+  });
+
   test("not offered in a browser", async () => {
     const host = await menuWith([ownPhoto]);
     expect(shareItem(host)).toBeNull();
@@ -107,6 +113,32 @@ describe("album menu offers sharing photos out", () => {
       expect(shareItem(await menuWith([ownPhoto], originals))).toBeNull();
       Object.assign(window, { __ekrooh: { bootstrap: "key" } });
       expect(labelOf(await menuWith([othersPhoto], originals))).toBe("Save photos");
+    });
+
+    test("offered with a video from the person's old phone", async () => {
+      Object.assign(window, { BareShell: true });
+      const video = { ...othersPhoto, video: {}, fromOldPhone: true };
+      expect(shareItem(await menuWith([video], originals))).not.toBeNull();
+    });
+
+    test("somebody who was removed is offered it for their own photos only", async () => {
+      Object.assign(window, { BareShell: true });
+      const folder = { ...originals.folder, role: "reader", notice: { kind: "removed" } };
+      const removed = { ...originals, folder } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], removed))).toBeNull();
+      expect(labelOf(await menuWith([ownPhoto, othersPhoto], removed))).toBe(
+        "Share or save photos",
+      );
+    });
+
+    test("a computer offers none in an album its person left, which it keeps for 30 days", async () => {
+      Object.assign(window, { __ekrooh: { bootstrap: "key" } });
+      const folder = { ...originals.folder, role: "reader", keptForPerson: {} };
+      const kept = { ...originals, folder } as unknown as SyncStatus;
+      expect(labelOf(await menuWith([othersPhoto], kept))).toBe("Save photos");
+      const left = { ...folder, keptForPerson: { endsAt: 9 } };
+      const ending = { ...originals, folder: left } as unknown as SyncStatus;
+      expect(shareItem(await menuWith([othersPhoto], ending))).toBeNull();
     });
 
     test("not offered with only videos of others", async () => {
