@@ -254,7 +254,7 @@ export type Drive = {
   list(dir: string, opts?: ListOptions): AsyncIterable<DriveEntry>;
   /**
    * Fetches the parts of the file index that peers have and this device lacks, up to the length
-   * known now. "nothing": none were missing, or this is an `openAt` copy. "fetched": all arrived.
+   * known now, or the version of an `openAt` copy. "nothing": none were missing. "fetched": all arrived.
    * "timedOut": not all came within `timeoutMs`; what came is kept.
    */
   fetchIndex(opts: { timeoutMs: number }): Promise<"nothing" | "fetched" | "timedOut">;

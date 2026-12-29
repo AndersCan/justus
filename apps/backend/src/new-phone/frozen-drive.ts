@@ -142,13 +142,22 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
     return photo !== undefined && copy?.photos !== undefined && !copy.photos.has(photo);
   }
 
+  /** What the lost phone wrote later can be on no phone that is here: only after its yes that is asked for too. */
+  async function fetchIndex(options: Parameters<Drive["fetchIndex"]>[0]) {
+    const from = await source();
+    const kept = await from.fetchIndex(options);
+    if (from === live || !ports.isAgreed() || kept === "timedOut") return kept;
+    const late = await live.fetchIndex(options);
+    return late === "nothing" ? kept : late;
+  }
+
   async function* list(...asked: Parameters<Drive["list"]>): ReturnType<Drive["list"]> {
     const from = await source();
     const [dir, options] = asked;
     if (from === live || options?.wait === false) yield* from.list(...asked);
     else {
       // The rest of the copy can be on no phone that ever comes again: a list that waits for it would not end.
-      if (live.stats().peers > 0) await live.fetchIndex({ timeoutMs: INDEX_WAIT_MS });
+      if (live.stats().peers > 0) await fetchIndex({ timeoutMs: INDEX_WAIT_MS });
       yield* from.list(dir, { wait: false, older: true });
     }
     if (from === live || !ports.isAgreed()) return;
@@ -166,7 +175,12 @@ export function freezableDrive(live: Drive, ports: FreezePorts): FreezableDrive 
   const whileLost: Partial<Drive> = {
     ...Object.fromEntries(reads),
     list,
+    fetchIndex,
     version: () => ports.frozenAt() || live.version(),
+    stats() {
+      const { length, peers } = live.stats();
+      return { length: ports.isAgreed() ? length : ports.frozenAt() || length, peers };
+    },
     deletedSince: async () => [],
     /** The reads before it opened the copy. */
     createReadStream(path) {

@@ -9,8 +9,9 @@ interface LocalLookup {
   onseq?: (block: number) => void;
 }
 
-/** Blocks of the files' bytes. */
+/** Blocks of a small file's bytes. */
 interface MissingBytes {
+  path: string;
   core: any;
   start: number;
   end: number;
@@ -77,7 +78,7 @@ export function smallFile(raw: any, file: SmallFile): Need {
     const start: number = blob.blockOffset;
     const end: number = start + blob.blockLength;
     if (await core.has(start, end)) return undefined;
-    return { block: node.seq, bytes: { core, start, end } };
+    return { block: node.seq, bytes: { path: file.path, core, start, end } };
   };
 }
 
@@ -125,103 +126,119 @@ function cameIn(range: { done(): Promise<unknown> }, ms: number): Promise<boolea
 }
 
 interface Wanted {
-  /** When a read first asked for it. */
-  since: number;
+  /** The first block asked for. */
+  start: number;
+  /** When a read first waited for it with a peer connected. */
+  since?: number;
   range: { done(): Promise<unknown>; destroy(): void };
 }
 
-interface WantedBlocksOptions {
-  /** Told when a block came that a read no longer waited for. */
+interface WantedPartsOptions {
+  /** Told when a part came that a read no longer waited for. */
   onLate: () => void;
 }
 
-interface ReadableVersionsOptions extends WantedBlocksOptions {
+interface ReadableVersionsOptions extends WantedPartsOptions {
   /** A checkout of the drive: no version after its own is looked at. */
   copy?: any;
 }
 
 /**
- * The missing blocks of the index that reads asked connected peers for. Each stays asked for until it
- * comes, and all reads together wait for it once: a peer that lacks a block or refuses it never says so.
+ * The missing parts that reads asked for: blocks of the index by number, and the bytes of small files by path. Each
+ * stays asked for until it comes, from whichever phone that is: one that lacks a part or refuses it never says so.
  */
-function createWantedBlocks(raw: any, options: WantedBlocksOptions) {
-  const wanted = new Map<number, Wanted>();
+function createWantedParts(raw: any, options: WantedPartsOptions) {
+  const wanted = new Map<number | string, Wanted>();
 
-  function ask(block: number): Wanted {
-    const known = wanted.get(block);
-    if (known) return known;
-    const want = {
-      since: Date.now(),
-      range: raw.core.download({ start: block, end: block + 1 }),
-    };
-    wanted.set(block, want);
-    want.range.done().then(
-      () => {
-        // Forgotten ones are nobody's any more.
-        if (wanted.get(block) !== want) return;
-        wanted.delete(block);
-        options.onLate();
-      },
-      () => wanted.delete(block),
-    );
+  function drop(key: number | string): void {
+    const old = wanted.get(key);
+    wanted.delete(key);
+    old?.range.destroy();
+  }
+
+  function ask(key: number | string, part: Omit<MissingBytes, "path">): Wanted {
+    const known = wanted.get(key);
+    // Of a file only the newest bytes a read asked for.
+    if (known && known.start >= part.start) return known;
+    drop(key);
+    const { core, start, end } = part;
+    const want: Wanted = { start, range: core.download({ start, end }) };
+    wanted.set(key, want);
+    function settle(): boolean {
+      // Forgotten ones are nobody's any more.
+      return wanted.get(key) === want && wanted.delete(key);
+    }
+    want.range.done().then(() => settle() && options.onLate(), settle);
     return want;
   }
 
-  /** True when the block came within `ms`. */
-  async function comes(block: number, ms: number): Promise<boolean> {
-    const { since, range } = ask(block);
-    const left = Math.min(ms, since + MISSING_WAIT_MS - Date.now());
-    return left > 0 && cameIn(range, left);
+  /** Asks for a block of the index; true when it came within `ms`. All reads together wait for it once. */
+  async function blockComes(block: number, ms: number): Promise<boolean> {
+    const want = ask(block, { core: raw.core, start: block, end: block + 1 });
+    want.since ??= Date.now();
+    const left = Math.min(ms, want.since + MISSING_WAIT_MS - Date.now());
+    return left > 0 && cameIn(want.range, left);
   }
 
   /** Stops asking: what this device cleared must not come back. */
   function forget(): void {
-    const old = [...wanted.values()];
-    wanted.clear();
-    for (const { range } of old) range.destroy();
+    for (const key of [...wanted.keys()]) drop(key);
   }
-  return { comes, forget };
-}
 
-/** True when the bytes came within `ms`. Not asked for any longer than that: a read that gave up brings no bytes. */
-async function bytesCome(bytes: MissingBytes, ms: number): Promise<boolean> {
-  const { core, start, end } = bytes;
-  const range = core.download({ start, end });
-  const isHere = await cameIn(range, Math.min(ms, MISSING_WAIT_MS));
-  range.destroy();
-  return isHere;
+  /** Stops asking for the bytes of files that do not start at one of `starts`. */
+  function forgetBytesBut(starts: ReadonlySet<number>): void {
+    for (const [key, { start }] of [...wanted]) {
+      if (typeof key === "string" && !starts.has(start)) drop(key);
+    }
+  }
+  return { ask, blockComes, forget, forgetBytesBut };
 }
 
 interface FindOptions {
   need: Need;
   /** How long this read waits at most for connected peers. */
   waitMs: number;
+  /** The bytes that do not come in time stay asked for, also when no peer is connected: `onLate` tells when they came. */
+  keepsAsking?: boolean;
 }
 
 export function createReadableVersions(raw: any, options: ReadableVersionsOptions) {
   const { copy } = options;
-  const blocks = createWantedBlocks(raw, options);
+  const parts = createWantedParts(raw, options);
 
-  /** True when a connected peer sent what is missing within `ms`. */
-  function comes({ block, bytes }: Missing, ms: number): Promise<boolean> | boolean {
-    if (ms <= 0 || (raw.core.peers?.length ?? 0) === 0) return false;
-    return bytes ? bytesCome(bytes, ms) : blocks.comes(block, ms);
+  interface WaitOptions {
+    deadline: number;
+    keepsAsking?: boolean;
   }
 
-  interface LackOptions {
+  /** True when a connected peer sent what is missing before the deadline. */
+  async function comes({ block, bytes }: Missing, options: WaitOptions): Promise<boolean> {
+    const isConnected = (raw.core.peers?.length ?? 0) > 0;
+    const ms = isConnected ? options.deadline - Date.now() : 0;
+    if (!bytes) return ms > 0 && parts.blockComes(block, ms);
+    const { core, start, end } = bytes;
+    const range = core.download({ start, end });
+    const isHere = ms > 0 && (await cameIn(range, Math.min(ms, MISSING_WAIT_MS)));
+    // Before this read lets go of them, so what is on its way still comes.
+    if (!isHere && options.keepsAsking) parts.ask(bytes.path, bytes);
+    range.destroy();
+    return isHere;
+  }
+
+  interface LackOptions extends WaitOptions {
     version: number;
     need: Need;
-    deadline: number;
   }
 
   /** What a version still lacks for `need` after connected peers were asked for it until `deadline`. */
-  async function lackAt({ version, need, deadline }: LackOptions): Promise<Missing | undefined> {
+  async function lackAt(options: LackOptions): Promise<Missing | undefined> {
+    const { version, need } = options;
     while (true) {
       const isLastHere = await raw.core.has(version - 1);
       const missing = isLastHere
         ? await missingAt(raw, { version, need, copy })
         : { block: version - 1 };
-      if (missing === undefined || !(await comes(missing, deadline - Date.now()))) return missing;
+      if (missing === undefined || !(await comes(missing, options))) return missing;
     }
   }
 
@@ -242,16 +259,17 @@ export function createReadableVersions(raw: any, options: ReadableVersionsOption
    * missing; undefined when there is none. A part that a version lacks is in every version since it was
    * written, so the search goes on just before it. It can pass by a version whose lookup does without that part.
    */
-  async function find({ need, waitMs }: FindOptions): Promise<number | undefined> {
+  async function find(options: FindOptions): Promise<number | undefined> {
+    const { need, waitMs, keepsAsking } = options;
     const deadline = Date.now() + waitMs;
     let version = newestVersion();
     // Version 1 is the header alone: nothing was ever here.
     while (version > 1) {
-      const lack = await lackAt({ version, need, deadline });
+      const lack = await lackAt({ version, need, deadline, keepsAsking });
       if (lack === undefined) return version;
       version = lack.block;
     }
     return undefined;
   }
-  return { find, isNewestHere, forget: blocks.forget };
+  return { find, isNewestHere, forget: parts.forget, forgetBytesBut: parts.forgetBytesBut };
 }

@@ -1597,7 +1597,7 @@ export const realOnlyCases: DriveCase[] = [
       t.eq(missing, "threw", "a waiting-free list lacks blocks");
       const [copyErr, copy] = await b.store.openAt(own.key, own.version(), { timeoutMs: 2_000 });
       t.noErr([copyErr], "openAt");
-      t.eq(await copy!.fetchIndex({ timeoutMs: 500 }), "nothing", "a copy fetches nothing");
+      t.eq(await copy!.fetchIndex({ timeoutMs: 500 }), "timedOut", "a copy asks too");
       const started = Date.now();
       t.eq(await within(remote.fetchIndex({ timeoutMs: 500 }), 3_000), "timedOut", "no peer");
       t.ok(Date.now() - started >= 450, "waited for the limit");

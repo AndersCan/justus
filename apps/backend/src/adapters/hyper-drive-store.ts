@@ -236,8 +236,8 @@ interface ReadFromOptions {
   need: Need;
   /** How long the read may wait for peers. */
   waitMs?: number;
-  /** Told whether the newest version had all the read needs. */
-  onFound?: (isNewest: boolean) => void;
+  /** As in `FindOptions`. */
+  keepsAsking?: boolean;
 }
 
 interface ReadSmallFromOptions {
@@ -344,6 +344,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   listenBlocks(raw, { onBlock });
   /** The live download of the file index that `keepOnly` runs, and the block it starts from. */
   let liveIndex: { from: number; range: { destroy(): void } } | undefined;
+  /** Set once `keepOnly` keeps one file here: nothing asks for the bytes of another any more. */
   let growthWatched = false;
   /** Reads under way, and the clear of stored bytes that holds new reads back. A clear that overlaps a read can leave the read waiting for a block for good. */
   const reading = new Set<Promise<unknown>>();
@@ -445,8 +446,6 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   /** What the last list for the screen went through; a page's pictures are read there too. */
   let lastListed: any = raw;
   const lateListeners = new Set<() => void>();
-  /** Small files whose newest bytes no phone sent in time: nothing tells when they can be had, so a new peer does. */
-  const readOlder = new Set<string>();
   const versions = createReadableVersions(live, {
     ...(readOnly ? { copy: raw } : {}),
     onLate() {
@@ -476,21 +475,17 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
    * when a peer returns or the missing part comes. With no such version it is the newest, which waits.
    */
   async function readFrom(options: ReadFromOptions): Promise<any> {
-    const { need, waitMs = NEWEST_WAIT_MS, onFound } = options;
+    const { need, waitMs = NEWEST_WAIT_MS, keepsAsking } = options;
     if (live.core.writable || live.core.length === 0) return raw;
     const newest: number = raw.version;
-    const version = await versions.find({ need, waitMs });
-    onFound?.(version !== undefined && version >= newest);
+    const version = await versions.find({ need, waitMs, keepsAsking });
     if (version === undefined || version >= newest) return raw;
     return checkoutAt(version);
   }
 
   /** `readFrom` for a small file with a time limit: an older version without the file does not mean that there is none. */
   async function readSmallFrom(path: string, options: ReadSmallFromOptions): Promise<any> {
-    const from = await readFrom({
-      ...options,
-      onFound: (isNewest) => (isNewest ? readOlder.delete(path) : readOlder.add(path)),
-    });
+    const from = await readFrom({ ...options, keepsAsking: !growthWatched });
     return from === raw || (await from.entry(path, { wait: false })) ? from : raw;
   }
 
@@ -532,6 +527,11 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
   function listFrom(dir: string, options: ListOptions | undefined): Promise<any> | any {
     if (options?.older) return readFrom({ need: wholeFolder(live, dir), waitMs: 0 });
     return options?.wait === false || readOnly ? raw : readFrom({ need: lastBlock(raw) });
+  }
+
+  /** The blocks of the index that this drive is made of: those of an `openAt` copy end at its version. */
+  function indexEnd(): number {
+    return readOnly ? raw.version : live.core.length;
   }
 
   async function closeReads(): Promise<void> {
@@ -682,7 +682,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     if (live.core.writable) return true;
     const newest: number = raw.version;
     const need = smallFile(live, { path, maxBytes });
-    const version = await versions.find({ need, waitMs: timeoutMs });
+    const version = await versions.find({ need, waitMs: timeoutMs, keepsAsking: !growthWatched });
     return version !== undefined && version >= newest;
   }
 
@@ -892,6 +892,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const blobs = await raw.getBlobs();
       const { blockOffset, blockLength } = blob;
       if (!(await blobs.core.has(blockOffset, blockOffset + blockLength))) return missing;
+      versions.forgetBytesBut(new Set([blockOffset]));
       if (blockOffset > 0) await blobs.core.clear(0, blockOffset);
       const end = blobs.core.length;
       if (end > blockOffset + blockLength) await blobs.core.clear(blockOffset + blockLength, end);
@@ -1020,6 +1021,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
         }
         if (blobs) {
           ranges.sort((x, y) => x[0] - y[0]);
+          versions.forgetBytesBut(new Set(ranges.map(([from]) => from)));
           const cleared = await clearingBlobs(timeoutMs, async () => {
             let at = 0;
             let bytes = 0;
@@ -1120,9 +1122,10 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       }
     },
     async fetchIndex({ timeoutMs }) {
-      const core = raw.core;
-      if (readOnly || core.contiguousLength === core.length) return "nothing";
-      const range = core.download({ start: core.contiguousLength, end: core.length });
+      const { core } = live;
+      const end = indexEnd();
+      if (core.contiguousLength >= end) return "nothing";
+      const range = core.download({ start: core.contiguousLength, end });
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = new Promise<"timedOut">((resolve) => {
         timer = setTimeout(() => resolve("timedOut"), timeoutMs);
@@ -1147,9 +1150,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
     onChange(cb) {
       const { core } = live;
       function onPeer(): void {
-        const end = readOnly ? raw.version : core.length;
-        const isIndexBehind = behind.size > 0 && core.contiguousLength < end;
-        if (isIndexBehind || readOlder.size > 0) cb();
+        if (behind.size > 0 && core.contiguousLength < indexEnd()) cb();
       }
       const growth = readOnly ? [] : ["append", "truncate"];
       for (const event of growth) core.on(event, cb);
