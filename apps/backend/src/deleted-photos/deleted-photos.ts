@@ -73,7 +73,7 @@ interface SaveToOptions {
 }
 
 export interface DeletedPhotos {
-  /** Puts aside what was deleted. False: something could not be written, so nothing may be cleared yet. */
+  /** Puts aside what was deleted. False: something could not be read or written, so nothing may be cleared yet. */
   keep(deleted: DeletedFromAlbum): Promise<boolean>;
   /** Newest first. */
   list(): KeptPhotos;
@@ -175,7 +175,8 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     isSurelyHere: boolean;
   }
 
-  async function putAside(entry: DriveEntry, options: PutAsideOptions): Promise<void> {
+  /** False when it could not be read, and it is not known whether it is here. */
+  async function putAside(entry: DriveEntry, options: PutAsideOptions): Promise<boolean> {
     const { album, drives, id } = options;
     const name = nameOf(entry);
     const file = `${id}${name.slice(name.lastIndexOf("."))}`;
@@ -189,8 +190,8 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     }
     if (!isWritten) {
       if (options.isSurelyHere) throw new Error("not read in time");
-      log("computer.deletedNotHere", { photo: id.slice(0, 8) });
-      return;
+      log("computer.deletedNotRead", { photo: id.slice(0, 8) });
+      return false;
     }
     const photo: KeptPhoto = {
       id,
@@ -204,6 +205,7 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     };
     const before = kept.load();
     kept.save({ ...before, photos: [photo, ...before.photos] });
+    return true;
   }
 
   interface KeepOneOptions {
@@ -219,19 +221,21 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
     return answers.includes("unknown") ? "unknown" : "notHere";
   }
 
-  /** Opens the drive as it was, puts the photo aside and closes it. */
-  async function keepOne(entry: Deleted, options: KeepOneOptions): Promise<void> {
+  /** Opens the drive as it was, puts the photo aside and closes it. False: its bytes may be here and are not kept yet. */
+  async function keepOne(entry: Deleted, options: KeepOneOptions): Promise<boolean> {
     const { deleted, id } = options;
     const { album, live, openAt, release } = deleted;
     const old = entry.version === undefined ? undefined : await openAt(entry.version);
     try {
       const drives = old ? [old, live] : [live];
       const where = await whereIs(entry, { drives });
-      if (where === "notHere") return;
+      if (where === "notHere") return true;
       if (!ports.hasRoom(entry.size)) throw new Error("no room");
       files.mkdirSync(dir, { recursive: true });
-      await putAside(entry, { album, drives, id, isSurelyHere: where === "here" });
-      ports.changed();
+      const isSurelyHere = where === "here";
+      const isKept = await putAside(entry, { album, drives, id, isSurelyHere });
+      if (isKept) ports.changed();
+      return isKept;
     } finally {
       if (old) await release(old);
     }
@@ -239,12 +243,14 @@ export function createDeletedPhotos(ports: DeletedPhotosPorts): DeletedPhotos {
 
   async function keepAll(deleted: DeletedFromAlbum): Promise<boolean> {
     const ended = new Set(kept.load().ended);
+    let isAllKept = true;
     for (const entry of await deletedIn(deleted)) {
       const id = ports.digest(`${deleted.live.key}:${entry.path}`).slice(0, 32);
       if (ended.has(id) || kept.load().photos.some((photo) => photo.id === id)) continue;
-      await keepOne(entry, { deleted, id });
+      // One that cannot be read does not hold up the others.
+      if (!(await keepOne(entry, { deleted, id }))) isAllKept = false;
     }
-    return true;
+    return isAllKept;
   }
 
   function filesOf(photo: KeptPhoto): string[] {
