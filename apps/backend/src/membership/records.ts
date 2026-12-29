@@ -770,8 +770,8 @@ export type FriendMessage =
   | { kind: "yourAlbumGone"; id: string; shareKey: string }
   /** What the person calls themselves and their friends, says their phone. `removed`: friends they took off their list. */
   | { kind: "yourPeople"; name: string; friends: NamedPerson[]; removed: string[] }
-  /** The computer has the album, and lacks this many of its photos. */
-  | { kind: "albumKept"; id: string; photosLeft: number }
+  /** The computer has the album, and lacks this many of its photos. `notKept`: originals it does not fetch again, unset for none. */
+  | { kind: "albumKept"; id: string; photosLeft: number; notKept?: number }
   /** The computer heard that the album is gone. */
   | { kind: "albumGoneHeard"; id: string };
 
@@ -1046,7 +1046,7 @@ export function readGivenAlbum(value: unknown): GivenAlbum | undefined {
   };
 }
 
-function readPhotosLeft(value: unknown): number | undefined {
+function readCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
@@ -1064,8 +1064,10 @@ function readComputerAlbumMessage(
     case "albumGoneHeard":
       return { kind, id };
     case "albumKept": {
-      const photosLeft = readPhotosLeft(entry.photosLeft);
-      return photosLeft === undefined ? undefined : { kind, id, photosLeft };
+      const photosLeft = readCount(entry.photosLeft);
+      if (photosLeft === undefined) return undefined;
+      const notKept = readCount(entry.notKept) || undefined;
+      return { kind, id, photosLeft, ...(notKept && { notKept }) };
     }
     case "yourAlbumGone": {
       const { shareKey } = entry;

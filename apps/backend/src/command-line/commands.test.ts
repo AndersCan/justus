@@ -166,6 +166,7 @@ test("status as JSON is one line with the same facts", async () => {
     photos: 121,
     photosLeft: 3,
     albumsLeft: 1,
+    originalsNotKept: 0,
     deletedPhotos: 0,
     full: false,
     freeBytes: 1000,
@@ -346,6 +347,31 @@ test("a removed computer says what it never got, and one that has it all with it
   const here = setUp({ albums, summary: { owner: ANDERS }, isPersonConnected: true });
   await here.ask("status");
   expect(here.said.slice(-2)).toEqual(["Has everything.", NEEDS_SCREEN]);
+});
+
+test.each([
+  { notKept: 1, except: "except 1 original" },
+  { notKept: 3, except: "except 3 originals" },
+])("originals it does not fetch again are told: $notKept", async ({ notKept, except }) => {
+  const albums = [album({ name: "Trip", photos: 9, notKept }), album({ name: "Cabin" })];
+  const summary = { owner: ANDERS };
+  const here = setUp({ albums, summary, isPersonConnected: true });
+  await here.ask("status");
+  expect(here.said).toContain(`Has everything ${except}.`);
+  await here.ask("albums");
+  expect(here.said.at(-2)).toBe(`Trip   9 photos  has everything ${except}`);
+  await here.ask("status --json");
+  expect(JSON.parse(here.said.at(-1) ?? "")).toMatchObject({ originalsNotKept: notKept });
+  await here.ask("albums --json");
+  const [trip, cabin] = JSON.parse(here.said.at(-1) ?? "");
+  expect(trip).toMatchObject({ photosLeft: 0, originalsNotKept: notKept });
+  expect(cabin).not.toHaveProperty("originalsNotKept");
+  const away = setUp({ albums, summary });
+  await away.ask("status");
+  expect(away.said).toContain(`Had everything ${except} when last connected.`);
+  const stillSaving = setUp({ albums: [album({ name: "Trip", left: 2, notKept })], summary });
+  await stillSaving.ask("status");
+  expect(stillSaving.said).toContain("2 photos left to save.");
 });
 
 test("a Justus that is stopping says so to the next one", async () => {

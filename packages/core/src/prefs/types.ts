@@ -10,6 +10,8 @@ export const DEVICE_PREF_KEYS = [
   "held-invite",
   /** The albums, by id with a space between, whose question before adding originals was answered with yes. */
   "originals-agreed",
+  /** The Nos whose Undo still showed when the app closed: the next start sends them. */
+  "held-declines",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];

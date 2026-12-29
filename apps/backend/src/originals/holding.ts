@@ -496,12 +496,15 @@ export function createHolding(port: HoldingPort): Holding {
     isCleared: (photo) => cleared.has(photo),
     isNoteRefused: (named) => withId(named).some((photo) => cleared.has(refOf(photo))),
     takeOffList(photo) {
+      const wasCleared = cleared.has(photo);
       try {
         cleared.remove(photo);
       } catch (thrown: unknown) {
         logError("holding.takeOffList")(thrown);
       }
-      return !cleared.has(photo);
+      const isOff = !cleared.has(photo);
+      if (wasCleared && isOff) port.onChanged(photo.folderId);
+      return isOff;
     },
     received(message, options) {
       if (message.kind === "holdAsk") return answerInTurn(message, options);

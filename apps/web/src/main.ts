@@ -45,6 +45,7 @@ import { logsPage } from "./views/logs";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
 import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
+import { heldStore } from "./utils/held-store";
 import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
@@ -156,9 +157,9 @@ void readShownFormats().then((formats) => gateway.setShownFormats(formats));
 gallery.load();
 sync.refresh();
 folders.refresh();
-// A No tapped before the reload is sent on this load, once the inbox has loaded.
+// A No tapped before the reload or before the app closed is sent on this load, once the inbox has loaded.
 keepHeldDeclines(requestsActor, {
-  store: sessionStorage,
+  store: heldStore({ key: "held-declines", storage: localStorage }),
   send: (request) => requests.sendDecline(request.folderId, request.requesterKey),
 });
 requests.refresh();

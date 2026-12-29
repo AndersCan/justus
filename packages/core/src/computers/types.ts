@@ -13,8 +13,11 @@ export type AddingState = "reaching" | "added" | "tooOld" | "used" | "full" | "s
 
 export type AddingComputer = ComputerCode & { state: AddingState };
 
-/** How far a computer is with this person's albums, as it said last. `albumsLeft`: it said nothing about those yet. */
-export type ComputerProgress = { photosLeft: number; albumsLeft: number };
+/**
+ * How far a computer is with this person's albums, as it said last. `albumsLeft`: it said nothing about those yet.
+ * `notKept`: originals it has only a smaller copy of and does not fetch again, as somebody cleared them there. Unset for none.
+ */
+export type ComputerProgress = { photosLeft: number; albumsLeft: number; notKept?: number };
 
 /** One of this person's computers. `saves` is set on the phone only. */
 export type OwnComputer = {

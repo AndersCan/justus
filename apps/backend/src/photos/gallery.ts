@@ -117,38 +117,31 @@ export interface ListPhotosOptions {
   wait: false;
   /** As in `Drive.list`. */
   older?: true;
-  /** Nothing of this drive was read before, so there is nothing else to show. */
-  isFirst?: boolean;
+  /** Told the whole list when it ends after "timeout" was answered, as with a big album on a slow disk. */
+  onLate?: (entries: DriveEntry[]) => void;
 }
-
-/** A first list that still brings photos may take so many times `SCAN_TIMEOUT_MS`. The page waits 15 s for an album to open. */
-const FIRST_SCAN_WAITS = 3;
 
 /**
  * The drive's photos, or "timeout" when the list did not come in time. Without `wait: false` it also
  * waits for a peer to send what this device lacks of the list; when nobody has it, that never ends.
- * With `isFirst`, a big album on a slow disk gets more time while photos keep coming.
  */
 export async function listPhotosInTime(
   drive: Drive,
   options?: ListPhotosOptions,
 ): Promise<DriveEntry[] | "timeout"> {
-  const { isFirst = false, ...listOptions } = options ?? {};
-  const entries: DriveEntry[] = [];
-  const mostWaits = isFirst ? FIRST_SCAN_WAITS : 1;
+  const { onLate, ...listOptions } = options ?? {};
+  let isLate = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<"timeout">((resolve) => {
-    function waitOnce(waits: number): void {
-      const before = entries.length;
-      timer = setTimeout(() => {
-        if (entries.length > before && waits < mostWaits) waitOnce(waits + 1);
-        else resolve("timeout");
-      }, SCAN_TIMEOUT_MS);
-    }
-    waitOnce(1);
+    timer = setTimeout(() => {
+      isLate = true;
+      resolve("timeout");
+    }, SCAN_TIMEOUT_MS);
   });
   async function scan(): Promise<DriveEntry[]> {
+    const entries: DriveEntry[] = [];
     for await (const entry of drive.list(DRIVE_PATH_PHOTOS, listOptions)) entries.push(entry);
+    if (isLate) onLate?.(entries);
     return entries;
   }
   try {
@@ -168,6 +161,30 @@ export interface ListGalleryOptions {
   lastPart?: Map<string, DriveScan["entries"]>;
   /** Each drive's `/removed.json` text as last read, by drive key; this call updates it. */
   lastRemoved?: Map<string, string>;
+  /** A list that did not come in time came after all, and shows other photos: another call has them in `lastEntries`. */
+  onLate?: (driveKey: string) => void;
+}
+
+/** When a whole list of a drive was begun, in the order of all lists, and when it came (ms) if that was late. */
+interface ReadTimes {
+  begun: number;
+  cameLateAt?: number;
+}
+
+const readTimes = new WeakMap<readonly DriveEntry[], ReadTimes>();
+let listsBegun = 0;
+
+/** A list that came late counts as read now for so long: whoever is told of it lists again, and is as slow. */
+const LATE_LIST_IS_NEW_MS = 30_000;
+
+interface SameListOptions {
+  before: readonly DriveEntry[] | undefined;
+}
+
+function isSameList(entries: readonly DriveEntry[], options: SameListOptions): boolean {
+  const { before } = options;
+  if (before?.length !== entries.length) return false;
+  return entries.every(({ path, size }, n) => path === before[n]?.path && size === before[n]?.size);
 }
 
 /**
@@ -178,7 +195,7 @@ export async function listGallery(
   sources: GallerySource[],
   options: ListGalleryOptions,
 ): Promise<Gallery> {
-  const { removedFrom, memberName, log, lastEntries, lastPart, lastRemoved } = options;
+  const { removedFrom, memberName, log, lastEntries, lastPart, lastRemoved, onLate } = options;
   const unread: GallerySource[] = [];
   function lastRead(source: GallerySource): DriveScan | null {
     unread.push(source);
@@ -198,6 +215,24 @@ export async function listGallery(
     if (older === "timeout") return last;
     lastPart?.set(source.key, older);
     return { key: source.key, entries: older };
+  }
+  interface WholeListOptions {
+    key: string;
+    times: ReadTimes;
+  }
+  /** Keeps the list unless one that was begun later is there already. */
+  function keepWhole(entries: DriveEntry[], options: WholeListOptions): void {
+    const { key, times } = options;
+    const kept = lastEntries?.get(key);
+    const isOlder = kept !== undefined && (readTimes.get(kept)?.begun ?? 0) > times.begun;
+    if (isOlder) return;
+    readTimes.set(entries, times);
+    lastEntries?.set(key, entries);
+    lastPart?.delete(key);
+  }
+  function isNew(entries: readonly DriveEntry[] | undefined): entries is DriveEntry[] {
+    const cameLateAt = entries && readTimes.get(entries)?.cameLateAt;
+    return cameLateAt !== undefined && Math.abs(Date.now() - cameLateAt) < LATE_LIST_IS_NEW_MS;
   }
   async function nameOf({ key, drive }: GallerySource): Promise<[string, string]> {
     const known = memberName(key);
@@ -238,16 +273,26 @@ export async function listGallery(
   // gets a bound, and the drives are scanned in parallel so one stuck drive holds no other.
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
+      const begun = ++listsBegun;
+      let shown: DriveScan | null = null;
+      function keepLate(entries: DriveEntry[]): void {
+        keepWhole(entries, { key, times: { begun, cameLateAt: Date.now() } });
+        const now = lastEntries?.get(key);
+        if (now && !isSameList(now, { before: shown?.entries })) onLate?.(key);
+      }
       try {
-        const isFirst = !lastPart?.has(key) && !lastEntries?.has(key);
-        const entries = await listPhotosInTime(drive, { wait: false, isFirst });
+        const entries = await listPhotosInTime(drive, { wait: false, onLate: keepLate });
         if (entries === "timeout") {
-          complete = false;
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
-          return lastRead({ key, drive });
+          const last = lastEntries?.get(key);
+          if (isNew(last)) shown = { key, entries: last };
+          else {
+            complete = false;
+            shown = lastRead({ key, drive });
+          }
+          return shown;
         }
-        lastEntries?.set(key, entries);
-        lastPart?.delete(key);
+        keepWhole(entries, { key, times: { begun } });
         return { key, entries };
       } catch (e: unknown) {
         complete = false;

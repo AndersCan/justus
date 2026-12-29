@@ -7615,10 +7615,24 @@
     "who": "People with a computer",
     "screen": ""
   },
+  "own_computers.has_everything_except_here": {
+    "text": "Has everything except {n} {n?original:originals}",
+    "status": "draft",
+    "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
+    "who": "People with a computer",
+    "screen": ""
+  },
   "own_computers.had_everything_here": {
     "text": "Had everything when last connected",
     "status": "approved",
     "where": "Settings › Your computers › under a computer and in its sheet",
+    "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.had_everything_except_here": {
+    "text": "Had everything except {n} {n?original:originals} when last connected",
+    "status": "draft",
+    "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
     "who": "People with a computer",
     "screen": ""
   },

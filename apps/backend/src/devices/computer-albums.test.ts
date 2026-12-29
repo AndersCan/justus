@@ -300,6 +300,19 @@ describe("computer albums", () => {
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 42, albumsLeft: 1 });
   });
 
+  it("tells the phone how many originals it does not fetch again, and when it has them again", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0 });
+    mac.albums.counted(BEACH.id, { photosLeft: 0 });
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, notKept: 3 });
+    await roundsPass();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 0, notKept: 3 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 0 });
+    await roundsPass();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 0 });
+  });
+
   it("keeps no more counts of a computer than a person has albums, whatever it sends", async () => {
     await roundsPass();
     function say(id: string) {

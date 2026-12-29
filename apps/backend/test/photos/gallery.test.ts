@@ -253,28 +253,60 @@ describe("listGallery", () => {
     };
   }
 
-  it.each([
-    { photos: 4, isRead: false, shown: 4, complete: true, afterMs: 8_000 },
-    { photos: 100, isRead: false, shown: 0, complete: false, afterMs: 9_000 },
-    { photos: 4, isRead: true, shown: 1, complete: false, afterMs: 3_000 },
-  ])("waits up to 9 s for a first list that keeps coming: %o", async (each) => {
-    vi.useFakeTimers();
-    try {
+  describe("a list that comes late", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    async function slowAlbum() {
       const [a] = devices(1);
       const da = await a.drives.openOwn("a");
       await photoAt(da, { id: "p", addedAt: 1000 });
-      const drive = slowDrive(da, each);
       const lastEntries = new Map<string, DriveScan["entries"]>();
-      const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries };
-      if (each.isRead) await listGallery([{ key: da.key, drive: da }], options);
-      const pending = listGallery([{ key: da.key, drive }], options);
-      await vi.advanceTimersByTimeAsync(each.afterMs);
-      const { photos, complete } = await pending;
-      expect(complete).toBe(each.complete);
-      expect(photos).toHaveLength(each.shown);
-    } finally {
-      vi.useRealTimers();
+      const onLate = vi.fn();
+      /** Lists `photos` photos, one every 2 s, and answers with what is shown after 3 s. */
+      async function shown(photos: number) {
+        const sources = [{ key: da.key, drive: slowDrive(da, { photos }) }];
+        const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, onLate };
+        const pending = listGallery(sources, options);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const { photos: listed, complete } = await pending;
+        return { count: listed.length, complete };
+      }
+      return { shown, onLate };
     }
+
+    it("is shown the next time, as a whole one, and told of once", async () => {
+      const { shown, onLate } = await slowAlbum();
+      expect(await shown(10)).toEqual({ count: 0, complete: false });
+      expect(onLate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(1);
+      // The same photos again: whoever lists when told would never end.
+      expect(await shown(10)).toEqual({ count: 10, complete: true });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await shown(10)).toEqual({ count: 10, complete: false });
+    });
+
+    it("is not dropped for one that was begun before it and also came late", async () => {
+      const { shown, onLate } = await slowAlbum();
+      await shown(10);
+      // A photo was added while the first list still ran.
+      await shown(11);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect(await shown(11)).toEqual({ count: 11, complete: true });
+    });
+
+    it("does not replace one that was begun after it", async () => {
+      const { shown, onLate } = await slowAlbum();
+      await shown(10);
+      await shown(3);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect((await shown(3)).count).toBe(3);
+    });
   });
 
   it("keeps the whole list when an older part of it is read later", async () => {

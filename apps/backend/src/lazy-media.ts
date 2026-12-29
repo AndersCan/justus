@@ -130,7 +130,8 @@ export function createLazyMedia(server: RouteServer, fs: FileSystem): LazyMedia 
               "Content-Type": servedPictureMime(mime),
               "Content-Security-Policy": "default-src 'none'; sandbox",
               "X-Content-Type-Options": "nosniff",
-              "Content-Length": String(size),
+              // In lower case: bare-http1 sets it by that name for a file it sends in one go, and would send it twice.
+              "content-length": String(size),
               // The web view keeps no copy: a deleted photo or a left album must not stay on disk.
               "Cache-Control": "no-store",
             });
