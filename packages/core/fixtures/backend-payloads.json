@@ -2811,6 +2811,17 @@
         "name": "justus-2024-07-01-120000-a1b2c3.mp4"
       }
     ],
+    "photos.saveOut": [
+      {
+        "saved": 1,
+        "folder": "/home/ada/Downloads"
+      }
+    ],
+    "photos.cancelCopyOut": [
+      {
+        "cancelled": false
+      }
+    ],
     "photos.cancelAddVideo": [
       {
         "cancelled": true

@@ -3325,17 +3325,17 @@
     "screen": ""
   },
   "help.no_when_you_add_a": {
-    "text": "No. Justus makes a smaller JPEG for the album, up to 2560 pixels on its longest side. Plenty for any phone screen, but not the original.",
+    "text": "In an album of smaller copies, no. Justus makes a JPEG, up to 2560 pixels on its longest side. Plenty for any phone screen.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.originals_album": {
-    "text": "An album made for originals keeps every photo as it is.",
+    "text": "Yes, in an album that holds originals. Every photo stays as it is.",
     "status": "approved",
     "where": "Help › text",
-    "who": "People who switched on Originals albums, or are in one",
+    "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.your_original_stays_on": {
@@ -3591,7 +3591,14 @@
     "screen": ""
   },
   "help.can_i_save_out_answer": {
-    "text": "No. What you added from your photo app is still there: Justus only made a copy.",
+    "text": "From an album of smaller copies, no. What you added from your photo app is still there: Justus only made a copy.",
+    "status": "approved",
+    "where": "Help › text",
+    "who": "People who open Help from Settings",
+    "screen": ""
+  },
+  "help.can_i_save_out_originals": {
+    "text": "From an album that holds originals, yes: open a photo and tap •••. Of videos, only the ones you added.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -6425,60 +6432,46 @@
     "who": "Everyone, about photos and videos they added",
     "screen": ""
   },
-  "originals.switch": {
-    "text": "Originals albums (experimental)",
-    "status": "approved",
-    "where": "Settings › Advanced",
-    "who": "People who open Advanced",
-    "screen": ""
-  },
-  "originals.switch_about": {
-    "text": "New albums can keep every photo as it is.",
-    "status": "approved",
-    "where": "Settings › Advanced › text under the switch",
-    "who": "People who open Advanced",
-    "screen": ""
-  },
   "originals.what_it_holds": {
     "text": "What the album holds",
     "status": "approved",
-    "where": "New album sheet › name of the two choices for a screen reader",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › name of the two choices for a screen reader",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.copies": {
     "text": "Smaller copies",
     "status": "approved",
-    "where": "New album sheet › choice",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › choice",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.copies_about": {
     "text": "They arrive faster and take less space.",
     "status": "approved",
-    "where": "New album sheet › text on the choice",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › text on the choice",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.originals": {
     "text": "Originals",
     "status": "approved",
-    "where": "New album sheet › choice",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › choice",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.originals_about": {
-    "text": "Photos stay as they are, which can include where they were taken. Videos are smaller copies. Neither can be saved or shared outside Justus yet.",
+    "text": "Everyone in the album can save or share the original photos, which can include where they were taken. Videos are smaller copies.",
     "status": "approved",
-    "where": "New album sheet › text on the choice",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › text on the choice",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.kind_is_fixed": {
     "text": "You can't change this later.",
     "status": "approved",
-    "where": "New album sheet › text under the two choices",
-    "who": "People who switched on Originals albums in Settings › Advanced",
+    "where": "New album sheet, first screen, New album with these people › text under the two choices",
+    "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.album_line": {
@@ -6524,7 +6517,7 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken. Nothing here can be saved or shared outside Justus yet.",
+    "text": "Everyone here, now and later, gets the original photos and can save or share them. They can include where they were taken.",
     "status": "approved",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
@@ -6904,50 +6897,162 @@
   "share_photos.pick": {
     "text": "Share your photos",
     "status": "approved",
-    "where": "Album › •••",
+    "where": "Album › •••, on a phone, in an album of smaller copies",
     "who": "Everyone, about photos they added",
     "screen": ""
   },
   "share_photos.picked": {
     "text": "{count} selected",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.share": {
     "text": "Share",
     "status": "approved",
-    "where": "Album › ••• › Share your photos; Photo viewer › button",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos; Photo viewer › button",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.cancel": {
     "text": "Cancel",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos; Photo viewer, while a photo is fetched to share or save",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.preparing": {
     "text": "Getting {tried} of {count} ready",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos; Photo viewer, while a photo is fetched to share or save",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.preparing_one": {
+    "text": "Getting it ready…",
+    "status": "approved",
+    "where": "Photo viewer, while a photo or video is fetched to share or save; Album › ••• › Share or save photos, with one picked",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.left_out": {
-    "text": "{count} couldn't be shared.",
+    "text": "{count} left out.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "share_photos.not_shared": {
     "text": "Couldn't share. Try again.",
     "status": "approved",
-    "where": "Album › ••• › Share your photos",
-    "who": "Everyone, about photos they added",
+    "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.pick_both": {
+    "text": "Share or save photos",
+    "status": "approved",
+    "where": "Album › •••, on a phone, in an Originals album",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.pick_save": {
+    "text": "Save photos",
+    "status": "approved",
+    "where": "Album › •••, on a computer, in an Originals album",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.save": {
+    "text": "Save",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.save_to_photos": {
+    "text": "Save to Photos",
+    "status": "approved",
+    "where": "Photo viewer › •••, on a phone, in an Originals album",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.save_to_downloads": {
+    "text": "Save to Downloads",
+    "status": "approved",
+    "where": "Photo viewer › •••, on a computer, in an Originals album",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.saved": {
+    "text": "{count} saved.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, on a phone",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.saved_computer": {
+    "text": "{count} saved to Downloads.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, on a computer",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.could_not_save": {
+    "text": "Couldn't save.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, before the reason",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.could_not_share": {
+    "text": "Couldn't share.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, before the reason",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.not_saved": {
+    "text": "Couldn't save. Try again.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.not_allowed": {
+    "text": "Allow Justus in Settings › Justus › Photos.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, when the phone does not let Justus add to Photos",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.nobody_has": {
+    "text": "No phone with {count?it:them} is connected.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, about photos that are not on this phone",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.no_space": {
+    "text": "There isn't enough free space.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.damaged": {
+    "text": "The {count?file is:files are} damaged.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast",
+    "who": "Everyone, about photos they can share or save",
+    "screen": ""
+  },
+  "share_photos.wrong_type": {
+    "text": "Photos can't hold that kind of file. Use Share instead.",
+    "status": "approved",
+    "where": "Album › ••• › Share or save photos › toast, on an iPhone",
+    "who": "Everyone, about photos they can share or save",
     "screen": ""
   },
   "computer.is_mine": {

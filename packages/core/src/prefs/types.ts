@@ -8,8 +8,6 @@ export const DEVICE_PREF_KEYS = [
   "kid-mode",
   /** An invite link opened while Kid mode was on, kept until it is off. */
   "held-invite",
-  /** `on`: new albums can hold originals. Off until switched on. */
-  "originals-albums",
   /** The albums, by id with a space between, whose question before adding originals was answered with yes. */
   "originals-agreed",
 ] as const;

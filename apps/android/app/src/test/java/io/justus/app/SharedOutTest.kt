@@ -53,6 +53,7 @@ class SharedOutTest {
 
     @Test fun `gives image for mixed images`() {
         assertEquals("image/*", sharedOutType(listOf("justus-a.jpg", "justus-b.png", "justus-c.heic")))
+        assertEquals("image/*", sharedOutType(listOf("justus-a.gif", "justus-b.avif", "justus-c.dng")))
     }
 
     @Test fun `gives mp4 for all mp4`() {
@@ -62,6 +63,8 @@ class SharedOutTest {
     @Test fun `gives any type for mixed or unknown files`() {
         assertEquals("*/*", sharedOutType(listOf("justus-a.jpg", "justus-c.mp4")))
         assertEquals("*/*", sharedOutType(listOf("justus-a.txt")))
+        assertEquals("*/*", sharedOutType(listOf("justus-a.bin")))
+        assertEquals("*/*", sharedOutType(listOf("justus-a.jpg", "justus-b.bin")))
         assertEquals("*/*", sharedOutType(emptyList()))
     }
 }

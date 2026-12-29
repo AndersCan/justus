@@ -451,7 +451,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** justus.share host handlers: open the system share sheet and answer once it is shown. */
+    /** justus.share host handlers: open the system share sheet and answer once it is shown, or save files to the phone. */
     private fun registerShareHostPlugins(registry: HostPluginRegistry) {
         registry.register("justus.share", "share.send") { args, _, respond ->
             mainHandler.post {
@@ -481,15 +481,12 @@ class MainActivity : AppCompatActivity() {
         }
         registry.register("justus.share", "share.send_files") { args, _, respond ->
             mainHandler.post {
-                val names = args?.optJSONArray("names")?.let { array ->
-                    (0 until array.length()).map { array.opt(it) as? String ?: "" }
-                }.orEmpty()
-                val files = (args?.opt("batch") as? String)?.let { sharedOut(File(cacheDir, "bare-cache"), it, names) }
+                val files = filesToSend(args)
                 if (files == null) {
                     respond(HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "No such file"))
                     return@post
                 }
-                val mimeType = sharedOutType(names)
+                val mimeType = sharedOutType(files.map { it.name })
                 val action = if (files.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
                 showShareSheet(respond, action, mimeType) {
                     val uris = files.map { FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", it) }
@@ -505,6 +502,34 @@ class MainActivity : AppCompatActivity() {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             }
+        }
+        registry.register("justus.share", "share.save_files") { args, _, respond ->
+            // A thread of its own: up to 200 files may not hold up a pick or a photo shared in.
+            Thread {
+                val outcome = saveFiles(args)
+                mainHandler.post { respond(outcome) }
+            }.start()
+        }
+    }
+
+    /** Null when the worklet did not make these files. See [sharedOut]. */
+    private fun filesToSend(args: JSONObject?): List<File>? {
+        val names = args?.optJSONArray("names")?.let { array ->
+            (0 until array.length()).map { array.opt(it) as? String ?: "" }
+        }.orEmpty()
+        return (args?.opt("batch") as? String)?.let { sharedOut(File(cacheDir, "bare-cache"), it, names) }
+    }
+
+    private fun saveFiles(args: JSONObject?): HostPluginRegistry.HostInvokeOutcome {
+        val files = filesToSend(args)
+            ?: return HostPluginRegistry.HostInvokeOutcome.Fail(ErrorCodes.HOST_ERROR, "No such file")
+        return try {
+            val saved = SaveOut(MediaSaveStore(contentResolver), MediaSaveStore::freeBytes).save(files)
+            HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("saved", saved))
+        } catch (e: Exception) {
+            Log.w("JUSTUS_ANDROID", "save failed", e)
+            val code = if (e is SaveNoSpace) SAVE_NO_SPACE else ErrorCodes.HOST_ERROR
+            HostPluginRegistry.HostInvokeOutcome.Fail(code, "Couldn't save: ${e.message}")
         }
     }
 

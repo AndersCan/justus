@@ -1,3 +1,5 @@
+import { albumKindChoice } from "./album-kind-choice";
+import { newAlbumKind } from "../machines/new-album-kind-machine";
 import { applyPrimaryButtons, joinBox, joinPanel, pendingAsks } from "./albums";
 import { html, nothing } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
@@ -415,7 +417,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
                 "input",
               ) as HTMLInputElement;
               const name = input.value.trim();
-              if (name) folders.create(name);
+              if (name) folders.create(name, newAlbumKind.chosen());
             }}
           >
             <input
@@ -427,6 +429,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
               required
               @input=${albumNameTyped}
             />
+            ${albumKindChoice()}
             <wa-button
               variant="neutral"
               appearance="outlined"

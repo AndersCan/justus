@@ -42,6 +42,10 @@ export const PhotoError = {
   VIDEO_DAMAGED: "justus.photos/video-damaged",
   VIDEO_DUPLICATE: "justus.photos/video-duplicate",
   VIDEO_NO_SPACE: "justus.photos/video-no-space",
+  /** An original that is not on this phone, and no phone or computer that has it can be reached now. */
+  ORIGINAL_NOT_HERE: "justus.photos/original-not-here",
+  /** An original whose file is damaged, or not what its record says. */
+  ORIGINAL_DAMAGED: "justus.photos/original-damaged",
   VIDEO_FAILED: "justus.photos/video-failed",
   STORE_LOCKED: "justus.photos/store-locked",
   ORIGINAL_NO_SPACE: "justus.photos/original-no-space",

@@ -488,6 +488,8 @@ export const photoResultSchemas = {
   "photos.remove": s.object({ id: s.string }),
   "photos.copyTo": s.object({ copied: s.boolean }),
   "photos.copyOut": s.object({ name: s.string }),
+  "photos.cancelCopyOut": s.object({ cancelled: s.boolean }),
+  "photos.saveOut": s.object({ saved: s.number, folder: s.string }),
   "photos.join": syncStatusSchema,
   "photos.enroll": syncStatusSchema,
   "photos.status": syncStatusSchema,

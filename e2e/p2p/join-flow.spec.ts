@@ -129,7 +129,7 @@ interface AskToJoinOptions {
 }
 
 async function createAlbum(a: Page, options: CreateAlbumOptions) {
-  await startAlbum(a, { name: options.name });
+  await startAlbum(a, { name: options.name, holdsCopies: true });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",
