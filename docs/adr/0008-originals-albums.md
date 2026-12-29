@@ -18,8 +18,8 @@ large, not every phone can open every format, and there is no server to hold the
    is: format, size, sides, HDR. Everybody in the album, now and later, gets the original with its
    place and camera details, and before the first add to an album a phone says so. Nothing is copied into
    or out of such an album, and it never moves to new drives.
-3. **Videos stay the smaller copy.** They go the same way as in a Copies album: no `original` record, no
-   ask for another format, no clearing. Full-size videos are looked at separately later.
+3. **Videos stay the smaller copy.** They go the same way as in a Copies album: no `original` record
+   and no clearing. Full-size videos are looked at separately later.
 4. **Headers are read before a photo is opened.** Only headers, with limits on size, sides and parts.
    A file that fails is never opened, converted or counted as held.
 5. **Only a note counts as having a photo.** `/held/<id>` in a phone's own drive says: whole, here and
@@ -38,9 +38,9 @@ large, not every phone can open every format, and there is no server to hold the
    sheet leaves. A photo whose other phones were not seen for 30 days counts as a last copy here: they may be gone
    for good, and nobody asks them first, as a clear does.
 7. **A phone that cannot show a format converts it for itself.** It fetches the original like any other phone,
-   so it has it, can save it and counts as having it. For its own screen it makes a JPEG in the app's cache, without
-   HDR; the last 10 are kept until Justus starts again. The JPEG is sent to nobody and never saved instead of the
-   original, which is not changed. A phone that cannot make one, or a computer without a converter, keeps showing the
+   so it has it and counts as having it. For its own screen it makes a JPEG in the app's cache, without
+   HDR; the last 10 are kept until Justus starts again. The JPEG is sent to nobody, and the
+   original is not changed. A phone that cannot make one, or a computer without a converter, keeps showing the
    small copy and says so. A cleared original is not fetched again for a phone known to be unable to show it.
    _Until 2026-12-29 such a phone did not fetch the original: it asked other phones for a JPEG, which had to keep HDR
    and was stored under `/made` in the maker's drive. That is superseded, and no release had it: a photo waited for a
@@ -65,7 +65,7 @@ large, not every phone can open every format, and there is no server to hold the
 - A yes is another phone's word. That phone can be lost the next day, or be a changed app that lies.
 - A member who may add can copy an id; that photo is then never cleared. Nothing is lost.
 - A photo converted on a phone is shown there without HDR. An older Android that cannot read HEIC shows only the
-  small copy; the original is there to be saved.
+  small copy.
 - A photo cleared on the phone that comes back with another drive is gone from the album until a phone
   that has it connects. A phone cannot give it when its app was too old to save the old drive at the Remove, or when
   more than 100 drives left the lists since.

@@ -140,6 +140,15 @@ describe("a photo the page cannot draw", () => {
     expect([await again.open(beach), ada.jobs.length]).toEqual(["image/jpeg", 2]);
   });
 
+  it("is made again when the system emptied the cache meanwhile", async () => {
+    const ada = await phone();
+    const beach = await ada.add("beach");
+    const { open } = ada.start();
+    await open(beach);
+    ada.fs.rmSync(WORK, { recursive: true, force: true });
+    expect([await open(beach), ada.jobs.length, ada.told]).toEqual(["image/jpeg", 2, []]);
+  });
+
   it("takes little space: the JPEGs used longest ago go, and those of an album that is forgotten", async () => {
     const ada = await phone();
     const { formats, open } = ada.start();

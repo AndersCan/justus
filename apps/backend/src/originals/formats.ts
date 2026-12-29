@@ -4,6 +4,7 @@ import type { StreamedMedia } from "../lazy-media.ts";
 import { errText } from "../p2p-log.ts";
 import type { RangeStream } from "../ports/drive-store.ts";
 import type { Files } from "../ports/files.ts";
+import type { ClearedRef } from "./cleared-list.ts";
 import type { HostConvert } from "./convert-port.ts";
 import { createConvertPhoto, mayConvert, type NotMade, photoKeyOf } from "./format-convert.ts";
 import { crashNoteFile, createCrashNote } from "./format-crash-note.ts";
@@ -47,6 +48,10 @@ export interface Formats {
   open(photo: OriginalRef, options: OpenShownOptions): Promise<StreamedMedia>;
   /** Whether this phone is known to be unable to show it. */
   cannotShow(photo: OriginalRef): boolean;
+  /** The photos of an album that have a JPEG here now. */
+  convertedIn(folderId: string): OriginalRef[];
+  /** Deletes the JPEG of a photo that left its album. */
+  forget(photo: ClearedRef): void;
   /** Deletes the JPEGs of an album's photos. One that is needed again is made again. */
   forgetAlbum(folderId: string): void;
 }
@@ -55,7 +60,7 @@ export interface Formats {
 export const MAX_KEPT = 10;
 
 interface KeptJpeg {
-  folderId: string;
+  photo: OriginalRef;
   path: string;
 }
 
@@ -94,9 +99,11 @@ export function createFormats(port: FormatsPort): Formats {
   ): Promise<string | NotMade> {
     const key = photoKeyOf(photo);
     const known = kept.get(key);
-    const made = known ?? (await convertPhoto(photo));
+    // The system may empty the app's cache at any time.
+    const isHere = known !== undefined && fs.existsSync(known.path);
+    const made = isHere ? known : await convertPhoto(photo);
     if (typeof made === "string") return made;
-    const jpeg = { folderId: photo.folderId, path: made.path };
+    const jpeg = { photo, path: made.path };
     if (!options.isListed()) {
       drop(key, jpeg);
       throw new Error("the photo left the album");
@@ -147,8 +154,17 @@ export function createFormats(port: FormatsPort): Formats {
         throw error;
       });
     },
+    convertedIn: (folderId) =>
+      [...kept.values()].flatMap(({ photo }) => (photo.folderId === folderId ? [photo] : [])),
+    forget({ folderId, driveKey, id }) {
+      for (const [key, jpeg] of [...kept]) {
+        const { photo } = jpeg;
+        const isIt = photo.folderId === folderId && photo.drive.key === driveKey && photo.id === id;
+        if (isIt) drop(key, jpeg);
+      }
+    },
     forgetAlbum(folderId) {
-      for (const [key, jpeg] of [...kept]) if (jpeg.folderId === folderId) drop(key, jpeg);
+      for (const [key, jpeg] of [...kept]) if (jpeg.photo.folderId === folderId) drop(key, jpeg);
     },
   };
 }

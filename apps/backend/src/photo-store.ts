@@ -6672,7 +6672,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!rt.heldBackfilled) {
       rt.heldBackfilled = true;
       if (rt.record.kind === "originals" && isStaying(rt)) {
-        void deleteOldMade({ own: rt.selfDrive, others: rt.memberDrives.values() });
+        void deleteOldMade({
+          own: rt.selfDrive,
+          others: [rt.folderDrive, ...rt.memberDrives.values()],
+        });
       }
       void dropIn(rt);
       void startHolding(rt)
@@ -7206,6 +7209,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       } catch {
         // no spool dir yet
       }
+      // A JPEG made of an original goes with its photo, as a spooled copy does.
+      for (const { drive, id, path: file } of formats.convertedIn(rt.record.id)) {
+        const ext = file.slice(`${DRIVE_PATH_PHOTOS}/${id}`.length);
+        spoolNames.push(spoolNameFor(drive.key, id, ext));
+      }
       const { record } = rt;
       // The photos stay hidden until then.
       const removed = mayAdminNotDelete(record) ? {} : await readRemovedIn(rt.folderDrive);
@@ -7246,7 +7254,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (result.isPostponed) putAsideLater(rt);
       if (result.isKept) return await hearRemoved(rt);
       await forgetHeld(rt, result.cleared);
-      formats.forgetAlbum(rt.record.id);
       // A phone whose cache was wiped has a held mark and no cached copy: its record still goes once the bytes do.
       await rt.holding?.done;
       const known = ownDeletesOf(rt);
@@ -7323,6 +7330,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Stop serving a photo that left the album, and drop its cached bytes. */
   function forgetPhoto(rt: FolderRuntime, driveKey: string, id: string, ext: string) {
     unservePhoto(rt, driveKey, id, ext);
+    formats.forget({ folderId: rt.record.id, driveKey, id });
     for (const name of photoSpoolNames(driveKey, id, ext)) {
       try {
         fs.rmSync(path.join(spoolDirFor(rt.record.id), name), { force: true });
@@ -8391,7 +8399,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             log("error", { where: "remove.tombstone", err: errText(e) });
           }
         }
-        formats.forgetAlbum(rt.record.id);
         deps.onChanged({ cause: "remove", folderId: rt.record.id, memberKey: selfKey });
         return ok({ id });
       }
@@ -8426,7 +8433,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         DRIVE_PATH_REMOVED,
         Buffer.from(JSON.stringify({ version: 1, removed })),
       );
-      formats.forgetAlbum(albumId);
       deps.onChanged({ cause: "remove", folderId: albumId });
       return ok({ id });
     });

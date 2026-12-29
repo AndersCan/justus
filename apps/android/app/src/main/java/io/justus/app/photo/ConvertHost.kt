@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Glue between the `justus.convert` plugin and [PhotoConvert]. The backend calls it, never the page. */
-class ConvertHost(private val activity: AppCompatActivity) {
+class ConvertHost(activity: AppCompatActivity) {
     private val main = Handler(Looper.getMainLooper())
     private val converter = PhotoConvert(activity.cacheDir)
 

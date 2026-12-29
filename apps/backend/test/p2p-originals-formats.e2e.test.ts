@@ -1,5 +1,5 @@
 /** Real phones: one that cannot show a HEIC photo gets the original, and makes a JPEG for its own screen. */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import type { ConvertAnswer, ConvertJob, HostConvert } from "../src/originals/convert-port.ts";
@@ -95,6 +95,27 @@ it("gives a Member and a Viewer the original, and each makes a JPEG for its own 
   }
 }, 60_000);
 
+it("keeps the JPEG while other photos come, and deletes it with its photo", async () => {
+  const convert = converter();
+  const { ada, join } = await newAlbum({ phones: { Ben: { convert } } });
+  const ben = await join("Ben");
+  const { photo } = await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+  await open(ben);
+  await addTo(ada, { name: "cake.jpg", bytes: DULL_JPEG });
+  await untilPhoto(ben, { name: "cake.jpg" });
+  // The pass that looks for deleted photos runs after the change of the drive.
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  expect(await open(ben)).toEqual(AS_JPEG);
+  expect(convert).toHaveBeenCalledTimes(1);
+
+  await ok(ada.peer.store.remove(photo.id, ada.folderId));
+  await eventually(
+    () => Promise.resolve(readdirSync(joinPath(ben.peer.storageDir, "cache", "converting"))),
+    (files) => files.length === 0,
+    "the JPEG gone from Ben's phone",
+  );
+}, 60_000);
+
 it("says that this phone cannot show it, with the original here, when nothing converts it", async () => {
   const { ada, join } = await newAlbum();
   const ben = await join("Ben");
@@ -152,5 +173,33 @@ it("starts with what test builds left for other phones, and deletes it", async (
     () => listed(back, { owner: back, folder: "/made" }),
     (left) => left.length === 0,
     "the old JPEG gone",
+  );
+}, 60_000);
+
+it("deletes what a Member's phone fetched of them from the Admin's drive", async () => {
+  const album = await newAlbum();
+  const { ada } = album;
+  const ben = await album.join("Ben");
+  const { photo } = await addTo(ada, { name: NAME, bytes: HEIC_PHOTO });
+  await untilPhoto(ben, { name: NAME });
+  await untilPhoto(ada, { name: NAME });
+  const path = `/made/${photo.id}/1.jpg`;
+  const own = await driveOn(ada, { owner: ada });
+  await own.put(path, Buffer.from(DULL_JPEG));
+  const fetched = await driveOn(ben, { owner: ada });
+  await eventually(
+    () => fetched.download(path, { timeoutMs: 5_000 }),
+    (found) => found === "here",
+    "the JPEG on Ben's phone",
+  );
+  await ben.peer.stop();
+
+  const back = await album.restart(ben);
+  await untilPhoto(back, { name: NAME });
+  const again = await driveOn(back, { owner: ada });
+  await eventually(
+    () => again.has(path),
+    (isHere) => !isHere,
+    "the old JPEG gone from Ben's phone",
   );
 }, 60_000);

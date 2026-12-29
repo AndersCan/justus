@@ -5,5 +5,5 @@
 "@justus/web": patch
 ---
 
-[user]: In an album for originals, a photo from an iPhone opens on your phone by itself. If your phone can't show HDR photos from an iPhone, it shows them without HDR; the original keeps it.
+[user]: In an Originals album, a phone that can't open iPhone photos shows them without HDR, or shows the small copy. The original isn't changed.
 Phones no longer make JPEGs for each other: each fetches the original and converts it for its own screen. The peer messages, `/made` files and the native HDR joining are gone.

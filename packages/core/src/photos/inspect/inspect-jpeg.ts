@@ -9,7 +9,7 @@ import { latinText } from "./latin-text";
 import type { PhotoHeader } from "./photo-header";
 import { readTiffList, readTiffU32 } from "./tiff-entries";
 
-export interface JpegFile {
+interface JpegFile {
   main: JpegPicture;
   /** The other pictures the main one lists: gain maps, previews. */
   inner: JpegPicture[];

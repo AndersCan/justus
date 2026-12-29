@@ -3,15 +3,12 @@ package io.justus.app.photo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -65,20 +62,6 @@ class PhotoConvertTest {
         assertEquals(PhotoFixtures.HEIGHT to PhotoFixtures.WIDTH, made.width to made.height)
         assertEquals("red", strongest(made.getPixel(made.width / 2, 20)))
         assertEquals("blue", strongest(made.getPixel(made.width / 2, made.height - 20)))
-    }
-
-    @Test
-    fun placeAndCameraAreGone() {
-        PhotoFixtures.save(PhotoFixtures.halves(), photo)
-        PhotoFixtures.addCameraDetails(photo)
-        assertNotNull(ExifInterface(photo).getAttribute(ExifInterface.TAG_GPS_LATITUDE))
-
-        assertEquals(ConvertResult.MADE, convert())
-
-        val exif = ExifInterface(out)
-        assertNull(exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE))
-        assertNull(exif.getAttribute(ExifInterface.TAG_MAKE))
-        assertNull(exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
     }
 
     @Test
