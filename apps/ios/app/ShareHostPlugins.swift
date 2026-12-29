@@ -13,7 +13,7 @@ func registerShareHostPlugins(
     Task { @MainActor in
       let wanted = args?["isBlocked"] as? Bool ?? false
       let layer = webView()?.layer
-      respond(.ok(["isBlocked": layer.map { ScreenshotBlock.set($0, blocked: wanted) } ?? false]))
+      respond(.ok(["isBlocked": layer.map { ScreenshotBlock.shared.set($0, blocked: wanted) } ?? false]))
     }
   }
   registry.register(pluginId: "justus.share", event: "share.send") { args, _, respond in
