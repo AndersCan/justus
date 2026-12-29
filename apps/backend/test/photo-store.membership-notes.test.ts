@@ -60,6 +60,8 @@ type Phone = ReturnType<typeof phone>;
 function hideFiles(drive: Drive, unreadable: ReadonlySet<string>): void {
   const readBytes = drive.readBytes.bind(drive);
   const readSmall = drive.readSmall.bind(drive);
+  const wholeHere = drive.wholeHere.bind(drive);
+  drive.wholeHere = async (...args) => (unreadable.has(args[0]) ? "notHere" : wholeHere(...args));
   drive.readBytes = async (...args) => (unreadable.has(args[0]) ? undefined : readBytes(...args));
   drive.readSmall = async (...args) => (unreadable.has(args[0]) ? undefined : readSmall(...args));
 }

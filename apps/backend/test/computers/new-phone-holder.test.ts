@@ -62,6 +62,9 @@ async function startWithoutNames(admin: Device): Promise<Device> {
     const readSmall = drive.readSmall.bind(drive);
     drive.readSmall = (...asked: Parameters<typeof readSmall>) =>
       asked[0] === "/device.json" ? Promise.resolve(undefined) : readSmall(...asked);
+    const wholeHere = drive.wholeHere.bind(drive);
+    drive.wholeHere = (...asked: Parameters<typeof wholeHere>) =>
+      asked[0] === "/device.json" ? Promise.resolve("notHere") : wholeHere(...asked);
     return opened;
   };
   const store = createPhotoStore(deps);
