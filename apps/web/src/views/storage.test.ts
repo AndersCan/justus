@@ -153,6 +153,18 @@ test.each([
     warning: [LOSS_WITH_COMPUTER],
   },
   {
+    who: "a computer that is on and has everything",
+    summary: { computers: [MAC, { ...SAVED_ALL, isOnline: true }] },
+    on: "your phone or computer",
+    warning: [],
+  },
+  {
+    who: "a computer that is on and has photos left to save",
+    summary: { computers: [{ ...MAC, isOnline: true, saves: { photosLeft: 1, albumsLeft: 0 } }] },
+    on: "your phone or computer",
+    warning: [LOSS_WITH_COMPUTER],
+  },
+  {
     who: "the computer itself",
     summary: { isComputer: true, owner: { identity: "a", name: "Ada", isShutOut: false } },
     on: "your phone or computer",

@@ -170,7 +170,7 @@ describe("requests machine factory", () => {
     actor.send(refresh());
     expect(actor.state.name).toBe("loadingRequests");
     await actor.settled();
-    expect(actor.state.name).toBe("showingRequests");
+    expect(actor.state.name).toBe("couldNotSendAnswer");
   });
 
   test("a sent answer announces who is in and how", async () => {
@@ -267,17 +267,75 @@ describe("requests machine factory", () => {
     expect(sent).toEqual(["ANSWER_SENT"]);
   });
 
-  test("Refresh after a failed answer forgets it", async () => {
-    const { actor } = setup({ respond: async () => [new Error("invoke timeout"), null] });
+  /** Yes to k1 did not go through, and why is on their card. */
+  async function withFailedAnswer(options: SetupOptions = {}) {
+    const failing: SetupOptions = { respond: async () => [new Error("no connection"), null] };
+    const made = setup({ ...failing, ...options });
+    made.actor.send(refresh());
+    await made.actor.settled();
+    made.actor.send(respond("f1", "k1"));
+    await made.actor.settled();
+    function shown() {
+      const { failedAnswer, error } = requestsViewModel(made.actor.snapshot());
+      return { asker: failedAnswer?.requesterKey, error };
+    }
+    return { ...made, shown };
+  }
+  const failedForK1 = { asker: "k1", error: "no connection" };
+
+  test("a reload keeps a failed answer and its error, also while it is under way", async () => {
+    const { actor, shown } = await withFailedAnswer();
+    expect(shown()).toEqual(failedForK1);
+    actor.send(refresh());
+    expect(shown()).toEqual(failedForK1);
+    await actor.settled();
+    expect(actor.state.name).toBe("couldNotSendAnswer");
+    expect(shown()).toEqual(failedForK1);
+  });
+
+  test("a failed answer and its error come back after a reload that failed", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    port.requests.mockResolvedValueOnce([new Error("not loaded"), null] as never);
     actor.send(refresh());
     await actor.settled();
-    actor.send(respond("f1", "k1"));
-    await actor.settled();
-    actor.send(refresh());
-    await actor.settled();
-    expect(requestsViewModel(actor.snapshot()).failedAnswer).toBeNull();
+    expect(shown()).toEqual({ asker: undefined, error: "not loaded" });
     actor.send(retry());
+    expect(shown()).toEqual(failedForK1);
+    await actor.settled();
+    expect(shown()).toEqual(failedForK1);
+  });
+
+  test("Retry while the list reloads sends the failed answer again, and the list reloads after it", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    port.respond.mockResolvedValueOnce([null, { ok: true }] as never);
+    actor.send(refresh());
+    actor.send(retry());
+    expect(actor.state.name).toBe("sendingAnswers");
+    expect(shown()).toEqual({ asker: undefined, error: null });
+    await actor.settled();
+    expect(port.respond).toHaveBeenCalledTimes(2);
+    expect(port.requests).toHaveBeenCalledTimes(3);
     expect(actor.state.name).toBe("showingRequests");
+    expect(shown()).toEqual({ asker: undefined, error: null });
+  });
+
+  test("a failed answer is forgotten once its person asks no more", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    port.requests.mockResolvedValueOnce([null, { requests: [request("f1", "k2")] }] as never);
+    actor.send(refresh());
+    await actor.settled();
+    expect(actor.state.name).toBe("showingRequests");
+    expect(shown()).toEqual({ asker: undefined, error: null });
+  });
+
+  test("the next answer takes the place of a failed one", async () => {
+    const { actor, port, shown } = await withFailedAnswer();
+    port.respond.mockResolvedValueOnce([null, { ok: true }] as never);
+    actor.send(respond("f1", "k2"));
+    await actor.settled();
+    actor.send(refresh());
+    await actor.settled();
+    expect(shown()).toEqual({ asker: undefined, error: null });
   });
 });
 
@@ -708,7 +766,7 @@ describe("accept all as Viewers", () => {
     expect(outputs.map((o) => o.payload)).toEqual([{ count: 3, role: "reader", folderId: "f1" }]);
   });
 
-  test("a refresh after a stop forgets the batch", async () => {
+  test("Retry after a stop and a refresh lets in only the person whose answer failed", async () => {
     const { actor, port, outputs } = await load(three);
     port.respond.mockResolvedValueOnce([new Error("invoke timeout"), null] as never);
     actor.send(acceptAll({ folderId: "f1", requesterKeys: ["k1", "k2", "k3"] }));
@@ -716,11 +774,11 @@ describe("accept all as Viewers", () => {
     await actor.settled();
     actor.send(refresh());
     await actor.settled();
+    expect(requestsViewModel(actor.snapshot()).failedAnswer?.requesterKey).toBe("k1");
     actor.send(retry());
-    expect(actor.state.name).toBe("showingRequests");
-    expect(requestsViewModel(actor.snapshot()).failedAnswer).toBeNull();
-    expect(port.respond).toHaveBeenCalledTimes(1);
-    expect(outputs).toEqual([]);
+    await actor.settled();
+    expect(port.respond.mock.calls.map(([, asker]) => asker)).toEqual(["k1", "k1"]);
+    expect(outputs.map((o) => o.payload)).toEqual([{ count: 1, role: "reader", folderId: "f1" }]);
   });
 
   test("answering one card after a stop forgets the batch", async () => {

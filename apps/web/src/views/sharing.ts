@@ -97,7 +97,7 @@ interface AskedSectionOptions {
   offers: readonly OfferSummary[];
 }
 
-/** Every album you want to join that is not yours yet, answered or not. */
+/** Every album you want to join whose answer you wait for. */
 function askedSection(asks: readonly AskSummary[], options: AskedSectionOptions) {
   const invites = options.offers.filter(({ asked }) => asked === true);
   if (asks.length + invites.length === 0) return nothing;
@@ -159,8 +159,8 @@ function whoseComputer(owner: ComputerOwner) {
 function sharingSections(options: WaitingSection) {
   const { requests, view } = options;
   const asks = openAsks(view.asks);
-  const dead = asks.filter(({ status }) => status === "linkOff");
-  const open = asks.filter(({ status }) => status !== "linkOff");
+  const waiting = asks.filter(({ status }) => status === "waiting");
+  const ended = asks.filter(({ status }) => status !== "waiting");
   const keys = [
     ...view.offers.map((offer) => "invite:" + offerKey(offer)),
     ...requests.map((request) => "request:" + requestKey(request)),
@@ -169,8 +169,8 @@ function sharingSections(options: WaitingSection) {
   const isLoading = view.state === "albumsNotLoaded" || view.state === "loadingAlbums";
   const settle = isLoading ? "loading" : "sharing";
   return html`<div class="space-y-6" ${gridMotion({ keys, settle })}>
-    ${albumsError(view)} ${waitingSection(options)} ${askedSection(open, view)}
-    ${deadLinkSection(dead)}
+    ${albumsError(view)} ${waitingSection(options)} ${askedSection(waiting, view)}
+    ${deadLinkSection(ended)}
     ${inviteSection(view.folders)}
     <section data-motion-key="section:join">${unlessSomebodys(joinSection, { instead: whoseComputer })}</section>
   </div>`;

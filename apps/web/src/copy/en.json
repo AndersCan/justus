@@ -4094,6 +4094,13 @@
     "who": "People joining by a link, until the album is on their phone",
     "screen": ""
   },
+  "invite.keep_open_until_named_album_is_here": {
+    "text": "Keep Justus open on both phones until “{album}” is here.",
+    "status": "draft",
+    "where": "Invite & join › text",
+    "who": "People joining by a link, until the album is on their phone",
+    "screen": ""
+  },
   "invite.keep_open_until_album_is_here": {
     "text": "Keep Justus open on both phones until the album is here.",
     "status": "approved",

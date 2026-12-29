@@ -307,8 +307,16 @@ function answerSheet(): TemplateResult {
     if (state === "alreadyFriends") {
       return sheet(copy("friend_link.you_are_friends", { name }), { modal, body: close });
     }
+    if (state === "madeByBlocked") return blockedSheet(name);
     return answeredSheet(link as AcceptedFriendLink, { words: context.words });
   })}`;
+}
+
+/** The link is of somebody blocked on this phone. */
+function blockedSheet(name: string): TemplateResult {
+  const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
+    ${closeButton({ close: answerFriendLink.close })}`;
+  return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal: answerModal, body });
 }
 
 /** What became of an accept: the two are friends, or why not. */
@@ -320,11 +328,7 @@ function answeredSheet(link: AcceptedFriendLink, options: WordsOptions): Templat
     const body = html`${idToCheck(link.name, options)} ${close}`;
     return sheet(copy("friend_link.you_are_friends", { name }), { modal, body });
   }
-  if (link.state === "blocked") {
-    const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.unblock_first")}</p>
-      ${close}`;
-    return sheet(copy("friend_link.from_somebody_blocked", { name }), { modal, body });
-  }
+  if (link.state === "blocked") return blockedSheet(name);
   const body = html`<p class="mt-3 text-sm text-fg">${t("friend_link.ask_for_a_new_one", { name })}</p>
     ${close}`;
   return sheet(copy("friend_link.no_longer_works"), { modal, body });

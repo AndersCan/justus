@@ -154,6 +154,8 @@ type RequestsContext = {
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
   reloadAsked: boolean;
+  /** The answers that did not go through, and why. A reload keeps them for as long as that person still waits. */
+  notSent: { answers: Answers; message: string } | null;
 };
 
 const initialContext: RequestsContext = {
@@ -164,6 +166,7 @@ const initialContext: RequestsContext = {
   letIn: [],
   declined: [],
   reloadAsked: false,
+  notSent: null,
 };
 
 /** The error code the backend gives when the joiner cancelled the request. */
@@ -209,6 +212,18 @@ function askerOf(answers: Answers): RequestKey {
   return { folderId: answers.folderId, requesterKey: answers.next };
 }
 
+interface StillNotSentOptions {
+  requests: readonly JoinRequest[];
+}
+
+/** The answers that did not go through, until the person they were for asks no more. */
+function stillNotSent(context: RequestsContext, options: StillNotSentOptions) {
+  const { notSent } = context;
+  if (!notSent) return null;
+  const asker = askerOf(notSent.answers);
+  return options.requests.some((request) => sameKey(request, asker)) ? notSent : null;
+}
+
 interface ContextStore {
   get: () => RequestsContext;
   set: (context: RequestsContext) => void;
@@ -233,10 +248,18 @@ function answerNext(store: ContextStore, answers: Answers) {
   };
 }
 
+/** Whose answer the card says did not go through: also while the list reloads. */
+function failedAnswerOf(snapshot: Snapshot<RequestsContext>): RequestKey | null {
+  const isShown = ["couldNotSendAnswer", "loadingRequests"].includes(nameOf(snapshot));
+  const { notSent } = snapshot.context;
+  return isShown && notSent ? askerOf(notSent.answers) : null;
+}
+
 /** The requests inbox view model as a pure function of the actor snapshot. */
 export function requestsViewModel(s: Snapshot<RequestsContext>) {
   const state = nameOf(s);
   const fatal = fatalErrorOf(s);
+  const failedAnswer = failedAnswerOf(s);
   return {
     requests: s.context.requests,
     state,
@@ -244,9 +267,10 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     /** The people the Accept all sheet names, or null when it is closed. */
     acceptAllSheet: state === "confirmingAcceptAll" ? (s.payload as AcceptAllSheet) : null,
     /** Whose answer did not go through, or null. */
-    failedAnswer: state === "couldNotSendAnswer" ? askerOf(s.payload as Answers) : null,
+    failedAnswer,
     settled: state === "showingRequests" || state === "couldNotSendAnswer",
-    error: fatal?.message ?? s.context.error,
+    error:
+      fatal?.message ?? s.context.error ?? (failedAnswer && s.context.notSent?.message) ?? null,
     fatal: fatal !== null,
     letIn: s.context.letIn,
     /** Kept Nos, without any still held: those show as held. */
@@ -415,14 +439,16 @@ export const requestsMachine = machine("requests", {
           });
         for (const at of [showingRequests, couldNotSendAnswer]) {
           m.state(at)
-            /** A reload starts and any old error is cleared. */
+            /** A reload starts. An answer that did not go through keeps its error, as the app reloads by itself too. The others of an Accept all have to be accepted again. */
             .on(refresh, {
               to: [loadingRequests],
-              handler: (_e, opts) => {
-                opts.context.set({
-                  ...opts.context.get(),
-                  error: null,
-                });
+              handler: (_e, { context }) => {
+                const current = context.get();
+                const { notSent } = current;
+                if (notSent) {
+                  const answers = { ...notSent.answers, after: [] };
+                  context.set({ ...current, notSent: { ...notSent, answers } });
+                }
                 return { state: loadingRequests };
               },
             });
@@ -446,6 +472,7 @@ export const requestsMachine = machine("requests", {
                   ...context,
                   letIn: [...letIn, e.payload],
                   error: null,
+                  notSent: null,
                   reloadAsked: context.reloadAsked || isListOld,
                 });
                 const { folderId, requesterKey, role, requesterIdentity } = e.payload;
@@ -473,7 +500,7 @@ export const requestsMachine = machine("requests", {
                   ),
                 );
                 if (keys.length === 0) return {};
-                opts.context.set({ ...ctx, error: null });
+                opts.context.set({ ...ctx, error: null, notSent: null });
                 return {
                   state: confirmingAcceptAll.create({
                     folderId: e.payload.folderId,
@@ -558,6 +585,16 @@ export const requestsMachine = machine("requests", {
             },
           });
         m.state(loadingRequests)
+          /** Retry while the list reloads: the answer that did not go through is sent again, and the reload runs after it. */
+          .on(retry, {
+            to: [sendingAnswers],
+            handler: (_e, { context }) => {
+              const { notSent } = context.get();
+              if (!notSent) return {};
+              context.set({ ...context.get(), error: null, notSent: null, reloadAsked: true });
+              return { state: sendingAnswers.create(notSent.answers) };
+            },
+          })
           /** The pending join requests are fetched; if that fails or returns nothing, loading fails and the person sees an error. */
           .effect({
             name: "loadingRequests",
@@ -575,9 +612,9 @@ export const requestsMachine = machine("requests", {
                 failed: ({ message }) => loadFailed.create({ message }),
               }),
           })
-          /** The requests are shown; asks not listed before are announced, except at the first load. A reload asked for meanwhile starts now. */
+          /** The requests are shown, with the error of an answer that did not go through; asks not listed before are announced, except at the first load. A reload asked for meanwhile starts now. */
           .on(loaded, {
-            to: [showingRequests, loadingRequests],
+            to: [showingRequests, couldNotSendAnswer, loadingRequests],
             handler: (e, opts) => {
               const ctx = opts.context.get();
               // A held No stays held unless its person has asked again since: then the No is dropped and the new ask shows.
@@ -591,16 +628,19 @@ export const requestsMachine = machine("requests", {
                 (r) => !heldNow.some((h) => sameKey(h.request, r)),
               );
               const fresh = listed.filter((r) => !ctx.requests.some((q) => sameAsk(q, r)));
+              const notSent = stillNotSent(ctx, { requests: listed });
               opts.context.set({
                 ...ctx,
                 heldDeclines: heldNow,
                 requests: listed,
                 declined: e.payload.declined,
-                error: null,
+                error: notSent?.message ?? null,
                 loadedOnce: true,
                 reloadAsked: false,
+                notSent,
               });
-              const following = ctx.reloadAsked ? loadingRequests : showingRequests;
+              const shown = notSent ? couldNotSendAnswer.create(notSent.answers) : showingRequests;
+              const following = ctx.reloadAsked ? loadingRequests : shown;
               if (ctx.loadedOnce && fresh.length > 0) {
                 return { state: following, emit: [requestsArrived.create({ requests: fresh })] };
               }
@@ -677,7 +717,8 @@ export const requestsMachine = machine("requests", {
           .on(respondFailed, {
             to: [couldNotSendAnswer],
             handler: (e, { context, state: { payload: answers } }) => {
-              context.set({ ...context.get(), error: e.payload.message });
+              const { message } = e.payload;
+              context.set({ ...context.get(), error: message, notSent: { answers, message } });
               return { state: couldNotSendAnswer.create(answers) };
             },
           });
@@ -686,7 +727,7 @@ export const requestsMachine = machine("requests", {
           .on(retry, {
             to: [sendingAnswers],
             handler: (_e, { context, state: { payload: answers } }) => {
-              context.set({ ...context.get(), error: null });
+              context.set({ ...context.get(), error: null, notSent: null });
               return { state: sendingAnswers.create(answers) };
             },
           });

@@ -39,6 +39,7 @@ export const answerFriendLinkActor = answerFriendLinkMachine.create({
     acceptLink: (link) => gateway.friends.acceptLink(link),
     words: (identity) => gateway.friends.words(identity),
     isFriendsLink,
+    isBlockedPersonsLink,
   },
 });
 
@@ -54,9 +55,28 @@ async function isFriendsLink(link: FriendLink): Promise<boolean> {
   const known = (met?.identities ?? []).filter((identity) => {
     return saved[identity] !== undefined && !isBlocked(blocksActor.snapshot(), identity);
   });
-  const { secret, owner } = link;
+  return isMadeByOneOf(known, { link });
+}
+
+/** Under any phone the block covers. */
+function isBlockedPersonsLink(link: FriendLink): Promise<boolean> {
+  const { blocked, otherPhones } = blocksActor.snapshot().context;
+  const phones = [...Object.keys(blocked), ...Object.values(otherPhones).flat()];
+  return isMadeByOneOf(phones, { link });
+}
+
+interface MadeByOptions {
+  link: FriendLink;
+}
+
+/** A link names its maker only by a fingerprint, so each person's has to be tried. */
+async function isMadeByOneOf(
+  identities: readonly string[],
+  options: MadeByOptions,
+): Promise<boolean> {
+  const { secret, owner } = options.link;
   const made = await Promise.all(
-    known.map((identity) => sha256(friendLinkOwnerText({ secret, identity }))),
+    identities.map((identity) => sha256(friendLinkOwnerText({ secret, identity }))),
   );
   return made.includes(owner);
 }

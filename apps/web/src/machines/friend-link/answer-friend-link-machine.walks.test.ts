@@ -156,6 +156,18 @@ test("Ben opens the link of somebody Ben blocked, and hears why nothing happens"
   expect(end()).toEqual({ state: "noFriendLinkOpen", payload: undefined, told: ["forgetAccept"] });
 });
 
+test("Ben opens a new link of somebody Ben blocked, and is told before an Accept", async () => {
+  const actor = make.create({
+    port: { ...port, isBlockedPersonsLink: () => Promise.resolve(true) },
+  });
+  const end = watchWalk(actor);
+  actor.send(followFriendLink.create({ link }));
+  await actor.settled();
+  expect(end()).toEqual({ state: "madeByBlocked", payload: { link }, told: [] });
+  actor.send(closeFriendRequest.create());
+  expect(end()).toEqual({ state: "noFriendLinkOpen", payload: undefined, told: [] });
+});
+
 test("Ben's friends list is full, and the accept is not taken", async () => {
   const error = new CoreError(FriendError.LIST_FULL, "the friends list is full");
   const actor = make.create({

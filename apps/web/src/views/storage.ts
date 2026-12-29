@@ -86,13 +86,22 @@ const MARK_SHAPES: Record<HolderMark, string> = {
   elsewhere: "●",
 };
 
-/** Which originals the person's computer has is not known here. */
+/** Whether a computer that is on now has all photos and albums. What one that is off said can be old. */
+function hasAllOnComputer(): boolean {
+  const { summary } = ownComputersActor.snapshot().context;
+  return (summary?.computers ?? []).some(({ isOnline, saves }) => {
+    return isOnline && saves?.photosLeft === 0 && saves.albumsLeft === 0;
+  });
+}
+
+/** Which originals the person's computer has is not known here, until it has them all. */
 function lossLine(): TemplateResult {
   return hasOwnComputers() ? t("storage.only_here_computer") : t("storage.only_here_about");
 }
 
 function markRow(mark: HolderMark, total: MarkTotal) {
-  const isLoss = mark === "onlyHere" && total.count > 0 && !isPersonsComputer();
+  const isLoss =
+    mark === "onlyHere" && total.count > 0 && !isPersonsComputer() && !hasAllOnComputer();
   const loss = isLoss ? html`<p class="text-sm text-fg">${lossLine()}</p>` : nothing;
   return html`<li class="flex gap-3 py-2" data-mark=${mark}>
     <span class="text-muted" aria-hidden="true">${MARK_SHAPES[mark]}</span>
