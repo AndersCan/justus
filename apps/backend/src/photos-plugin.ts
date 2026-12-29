@@ -14,6 +14,11 @@ function refusedUnshared(): [CoreError, null] {
   ];
 }
 
+/** The refusal for a setting that is no plain yes or no. */
+function refusedSetting(name: string): [CoreError, null] {
+  return errResult(new Error(`${name} must be true or false`));
+}
+
 const SHOWN_FORMATS: readonly ShownFormat[] = ["jpeg", "heic", "png", "webp"];
 
 function errResult(error: unknown): [CoreError, null] {
@@ -138,19 +143,21 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       },
       makeMember: async (args) => deps.store.makeMember(args.folderId, args.memberKey),
       makeViewer: async (args) => deps.store.makeViewer(args.folderId, args.memberKey),
-      setSharing: async ({ folderId, memberKey, isOn }) =>
-        // Only a plain yes turns it on.
-        deps.store.setSharing({ folderId, memberKey, isOn: isOn === true }),
+      setSharing: async ({ folderId, memberKey, isOn }) => {
+        if (typeof isOn !== "boolean") return refusedSetting("isOn");
+        return deps.store.setSharing({ folderId, memberKey, isOn });
+      },
       removeMember: async (args) => deps.store.removeMember(args.folderId, args.memberKey),
       report: async (args) => deps.store.report(args),
       flags: async (args) => deps.store.flags(args),
       dismissFlag: async (args) => deps.store.dismissFlag(args),
-      respond: async (args) =>
+      respond: async ({ folderId, requesterKey, approve, role, askedBy, isSharingOff }) => {
+        if (isSharingOff !== undefined && typeof isSharingOff !== "boolean") {
+          return refusedSetting("isSharingOff");
+        }
         // `shown` is always passed: an answer from the app without an identity is checked, not trusted.
-        deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role, {
-          askedBy: args.askedBy,
-          isSharingOff: args.isSharingOff,
-        }),
+        return deps.store.respond(folderId, requesterKey, approve, role, { askedBy, isSharingOff });
+      },
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       setHelper: (args) => deps.store.setHelper({ identity: args.identity }),
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),

@@ -32,6 +32,11 @@ phone can change the app. So this is a best effort against the easy ways, and no
 - The lists are files that everybody in the album can read, so a changed app can show who has it off. Accepted.
 - An album page that lists every album shows small copies, and a screenshot of it works.
 - What somebody saved before the Admin turned it off stays with them.
+- A photo that waits to be shared or saved when it is turned off is removed from the phone's share folder, unless it is their own.
+- After the Admin loses their phone, nobody leads the album (ADR 0011, rule 10), so nobody changes Sharing there either. The
+  new phone's own albums start with it on.
+- Off on one drive of a person is off for all their devices, and the Admin's page shows it so. An Admin's phone that does not know
+  yet that two entries are one person shows both, and each has its switch.
 - A test build of 2.0.0 from before this ignores the field: that person can still save and share. On an Admin's phone such a build also
   loses it: from every Viewer when it writes their list, and from a Collaborator when it makes them a Viewer.
 - No new peer protocol: 8 is on no release yet.

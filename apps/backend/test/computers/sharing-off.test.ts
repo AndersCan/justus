@@ -1,4 +1,5 @@
 /** Sharing off for one person: on their computer, on their new phone, after restarts, and once the Admin's phone is lost. On fake devices. */
+import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { PhotoError } from "../../src/photo-error.ts";
 import {
@@ -10,11 +11,12 @@ import {
   photosOn,
   start,
   startAgain,
+  stop,
   WAIT,
 } from "../fakes/fake-devices.ts";
-import { fakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
+import { fakeStoreDeps, joinAsMember, restarted } from "../fakes/fake-store-deps.ts";
 import { createFakeHub } from "../fakes/fake-world.ts";
-import { closeDevices, lostPhone, putOwnPhoto } from "../fakes/lost-phone.ts";
+import { albumOfNewPhone, closeDevices, lostPhone, putOwnPhoto } from "../fakes/lost-phone.ts";
 import { photoOf } from "../originals-files.ts";
 
 afterEach(closeDevices);
@@ -147,6 +149,64 @@ it("the new phone of the person has Sharing off, and turning it on reaches every
   await expect.poll(() => offOn(scene.mac), WAIT).toBeUndefined();
 }, 60_000);
 
+/** What each entry of Ben on the Admin's list says: his two phones are two people there until the Admin's phone knows better. */
+async function bensOn(admin: Device): Promise<{ key: string; isOff: boolean }[]> {
+  const { members }: { members: { key: string; admin?: boolean; isSharingOff?: true }[] } =
+    await admin.store.status();
+  const others = members.filter((member) => !member.admin);
+  return others.map((member) => ({ key: member.key, isOff: member.isSharingOff === true }));
+}
+
+/** Ben has a new phone and Sharing off, and only Ada's phone is on, which knows nothing of Ben's new phone but that its drive is on the list. */
+async function unawareAdmin() {
+  const { ada, ben, mac, fresh } = await replacedPerson();
+  await expect.poll(async () => (await bensOn(ada)).length, WAIT).toBe(1);
+  for (const device of [ada, ben, mac, fresh]) await stop(device);
+  for (const file of ["new-phones.json", "new-phones.json.last"]) {
+    ada.deps.fs.rmSync(join(ada.deps.storageDir, file), { force: true });
+  }
+  const alone = await start(restarted(ada.deps));
+  await expect
+    .poll(async () => (await bensOn(alone)).map(({ isOff }) => isOff), WAIT)
+    .toEqual([true, true]);
+  return { ada: alone, mac, fresh };
+}
+
+it("an Admin's phone that doesn't know two entries are one person can still turn it on for all their devices", async () => {
+  const { ada, ...bens } = await unawareAdmin();
+  for (const { key } of await bensOn(ada)) await setSharing(ada, { person: key, isOn: true });
+  const [mac, fresh] = [
+    await start(restarted(bens.mac.deps)),
+    await start(restarted(bens.fresh.deps)),
+  ];
+  await expect.poll(() => offOn(mac), WAIT).toBeUndefined();
+  await expect.poll(() => offOn(fresh), WAIT).toBeUndefined();
+}, 60_000);
+
+it.each([
+  ["first", 0],
+  ["second", 1],
+])(
+  "turned on for only the %s of the two, the Admin sees it off once the phone knows, and one tap turns it on",
+  async (_which, turnedOn) => {
+    const { ada, ...bens } = await unawareAdmin();
+    const { key = "" } = (await bensOn(ada))[turnedOn] ?? {};
+    await setSharing(ada, { person: key, isOn: true });
+    const [mac, fresh] = [
+      await start(restarted(bens.mac.deps)),
+      await start(restarted(bens.fresh.deps)),
+    ];
+    await expect.poll(() => bensOn(ada), WAIT).toEqual([{ key: expect.any(String), isOff: true }]);
+    await expect.poll(() => offOn(fresh), WAIT).toBe(true);
+
+    await setSharing(ada, { person: await bensKey(ada), isOn: true });
+    await expect.poll(() => bensOn(ada), WAIT).toEqual([{ key: expect.any(String), isOff: false }]);
+    await expect.poll(() => offOn(fresh), WAIT).toBeUndefined();
+    await expect.poll(() => offOn(mac), WAIT).toBeUndefined();
+  },
+  60_000,
+);
+
 it("after a restart of the computer and the new phone it is still off", async () => {
   const scene = await replacedPerson();
   const mac = await startAgain(scene.mac);
@@ -163,4 +223,13 @@ it("the Admin's lost phone leaves the other person's Sharing off", async () => {
     },
   });
   await expect.poll(() => offOn(scene.ben), WAIT).toBe(true);
+  // Nobody leads that album any more, so nobody changes it there, as with a role. The new phone's own album starts with it on.
+  const { id: folderId } = await folderOn(scene.fresh);
+  const { driveKey: memberKey = "" } = await folderOn(scene.ben);
+  const change = { folderId, memberKey, isOn: true };
+  expect((await scene.fresh.store.setSharing(change))[0]?.code).toBe(PhotoError.NOT_CREATOR);
+  const { shareKey } = await albumOfNewPhone(scene);
+  const again = (await albumsOn(scene.ben)).find((album) => album.shareKey === shareKey);
+  expect(again?.role).toBe("member");
+  expect(again?.isSharingOff).toBeUndefined();
 }, 60_000);

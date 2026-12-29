@@ -9,6 +9,7 @@ import { PhotoError } from "../src/photo-error.ts";
 import { createPhotoStore, type PhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
+import { askThroughNewLink, phone, turnOff, turnOn } from "./fakes/limited-phone.ts";
 import { gridPicture, photoOf } from "./originals-files.ts";
 
 function sleep(ms: number): Promise<void> {
@@ -421,3 +422,37 @@ describe("Sharing off for one person", () => {
     expect(copied?.name).toMatch(/\.jpg$/);
   });
 });
+
+it.each(["/members.json", "/viewers.json"])(
+  "somebody new is listed and let in while %s cannot be read",
+  async (file) => {
+    const hub = createFakeHub();
+    const off = phone(hub, "Ada");
+    const eve = phone(hub, "Eve");
+    await Promise.all([off.store.ready(), eve.store.ready()]);
+    const [failed, created] = await off.store.createFolder("Trip");
+    if (failed) throw failed;
+    const albumId = created.folder.id;
+    await turnOff(off);
+    const broken = new Set<string>();
+    const ada = await turnOn(off, { devices: true, broken });
+    track(ada.store);
+    track(eve.store);
+    await askThroughNewLink(eve, { admin: ada, albumId });
+    broken.add(file);
+
+    let asks: Awaited<ReturnType<PhotoStore["requests"]>>["requests"] = [];
+    await until(async () => {
+      asks = (await ada.store.requests()).requests;
+      return asks.length === 1;
+    });
+    const [ask] = asks;
+    expect(ask?.isSharingOff).toBeUndefined();
+    const askedBy = ask?.requesterIdentity;
+    const answer = await ada.store.respond(albumId, ask?.requesterKey ?? "", true, "member", {
+      askedBy,
+    });
+    expect(answer).toEqual([null, { ok: true }]);
+    await until(async () => (await eve.store.folders()).folders[0]?.role === "member");
+  },
+);
