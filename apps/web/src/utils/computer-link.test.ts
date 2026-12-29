@@ -12,6 +12,11 @@ test("the link holds the code and is found in other text", () => {
   expect(parseComputerLink(`On my computer: (${link}).`)).toEqual(code);
 });
 
+test("a long text full of half links is read in time", () => {
+  const text = "https://anderscan.github.io/justus/join?".repeat(20_000);
+  expect(parseComputerLink(`${text} ${buildComputerLink(code)}`)).toEqual(code);
+});
+
 test("both forms the hosts open are read", () => {
   const params = new URLSearchParams({ c: code.secret, m: code.computer, n: code.name });
   expect(parseComputerLink(`justus://join?${params}`)).toEqual(code);
