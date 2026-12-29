@@ -35,6 +35,8 @@ function askOf(change: Partial<AskText> = {}): RelayedAsk {
 /** Ann's phone with Mac named, on ports that hold everything in memory. */
 function annsPhone() {
   const sent: FriendMessage[] = [];
+  /** The connection with Mac. */
+  const line = { conn: 1 };
   const saves: HelperChoice[] = [];
   const relayed: RelayedAsk[] = [askOf()];
   const clock = { now: 9000 };
@@ -58,7 +60,7 @@ function annsPhone() {
       const opened = { v: 1, key: ZOES_DRIVE, identity: ZOE, invite: TRIP.code };
       return [null, Buffer.from(JSON.stringify(opened))];
     },
-    connections: () => [{ conn: 1, identity: MAC }],
+    connections: () => [{ ...line, identity: MAC }],
     provenIdentity: async () => MAC,
     send(_conn, message) {
       sent.push(message);
@@ -106,9 +108,21 @@ function annsPhone() {
   const helps = () => sent.flatMap((message) => (message.kind === "help" ? [message] : []));
   /** Mac's answer to the last `help`. */
   const macSays = (askers: Asker[]) => {
-    named.heard(askers, { conn: 1, sender: MAC, helpId: helps().at(-1)?.id });
+    named.heard(askers, { ...line, sender: MAC, helpId: helps().at(-1)?.id });
   };
-  const state = { letIn, blocked, disk, saves, delivered, relayed, clock, drives, album, changed };
+  const state = {
+    line,
+    letIn,
+    blocked,
+    disk,
+    saves,
+    delivered,
+    relayed,
+    clock,
+    drives,
+    album,
+    changed,
+  };
   return { ...state, named, sent, answer, letters, helps, macSays };
 }
 
@@ -210,6 +224,22 @@ it("tells the helper its albums until it answers, less often each time, and agai
   named.choose(undefined);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(sent.at(-1)).toMatchObject({ kind: "help", albums: [] });
+});
+
+it("says everything again on a new connection when the one before closed with it under way", async () => {
+  const { named, line, helps, answer, letters, macSays } = annsPhone();
+  await answer([YES]);
+  await vi.advanceTimersByTimeAsync(500);
+  expect([helps().length, letters().length]).toEqual([1, 1]);
+  // Mac got neither, or its answer was lost.
+  named.forget(line.conn);
+  line.conn = 2;
+  named.meet(MAC);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(helps()).toHaveLength(2);
+  macSays([{ code: TRIP.code, identity: ZOE }]);
+  expect(letters()).toHaveLength(2);
+  expect(letters()[1]).toEqual(letters()[0]);
 });
 
 it("tells the helper at once when it shows that it has the album", async () => {
