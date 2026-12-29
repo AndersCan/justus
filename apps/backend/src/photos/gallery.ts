@@ -110,6 +110,8 @@ export function asItIsHere(drive: Drive): Drive {
     readSmall: (path, maxBytes, options) =>
       drive.readSmall(path, maxBytes, { timeoutMs: SCAN_TIMEOUT_MS, ...options, wait: false }),
     list: (dir) => drive.list(dir, { wait: false, older: true }),
+    // A list can be of an older version than the newest, so none counts as one of a known version.
+    version: () => Number.NaN,
   };
 }
 
@@ -161,7 +163,7 @@ export interface ListGalleryOptions {
   lastPart?: Map<string, DriveScan["entries"]>;
   /** Each drive's `/removed.json` text as last read, by drive key; this call updates it. */
   lastRemoved?: Map<string, string>;
-  /** A list that did not come in time came after all, and shows other photos: another call has them in `lastEntries`. */
+  /** A list that did not come in time came after all, and shows other photos or is whole now: another call has it in `lastEntries`. */
   onLate?: (driveKey: string) => void;
 }
 
@@ -275,10 +277,14 @@ export async function listGallery(
   const results = await Promise.all(
     sources.map(async ({ key, drive }): Promise<DriveScan | null> => {
       let shown: DriveScan | null = null;
+      let answeredWhole = false;
       function keepLate(entries: DriveEntry[], start: ListStart): void {
         keepWhole(entries, { key, start });
         const now = lastEntries?.get(key);
-        if (now && !isSameList(now, { before: shown?.entries })) onLate?.(key);
+        const showsOther = now && !isSameList(now, { before: shown?.entries });
+        // The same photos, but whoever counts them waits for a whole list, which the next call has.
+        const isWholeNow = !answeredWhole && start.version === drive.version();
+        if (showsOther || isWholeNow) onLate?.(key);
       }
       try {
         const start = { begun: ++listsBegun, version: drive.version() };
@@ -289,8 +295,10 @@ export async function listGallery(
         if (entries === "timeout") {
           log("error", { where: "drive.scan", drive: short(key), err: "list timed out" });
           const whole = stillWhole({ key, drive });
-          if (whole) shown = { key, entries: whole };
-          else {
+          if (whole) {
+            answeredWhole = true;
+            shown = { key, entries: whole };
+          } else {
             complete = false;
             shown = lastRead({ key, drive });
           }

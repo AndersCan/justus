@@ -8,7 +8,7 @@ import {
   type FakeWorldOptions,
 } from "../fakes/fake-world.ts";
 import type { DriveScan } from "../../src/gallery-order.ts";
-import { addPhoto, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
+import { addPhoto, asItIsHere, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
 
 /**
  * The drive, but `readSmall` of `paths` never answers, as when no peer serves them. Like the real
@@ -257,7 +257,11 @@ describe("listGallery", () => {
     beforeEach(() => void vi.useFakeTimers());
     afterEach(() => void vi.useRealTimers());
 
-    async function slowAlbum() {
+    interface SlowAlbumOptions {
+      asItIs: true;
+    }
+
+    async function slowAlbum(options?: SlowAlbumOptions) {
       const [a] = devices(1);
       const da = await a.drives.openOwn("a");
       await photoAt(da, { id: "p", addedAt: 1000 });
@@ -265,9 +269,16 @@ describe("listGallery", () => {
       const onLate = vi.fn();
       /** Lists `photos` photos, one every 2 s, and answers with what is shown after 3 s. */
       async function shown(photos: number) {
-        const sources = [{ key: da.key, drive: slowDrive(da, { photos }) }];
-        const options = { removedFrom: da, memberName: () => "X", log: a.log, lastEntries, onLate };
-        const pending = listGallery(sources, options);
+        const slow = slowDrive(da, { photos });
+        const sources = [{ key: da.key, drive: options?.asItIs ? asItIsHere(slow) : slow }];
+        const listOptions = {
+          removedFrom: da,
+          memberName: () => "X",
+          log: a.log,
+          lastEntries,
+          onLate,
+        };
+        const pending = listGallery(sources, listOptions);
         await vi.advanceTimersByTimeAsync(3_000);
         const { photos: listed, complete, unread } = await pending;
         return { count: listed.length, complete, unread: unread.length };
@@ -299,6 +310,26 @@ describe("listGallery", () => {
       const { shown, drive } = await slowAlbum();
       await shown(10);
       await photoAt(drive, { id: "q", addedAt: 2000 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+    });
+
+    it("is told of when it has the same photos, but the one shown was outdated", async () => {
+      const { shown, onLate, drive } = await slowAlbum();
+      await shown(10);
+      await vi.advanceTimersByTimeAsync(17_000);
+      await drive.put("/device.json", Buffer.from("{}"));
+      expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+      expect(await shown(10)).toEqual({ count: 10, complete: true, unread: 0 });
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(onLate).toHaveBeenCalledTimes(2);
+    });
+
+    it("of a drive as it is here never counts as whole, as it can be of an older version", async () => {
+      const { shown } = await slowAlbum({ asItIs: true });
+      await shown(10);
       await vi.advanceTimersByTimeAsync(17_000);
       expect(await shown(10)).toEqual({ count: 10, complete: false, unread: 1 });
     });

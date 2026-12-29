@@ -46,6 +46,8 @@ function rejected(): Promise<never> {
 export function onlyToLookAt(drive: Drive): Drive {
   return {
     ...asItIsHere(drive),
+    // Kept in this phone's file, so it must be a real one.
+    version: () => drive.version(),
     writeStream: () => {
       throw refuse();
     },
