@@ -32,11 +32,13 @@ import { photosInScope, type PhotoSort } from "../utils/photo-scope";
 import { isHeldHere } from "../utils/video-words";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
+import { toast } from "./toast";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
 import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
 import { isOnlyLookedAt } from "../utils/only-looked-at";
+import { leaveHeld } from "../utils/leave-held";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -472,6 +474,11 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
   if (value === "newAlbum") {
     const { blocked } = blocksActor.snapshot().context;
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
+    return;
+  }
+  // The lost phone can still say no: nothing is left here yet, so no sheet promises it is.
+  if (value === "leave" && leaveHeld(status.folder)) {
+    toast(copy("new_phone.cannot_yet", { name }));
     return;
   }
   if (value === "leave" && isOnlyLookedAt(status.folder)) {

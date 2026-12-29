@@ -8601,6 +8601,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     const ledBy = lostAdminOf(rt.record);
     if (ledBy !== undefined) summary.ledByLostPhone = ledBy;
+    const heldUntil = leaveHeldUntil(rt.record);
+    // Infinity (for good, while this device does not follow the phone) is no JSON number.
+    if (heldUntil !== undefined) summary.leaveHeldUntil = Math.min(heldUntil, Number.MAX_SAFE_INTEGER);
     if (isKept) summary.keptForPerson = endsAt === undefined ? {} : { endsAt };
     // The person's phone let it go. When it leaves this computer says it all; nobody removed anybody.
     if (endsAt !== undefined) delete summary.notice;
@@ -13812,6 +13815,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return owner !== undefined && newPhones.mayNotDelete(owner);
   }
 
+  /** Until when this album may not be left, as the lost phone can still say no; undefined when it may be left now. The leave refusal and the album summary both read it. */
+  function leaveHeldUntil({ ofPerson, asPerson, notice }: FolderRecord): number | undefined {
+    const isInTheirPlace = (ofPerson ?? asPerson) !== undefined && notice?.kind !== "removed";
+    return isInTheirPlace ? newPhones.deleteHeldUntil(ownDrive.key) : undefined;
+  }
+
   function leavesTooSoon(): EitherResult<never> {
     return err(
       PhotoError.NEW_PHONE_CANNOT_DELETE_YET,
@@ -16365,10 +16374,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           "The person's phone leaves the album, not their computer",
         );
       }
-      const { ofPerson, asPerson, notice } = rt.record;
-      const isInTheirPlace = (ofPerson ?? asPerson) !== undefined && notice?.kind !== "removed";
       // The photos of the lost phone would go too.
-      if (isInTheirPlace && newPhones.mayNotDelete(ownDrive.key)) return leavesTooSoon();
+      if (leaveHeldUntil(rt.record) !== undefined) return leavesTooSoon();
       if (rt.record.lifecycle === "archived") {
         return err(PhotoError.ALBUM_ARCHIVED, "Restore the album before leaving it");
       }

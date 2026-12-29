@@ -428,10 +428,20 @@ describe("an album the new phone made, in its first 30 days", () => {
   }, 60_000);
 });
 
-it("cannot leave an album that came back in the first 30 days", async () => {
-  const { fresh } = await lostPhone();
-  const [refused] = await fresh.store.leaveAlbum(albumOf(fresh).id);
+it("cannot leave an album that came back in the first 30 days, until the lost phone says yes", async () => {
+  const { ada, fresh } = await lostPhone();
+  const id = albumOf(fresh).id;
+  async function heldUntil() {
+    const { folders } = await fresh.store.folders();
+    return folders.find((folder) => folder.id === id)?.leaveHeldUntil;
+  }
+  expect(await heldUntil()).toBeGreaterThan(Date.now());
+  const [refused] = await fresh.store.leaveAlbum(id);
   expect(refused?.code).toBe(PhotoError.NEW_PHONE_CANNOT_DELETE_YET);
+  await answer(await startAgain(ada), { isMine: true });
+  await expect.poll(heldUntil, WAIT).toBeUndefined();
+  const [left] = await fresh.store.leaveAlbum(id);
+  expect(left?.code).not.toBe(PhotoError.NEW_PHONE_CANNOT_DELETE_YET);
 }, 60_000);
 
 it("a Viewer is one after a start that cannot read the lists", async () => {

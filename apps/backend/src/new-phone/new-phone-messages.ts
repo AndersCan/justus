@@ -134,6 +134,8 @@ export interface NewPhoneMessages {
   questions(): NewPhone[];
   /** Whether nothing that phone says may make this device delete anything yet. */
   mayNotDelete(identity: string): boolean;
+  /** Until when nothing that phone says may make this device delete anything; undefined once that is allowed. */
+  deleteHeldUntil(identity: string): number | undefined;
   /** This phone says whether the new phone is its person's. An error word when that is not saved. */
   answer(options: AnswerOptions): Promise<"notSaved" | "unknown" | undefined>;
   /** Takes in what this device signed itself. False when it is not on the disk. */
@@ -185,6 +187,11 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
   function view(): PhonesView {
     lastView ??= viewOf(all(), { computers });
     return lastView;
+  }
+
+  function deleteHeldUntil(identity: string): number | undefined {
+    const until = noDeleteUntil(view(), { phone: identity });
+    return until !== undefined && ports.now() < until ? until : undefined;
   }
 
   function whose(identity: string): Whose {
@@ -442,10 +449,8 @@ export function createNewPhoneMessages(ports: NewPhoneMessagePorts): NewPhoneMes
       return refused;
     },
     questions: () => questionsFor(view(), { phone: ports.ownIdentity() }),
-    mayNotDelete(identity) {
-      const until = noDeleteUntil(view(), { phone: identity });
-      return until !== undefined && ports.now() < until;
-    },
+    deleteHeldUntil,
+    mayNotDelete: (identity) => deleteHeldUntil(identity) !== undefined,
     async answer(options) {
       const { phone, answer } = options;
       const naming = all().find(({ said }) => said.phone === phone);
