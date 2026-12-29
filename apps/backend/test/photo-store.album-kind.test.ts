@@ -146,6 +146,25 @@ it.each([
   await untilKind(ben, kind);
 });
 
+it.each([
+  { kind: undefined, answer: undefined },
+  { kind: "originals" as const, answer: PhotoError.UNSUPPORTED_FORMAT },
+])("waits for the kind ($kind) when a photo is added just before it arrives", async (row) => {
+  const hub = createFakeHub();
+  const ada = await phone(hub, "Ada");
+  const { late, ...ben } = await phoneWithLateFolderFile(hub, "Ben");
+  const album = await newAlbum(ada, row.kind);
+  await joinAsMember(ada.store, album.id, ben.store, album.shareKey);
+  await untilKind(ben, "unread");
+  // The looks that follow the Admin's writes while joining are over.
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+
+  const adding = addCopy(ben, { folder: "picked" });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  late.isLate = false;
+  expect(await adding).toBe(row.answer);
+});
+
 /** The saved state as the version before the kinds writes it. */
 function forgetKinds({ deps }: Phone): void {
   const file = join(deps.storageDir, "justus.json");
