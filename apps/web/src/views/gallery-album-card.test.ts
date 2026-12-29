@@ -103,4 +103,5 @@ test("an empty album that is ending does not say photos may still come", async (
   const card = await vi.waitUntil(() => host.querySelector('[data-album-card="d"]'));
   await vi.waitFor(() => expect(card.getAttribute("aria-label")).toBe("Winter, 0 photos"));
   expect(card.querySelector("[data-album-items]")?.textContent?.trim()).toBe("0 photos · 2 people");
+  expect(card.querySelector(".aspect-square")?.textContent?.trim()).toBe("");
 });
