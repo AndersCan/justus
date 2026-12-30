@@ -213,6 +213,8 @@ class MainActivity : AppCompatActivity() {
         applyRecentsScreenshot()
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
+        // Without this the page cannot start a video's sound unless the person taps it first.
+        webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         // The page is served over loopback HTTP; it never needs file:// or
         // content:// access, so a hostile document cannot reach them either.

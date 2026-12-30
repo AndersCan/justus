@@ -29,6 +29,8 @@ struct BareWebView: UIViewRepresentable {
     let configuration = WKWebViewConfiguration()
     // An iPhone otherwise plays every video in the system's full-screen player.
     configuration.allowsInlineMediaPlayback = true
+    // Without this the page cannot start a video's sound unless the person taps it first.
+    configuration.mediaTypesRequiringUserActionForPlayback = []
     let webView = WKWebView(frame: .zero, configuration: configuration)
 
     runtime.attach(webView: webView, lock: lock)
