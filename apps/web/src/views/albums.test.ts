@@ -31,6 +31,7 @@ const mock = vi.hoisted(() => ({
   declineOffer: vi.fn(),
   createFolder: vi.fn(),
   archiveAlbum: vi.fn(),
+  setCover: vi.fn(),
   restoreAlbum: vi.fn(),
   leaveAlbum: vi.fn(),
   deleteAlbum: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("../gateway", () => ({
     declineOffer: mock.declineOffer,
     createFolder: mock.createFolder,
     archiveAlbum: mock.archiveAlbum,
+    setCover: mock.setCover,
     restoreAlbum: mock.restoreAlbum,
     leaveAlbum: mock.leaveAlbum,
     deleteAlbum: mock.deleteAlbum,
@@ -1068,9 +1070,15 @@ describe("a reload after an album change", () => {
     ["Restored “Reload”", () => folders.restore("a", "Reload")],
     ["Deleted “Reload”", () => folders.delete("a", "Reload")],
     ["You left “Reload”.", () => void folders.leave({ folderId: "a", name: "Reload" })],
+    [
+      "Set as Cover photo",
+      () => folders.setCover({ folderId: "a", name: "Reload", cover: "ben:p1" }),
+    ],
+    ["No longer the Cover photo", () => folders.setCover({ folderId: "a", name: "Reload" })],
   ])("%s shows once, and the next reload says nothing", async (words, change) => {
     mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
-    for (const call of [mock.archiveAlbum, mock.restoreAlbum, mock.deleteAlbum, mock.leaveAlbum]) {
+    const { archiveAlbum, restoreAlbum, deleteAlbum, leaveAlbum, setCover } = mock;
+    for (const call of [archiveAlbum, restoreAlbum, deleteAlbum, leaveAlbum, setCover]) {
       call.mockResolvedValue([null, { ok: true }]);
     }
     folders.refresh();
@@ -1087,6 +1095,23 @@ describe("a reload after an album change", () => {
     expect(folders.state()).toBe("showingAlbums");
     expect(timesSaid()).toBe(2);
   });
+});
+
+test("a Cover photo that was not saved says so, and not that it is set", async () => {
+  function timesSaidSet() {
+    return document.body.textContent?.split("Set as Cover photo").length;
+  }
+  const before = timesSaidSet();
+  mock.folders.mockResolvedValue([null, { folders: [album("a")], activeFolderId: "a" }]);
+  mock.setCover.mockResolvedValue([new Error("disk full"), null]);
+  folders.refresh();
+  await foldersActor.settled();
+  folders.setCover({ folderId: "a", name: "Summer", cover: "ben:p1" });
+  await foldersActor.settled();
+  expect(document.body.textContent).toContain(
+    "Couldn't change the Cover photo of “Summer”. Try again.",
+  );
+  expect(timesSaidSet()).toBe(before);
 });
 
 describe("a failed dismiss of the who-left line", () => {

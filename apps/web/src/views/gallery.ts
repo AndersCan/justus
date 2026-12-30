@@ -1449,10 +1449,12 @@ interface AlbumCardFacts {
 
 /** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. An album with an end time is one the person's phone let go, so it is not coming back. */
 function isComingBack(card: AlbumCard): boolean {
-  const { folder, count } = card;
-  const isEmpty = count.photos + count.videos === 0;
-  const kept = folder.keptForPerson;
-  return isEmpty && kept !== undefined && kept.endsAt === undefined;
+  const kept = card.folder.keptForPerson;
+  return isEmpty(card) && kept !== undefined && kept.endsAt === undefined;
+}
+
+function isEmpty({ count }: AlbumCard): boolean {
+  return count.photos + count.videos === 0;
 }
 
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
@@ -1462,8 +1464,10 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const isComing = isComingBack(card);
   const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
   // Nobody can add to an album that is only looked at, still coming back, or that the person is out of.
-  const isKnownEmpty = hasList && !isComing && !hasLeft(folder) && !isOnlyLookedAt(folder);
-  const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
+  const canAdd = !isComing && !hasLeft(folder) && !isOnlyLookedAt(folder);
+  // Without the count, photos whose small picture is not here would look like an empty album.
+  const isKnownEmpty = hasList && isEmpty(card);
+  const plus = canAdd && isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
     : folder.name;

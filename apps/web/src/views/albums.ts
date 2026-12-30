@@ -92,7 +92,7 @@ const changeVerbs = {
   dismissWhoLeft: copy("albums.dismiss_the_notice_for"),
   askToAdd: copy("albums.verb_ask_to_add"),
   keepAll: copy("albums.verb_change"),
-  cover: copy("albums.verb_change"),
+  cover: copy("albums.verb_change_cover"),
   computer: copy("albums.verb_change"),
   dismissWhoJoined: copy("albums.dismiss_the_notice_for"),
 } as const;
@@ -100,7 +100,7 @@ const changeVerbs = {
 /** The backend's code when a new phone leaves an album too soon: the lost one can still say no. */
 const CANNOT_LEAVE_YET = "justus.photos/new-phone-cannot-delete-yet";
 
-// Archive, restore, leave and delete end with a toast; leaving the album page
+// Archive, restore, leave, delete and the Cover photo end with a toast; leaving the album page
 // goes to the albums, in its place: Back must not lead to an album that is gone. A failure toasts and the album stays where it was.
 onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
   const { pendingChange: change, changeCode } = foldersActor.snapshot().context;
@@ -125,6 +125,9 @@ onStateChange(foldersActor, FOLDERS_STATES, (next, prev) => {
     });
   }
   if (kind === "restore") toast(copy("albums.is_back_in_your_albums", { name }));
+  if (change.kind === "cover") {
+    toast(change.cover === undefined ? copy("albums.cover_unset") : copy("albums.cover_set"));
+  }
   if (change.kind === "leave") {
     open("/albums", { replace: true });
     toast(

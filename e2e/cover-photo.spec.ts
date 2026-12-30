@@ -51,6 +51,7 @@ test("the album's card shows the photo the Admin marked, and the newest again wi
   await openViewerMenu(page);
   await expect(coverItem(page)).not.toBeChecked();
   await coverItem(page).click();
+  await expect(page.getByText(copyText("albums.cover_set"))).toBeVisible();
   await openViewerMenu(page);
   await expect(coverItem(page)).toBeChecked();
   await page.keyboard.press("Escape");
@@ -67,6 +68,7 @@ test("the album's card shows the photo the Admin marked, and the newest again wi
   await tileOf(page, { name: "harbour.png" }).click();
   await openViewerMenu(page);
   await coverItem(page).click();
+  await expect(page.getByText(copyText("albums.cover_unset"))).toBeVisible();
   await openViewerMenu(page);
   await expect(coverItem(page)).not.toBeChecked();
   await page.keyboard.press("Escape");

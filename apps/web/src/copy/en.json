@@ -1330,7 +1330,7 @@
     "screen": ""
   },
   "album.declined_can_ask_again": {
-    "text": "They can try again with the link that is valid until {end}. Turn off the link to stop that.",
+    "text": "They can try again with the link valid until {end}. Turn off the link to stop that.",
     "status": "approved",
     "where": "Album › Join requests › text",
     "who": "Admins answering requests",
@@ -1673,7 +1673,7 @@
     "screen": "album"
   },
   "album.paste_a_device_s_drive": {
-    "text": "Paste the code of someone you already share an album with to let them add photos and videos. If they're not in this album yet, they'll be invited.",
+    "text": "Paste the code of someone you share an album with to let them add photos and videos. If they're not in this album, they'll be invited.",
     "status": "approved",
     "where": "Album › People › text",
     "who": "Album members, whenever they open an album's people",
@@ -1928,7 +1928,28 @@
     "text": "change the setting for",
     "status": "approved",
     "where": "Your albums › toast",
-    "who": "People whose choice to keep everything in an album could not be saved; Admins whose choice of a computer or a Cover photo could not be saved",
+    "who": "People whose choice to keep everything in an album could not be saved; Admins whose choice of a computer could not be saved",
+    "screen": ""
+  },
+  "albums.verb_change_cover": {
+    "text": "change the Cover photo of",
+    "status": "approved",
+    "where": "Photo viewer › toast",
+    "who": "The Admin whose choice of a Cover photo could not be saved",
+    "screen": ""
+  },
+  "albums.cover_set": {
+    "text": "Set as Cover photo",
+    "status": "approved",
+    "where": "Photo viewer › toast",
+    "who": "The Admin, after ticking Cover photo in the menu of a photo or video",
+    "screen": ""
+  },
+  "albums.cover_unset": {
+    "text": "No longer the Cover photo",
+    "status": "approved",
+    "where": "Photo viewer › toast",
+    "who": "The Admin, after unticking Cover photo in the menu of a photo or video",
     "screen": ""
   },
   "albums.couldn_t_try_again": {
@@ -2730,7 +2751,7 @@
     "screen": ""
   },
   "gallery.open_an_album_to_add": {
-    "text": "Open an album to add photos or videos to it",
+    "text": "Open an album to add photos or videos",
     "status": "approved",
     "where": "Photos › toast",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3178,14 +3199,14 @@
     "screen": ""
   },
   "gallery.open_an_album_and_add": {
-    "text": "Open an album and add photos or videos there. They show up here too.",
+    "text": "Open an album and add photos or videos. They show up here too.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.open_an_album_to_add_3": {
-    "text": "Open an album to add photos or videos to it. Only the people in that album get them.",
+    "text": "Open an album to add photos or videos. Only the people in it get them.",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -5670,7 +5691,7 @@
     "screen": ""
   },
   "album.accept_all_sheet_body_collaborators": {
-    "text": "They'll see everything in “{folderName}”, including what's already there. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, including what's already there. Anyone you don't know: cancel, then decline them.",
     "status": "approved",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
