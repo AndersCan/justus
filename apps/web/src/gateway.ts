@@ -42,6 +42,7 @@ import {
   type NetworkStatus,
   networkEvents,
   type KeepAllChoice,
+  type ShownAsk,
 } from "@justus/core";
 import { guardResult } from "./contract-guard";
 import { guardBus, kidModeRefusal } from "./kid-mode/guard-bus";
@@ -231,9 +232,18 @@ export const gateway = {
     role?: "reader" | "member",
     askedBy?: string,
     isSharingOff?: boolean,
+    asked?: ShownAsk,
   ) =>
     invoke(
-      photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy, isSharingOff),
+      photoEvents.photos.respond(
+        folderId,
+        requesterKey,
+        approve,
+        role,
+        askedBy,
+        isSharingOff,
+        asked,
+      ),
     ),
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
   /** Names the device that takes requests and hands on answers while this phone is off; `null` for none. */

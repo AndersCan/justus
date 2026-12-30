@@ -846,6 +846,8 @@ export const requests = {
       false,
       undefined,
       held.request.requesterIdentity,
+      undefined,
+      held.request,
     );
     if (error && codeOf(error) !== REQUEST_CANCELLED_CODE) {
       requestsActor.send(declineFailed.create({ folderId, requesterKey }));

@@ -58,7 +58,14 @@ video does not allow.
    box, HDR transfer, rotation other than a quarter turn, or file over the profile.
    It never rewrites a file.
 7. **Range playback.** The poster, a JPEG made from the shrunk file, reaches every
-   phone by itself. Video bytes move only after someone presses play. A removal
+   phone by itself. Video bytes move only for the video someone has open, not for
+   its neighbours; decision 8 is the exception. Opening starts it by itself, silent
+   until the person has chosen sound. On mobile data, or while the connection is not
+   known, a video on another phone waits for a press on play, unless the album may be
+   kept on this phone over mobile data (decision 8), this video's size included. Less motion asked for waits too.
+   The same rule holds when the phone goes to mobile data later: a video that started
+   by itself drops back to its poster, unless someone pressed play or turned its sound on. When the page lets
+   go of a video, the backend may fetch on for up to 5 seconds before it stops. A removal
    moves nothing ([ADR 0006](0006-remove-by-list.md)). The backend
    answers HTTP Range requests straight from the drive, behind the same session
    check as photos and with `no-store`. It gets the first block before it answers,
@@ -205,7 +212,7 @@ An example, not a measurement: 200 photos and 20 videos of 30 seconds.
   of 28 public photos from an iPhone 13, an iPhone 14 Pro and a Pixel 6, shrunk with ImageMagick at
   the app's sizes and Android's qualities, not by the app.
 - A video runs at its full rate with sound: 9.7 MB at the default and 19.1 MB at High.
-- The adder's phone stores all of it. Another phone fetches a video only when someone plays it.
+- The adder's phone stores all of it. Another phone fetches a video only when someone opens or plays it.
 
 ### Measuring again
 

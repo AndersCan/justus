@@ -3,9 +3,11 @@ package io.justus.app
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.util.Log
 import android.webkit.WebResourceRequest
@@ -110,8 +113,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var videoCaptureLauncher: ActivityResultLauncher<Uri>
     /** The page shows an album in which Sharing is off for this person. The page says so again when it loads. */
     private var screenshotsBlocked = false
-    /** What the page said is behind the status bar. Until it speaks, its own look from the last time. */
+    /** What the page said is behind the status bar. Until it speaks, the light or dark the app starts in. */
     private var isDarkBehindBar = false
+    /** Whether the app's own screens were last drawn dark. */
+    private var isDrawnDark = false
     @Volatile
     private var pendingMedia: ((HostPluginRegistry.HostInvokeOutcome) -> Unit)? = null
     @Volatile
@@ -143,6 +148,12 @@ class MainActivity : AppCompatActivity() {
     private var ownScreenOpen = false
     private var promptShownThisLock = false
     private var pendingPrompt: (() -> Unit)? = null
+
+    /** Not in onCreate: loading the web view puts back the colours the activity was attached with. */
+    override fun attachBaseContext(newBase: Context) {
+        startWithKeptTheme(themePrefs(newBase))
+        super.attachBaseContext(newBase)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -199,14 +210,14 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.e("JUSTUS_ANDROID", "Failed to start worklet", e)
         }
-        // A recreate (dark mode, process restore) carries the same intent again.
+        // A recreate (font size, process restore) carries the same intent again.
         if (savedInstanceState == null) stageShared(intent)
 
         webView = findViewById(R.id.webview)
         stoppedAt = savedInstanceState?.takeIf { it.containsKey(K_STOPPED) }?.getLong(K_STOPPED)
         locked = savedInstanceState?.getBoolean(K_LOCKED) == true ||
             lockDue(lockEnabled(this), stoppedAt, SystemClock.elapsedRealtime())
-        findViewById<View>(R.id.lock_unlock).setOnClickListener { requestUnlock() }
+        listenForUnlock()
         Log.i("JUSTUS_ANDROID", "lock create locked=$locked pref=${readLockPref(this)} secure=${isDeviceSecure(this)} stoppedAt=$stoppedAt")
         startWithPageLook()
         renderLock()
@@ -304,6 +315,16 @@ class MainActivity : AppCompatActivity() {
         renderLock()
     }
 
+    /** The phone turned light or dark, or the choice in Settings did: the page stays as it is, only colours change. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::webView.isInitialized || isDrawnDark == resources.configuration.isDark()) return
+        // Before Android 12 a choice in Settings reaches the activity only, so the page would keep its old colours.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) webView.dispatchConfigurationChanged(newConfig)
+        showAppBackground()
+        redrawLockScreen()
+    }
+
     override fun onPause() {
         super.onPause()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && ::webView.isInitialized && lockEnabled(this)) {
@@ -355,14 +376,36 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val behind = behindBarFor(isLocked = locked, isCovered = covered, isFullscreen = fullscreen.showing)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-            statusIconsAreDark(behind, resources.configuration.isNightModeActive, isDarkBehindBar)
+            statusIconsAreDark(behind, resources.configuration.isDark(), isDarkBehindBar)
     }
 
-    /** For a page that has not said how it looks: as it did the last time, also where it has not drawn yet. */
+    /** For a page that has not said how it looks: the app is light or dark as the page will be. */
     private fun startWithPageLook() {
-        isDarkBehindBar = readPageIsDark(this)
-        webView.setBackgroundColor(if (isDarkBehindBar) getColor(R.color.page_dark) else Color.WHITE)
+        isDarkBehindBar = resources.configuration.isDark()
+        showAppBackground()
         applyStatusIcons()
+    }
+
+    /** Seen where the page has not drawn yet. */
+    private fun showAppBackground() {
+        isDrawnDark = resources.configuration.isDark()
+        val color = getColor(R.color.app_background)
+        window.setBackgroundDrawable(ColorDrawable(color))
+        webView.setBackgroundColor(color)
+    }
+
+    /** Views keep the colours they were made with, so a new light or dark needs a new lock screen. */
+    private fun redrawLockScreen() {
+        val old = findViewById<View>(R.id.lock_screen)
+        val parent = old.parent as ViewGroup
+        parent.removeView(old)
+        layoutInflater.inflate(R.layout.lock_screen, parent)
+        listenForUnlock()
+        renderLock()
+    }
+
+    private fun listenForUnlock() {
+        findViewById<View>(R.id.lock_unlock).setOnClickListener { requestUnlock() }
     }
 
     private fun applyRecentsScreenshot() {
@@ -489,13 +532,13 @@ class MainActivity : AppCompatActivity() {
         }
         registry.register("justus.share", "share.status_bar") { args, _, respond ->
             mainHandler.post {
-                val isPageDark = args?.optBoolean("isPageDark") == true
+                val theme = appThemeFor(args?.optString("theme"))
                 isDarkBehindBar = args?.optBoolean("isDark") == true
-                writePageIsDark(this, isPageDark)
+                useTheme(this, theme)
                 applyStatusIcons()
                 respond(
                     HostPluginRegistry.HostInvokeOutcome.Ok(
-                        JSONObject().put("isDark", isDarkBehindBar).put("isPageDark", isPageDark),
+                        JSONObject().put("isDark", isDarkBehindBar).put("theme", theme.pageName),
                     ),
                 )
             }
@@ -762,7 +805,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        // A recreated activity (e.g. dark mode) drops the prompt; answer the web side now.
+        // A recreated activity (e.g. font size) drops the prompt; answer the web side now.
         pendingPrompt?.let { cancel ->
             pendingPrompt = null
             cancel()

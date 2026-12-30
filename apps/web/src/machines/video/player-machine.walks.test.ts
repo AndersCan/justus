@@ -209,3 +209,43 @@ test("The phone is nearly full, and play is pressed again once there is room", a
   await actor.settled();
   expect([stopped, actor.state.name]).toEqual(["noSpace", "playing"]);
 });
+
+test("The browser refuses to start the video by itself, so the person presses play", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "START_REFUSED" });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  expect({ state: actor.state.name, context: actor.snapshot().context }).toEqual({
+    state: "playing",
+    context: {
+      position: 0,
+      held: false,
+      holderConnected: true,
+      isSlow: false,
+      reason: undefined,
+      isSoundOff: false,
+    },
+  });
+});
+
+test("The phone goes to mobile data, and the video goes on once play is pressed", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 12 } });
+  actor.send({ type: "PRESS_NEEDED" });
+  const stopped = actor.state.name;
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  const { position } = actor.snapshot().context;
+  expect({ stopped, state: actor.state.name, position }).toEqual({
+    stopped: "poster",
+    state: "playing",
+    position: 12,
+  });
+});

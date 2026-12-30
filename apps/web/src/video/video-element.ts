@@ -5,6 +5,9 @@ export type VideoPlayer = ReturnType<typeof videoPlayerMachine.create>;
 /** Asks for a part of the video, to tell a file this device cannot decode from one nobody can send. */
 export type FetchPart = (url: string, init: RequestInit) => Promise<Response>;
 
+/** What follows a refusal: one more try now that the video is muted, the poster as before the start, or a pause with the device's own controls. */
+export type StartRefusal = "tryAgain" | "backToStart" | "pause";
+
 export interface AttachVideoOptions {
   video: HTMLVideoElement;
   actor: VideoPlayer;
@@ -12,8 +15,12 @@ export interface AttachVideoOptions {
   fetchPart: FetchPart;
   /** The person muted or unmuted the video in its own controls, once its length is known. */
   onSoundChosen?: (isOff: boolean) => void;
-  /** The browser refused a start by itself. Returns true when the video was muted, so one more try may play. */
-  onStartRefused?: () => boolean;
+  /** The browser refused to play. Without an answer the video pauses. */
+  onStartRefused?: () => StartRefusal;
+  /** The person started the video with the device's own play button. */
+  onDevicePlay?: () => void;
+  /** Whether the video may be fetched now. Asked before each new try; a no ends the tries as `stopFetching` does. */
+  mayFetch?: () => boolean;
 }
 
 export interface AttachedVideo {
@@ -21,6 +28,8 @@ export interface AttachedVideo {
   play(): void;
   /** Mutes or unmutes the video because this code does it. Such a change is never the person's choice. */
   setMuted(isMuted: boolean): void;
+  /** Drops the source and goes back to the poster. A press on play loads the video again and goes on at the same place. */
+  stopFetching(): void;
   /** Stops the video and its fetching for good. */
   detach(): void;
 }
@@ -121,6 +130,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
   return {
     play: () => pressPlay(link),
     setMuted: (isMuted) => setMuted(link, { isMuted }),
+    stopFetching: () => stopFetching(link),
     detach: () => {
       stopWatching();
       detachVideo(link);
@@ -153,6 +163,28 @@ function detachVideo(link: VideoLink): void {
   clearTimeout(link.steadyTimer);
   stopWatchingClock(link);
   dropSource(link.video);
+}
+
+function stopFetching(link: VideoLink): void {
+  // Told first, so the pause and the clock's way back to 0 are not taken for the person's.
+  link.actor.send(videoPlayerEvents.pressNeeded.create());
+  // Without a source nothing is on its way.
+  if (!link.video.hasAttribute("src")) {
+    return;
+  }
+  // Tries and answers of the load that is dropped here no longer count.
+  link.loads += 1;
+  link.lastFetchFailed = false;
+  dropSource(link.video);
+}
+
+/** Asked before anything is fetched anew; a no has stopped the video. */
+function mayGoOn(link: VideoLink): boolean {
+  if (link.mayFetch?.() ?? true) {
+    return true;
+  }
+  stopFetching(link);
+  return false;
 }
 
 function dropSource(video: HTMLVideoElement): void {
@@ -266,7 +298,7 @@ function startFetching(link: VideoLink): void {
     loadVideo(link);
   }
   if (link.video.paused) {
-    link.video.play().catch((error: unknown) => playRefused(link, { error }));
+    playLoaded(link);
   }
 }
 
@@ -286,7 +318,18 @@ function loadVideo(link: VideoLink): void {
 function opened(link: VideoLink): void {
   dataSeen(link);
   link.refusals = 0;
+  takeMuteFromElement(link);
   resume(link);
+}
+
+/** While it loads, the browser may change the mute without an event, so the mute is read again once the length is known. */
+function takeMuteFromElement(link: VideoLink): void {
+  const { muted } = link.video;
+  const wasMuted = link.lastMuted;
+  link.lastMuted = muted;
+  if (muted !== wasMuted) {
+    link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: muted }));
+  }
 }
 
 function resume(link: VideoLink): void {
@@ -297,23 +340,31 @@ function resume(link: VideoLink): void {
   link.resumeAt = undefined;
 }
 
-interface PlayRefusal {
-  error: unknown;
+/** The browser may want a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
+function playLoaded(link: VideoLink): void {
+  const { loads, listening } = link;
+  link.video.play().catch((error: unknown) => {
+    // A refusal of a load that was dropped, or of a player that is gone, says nothing about what is there now.
+    const isCurrent = !listening.signal.aborted && loads === link.loads;
+    const isPressWanted = error instanceof DOMException && error.name === "NotAllowedError";
+    if (isCurrent && isPressWanted) {
+      followRefusal(link, link.onStartRefused?.() ?? "pause");
+    }
+  });
 }
 
-/** The browser wants a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
-function playRefused(link: VideoLink, refusal: PlayRefusal): void {
-  // A refusal that comes after the video was detached or replaced belongs to a player that is gone.
-  if (link.listening.signal.aborted) {
-    return;
-  }
-  const { error } = refusal;
-  if (error instanceof DOMException && error.name === "NotAllowedError") {
-    if (link.onStartRefused?.()) {
-      link.video.play().catch((again: unknown) => playRefused(link, { error: again }));
+function followRefusal(link: VideoLink, answer: StartRefusal): void {
+  switch (answer) {
+    case "tryAgain":
+      playLoaded(link);
       return;
-    }
-    link.actor.send(videoPlayerEvents.pausePressed.create());
+    case "backToStart":
+      link.actor.send(videoPlayerEvents.startRefused.create());
+      // Told first, so this pause is not taken for the person's.
+      link.video.pause();
+      return;
+    case "pause":
+      link.actor.send(videoPlayerEvents.pausePressed.create());
   }
 }
 
@@ -334,6 +385,7 @@ function soundSeen(link: VideoLink): void {
 /** The device's own controls started the video. */
 function playSeen(link: VideoLink): void {
   if (PLAYABLE_BY_DEVICE.has(link.lastState) && !link.video.paused) {
+    link.onDevicePlay?.();
     pressPlay(link);
   }
 }
@@ -443,6 +495,9 @@ async function errorSeen(link: VideoLink): Promise<void> {
 
 /** A video that cannot be sent, one without space for it and one that cannot be decoded give the same error; asking for one byte tells them apart. */
 async function explainSourceError(link: VideoLink): Promise<void> {
+  if (!mayGoOn(link)) {
+    return;
+  }
   const load = link.loads;
   const answer = await askFirstByte(link);
   if (link.listening.signal.aborted || load !== link.loads) {
@@ -493,6 +548,9 @@ function askFirstByte(link: VideoLink): Promise<FirstByteAnswer> {
 
 /** A fetch that stops halfway gives no reason, and Chrome plays what it kept on each new load, so the space is asked about at once. */
 async function fetchStopped(link: VideoLink): Promise<void> {
+  if (!mayGoOn(link)) {
+    return;
+  }
   fetchFailed(link);
   const load = link.loads;
   const answer = await askFirstByte(link);
@@ -516,7 +574,8 @@ function retryLater(link: VideoLink): void {
   const { loads, listening } = link;
   setTimeout(() => {
     // A newer load has its own answer.
-    if (!listening.signal.aborted && loads === link.loads) {
+    const isCurrent = !listening.signal.aborted && loads === link.loads;
+    if (isCurrent && mayGoOn(link)) {
       link.actor.send(videoPlayerEvents.retryDue.create());
     }
   }, wait);

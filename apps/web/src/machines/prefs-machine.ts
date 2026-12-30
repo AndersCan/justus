@@ -69,6 +69,12 @@ export const prefs = {
     writeTheme(theme);
     prefsActor.send(prefsChanged.create({ theme }));
   },
+  /** The saved theme was read after the page had started without it. One chosen since then stays. */
+  themeCameLate(saved: string | undefined) {
+    const hasChosenSince = readTheme() !== "system";
+    if (hasChosenSince) return;
+    if (saved === "light" || saved === "dark") prefs.setTheme(saved);
+  },
   /** Agrees to the terms. Returns false when storage refused it; the terms stay up then. */
   acceptTerms(): boolean {
     if (!writeTermsAccepted()) return false;

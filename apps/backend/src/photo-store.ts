@@ -106,6 +106,7 @@ import {
   type RespondPorts,
   respond as respondToRequest,
 } from "./members/respond.ts";
+import { askOnRow } from "./members/ask-on-row.ts";
 import { onePhonePerPerson } from "./members/one-phone-per-person.ts";
 import { wasRemoved } from "./members/was-removed.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
@@ -579,6 +580,7 @@ import type {
   NetworkStatus,
   DeclinedAsk,
   JoinRequest,
+  ShownAsk,
   Photo,
   PhotoChanged,
   PhotoChangedCause,
@@ -1158,7 +1160,12 @@ export interface PhotoStore {
     /** "reader" accepts as a Viewer; "member" (the default) as a Collaborator. */
     role?: Role,
     /** The row a person tapped: refused when its identity is not the ask held for this key, or is missing while the ask has one. Every answer from the app passes it; only a caller inside the backend that chose the key itself leaves it out. */
-    shown?: { askedBy: string | undefined; isSharingOff?: boolean | undefined },
+    shown?: {
+      askedBy: string | undefined;
+      isSharingOff?: boolean | undefined;
+      /** What the row said about the ask: a No counts by it while this phone has not read the ask since it started. */
+      asked?: ShownAsk | undefined;
+    },
   ): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: every link sent for the album stops working at once. The album
    * gets a new invite code; answers already given are kept. */
@@ -4935,6 +4942,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       readRequests: () => readRequestsFromPeers(rt),
       isRefusedReturn: (request) => isRefusedReturn(request, returnFacts(rt)),
+      isAccepted: (identity) => rt.record.answers?.[identity] === "accepted",
       isInAnotherAlbum: (key) => isInAnotherAlbum(rt, { key }),
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
@@ -16013,6 +16021,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               isSharingOff:
                 shown?.isSharingOff ?? (await wasSharingOff(rt, { key, identity: asker })),
               isUnseen: shown === undefined,
+              asked: askOnRow(shown?.asked, {
+                requesterKey: key,
+                askedBy: shown?.askedBy,
+                album: rt.record,
+              }),
             });
           }),
         )

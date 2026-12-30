@@ -29,6 +29,8 @@ export interface RespondPorts extends AnswerPorts {
   requester(requesterKey: string): { identity: string | undefined; viaInvite: boolean };
   /** The ask is from somebody removed, and not made through a link newer than the Remove. */
   isRefusedReturn(request: FoundJoinRequest): boolean;
+  /** The saved answer to `identity`'s ask through a link is Yes. */
+  isAccepted(identity: string): boolean;
   /** Another album on this phone has the drive `requesterKey` (lowercase). */
   isInAnotherAlbum(requesterKey: string): boolean;
   log: P2pLog;
@@ -50,6 +52,8 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
+  /** The ask as the tapped row showed it. A No counts by it while this phone has not read the ask since it started: the asker may connect later. */
+  asked?: FoundJoinRequest;
   /** The Admin lets them in with Sharing off. */
   isSharingOff?: boolean;
   /** They ask with a drive that is still listed, though their accept ended: the ask is answered as if it was not. */
@@ -87,6 +91,22 @@ function notTheirDrive(): WriteResult {
 
 function cancelled(): WriteResult {
   return err(PhotoError.REQUEST_CANCELLED, "The request was cancelled");
+}
+
+interface IsAskedAnewOptions {
+  /** The asks filed under its key now. */
+  filed: readonly FoundJoinRequest[];
+}
+
+/** Whether the ask the row showed is over: only another one is filed under its key now, which nobody has seen. A plain ask is another one at any other time, since their clock can go back; an ask through a link only at a later one. */
+function isAskedAnew(shown: FoundJoinRequest, options: IsAskedAnewOptions): boolean {
+  const { filed } = options;
+  const { requestedAt } = shown.request;
+  const isStillFiled = filed.some(({ viaInvite, request }) => {
+    if (viaInvite !== shown.viaInvite) return false;
+    return viaInvite ? request.requestedAt <= requestedAt : request.requestedAt === requestedAt;
+  });
+  return filed.length > 0 && !isStillFiled;
 }
 
 interface LetBackInOptions {
@@ -147,17 +167,22 @@ export async function respond(
     return err(PhotoError.SAVED_DATA_UNREADABLE, "The list of removed people cannot be read");
   }
   const who = ports.requester(key);
-  const filed = found.some((request) => request.request.requesterKey === key);
+  const filedAsks = found.filter((request) => request.request.requesterKey === key);
+  const filed = filedAsks.length > 0;
   const isListed = !options.ownPlace && (key in registry.members || key in ports.viewers());
   const isWaiting = filed || who.identity === undefined;
-  const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
+  // Not read since the start: a Yes needs the asker's phone, a No does not.
+  const isUnread = !options.approve && !filed && who.identity === undefined;
+  const unread = isUnread ? options.asked : undefined;
+  const asker = unread ?? who;
+  const askedBy = options.hasInvite && asker.viaInvite ? asker.identity : undefined;
   const isRemoved = removedKeys.includes(key);
   // Filed before the Remove, or through a link from before it: a Yes must not let them back in.
   const isRefused = found.some(
     (request) => request.request.requesterKey === key && ports.isRefusedReturn(request),
   );
   // Someone removed is answered, Yes or No, only when they asked again through the invite link.
-  const asksAgain = filed && askedBy !== undefined;
+  const asksAgain = (filed || unread !== undefined) && askedBy !== undefined;
   const refusal = refusalFor({
     isListed,
     isRemoved: isRefused || (isRemoved && !asksAgain),
@@ -166,7 +191,7 @@ export async function respond(
   if (refusal) return refusal;
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
-    who.identity,
+    asker.identity,
     found.find((r) => r.request.requesterKey === key)?.identity,
   ].filter((id): id is string => id !== undefined);
   const isShownAsker =
@@ -177,9 +202,14 @@ export async function respond(
 
   const reply = replyTo({ askedBy, enrolled: false }, { approve: options.approve });
   if (!options.approve) {
+    if (options.asked && isAskedAnew(options.asked, { filed: filedAsks })) return cancelled();
+    // Let in meanwhile, perhaps with another drive: the No is saved by person, and would take the place of the Yes.
+    const isLetIn = askedBy !== undefined && ports.isAccepted(askedBy);
+    if (unread && isLetIn) return cancelled();
     await options.ownPlace?.takeOff();
     const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
-    declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
+    const asks = unread ? [unread] : found;
+    declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found: asks });
     return ok({ ok: true });
   }
   const identity = heldIdentities[0];

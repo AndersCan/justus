@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { shownTheme } from "../utils/theme";
 import { prefsMachine, prefs, prefsActor } from "./prefs-machine";
 
 beforeEach(() => {
@@ -27,6 +28,22 @@ describe("prefs", () => {
     expect(prefsActor.snapshot().context.sort).toBe("taken");
     expect(prefsActor.snapshot().context.theme).toBe("dark");
   });
+
+  it.each([
+    { chosen: undefined, saved: "dark", shown: "dark" },
+    { chosen: undefined, saved: "light", shown: "light" },
+    { chosen: "light", saved: "dark", shown: "light" },
+    { chosen: undefined, saved: "system", shown: "system" },
+    { chosen: undefined, saved: undefined, shown: "system" },
+  ] as const)(
+    "themeCameLate: $saved after $chosen was chosen shows $shown",
+    ({ chosen, saved, shown }) => {
+      prefs.setTheme(chosen ?? "system");
+      prefs.themeCameLate(saved);
+      expect(prefsActor.snapshot().context.theme).toBe(shown);
+      expect(shownTheme()).toBe(shown);
+    },
+  );
 
   it("showSortForNow changes what the screens show and saves nothing", () => {
     prefs.setSort("added");

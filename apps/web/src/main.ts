@@ -96,6 +96,7 @@ import { inNativeShell } from "./views/photo-picker";
 import { followVideoRows } from "./views/video-add-changes";
 import { readShownFormats } from "./utils/shown-formats";
 import { startTellingNetwork } from "./network/tell-network";
+import { networkSeen } from "./network/this-network";
 import { startKeepingPhotosIn } from "./sharing-off/keep-photos-in";
 import { startTellingStatusBar } from "./status-bar/tell-status-bar";
 import { landOnLastAlbum } from "./views/landing";
@@ -336,7 +337,10 @@ startTellingStatusBar();
 startTellingNetwork({
   shell: inNativeShell() ? "phone" : "browser",
   read: gateway.network.read,
-  tell: (status) => gateway.setNetwork(status),
+  tell: (status) => {
+    networkSeen(status);
+    return gateway.setNetwork(status);
+  },
   page: window,
 });
 

@@ -1,5 +1,6 @@
 /**
- * Tells the Android app whether what is behind the status bar is dark, so the clock and battery can be read there.
+ * Tells the Android app whether what is behind the status bar is dark, so the clock and battery can be read there,
+ * and the theme chosen in Settings, so its own screens and its start screen have it too.
  * The page alone knows: it follows the theme chosen in Settings, and the photo viewer is black in every theme.
  */
 import { type CoreError, ErrorCode } from "@ekrooh/bare/core";
@@ -7,25 +8,25 @@ import type { StatusBarArgs } from "@justus/core";
 import { gateway } from "../gateway";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { isStoreApp } from "../utils/is-store-app";
+import { shownTheme, type Theme } from "../utils/theme";
 
 export interface PageLook {
-  /** `data-theme` on `html`. Missing for Auto. */
-  theme: string | undefined;
+  theme: Theme;
   /** What `prefers-color-scheme` answers, which only Auto follows. */
   isDarkPreferred: boolean;
   isViewerOpen: boolean;
 }
 
 /**
- * - Dark, or Auto where dark is preferred -> both true
- * - Light, or Auto where light is preferred -> both false
- * - the photo viewer over a light page -> `isDark` only
+ * - Dark, or Auto where dark is preferred -> dark
+ * - Light, or Auto where light is preferred -> not dark
+ * - the photo viewer -> dark on every page
  * An open sheet changes nothing: it dims a light page to a grey on which dark icons still read best.
  */
 export function statusBarFor(look: PageLook): StatusBarArgs {
   const { theme, isDarkPreferred, isViewerOpen } = look;
-  const isPageDark = theme === undefined ? isDarkPreferred : theme === "dark";
-  return { isDark: isPageDark || isViewerOpen, isPageDark };
+  const isPageDark = theme === "system" ? isDarkPreferred : theme === "dark";
+  return { isDark: isPageDark || isViewerOpen, theme };
 }
 
 type TellPhone = (args: StatusBarArgs) => Promise<CoreError | undefined>;
@@ -83,7 +84,7 @@ export function createStatusBarTeller(
     }, retryMs);
   }
   return (args) => {
-    if (told?.isDark === args.isDark && told.isPageDark === args.isPageDark) return;
+    if (told?.isDark === args.isDark && told.theme === args.theme) return;
     send(args, { retries: 0 });
   };
 }
@@ -100,7 +101,7 @@ export function startTellingStatusBar(): void {
   function look(): void {
     tell(
       statusBarFor({
-        theme: page.dataset.theme,
+        theme: shownTheme(),
         isDarkPreferred: darkPreferred.matches,
         isViewerOpen: lightboxActor.snapshot().context.photo !== undefined,
       }),

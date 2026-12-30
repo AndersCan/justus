@@ -133,6 +133,47 @@ describe("video player machine", () => {
     expect(stateOf(fromWaiting)).toBe("paused");
   });
 
+  test("a start refused by the browser goes back to the poster from the start, and to paused after a position", () => {
+    const fromStart = make({ holderConnected: true });
+    fromStart.send(ev.playPressed.create());
+    fromStart.send(ev.startRefused.create());
+    const fromPosition = make({ holderConnected: true });
+    fromPosition.send(ev.playPressed.create());
+    fromPosition.send(ev.positionChanged.create({ seconds: 5 }));
+    fromPosition.send(ev.startRefused.create());
+    expect({
+      fromStart: { state: stateOf(fromStart), isSlow: fromStart.snapshot().context.isSlow },
+      fromPosition: stateOf(fromPosition),
+    }).toEqual({ fromStart: { state: "poster", isSlow: false }, fromPosition: "paused" });
+  });
+
+  test("a press that is needed to go on shows the poster and keeps the position", () => {
+    const from = {
+      fetchingVideo: [],
+      playing: [ev.started.create()],
+      paused: [ev.pausePressed.create()],
+      holderDropped: [ev.fetchFailed.create()],
+    };
+    const seen = Object.entries(from).map(([state, events]) => {
+      const player = make({ holderConnected: true });
+      player.send(ev.playPressed.create());
+      player.send(ev.positionChanged.create({ seconds: 12 }));
+      for (const each of events) player.send(each);
+      const before = stateOf(player);
+      player.send(ev.pressNeeded.create());
+      const { position, isSlow } = player.snapshot().context;
+      return { isReached: before === state, state: stateOf(player), position, isSlow };
+    });
+    const poster = { isReached: true, state: "poster", position: 12, isSlow: false };
+    expect(seen).toEqual([poster, poster, poster, poster]);
+  });
+
+  test("a start refused by the browser is ignored while playing", () => {
+    const player = playingFrom({ held: true });
+    player.send(ev.startRefused.create());
+    expect(stateOf(player)).toBe("playing");
+  });
+
   test("a position moved before play is ignored, and one moved while playing is kept", () => {
     const player = make({ held: true });
     const seen: number[] = [];
