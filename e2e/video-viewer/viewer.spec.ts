@@ -202,6 +202,12 @@ test("a video on this phone starts by itself without sound, the speaker turns it
   await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: false });
   await closeButton(page).click();
   await expectStopped(video);
+  // The choice is for every video: opened again, it starts with sound.
+  await tileOf(page).click();
+  const again = await videoOn(page);
+  await expect.poll(() => startOf(again)).toEqual({ isPlaying: true, muted: false });
+  await closeButton(page).click();
+  await expectStopped(again);
 });
 
 test("a press on play plays it with its sound, and it seeks", async ({ page }) => {
