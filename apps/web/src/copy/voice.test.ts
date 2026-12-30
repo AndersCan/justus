@@ -77,7 +77,7 @@ describe("voice", () => {
 
   it("says the lock waits longer while adding photos", () => {
     expect(Object.fromEntries(entries)["app_lock.uses_your_phone_s_fingerprint"]?.text).toBe(
-      "Unlock Justus the way you unlock your phone. Applies after 30 seconds away, longer while adding photos.",
+      "Unlock Justus like you unlock your phone. Applies after 30 seconds away, sometimes longer while adding photos.",
     );
   });
 
