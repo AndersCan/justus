@@ -30,6 +30,8 @@ export interface VideoBrowser {
   /** Whether the person asked for less motion, so nothing moves before a press. */
   isMotionReduced: () => boolean;
   fetchPart: FetchPart;
+  /** Whether opening this video may fetch it from another phone without a press. */
+  mayFetchUnasked: (photo: Photo) => boolean;
 }
 
 export interface OpenVideos {
@@ -96,8 +98,10 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   let isMutedByStart = false;
   // A start by itself that plays with sound and has not been refused yet.
   let isStartingWithSound = false;
-  // A video still on its way costs data, so it waits for a press.
-  let canStartItself = isHeld && !browser.isMotionReduced();
+  // Decided once: a connection or a phone that comes later never starts a video by surprise.
+  let canStartItself =
+    !browser.isMotionReduced() &&
+    (isHeld || (isHolderConnected(photo) && browser.mayFetchUnasked(photo)));
   function startItself(mine: JoinedVideo): void {
     canStartItself = false;
     const sound = readVideoSound();

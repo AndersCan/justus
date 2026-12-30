@@ -1,4 +1,7 @@
+import { foldersActor } from "../machines/folders-machine";
+import { isOnMobileData } from "../network/this-network";
 import { reducedMotion } from "../views/page-transition";
+import { mayFetchUnasked } from "./fetch-unasked";
 import type { VideoBrowser } from "./open-video";
 
 /** The page's own way to play and fetch a video. */
@@ -7,6 +10,11 @@ export function videoBrowser(page: () => Document): VideoBrowser {
     canPlayType: (format) => page().createElement("video").canPlayType(format),
     isMotionReduced: reducedMotion,
     fetchPart: (...request) => fetch(...request),
+    mayFetchUnasked: (photo) =>
+      mayFetchUnasked(photo, {
+        isOnMobileData: isOnMobileData(),
+        albums: foldersActor.snapshot().context.folders,
+      }),
   };
 }
 

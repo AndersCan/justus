@@ -3,10 +3,14 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { fakeVideo, type VideoFacts, videoPhoto } from "./fake-video";
 import { openVideos } from "./open-video";
 
+const SOUND_KEY = "justus:video-sound";
+
 interface Device {
   /** What the device answers when asked whether it can decode the shared format. */
   format: string;
   isMotionReduced?: boolean;
+  /** What the device answers when asked whether opening a video may fetch it without a press. */
+  mayFetch?: boolean;
 }
 
 function viewer(device: Device = { format: "probably" }) {
@@ -14,6 +18,7 @@ function viewer(device: Device = { format: "probably" }) {
     canPlayType: () => device.format,
     isMotionReduced: () => device.isMotionReduced ?? false,
     fetchPart: () => Promise.reject(new TypeError("offline")),
+    mayFetchUnasked: () => device.mayFetch ?? true,
   });
 }
 
@@ -79,8 +84,24 @@ describe("starting by itself", () => {
     });
   });
 
-  test("a video on another phone waits for a press, then plays with sound", async () => {
-    const { calls, element, open } = await joined({ here: false });
+  test("a video on another phone starts at once, muted, when this phone may fetch it", async () => {
+    const { calls, element } = await joined({ here: false });
+    expect({
+      calls,
+      isMuted: element.muted,
+      saved: localStorage.getItem(SOUND_KEY) ?? undefined,
+    }).toEqual({
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: true,
+      saved: undefined,
+    });
+  });
+
+  test("a video on another phone waits for a press, then plays with sound, when this phone may not fetch it", async () => {
+    const { calls, element, open } = await joined(
+      { here: false },
+      { format: "probably", mayFetch: false },
+    );
     const before = [...calls];
     open.play();
     expect({ before, calls, isMuted: element.muted }).toEqual({
@@ -88,6 +109,75 @@ describe("starting by itself", () => {
       calls: ["src http://phone.test/a", "play"],
       isMuted: false,
     });
+  });
+
+  test("a video on another phone starts with sound when the choice is on and this phone may fetch it", async () => {
+    localStorage.setItem(SOUND_KEY, "on");
+    const { calls, element } = await joined({ here: false });
+    expect({ calls, isMuted: element.muted }).toEqual({
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: false,
+    });
+  });
+
+  test("a video on another phone does not start when no phone with it is connected, though this phone may fetch it", async () => {
+    const { calls, open } = await joined({ here: false, isFriendConnected: false });
+    expect({ calls, state: open.actor.snapshot().path[0] }).toEqual({ calls: [], state: "poster" });
+  });
+
+  test("a video on another phone does not start when the person asked for less motion, though this phone may fetch it", async () => {
+    const { calls } = await joined(
+      { here: false },
+      { format: "probably", isMotionReduced: true, mayFetch: true },
+    );
+    expect(calls).toEqual([]);
+  });
+
+  test("a video this phone holds starts when this phone may not fetch others", async () => {
+    const { calls, element } = await joined(
+      { here: true },
+      { format: "probably", mayFetch: false },
+    );
+    expect({ calls, isMuted: element.muted }).toEqual({
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: true,
+    });
+  });
+
+  test("a video on another phone that was not allowed at opening does not start when it becomes allowed", async () => {
+    const device = { format: "probably", mayFetch: false };
+    const videos = viewer(device);
+    const video = fakeVideo(document);
+    const open = videos.openVideoFor(videoPhoto({ here: false }));
+    open.joinElement(video.element);
+    device.mayFetch = true;
+    videos.photoRefreshed(videoPhoto({ here: false, isFriendConnected: true }));
+    await Promise.resolve();
+    expect(video.calls).toEqual([]);
+  });
+
+  test("a video on another phone that started itself is stopped without a source when the viewer closes", async () => {
+    const videos = viewer();
+    const video = fakeVideo(document);
+    videos.openVideoFor(videoPhoto({ here: false })).joinElement(video.element);
+    await Promise.resolve();
+    videos.closeVideo();
+    expect({
+      lastCalls: video.calls.slice(-2),
+      hasSource: video.element.hasAttribute("src"),
+    }).toEqual({ lastCalls: ["pause", "load"], hasSource: false });
+  });
+
+  test("opening the next video stops the first one that started itself without a source", async () => {
+    const videos = viewer();
+    const video = fakeVideo(document);
+    videos.openVideoFor(videoPhoto({ here: false })).joinElement(video.element);
+    await Promise.resolve();
+    videos.openVideoFor(videoPhoto({ id: "b", here: false }));
+    expect({
+      lastCalls: video.calls.slice(-2),
+      hasSource: video.element.hasAttribute("src"),
+    }).toEqual({ lastCalls: ["pause", "load"], hasSource: false });
   });
 
   test("nothing starts when the person asked for less motion", async () => {
@@ -149,8 +239,6 @@ describe("starting by itself", () => {
 });
 
 describe("the sound choice for every video", () => {
-  const SOUND_KEY = "justus:video-sound";
-
   afterEach(() => {
     localStorage.clear();
   });

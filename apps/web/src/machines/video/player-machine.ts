@@ -1,7 +1,7 @@
 import { Actor, event, machine, state } from "@mantaq/core";
 
 /**
- * One video open in the viewer. A video on this phone starts by itself, muted; any other waits for a press, and plays with sound.
+ * One video open in the viewer. A video on this phone starts by itself, muted; a video on a connected phone does too when this phone may spend the data. Any other waits for a press, and plays with sound.
  * Playing needs a phone that holds the whole video or a phone that has it and
  * is connected; otherwise the viewer waits for that phone or says nobody has it.
  */
@@ -29,7 +29,7 @@ export type VideoPlayerInput = {
   canDecode: boolean;
 };
 
-/** The person pressed play, or the video on this phone starts by itself. */
+/** The person pressed play, or the video starts by itself. */
 const playPressed = event("PLAY_PRESSED")();
 /** The picture and sound started to run: the browser said so, or its clock moves on. */
 const started = event("PLAYBACK_BEGAN")();
