@@ -14,7 +14,7 @@ export function keepFieldInView(): void {
   function showField(): void {
     const field = document.activeElement;
     if (covered.offsetHeight < KEYBOARD_MIN_PX || !field?.matches(FIELDS)) return;
-    // The tab bar stands on the keyboard, over the page, but not over a sheet.
+    // On a page as the web view itself does it. A sheet shows as much of itself as it can.
     field.scrollIntoView({ block: field.closest("dialog") === null ? "center" : "nearest" });
   }
 

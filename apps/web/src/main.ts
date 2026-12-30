@@ -310,13 +310,16 @@ const sideRail = (page: AppPage | undefined) => html`<aside
   <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
 </aside>`;
 
-const bottomTabs = (page: AppPage | undefined) => html`<nav
-  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+/** Its padding is for the home bar only, so it stays under the on-screen keyboard. */
+function bottomTabs(page: AppPage | undefined) {
+  return html`<nav
+  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[min(env(safe-area-inset-bottom),3.5rem)] backdrop-blur md:hidden"
   data-tab-bar
   aria-label=${copy("app.main")}
 >
   ${navLinks(page, "tab")}
 </nav>`;
+}
 
 startPresenceAnnouncements();
 wirePresenceClockToPage(presenceClockActor, document);

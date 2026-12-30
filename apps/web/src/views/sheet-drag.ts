@@ -32,7 +32,7 @@ interface Place {
   offset: number;
 }
 
-/** The part of its height a sheet moves before it closes without a flick. */
+/** The part of its content's height a sheet moves before it closes without a flick. */
 const CLOSE_PART = 1 / 4;
 /** How long after its time a glide counts as over when the browser never says so. */
 const LATE_END_MS = 100;
@@ -45,6 +45,11 @@ const FIELDS = [
   "input:not([type=checkbox],[type=radio],[type=button])",
   "[contenteditable]",
 ].join();
+
+/** Without the padding below: on an iPhone that holds the keyboard. */
+function contentHeight(panel: HTMLElement): number {
+  return panel.clientHeight - (Number.parseFloat(getComputedStyle(panel).paddingBottom) || 0);
+}
 
 export function sheetDrag(dialog: HTMLDialogElement, options: SheetDragOptions): void {
   const { canDismiss, dismiss, now } = options;
@@ -96,7 +101,7 @@ export function sheetDrag(dialog: HTMLDialogElement, options: SheetDragOptions):
     ended.samples.push(sampleOf(touchEvent.changedTouches[0]));
     const travel = travelOf(ended).y;
     const speed = speedOf(ended.samples).y;
-    const limit = ended.panel.clientHeight * CLOSE_PART;
+    const limit = contentHeight(ended.panel) * CLOSE_PART;
     const isClosing = ended.isTaken && travel > 0 && goesOn({ travel, speed, limit });
     if (!isClosing || !canDismiss()) {
       springBack();

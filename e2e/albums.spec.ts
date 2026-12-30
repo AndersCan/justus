@@ -123,6 +123,8 @@ for (const { where, height, covered } of [
       Promise.all(dialog.getAnimations({ subtree: true }).map((rise) => rise.finished)),
     );
     const closed = await bottomOf(create);
+    const tabs = page.locator("[data-tab-bar] a").first();
+    const tabsClosed = await bottomOf(tabs);
 
     await openKeyboard(page, { bottom: covered });
     await expect.poll(() => bottomOf(field)).toBeLessThanOrEqual(height - covered);
@@ -138,6 +140,8 @@ for (const { where, height, covered } of [
       return points.every((at) => at === panel) ? "sheet" : "page";
     }, height - covered);
     expect(behind).toBe("sheet");
+    // It would show beside the sheet.
+    expect(await bottomOf(tabs)).toBeGreaterThanOrEqual(tabsClosed - 56);
 
     await openKeyboard(page, { bottom: 0 });
     await expect.poll(() => bottomOf(create)).toBe(closed);
@@ -176,16 +180,15 @@ test("a finger cannot scroll the page behind a sheet, and its place is kept", as
   await context.close();
 });
 
-test("a field low on the page itself comes above the on-screen keyboard and its tab bar", async ({
-  page,
-}) => {
+test("a field low on the page itself comes above the on-screen keyboard", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/settings");
   const name = page.getByRole("textbox").first();
+  await expect(name).toBeEnabled({ timeout: 20_000 });
   await name.focus();
   await page.evaluate(() => window.scrollTo(0, 0));
   await openKeyboard(page, { bottom: 300 });
-  await expect.poll(() => bottomOf(name)).toBeLessThan(300 - 56);
+  await expect.poll(() => bottomOf(name)).toBeLessThan(300);
 });
 
 test("New album is a real dialog: focus stays inside, a drag out keeps it, Escape and an outside tap close it", async ({

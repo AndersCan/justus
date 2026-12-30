@@ -9,7 +9,8 @@ final class PageView: WKWebView {
   override init(frame: CGRect, configuration: WKWebViewConfiguration) {
     super.init(frame: frame, configuration: configuration)
     let center = NotificationCenter.default
-    // The web view would make room for the keyboard as well.
+    // WORKAROUND(#2107): the web view would make room for the keyboard as well and scroll the page, and has no setting
+    // against it.
     for name in [
       UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
       UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification,
