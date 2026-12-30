@@ -39,5 +39,5 @@ test("Help tells everybody what the two kinds of album hold, and what can be sav
   render(helpView(), host);
   expect(host.textContent).toContain("Yes, in an album that holds originals.");
   expect(host.textContent).toContain("In an album of smaller copies");
-  expect(host.textContent).toContain("From an album that holds originals, yes");
+  expect(host.textContent).toContain("From an album of originals, unless its Admin turned it off");
 });

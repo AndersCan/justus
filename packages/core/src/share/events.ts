@@ -6,6 +6,8 @@ export const SHARED_OUT_DIR = "shared-out";
 
 export type SendFilesArgs = { batch: string; names: string[] };
 
+export type BlockScreenshotsArgs = { isBlocked: boolean };
+
 /** The code of a failed `share.save_files` when the person does not let Justus add to their Photos. */
 export const SAVE_NOT_ALLOWED = "SAVE_NOT_ALLOWED";
 /** The code of a failed `share.save_files` when the phone is full. */
@@ -52,6 +54,13 @@ export const shareSpecs = {
     args: {} as SendFilesArgs,
     result: {} as { saved: number },
   },
+  blockScreenshots: {
+    pluginId: "justus.share",
+    name: "share.block_screenshots",
+    // Until the next call. `isBlocked` in the answer is false on a phone that cannot block them.
+    args: {} as BlockScreenshotsArgs,
+    result: {} as BlockScreenshotsArgs,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusShareEvents = {
@@ -71,6 +80,12 @@ export const justusShareEvents = {
       files: SendFilesArgs,
     ): InvokeEnvelope<"share.save_files", SendFilesArgs, { saved: number }> {
       return invokeEvent(shareSpecs.saveFiles, files, null, SAVE_FILES_TIMEOUT_MS);
+    },
+    /** Screenshots and recordings show no photo while blocked. */
+    blockScreenshots(
+      args: BlockScreenshotsArgs,
+    ): InvokeEnvelope<"share.block_screenshots", BlockScreenshotsArgs, BlockScreenshotsArgs> {
+      return invokeEvent(shareSpecs.blockScreenshots, args);
     },
   },
 };

@@ -5,11 +5,12 @@ import {
   foundRequest,
   IDENTITY,
   KEY,
+  readJson,
 } from "../../test/members/fake-ports.ts";
 import { err, ok } from "@ekrooh/bare/core";
 import { DRIVE_PATH_REMOVED } from "../albums/removed-people.ts";
 import { PhotoError } from "../photo-error.ts";
-import { respond } from "./respond.ts";
+import { finishAccept, respond } from "./respond.ts";
 import type { RespondOptions } from "./respond.ts";
 
 const base: RespondOptions = {
@@ -35,6 +36,85 @@ describe("respond", () => {
       `forgetFormer:${DRIVE_IDENTITY}`,
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
+  });
+
+  it("seats a Collaborator with isSharingOff on the entry when the Admin lets them in with Sharing off", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    expect(await respond(ports, { ...base, isSharingOff: true })).toEqual(ok({ ok: true }));
+    expect(await readJson(ports.folderDrive, { path: "/members.json" })).toEqual({
+      version: 1,
+      members: {
+        [KEY]: {
+          key: KEY,
+          name: "Nils",
+          addedAt: expect.any(Number),
+          color: 7,
+          isSharingOff: true,
+        },
+      },
+    });
+  });
+
+  it("seats a Collaborator with no isSharingOff field on the entry when Sharing is on", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    expect(await respond(ports, base)).toEqual(ok({ ok: true }));
+    const members = await readJson(ports.folderDrive, { path: "/members.json" });
+    expect(members).toEqual({
+      version: 1,
+      members: { [KEY]: { key: KEY, name: "Nils", addedAt: expect.any(Number), color: 7 } },
+    });
+  });
+
+  it("seats a Viewer with isSharingOff on the entry when the Admin lets them in with Sharing off", async () => {
+    const { world, ports } = await fakePorts();
+    world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+    world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+    expect(
+      await respond(ports, { ...base, askedBy: IDENTITY, role: "reader", isSharingOff: true }),
+    ).toEqual(ok({ ok: true }));
+    expect(world.viewers[KEY]).toEqual({
+      key: KEY,
+      name: "Nils",
+      addedAt: expect.any(Number),
+      color: 7,
+      isSharingOff: true,
+    });
+  });
+
+  it("seats a Viewer with no isSharingOff field on the entry when Sharing is on", async () => {
+    const { world, ports } = await fakePorts();
+    world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+    world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+    expect(await respond(ports, { ...base, askedBy: IDENTITY, role: "reader" })).toEqual(
+      ok({ ok: true }),
+    );
+    expect(world.viewers[KEY]).toEqual({
+      key: KEY,
+      name: "Nils",
+      addedAt: expect.any(Number),
+      color: 7,
+    });
+  });
+
+  it("finishAccept seats a Collaborator with the isSharingOff of the seat", async () => {
+    const { world, ports } = await fakePorts();
+    world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
+    const seat = { key: KEY, role: "member", isSharingOff: true } as const;
+    expect(await finishAccept(ports, { identity: DRIVE_IDENTITY, seat })).toEqual(ok({ ok: true }));
+    expect(await readJson(ports.folderDrive, { path: "/members.json" })).toEqual({
+      version: 1,
+      members: {
+        [KEY]: {
+          key: KEY,
+          name: "Nils",
+          addedAt: expect.any(Number),
+          color: 7,
+          isSharingOff: true,
+        },
+      },
+    });
   });
 
   it("matches a removed key written in capitals in the note, so a Yes is refused as removed", async () => {

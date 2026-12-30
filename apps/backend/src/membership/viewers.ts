@@ -31,6 +31,8 @@ export async function seatViewer(
     addedAt?: number;
     /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
+    /** The Admin let them in with Sharing off. */
+    isSharingOff?: boolean;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {
   const {
@@ -42,6 +44,7 @@ export async function seatViewer(
     color,
     addedAt,
     joinedAs,
+    isSharingOff = false,
   } = options;
   if (registry.members[requesterKey] || viewers.viewers[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
@@ -52,7 +55,13 @@ export async function seatViewer(
     ...viewers,
     viewers: {
       ...viewers.viewers,
-      [requesterKey]: { key: requesterKey, name, addedAt: addedAt ?? Date.now(), color },
+      [requesterKey]: {
+        key: requesterKey,
+        name,
+        addedAt: addedAt ?? Date.now(),
+        color,
+        ...(isSharingOff && { isSharingOff }),
+      },
     },
   };
   try {
@@ -106,6 +115,7 @@ export async function makeViewerMember(
         name: viewer.name,
         addedAt: viewer.addedAt,
         ...(viewer.color === undefined ? {} : { color: viewer.color }),
+        ...(viewer.isSharingOff && { isSharingOff: true }),
       },
     },
   };
@@ -154,6 +164,7 @@ export async function makeMemberViewer(
         addedAt: member.addedAt,
         keptVersion,
         ...(member.color === undefined ? {} : { color: member.color }),
+        ...(member.isSharingOff && { isSharingOff: true }),
       },
     },
   };

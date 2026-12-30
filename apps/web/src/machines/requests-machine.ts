@@ -99,6 +99,8 @@ const respond = event("RESPOND")<{
   /** The identity the tapped row showed. */
   requesterIdentity?: string;
 }>();
+/** The Admin turns Sharing on or off on the card of somebody who asks; it is saved with the Yes. */
+const setSharing = event("SET_SHARING")<RequestKey & { isOn: boolean }>();
 /** The answer was sent. */
 const responded = event("RESPONDED")();
 /** The joiner cancelled before the answer; the card leaves. */
@@ -154,6 +156,8 @@ type RequestsContext = {
   declined: DeclinedAsk[];
   /** A reload was asked for while one was under way or an answer was being sent: another load follows. */
   reloadAsked: boolean;
+  /** Whether Sharing is on for those the Admin moved the switch of, by `keyOf`. */
+  sharing: Readonly<Record<string, boolean>>;
   /** The answers that did not go through, and why. A reload keeps them for as long as that person still waits. */
   notSent: { answers: Answers; message: string } | null;
 };
@@ -166,6 +170,7 @@ const initialContext: RequestsContext = {
   letIn: [],
   declined: [],
   reloadAsked: false,
+  sharing: {},
   notSent: null,
 };
 
@@ -185,6 +190,18 @@ function sameAsk(a: JoinRequest, b: JoinRequest): boolean {
 interface RequestKey {
   folderId: string;
   requesterKey: string;
+}
+
+function keyOf(request: RequestKey): string {
+  return `${request.folderId}/${request.requesterKey}`;
+}
+
+/** Whether the switch on the card shows Sharing on: as the Admin left it, or else as it is for somebody who is in the album already. */
+export function isSharingOn(
+  context: Pick<RequestsContext, "sharing">,
+  request: Pick<JoinRequest, "folderId" | "requesterKey" | "isSharingOff">,
+): boolean {
+  return context.sharing[keyOf(request)] ?? request.isSharingOff !== true;
 }
 
 function sameKey(request: RequestKey, key: RequestKey): boolean {
@@ -210,6 +227,21 @@ const nameOf = stateNameOf(REQUESTS_STATES);
 /** Whose answer is being sent now. */
 function askerOf(answers: Answers): RequestKey {
   return { folderId: answers.folderId, requesterKey: answers.next };
+}
+
+interface SharingOfOptions {
+  requests: readonly JoinRequest[];
+}
+
+/** The switches of people who still ask. A new ask starts with a new switch. */
+function sharingOf(context: RequestsContext, options: SharingOfOptions) {
+  const { sharing, requests, heldDeclines } = context;
+  const before = [...requests, ...heldDeclines.map(({ request }) => request)];
+  const still = options.requests.filter((request) => {
+    return before.some((earlier) => sameAsk(earlier, request));
+  });
+  const kept = new Set(still.map(keyOf));
+  return Object.fromEntries(Object.entries(sharing).filter(([key]) => kept.has(key)));
 }
 
 interface StillNotSentOptions {
@@ -277,6 +309,7 @@ export function requestsViewModel(s: Snapshot<RequestsContext>) {
     acceptAllSheet: state === "confirmingAcceptAll" ? (s.payload as AcceptAllSheet) : null,
     /** Whose answer did not go through, or null. */
     failedAnswer,
+    sharing: s.context.sharing,
     settled: state === "showingRequests" || state === "couldNotSendAnswer",
     error:
       fatal?.message ?? s.context.error ?? (failedAnswer && s.context.notSent?.message) ?? null,
@@ -311,6 +344,7 @@ export const requestsMachine = machine("requests", {
         declineFailed,
         heldBeforeLoad,
         forgetLetIn,
+        setSharing,
       ],
       internal: [loaded, loadFailed, responded, respondFailed, requestWasCancelled],
       outputs: [
@@ -370,6 +404,17 @@ export const requestsMachine = machine("requests", {
                     }),
                   ],
                 };
+              },
+            })
+            /** The switch on a card moves; nothing is saved until the Yes. */
+            .on(setSharing, {
+              to: [],
+              handler: (changed, handlerOptions) => {
+                const { isOn, ...key } = changed.payload;
+                const current = handlerOptions.context.get();
+                const sharing = { ...current.sharing, [keyOf(key)]: isOn };
+                handlerOptions.context.set({ ...current, sharing });
+                return {};
               },
             })
             /** The page changed: who was let in from it is forgotten. */
@@ -638,6 +683,9 @@ export const requestsMachine = machine("requests", {
                 ...ctx,
                 heldDeclines: heldNow,
                 requests: listed,
+                sharing: sharingOf(ctx, {
+                  requests: [...listed, ...heldNow.map((h) => h.request)],
+                }),
                 declined: e.payload.declined,
                 error: notSent?.message ?? null,
                 loadedOnce: true,
@@ -672,8 +720,11 @@ export const requestsMachine = machine("requests", {
             sends: [responded, respondFailed, requestWasCancelled],
             fn: (input) => {
               const { folderId, next, role, askedBy } = input.state.payload;
+              const isOn = input.context.get().sharing[keyOf(askerOf(input.state.payload))];
+              // Unset: the phone goes by what is saved for somebody who is in the album already.
+              const sharing = isOn === undefined ? [] : [!isOn];
               return askBackend(input, {
-                ask: () => port.respond(folderId, next, true, role, askedBy[next]),
+                ask: () => port.respond(folderId, next, true, role, askedBy[next], ...sharing),
                 done: () => responded.create(),
                 failed: ({ message, code }) =>
                   code === REQUEST_CANCELLED_CODE
@@ -761,6 +812,8 @@ export const requests = {
     role: "reader" | "member" = "member",
     requesterIdentity?: string,
   ) => requestsActor.send(respond.create({ folderId, requesterKey, role, requesterIdentity })),
+  setSharing: (change: RequestKey & { isOn: boolean }) =>
+    requestsActor.send(setSharing.create(change)),
   retry: () => requestsActor.send(retry.create()),
   forgetLetIn: () => requestsActor.send(forgetLetIn.create()),
   /** Decline leaves the card at once; the No is sent by `sendDecline` once the toast closes. */

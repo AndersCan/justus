@@ -63,7 +63,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-interface AlbumHoldsOptions extends Pick<FolderSummary, "notice"> {
+interface AlbumHoldsOptions extends Pick<FolderSummary, "notice" | "isSharingOff"> {
   role?: FolderSummary["role"];
 }
 
@@ -418,6 +418,16 @@ describe("the open photo shows Share", () => {
     expect(theirs).toMatchObject({ hasShare: false, menu: ["Details", "Report", "Delete"] });
   });
 
+  test("with Sharing off for you, others' photos have no Share and no Save, and yours have both", () => {
+    Object.assign(window, { BareShell: true });
+    const limited = { role: "member" as const, isSharingOff: true as const };
+    const theirs = openIn("originals", { photo: others, ...limited });
+    expect(theirs).toMatchObject({ hasShare: false, menu: ["Details", "Report"] });
+    closeLightbox();
+    const mine = openIn("originals", { photo: own, ...limited });
+    expect(mine).toMatchObject({ hasShare: true, menu: ["Details", "Save to Photos", "Delete"] });
+  });
+
   test("in an Originals album a computer saves to Downloads and does not share", () => {
     Object.assign(window, { __ekrooh: { bootstrap: "key" } });
     const own1 = openIn("originals", { photo: own });
@@ -512,5 +522,51 @@ describe("the open photo shows Share", () => {
     await sharePhotosActor.settled();
     expect(gateway.saveOut).toHaveBeenCalledOnce();
     expect(gateway.share.saveFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe("the Admin turns Sharing off for a person while they are shared", () => {
+  test("picks of others are dropped and picks of your own stay", () => {
+    Object.assign(window, { BareShell: true });
+    gallery.photoAdded({ id: "a", folderId: "f1" }, own);
+    gallery.photoAdded({ id: "b", folderId: "f1" }, others);
+    sharePhotos.pick({ id: "f1", kind: "originals" });
+    const open = vi.fn();
+    tapTile(others, { open });
+    tapTile(own, { open });
+    expect(picks()).toEqual(["b", "a"]);
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(picks()).toEqual(["a"]);
+  });
+
+  test("a share of others' photos that is being prepared is cancelled", () => {
+    Object.assign(window, { BareShell: true });
+    openPage("/albums/f1");
+    albumHolds("originals");
+    vi.spyOn(gateway, "copyOut").mockReturnValue(new Promise(() => {}));
+    sharePhotos.now({ folderId: "f1", photos: [pickOf(others)], aim: "share" });
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(sharePhotosActor.snapshot().path[0]).toBe("notSharing");
+    const { batch } = vi.mocked(gateway.copyOut).mock.calls[0][0];
+    expect(gateway.cancelCopyOut).toHaveBeenCalledExactlyOnceWith(batch);
+  });
+
+  test("a share of only your own photos that is being prepared goes on", () => {
+    Object.assign(window, { BareShell: true });
+    openPage("/albums/f1");
+    albumHolds("originals");
+    vi.spyOn(gateway, "copyOut").mockReturnValue(new Promise(() => {}));
+    sharePhotos.now({ folderId: "f1", photos: [pickOf(own)], aim: "share" });
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    expect(gateway.cancelCopyOut).not.toHaveBeenCalled();
   });
 });

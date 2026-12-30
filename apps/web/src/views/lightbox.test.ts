@@ -1154,3 +1154,45 @@ describe("the viewer is a dialog", () => {
     expect(document.activeElement).toBe(next);
   });
 });
+
+describe("the viewer while the Admin has Sharing off for a person", () => {
+  afterEach(() => {
+    closeLightbox();
+    Reflect.deleteProperty(window, "BareShell");
+    document.body.innerHTML = "";
+  });
+
+  async function albumWith(isSharingOff: boolean) {
+    hoisted.gateway.folders.mockResolvedValue([
+      null,
+      {
+        folders: [{ id: "f", name: "F", role: "creator", kind: "originals", isSharingOff }],
+        activeFolderId: null,
+      },
+    ]);
+    folders.refresh();
+    await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
+  }
+
+  function mountViewer(p: Photo) {
+    openLightbox(p);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(lightboxView(), host);
+    return host;
+  }
+
+  it("another person's photo has no Share and no Save, and both come back when it is on again", async () => {
+    Object.assign(window, { BareShell: true });
+    const theirs = { ...photo("a"), folderId: "f", mine: false };
+    await albumWith(true);
+    const host = mountViewer(theirs);
+    expect(host.querySelector("button[aria-label='Share']")).toBeNull();
+    expect(host.querySelector("wa-dropdown-item[value='save']")).toBeNull();
+    await albumWith(false);
+    await vi.waitFor(() => expect(host.querySelector("button[aria-label='Share']")).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(host.querySelector("wa-dropdown-item[value='save']")).not.toBeNull(),
+    );
+  });
+});

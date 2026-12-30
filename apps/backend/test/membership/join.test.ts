@@ -931,6 +931,29 @@ describe("acceptJoinRequest", () => {
     }
   });
 
+  it("lets the person in with Sharing off when the Admin says so, and on otherwise", async () => {
+    const [admin] = devices(1);
+    const folder = await admin.ports.drives.openOwn("folder/sharing");
+    const [, off] = await acceptJoinRequest(folder, {
+      registry,
+      requesterKey: KEY_A,
+      requests: [asked(KEY_A, "Bo")],
+      color: 2,
+      isSharingOff: true,
+    });
+    expect(off?.member.isSharingOff).toBe(true);
+    expect(
+      (await readRegistry(folder, { log: admin.ports.log })).members[KEY_A]?.isSharingOff,
+    ).toBe(true);
+    const [, on] = await acceptJoinRequest(folder, {
+      registry,
+      requesterKey: KEY_B,
+      requests: [asked(KEY_B, "Cy")],
+      color: 3,
+    });
+    expect(on?.member).not.toHaveProperty("isSharingOff");
+  });
+
   it("keeps the addedAt it is given", async () => {
     const [admin] = devices(1);
     const folder = await admin.ports.drives.openOwn("folder/a");

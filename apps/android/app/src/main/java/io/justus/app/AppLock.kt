@@ -39,6 +39,9 @@ internal fun writeLockPref(context: Context, enabled: Boolean) {
 /** The lock is on only while the phone still has a screen lock. */
 internal fun lockEnabled(context: Context): Boolean = readLockPref(context) && isDeviceSecure(context)
 
+/** One flag of the window does both: the app lock keeps Recents blank, and an album with Sharing off blocks screenshots. */
+internal fun windowIsSecure(lockOn: Boolean, screenshotsBlocked: Boolean): Boolean = lockOn || screenshotsBlocked
+
 internal enum class ConfirmStep { NO_SCREEN_LOCK, NOT_NOW, PROMPT }
 
 /**

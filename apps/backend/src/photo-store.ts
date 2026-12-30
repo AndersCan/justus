@@ -57,6 +57,7 @@ import {
   type CopyOutArgs,
   type SavedOut,
   type SaveOutArgs,
+  type SetSharingArgs,
   SHARED_IN_DIR,
   SHARED_OUT_DIR,
   type CopyToArgs,
@@ -232,6 +233,7 @@ import { inviteTopic } from "./membership/invite";
 import { withoutFutureTimes } from "./membership/future-times";
 import { ADMIN_COLOR, fillColors, pickColor, takenColors } from "./membership/colors";
 import { makeMemberViewer, makeViewerMember, removeViewer, seatViewer } from "./membership/viewers";
+import { isSharingOffFor, setSharing, type SharingLists } from "./membership/sharing";
 import {
   DRIVE_PATH_MEMBERS,
   DRIVE_PATH_VIEWERS,
@@ -868,6 +870,8 @@ type FolderRecord = {
   whoLeft?: string[];
   /** Viewer only: when this phone asked the Admin to let it add photos (ms epoch). */
   askedToAdd?: number;
+  /** Not creator: the Admin turned Sharing off for this device's person, as the lists said last. */
+  isSharingOff?: true;
   /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
   keepAll?: KeepAllSetting;
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
@@ -1123,6 +1127,8 @@ export interface PhotoStore {
    * own devices, but the album stops syncing with them). */
   makeMember(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
   makeViewer(folderId: string, memberKey: string): Promise<EitherResult<{ ok: boolean }>>;
+  /** Admin only: whether the person may save and share what others added. Counts for all their drives in the album. */
+  setSharing(args: SetSharingArgs): Promise<EitherResult<{ ok: boolean }>>;
   removeMember(
     folderId: string,
     memberKey: string,
@@ -1146,7 +1152,7 @@ export interface PhotoStore {
     /** "reader" accepts as a Viewer; "member" (the default) as a Collaborator. */
     role?: Role,
     /** The row a person tapped: refused when its identity is not the ask held for this key, or is missing while the ask has one. Every answer from the app passes it; only a caller inside the backend that chose the key itself leaves it out. */
-    shown?: { askedBy: string | undefined },
+    shown?: { askedBy: string | undefined; isSharingOff?: boolean | undefined },
   ): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin only: every link sent for the album stops working at once. The album
    * gets a new invite code; answers already given are kept. */
@@ -1900,6 +1906,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isAlbumKind(f.kind)) out.kind = f.kind;
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
+    if (f.isSharingOff === true) out.isSharingOff = true;
     const keepAll = readKeepAll(f.keepAll);
     if (keepAll) out.keepAll = keepAll;
     const putAwayAt = f.askPutAway;
@@ -4058,7 +4065,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const registry = parseRegistry(text);
       const listed = new Set(listedDrives(rt, registry).map(({ key }) => key));
       const self = selfKeyOf(rt);
-      const { viewers } = await readViewers(rt.folderDrive, { log });
+      const viewersFile = await readViewers(rt.folderDrive, { log });
+      noteOwnSharing(rt, { registry, viewers: viewersFile });
+      const { viewers } = viewersFile;
       const isRemoved = rt.record.notice?.kind === "removed";
       const lists = { members: registry.members, viewers, earlier: rt.record.earlier };
       const copies = isRemoved ? [] : copiesOnLists(lists).map(({ key }) => key);
@@ -4074,6 +4083,55 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }).catch((e) => log("error", { where: "catchUpMembers", folder: short(id), err: errText(e) }));
   }
 
+  /** The drives the lists name for this device's person. */
+  function ownDrivesOn(rt: FolderRuntime, lists: SharingLists): string[] {
+    const { members } = lists.registry;
+    const listed = [...Object.keys(members), ...Object.keys(lists.viewers.viewers)];
+    return listed.filter((key) => isOfOwnPerson(rt, { key }));
+  }
+
+  /** Whether it is a drive of this device's person: its own, and on a computer or a new phone those of the person's phones. */
+  function isOfOwnPerson(rt: FolderRuntime, options: DriveKeyOptions): boolean {
+    const { key } = options;
+    if (key === selfKeyOf(rt) || key === rt.record.personDrive) return true;
+    const phones = ownPhonesIn(rt.record);
+    return [personOfDrive(rt, { key }), holderOfDrive(rt, { key })].some((each) => {
+      return each !== undefined && phones.includes(each);
+    });
+  }
+
+  /** The files of the newest share with what others added, and their album. */
+  let othersOut: { batch: string; files: { folderId: string; file: string }[] } | undefined;
+
+  function noteOthersOut(batch: string, options: { folderId: string; name: string }): void {
+    const { folderId, name } = options;
+    if (othersOut?.batch !== batch) othersOut = { batch, files: [] };
+    othersOut.files.push({ folderId, file: path.join(sharedOutDir, batch, name) });
+  }
+
+  /** Files that wait to be shared or saved are gone when Sharing is turned off, also for the phone app, which reads them itself. */
+  function dropOthersOut(folderId: string): void {
+    for (const each of othersOut?.files ?? []) {
+      if (each.folderId !== folderId) continue;
+      try {
+        fs.rmSync(each.file, { force: true });
+      } catch (thrown: unknown) {
+        log("error", { where: "dropOthersOut", err: errText(thrown) });
+      }
+    }
+  }
+
+  /** Keeps what the Admin's lists say of Sharing for this device's person. Lists that do not name them change nothing. */
+  function noteOwnSharing(rt: FolderRuntime, lists: SharingLists): void {
+    if (rt.record.role === "creator") return;
+    const isOff = isSharingOffFor(lists, { keys: ownDrivesOn(rt, lists) });
+    if (isOff === undefined || isOff === (rt.record.isSharingOff ?? false)) return;
+    patchRecord(rt, { isSharingOff: isOff ? true : undefined });
+    if (isOff) dropOthersOut(rt.record.id);
+    log("sharing.changed", { folder: short(rt.record.id), isOff });
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id });
+  }
+
   async function refreshMembersFor(rt: FolderRuntime) {
     if (rt.isOld) return;
     void refreshServing(rt);
@@ -4081,6 +4139,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await refreshEarlier(rt);
     const text = await readText(rt.folderDrive, DRIVE_PATH_MEMBERS);
     const registry = parseRegistry(text);
+    noteOwnSharing(rt, { registry, viewers: { version: 1, viewers: rt.viewers } });
     const frozen = rt.record.notice?.kind === "removed" ? rt.record.keptUntil : undefined;
     const isUnread = text === null && frozen === undefined;
     const entries = listedDrives(rt, registry);
@@ -5226,6 +5285,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** Admin: how to answer such an ask; undefined for any other one. */
+  interface AskerOptions {
+    /** The drive they ask with. */
+    key: string;
+    identity: string | undefined;
+  }
+
+  /** Admin: whether somebody who asks is in the album already, with Sharing off. */
+  async function wasSharingOff(rt: FolderRuntime, options: AskerOptions): Promise<boolean> {
+    const { key: asked, identity } = options;
+    const { members } = await readRegistryIn(rt.folderDrive);
+    const lists: SharingLists = {
+      registry: { version: 1, members },
+      viewers: { version: 1, viewers: rt.viewers },
+    };
+    const listed = [...Object.keys(members), ...Object.keys(rt.viewers)];
+    const isTheirs = (key: string) =>
+      identity !== undefined &&
+      (holderOfDrive(rt, { key }) === identity ||
+        personOfDrive(rt, { key }) === personOnLists(identity));
+    const keys = listed.filter((key) => key === asked || isTheirs(key));
+    return isSharingOffFor(lists, { keys }) === true;
+  }
+
   function ownPlaceOf(runtime: FolderRuntime, options: DriveKeyOptions): OwnPlace | undefined {
     const { key } = options;
     const identity = requesterIdentity.get(key);
@@ -6699,6 +6781,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         folderId: rt.record.id,
         mine: d.driveKey === selfKey,
         ...(oldPhones.has(d.driveKey) ? { fromOldPhone: true as const } : {}),
+        ...(rt.record.isSharingOff && isOfOwnPerson(rt, { key: d.driveKey })
+          ? { isOfPerson: true as const }
+          : {}),
         ...(holders ? { holders } : {}),
         ...(original ? { original: original.facts } : {}),
         ...(originalState ? { originalState } : {}),
@@ -8209,7 +8294,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     run: ShareRun;
   }
 
-  /** Everybody in an Originals album may send its photos on. Of all else only the own ones are found. */
+  /** Everybody in an Originals album for whom Sharing is on may send its photos on. Of all else only the own ones are found. */
   async function copyOutOf(
     rt: FolderRuntime,
     options: CopyOutOfOptions,
@@ -8228,6 +8313,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       path,
     };
     const isOwn = () => isMine || isOfOldPhone(rt, { key: memberKey });
+    // With Sharing off, a computer still saves what its person added on their phone.
+    const isOfPerson = () => isOwn() || isOfOwnPerson(rt, { key: memberKey });
+    const mayGoOut = () => rt.record.isSharingOff !== true || isOfPerson();
+    if (!mayGoOut()) return { kind: "not-found" };
     if (!isOriginals && isMine) return copyOwnPhotoOut({ ...target, from: rt.selfDrive, id });
     if (!isOriginals && !isOwn()) return { kind: "not-found" };
     let folder: string;
@@ -8257,8 +8346,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return copyEntryOut(entry, { ...target, folder, from: drive });
     }
     const original = originalOf(rt, photo, drive);
-    if (!original) return { kind: "not-found" };
-    return copyOriginalOut(
+    // The Admin can have turned Sharing off during the waits above.
+    if (!original || !mayGoOut()) return { kind: "not-found" };
+    const out = await copyOriginalOut(
       { ...original, takenAt, addedAt, isMine },
       {
         ...target,
@@ -8269,6 +8359,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
       },
     );
+    if (out.kind !== "copied" || isOfPerson()) return out;
+    noteOthersOut(batch, { folderId: rt.record.id, name: out.name });
+    if (mayGoOut()) return out;
+    // Turned off while the file was written.
+    dropOthersOut(rt.record.id);
+    return { kind: "not-found" };
   }
 
   /** Adds a staged file as it is. A refused file stays staged, so Retry can use it. */
@@ -8599,6 +8695,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (isNoHelperNews(rt)) summary.hasNoHelper = true;
     const { endsAt } = rt.record;
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
+    if (rt.record.isSharingOff) summary.isSharingOff = true;
     const ledBy = lostAdminOf(rt.record);
     if (ledBy !== undefined) summary.ledByLostPhone = ledBy;
     const heldUntil = leaveHeldUntil(rt.record);
@@ -8632,6 +8729,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     self: boolean;
     viewer: boolean;
     color?: number;
+    isSharingOff?: true;
     /** The name the album's list has: the one they joined with. Unset for this phone and the Admin. */
     joinedAs?: string;
   };
@@ -8683,6 +8781,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Dedupe self in case the registry already lists this device (issue #89).
     const isAdmin = rt.record.role === "creator";
     const adminKey = adminKeyOf(rt);
+    const lists: SharingLists = { registry, viewers: { version: 1, viewers: rt.viewers } };
     const person = (
       key: string,
       name: string,
@@ -8696,6 +8795,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       self: false,
       viewer,
       ...(color === undefined ? {} : { color }),
+      // As the person's own devices read it: off on one of their drives is off.
+      ...(isAdmin && isSharingOffFor(lists, { keys: drivesOfPerson(rt, { key, lists }) })
+        ? { isSharingOff: true as const }
+        : {}),
     });
     const selfEntry = registry.members[selfKey] ?? rt.viewers[selfKey];
     return [
@@ -8816,6 +8919,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return [...listed].filter((key) => {
       return key !== options.key && personOfDrive(rt, { key }) === person;
     });
+  }
+
+  interface DrivesOfPersonOptions extends DriveKeyOptions {
+    lists: SharingLists;
+  }
+
+  /** Admin: the drive, and the others these lists have of the same person, when they lost a phone. */
+  function drivesOfPerson(rt: FolderRuntime, options: DrivesOfPersonOptions): string[] {
+    const { key, lists } = options;
+    const person = personOfDrive(rt, { key });
+    if (person === undefined || !hasNewPhone(person)) return [key];
+    const listed = [...Object.keys(lists.registry.members), ...Object.keys(lists.viewers.viewers)];
+    return [key, ...listed.filter((each) => personOfDrive(rt, { key: each }) === person)];
   }
 
   /** Admin: a new phone that says it left takes the photos of the lost one along, so that waits until the old phone had its time to say no. */
@@ -9339,6 +9455,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const selfKey = selfKeyOf(rt);
     const photos = (await listPhotosIn(rt)).length;
     const proof = await deleteProof(rt);
+    const isAdmin = rt.record.role === "creator";
     const memberList: SyncMember[] = peopleOnce(rt, await albumPeople(rt))
       .map((person) =>
         person.self
@@ -9361,6 +9478,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               ...askFieldsOf(rt, person.key),
               ...(person.joinedAs === undefined ? {} : { joinedAs: person.joinedAs }),
               ...(person.color === undefined ? {} : { color: person.color }),
+              // Only the Admin's page says so.
+              ...(isAdmin && person.isSharingOff ? { isSharingOff: true as const } : {}),
             },
       )
       .map((m) => {
@@ -11564,7 +11683,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   interface ListLikeOptions extends AcceptedPerson {
-    /** A drive on the lists: the other one gets its name and colour, on the same list. */
+    /** A drive on the lists: the other one gets its name, colour and Sharing, on the same list. */
     like: string;
   }
 
@@ -11581,6 +11700,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       joinedAs: before?.name,
       addedAt: before?.addedAt,
       color: before?.color ?? pickColor(takenColors(registry, rt.viewers, []), undefined),
+      isSharingOff: before?.isSharingOff,
     };
     const viewers = { version: 1, viewers: rt.viewers } as const;
     // First, so that no drive is on the lists without its holder when the app stops in between.
@@ -13715,6 +13835,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return ok({ ok: true });
   }
 
+  interface SetSharingNowOptions extends DriveKeyOptions {
+    isOn: boolean;
+  }
+
+  /** Admin: on every drive the person has in the album. Runs inside `oneChangePerAlbum`. */
+  async function setSharingNow(
+    rt: FolderRuntime,
+    options: SetSharingNowOptions,
+  ): Promise<EitherResult<{ ok: boolean }>> {
+    const { key, isOn } = options;
+    await refreshViewers(rt);
+    const lists: SharingLists = {
+      registry: await readRegistryIn(rt.folderDrive),
+      viewers: { version: 1, viewers: rt.viewers },
+    };
+    const keys = drivesOfPerson(rt, { key, lists });
+    const [error] = await setSharing(rt.folderDrive, { ...lists, keys, isOn });
+    if (error?.kind === "no-such-member") return err(PhotoError.NOT_FOUND, "No such person");
+    if (error) return err(ErrorCode.HOST_ERROR, `Cannot change Sharing: ${error.message}`);
+    await refreshViewers(rt);
+    deps.onChanged({ cause: "enroll", folderId: rt.record.id, memberKey: key });
+    return ok({ ok: true });
+  }
+
   // --- A phone whose place a new one took. Decision in docs/adr/0011-a-lost-phone.md. ---
 
   /** Whether this phone was replaced, when that was looked at last. */
@@ -15587,7 +15731,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           checkCodeOf: (id) => checkCode(id, crypto),
           removals: rt.record.removals,
         });
-        out.push(...pending);
+        for (const request of pending) {
+          const { requesterKey: key, requesterIdentity: identity } = request;
+          const isOff = await wasSharingOff(rt, { key, identity });
+          out.push(isOff ? { ...request, isSharingOff: true } : request);
+        }
         const declines = Object.entries(rt.record.declines ?? {});
         const shown = declines.filter(([identity]) => !isTheirsBlocked(identity));
         declined.push(
@@ -15792,6 +15940,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
               handedOver: isReplaced(),
               hasInvite: Boolean(rt.record.invite),
               askedBy: shown?.askedBy,
+              isSharingOff:
+                shown?.isSharingOff ?? (await wasSharingOff(rt, { key, identity: asker })),
               isUnseen: shown === undefined,
             });
           }),
@@ -16201,6 +16351,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
         return makeViewerNow(rt, { key });
       });
+    },
+
+    async setSharing({ folderId, memberKey, isOn }) {
+      await readyPromise;
+      const rt = runtimes.get(folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (rt.locked) return lockedRefusal(rt);
+      if (rt.record.role !== "creator")
+        return err(PhotoError.NOT_CREATOR, "Only the Admin can turn Sharing on or off");
+      if (isReplaced()) return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+      if (!isHexKey(memberKey) || memberKey.toLowerCase() === adminKeyOf(rt).toLowerCase())
+        return err(PhotoError.INVALID_KEY, "Member key must be a 64-char hex key");
+      const key = memberKey.toLowerCase();
+      return oneChangePerAlbum(folderId, () => setSharingNow(rt, { key, isOn }));
     },
 
     removeMember(folderId, memberKey, { isOnlyThisDrive } = {}) {
@@ -16716,6 +16880,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     readStaged: refuse,
     makeMember: refuse,
     makeViewer: refuse,
+    setSharing: refuse,
     removeMember: refuse,
     report: refuse,
     flags: refuse,

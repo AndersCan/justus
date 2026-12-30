@@ -30,6 +30,8 @@ export interface SharingNow {
   kind: FolderSummary["kind"];
   /** The person is not in that album any more. */
   isLeft?: boolean;
+  /** The Admin turned Sharing off for this person in that album. */
+  isSharingOff?: boolean | undefined;
   photos: readonly PickedPhoto[];
   /** Photos that are files already, or could not be. */
   tried: number;

@@ -377,7 +377,7 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["declinedByAdmin", `${C} didn't accept.`, ""],
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
     ["waiting:adminToAccept", `Keep Justus open until ${P} accepts.`, ""],
-    ["waiting:youToUpdate", `goes to ${P} after you update Justus`, ""],
+    ["waiting:youToUpdate", `goes to ${P} once you update and open Justus`, ""],
     ["waiting:gettingAlbum", `${C} accepted.`, "until “Spain 2026” is here."],
     ["waiting:cannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
     ["stopped:expired", `Ask ${P} for a new one.`, ""],

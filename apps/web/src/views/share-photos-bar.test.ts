@@ -214,6 +214,15 @@ test("in an Originals album everybody's photos go out, and of videos only your o
   expect(all.map((photo) => canSaveOut(photo, originals))).toEqual([true, true, true, false]);
 });
 
+test("while the Admin has Sharing off for a person, only their own photos go out of an Originals album", () => {
+  const off = { kind: "originals" as const, isSharingOff: true };
+  const fromOldPhone = { ...nils, fromOldPhone: true as const };
+  const ofPerson = { ...nils, isOfPerson: true as const };
+  const all = [mine, nils, fromOldPhone, ofPerson];
+  expect(all.map((photo) => canShareOut(photo, off))).toEqual([true, false, true, true]);
+  expect(all.map((photo) => canSaveOut(photo, off))).toEqual([true, false, true, true]);
+});
+
 test("in an album of smaller copies only your own go out, and nothing is saved", () => {
   const copies = { kind: undefined };
   expect([mine, nils].map((photo) => canShareOut(photo, copies))).toEqual([true, false]);

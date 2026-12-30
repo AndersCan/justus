@@ -1,0 +1,4 @@
+html[data-photos-kept-in] :is(img, video) {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}

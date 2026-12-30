@@ -32,3 +32,11 @@ describe("justusShareEvents.share.sendLogs", () => {
     expect(envelope.args).toEqual({ name: "justus-logs-1.txt" });
   });
 });
+
+describe("justusShareEvents.share.blockScreenshots", () => {
+  it("targets justus.share with whether they are blocked", () => {
+    const envelope = justusShareEvents.share.blockScreenshots({ isBlocked: true });
+    expect(envelope).toMatchObject({ pluginId: "justus.share", event: "share.block_screenshots" });
+    expect(envelope.args).toEqual({ isBlocked: true });
+  });
+});

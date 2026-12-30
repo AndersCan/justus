@@ -3,7 +3,7 @@ import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fak
 import type { Drive } from "../ports/drive-store";
 import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "./join";
 import { parseRegistry, parseViewers } from "./records";
-import { makeMemberViewer, makeViewerMember } from "./viewers";
+import { makeMemberViewer, makeViewerMember, seatViewer } from "./viewers";
 
 const BEN = "be".repeat(32);
 
@@ -70,4 +70,34 @@ it("keeps the photos added since a change to Collaborator that stopped halfway",
   broken = undefined;
   await makeMemberViewer(drive, { ...(await lists()), memberKey: BEN, keptVersion: 90 });
   expect((await lists()).viewers.viewers[BEN]?.keptVersion).toBe(90);
+});
+
+it("seats a Viewer with Sharing off only when asked to", async () => {
+  const [, off] = await seatViewer(drive, {
+    ...(await lists()),
+    requesterKey: BEN,
+    requests: [],
+    color: 1,
+    isSharingOff: true,
+  });
+  expect(off?.viewer.isSharingOff).toBe(true);
+  expect((await lists()).viewers.viewers[BEN]?.isSharingOff).toBe(true);
+  const ADA = "ad".repeat(32);
+  const [, on] = await seatViewer(drive, {
+    ...(await lists()),
+    requesterKey: ADA,
+    requests: [],
+    color: 2,
+  });
+  expect(on?.viewer).not.toHaveProperty("isSharingOff");
+});
+
+it("keeps Sharing off when a Collaborator becomes a Viewer and back", async () => {
+  await write(DRIVE_PATH_MEMBERS, {
+    file: { members: { [BEN]: { key: BEN, name: "Ben", addedAt: 1, isSharingOff: true } } },
+  });
+  await makeMemberViewer(drive, { ...(await lists()), memberKey: BEN, keptVersion: 3 });
+  expect((await lists()).viewers.viewers[BEN]?.isSharingOff).toBe(true);
+  await makeViewerMember(drive, { ...(await lists()), memberKey: BEN });
+  expect((await lists()).registry.members[BEN]?.isSharingOff).toBe(true);
 });

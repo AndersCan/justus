@@ -50,6 +50,8 @@ export const KID_MODE_EVENTS = {
   "photos.setNetwork": "allowed",
   "photos.setShownFormats": "allowed",
   "network.read": "allowed",
+  // The app sends it by itself, for the album on screen.
+  "share.block_screenshots": "allowed",
   "friends.list": "allowed",
   "blocks.list": "allowed",
   "sharedIn.list": "allowed",
@@ -95,6 +97,7 @@ export const KID_MODE_EVENTS = {
   "photos.discardStaged": "refused",
   "photos.makeMember": "refused",
   "photos.makeViewer": "refused",
+  "photos.setSharing": "refused",
   "photos.removeMember": "refused",
   "photos.report": "refused",
   "photos.dismissFlag": "refused",

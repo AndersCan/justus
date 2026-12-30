@@ -34,7 +34,9 @@ import {
   type CopyOutArgs,
   type SaveOutArgs,
   type CopyToArgs,
+  type BlockScreenshotsArgs,
   type SendFilesArgs,
+  type SetSharingArgs,
   type KeepAllChange,
   type NetworkStatus,
   networkEvents,
@@ -227,7 +229,11 @@ export const gateway = {
     approve: boolean,
     role?: "reader" | "member",
     askedBy?: string,
-  ) => invoke(photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy)),
+    isSharingOff?: boolean,
+  ) =>
+    invoke(
+      photoEvents.photos.respond(folderId, requesterKey, approve, role, askedBy, isSharingOff),
+    ),
   turnOffInvite: (folderId: string) => invoke(photoEvents.photos.turnOffInvite(folderId)),
   /** Names the device that takes requests and hands on answers while this phone is off; `null` for none. */
   setHelper: (identity: string | null) => invoke(photoEvents.photos.setHelper(identity)),
@@ -282,6 +288,8 @@ export const gateway = {
   /** Admin only: turns a Collaborator into a Viewer; the photos they added stay. */
   makeViewer: (folderId: string, memberKey: string) =>
     invoke(photoEvents.photos.makeViewer(folderId, memberKey)),
+  /** Admin only: whether the person may save and share what others added. */
+  setSharing: (args: SetSharingArgs) => invoke(photoEvents.photos.setSharing(args)),
   removeMember: (folderId: string, memberKey: string) =>
     invoke(photoEvents.photos.removeMember(folderId, memberKey)),
   flags: (folderId: string) => invoke(photoEvents.photos.flags(folderId)),
@@ -303,6 +311,9 @@ export const gateway = {
     sendLogs: (name: string) => invoke(justusShareEvents.share.sendLogs(name)),
     sendFiles: (files: SendFilesArgs) => invoke(justusShareEvents.share.sendFiles(files)),
     saveFiles: (files: SendFilesArgs) => invoke(justusShareEvents.share.saveFiles(files)),
+    /** The phone apps only. */
+    blockScreenshots: (args: BlockScreenshotsArgs) =>
+      invoke(justusShareEvents.share.blockScreenshots(args)),
   },
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),

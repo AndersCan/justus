@@ -52,6 +52,8 @@ export interface AlbumOptions {
   kind: FolderSummary["kind"];
   /** The person is not in the album any more: its Admin removed them, or this is a computer of theirs that still has it. */
   isLeft?: boolean;
+  /** The Admin turned Sharing off for this person. */
+  isSharingOff?: boolean | undefined;
 }
 
 type AlbumLeft = Pick<FolderSummary, "notice" | "keptForPerson">;
@@ -61,16 +63,24 @@ export function hasLeft(album: AlbumLeft | undefined): boolean {
   return album?.notice?.kind === "removed" || album?.keptForPerson?.endsAt !== undefined;
 }
 
+/** What decides which photos of this album go out. An album this device does not have gives none. */
+export function albumOptionsOf(
+  album: Pick<FolderSummary, "kind" | "notice" | "keptForPerson" | "isSharingOff"> | undefined,
+): AlbumOptions {
+  return { kind: album?.kind, isLeft: hasLeft(album), isSharingOff: album?.isSharingOff };
+}
+
 /**
  * Your own photos and videos go out of any album, also those from the phone this one replaced. Another person's go
  * out only of an Originals album, and no videos: anywhere else they were shared with that album alone. They also
- * stay in once the person is not in the album any more.
+ * stay in once the person is not in the album any more, and while the Admin has Sharing off for them.
  */
 export function mayLeave(photo: Photo, options: AlbumOptions): boolean {
-  const { kind, isLeft } = options;
+  const { kind, isLeft, isSharingOff } = options;
   if (photo.folderId === undefined) return false;
   const isOwn = photo.mine === true || photo.fromOldPhone === true;
-  if (kind === "originals") return isOwn || (!isLeft && photo.video === undefined);
+  const isKeptIn = isLeft || (isSharingOff && photo.isOfPerson !== true);
+  if (kind === "originals") return isOwn || (!isKeptIn && photo.video === undefined);
   return kind === undefined && isOwn;
 }
 

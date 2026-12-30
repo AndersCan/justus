@@ -16,6 +16,22 @@ describe("photoEvents.photos.list", () => {
   });
 });
 
+describe("Sharing of one person", () => {
+  const { photos } = photoEvents;
+
+  test("an accept says that Sharing is off, and says nothing of it otherwise", () => {
+    const off = photos.respond("f1", "k1", true, "reader", "id1", true).args;
+    expect(off).toMatchObject({ role: "reader", isSharingOff: true });
+    const on = photos.respond("f1", "k1", true, "reader", "id1").args;
+    expect(on).not.toHaveProperty("isSharingOff");
+  });
+
+  test("a later change names the album, the person and the new setting", () => {
+    const change = { folderId: "f1", memberKey: "k1", isOn: false };
+    expect(photos.setSharing(change)).toMatchObject({ event: "photos.setSharing", args: change });
+  });
+});
+
 describe("calls that wait while a video is written", () => {
   const { photos } = photoEvents;
   const addVideoLimit = photos.addVideo({ path: "v.mp4" } as never).timeoutMs;
@@ -30,6 +46,7 @@ describe("calls that wait while a video is written", () => {
     photos.removeMember("f1", "k1"),
     photos.makeMember("f1", "k1"),
     photos.makeViewer("f1", "k1"),
+    photos.setSharing({ folderId: "f1", memberKey: "k1", isOn: false }),
     photos.putAskAway("f1", "k1", 1),
     photos.setName("Ada"),
     photos.setPicture("data:image/jpeg;base64,/9j/"),

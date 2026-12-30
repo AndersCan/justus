@@ -101,6 +101,8 @@ export interface AcceptOptions {
   found: readonly FoundJoinRequest[];
   /** Their name as saved with a yes that was cut short. */
   savedName?: string;
+  /** The Admin lets them in with Sharing off. */
+  isSharingOff?: boolean;
 }
 
 /**
@@ -111,7 +113,7 @@ export async function acceptAsViewer(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, registry, found, savedName } = options;
+  const { requesterKey, identity, registry, found, savedName, isSharingOff } = options;
   if (identity === undefined) {
     return err(
       PhotoError.VIEWER_NEEDS_INVITE,
@@ -130,6 +132,7 @@ export async function acceptAsViewer(
     requests: requestsOf(found),
     savedName,
     color,
+    isSharingOff,
   });
   if (seatError) {
     undo();
@@ -152,7 +155,7 @@ export async function acceptAsCollaborator(
   ports: AnswerPorts,
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
-  const { requesterKey, identity, learned, registry, found, savedName } = options;
+  const { requesterKey, identity, learned, registry, found, savedName, isSharingOff } = options;
   let undo: (() => void) | undefined;
   if (identity !== undefined) {
     undo = ports.recordAnswer(identity, {
@@ -167,6 +170,7 @@ export async function acceptAsCollaborator(
     requests: requestsOf(found),
     savedName,
     color,
+    isSharingOff,
   });
   if (joinError) {
     undo?.();
@@ -184,10 +188,15 @@ export async function acceptAsCollaborator(
 
 /** What a yes to this request has to write. */
 function seatOf(answer: AcceptOptions, options: Pick<Seat, "role">): Seat {
-  const { requesterKey, found, savedName } = answer;
+  const { requesterKey, found, savedName, isSharingOff } = answer;
   const asked = requestsOf(found).find((request) => request.requesterKey === requesterKey);
   const name = asked?.requesterName ?? savedName;
-  return { key: requesterKey, role: options.role, ...(name !== undefined && { name }) };
+  return {
+    key: requesterKey,
+    role: options.role,
+    ...(name !== undefined && { name }),
+    ...(isSharingOff && { isSharingOff }),
+  };
 }
 
 /** The join requests themselves, without the identity each was found under. */
