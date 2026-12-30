@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var storageDir: File
     private lateinit var webappDir: File
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val startCover = StartCover()
 
     // Debug builds get a much longer handoff window so slow cold emulator boots (AAR + worklet
     // bundle) don't make the WebView give up before handoff.json appears (release keeps 15s).
@@ -159,6 +160,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        coverUntilDrawn()
         keepAboveKeyboard(findViewById(R.id.webview))
         pendingInvite = inviteFrom(intent)
 
@@ -282,6 +284,28 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** The phone's own start screen stays, on Android 12 and later. The app has a logo of its own for where there is none. */
+    private fun coverUntilDrawn() {
+        val logo = findViewById<View>(R.id.start_cover)
+        startCover.add { logo.visibility = View.GONE }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        splashScreen.setOnExitAnimationListener { startScreen ->
+            startCover.add {
+                startScreen.remove()
+                applyStatusIcons()
+            }
+        }
+    }
+
+    /** The page has spoken, so what it holds now is its first screen: the cover goes once that can be drawn. */
+    private fun uncoverOnceDrawn() {
+        if (startCover.isOver) return
+        val whenDrawn = object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = startCover.end()
+        }
+        webView.postVisualStateCallback(0, whenDrawn)
+    }
+
     // The WebView's own services (form-hint lookups and the like) call Google
     // from inside the page process, and no switch turns them all off. Send
     // everything it fetches to a proxy nobody listens on, except the app's own
@@ -365,7 +389,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderLock() {
         val hidden = locked || covered
-        if (hidden) fullscreen.exit()
+        if (hidden) {
+            fullscreen.exit()
+            startCover.end()
+        }
         findViewById<View>(R.id.lock_screen).visibility = if (hidden) View.VISIBLE else View.GONE
         webView.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
         applyStatusIcons()
@@ -536,6 +563,7 @@ class MainActivity : AppCompatActivity() {
                 isDarkBehindBar = args?.optBoolean("isDark") == true
                 useTheme(this, theme)
                 applyStatusIcons()
+                uncoverOnceDrawn()
                 respond(
                     HostPluginRegistry.HostInvokeOutcome.Ok(
                         JSONObject().put("isDark", isDarkBehindBar).put("theme", theme.pageName),
@@ -778,6 +806,7 @@ class MainActivity : AppCompatActivity() {
                     webViewClient.allowedOrigin = "http://127.0.0.1:$port"
                     webView.loadUrl("$origin/index.html")
                     pageLoaded = true
+                    mainHandler.postDelayed(startCover::end, START_COVER_MAX_MS)
                     return
                 } catch (e: Exception) {
                     Log.e("JUSTUS_ANDROID", "Handoff malformed", e)

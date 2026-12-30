@@ -81,6 +81,18 @@ test("tiles while the album list loads, from the first frame", async () => {
   expect(album.textContent).toContain(copy("gallery.loading"));
 });
 
+function tilesLayout(host: HTMLElement) {
+  const tiles = host.querySelector("[data-loading-tiles]");
+  return tiles?.className;
+}
+
+test("the tiles are laid out as what comes: photos close together, album cards apart", () => {
+  const photos =
+    "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-0.5 overflow-hidden rounded-xl";
+  const cards = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4";
+  expect(lists.map(tilesLayout)).toEqual([photos, photos, cards]);
+});
+
 test("a failed list says so and Retry reads it again", async () => {
   answer(failed);
   await foldersAt("couldNotLoadAlbums");
