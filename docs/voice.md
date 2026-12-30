@@ -63,6 +63,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                                |
 | ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"     | public words, six words (as its name), code, account, password |
 | small copy                                | what a phone has before the full photo arrives                 | preview                                                        |
+| Cover photo                               | the photo or video the Admin marks for the album's card        | poster, thumbnail, album picture                               |
 
 ## Set phrases
 

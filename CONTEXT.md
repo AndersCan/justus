@@ -24,6 +24,10 @@ _Avoid_: permission, download right, export
 The still image that stands for a video in the gallery and before it plays. It is made from the shrunk video and stored where a photo's thumbnail is, so it reaches every phone by itself.
 _Avoid_: preview, cover, thumbnail (for a video)
 
+**Cover photo**:
+The photo the Admin marked to stand on the album's card, for everybody in the album: `cover` in `/folder.json`. Without one, or while its small picture is not on this phone, the card shows the photo added last whose small picture is. A video can be marked too: the card then shows its Poster. See `docs/adr/0013-cover-photo.md`.
+_Avoid_: cover (alone), album picture, thumbnail
+
 **Originals album**:
 A Folder whose `/folder.json` says `kind: "originals"`: every photo in it is the picked file, byte for byte, with its place and camera details; videos are shrunk copies as anywhere. The kind is set when the album is made and never changes. An album without a kind holds copies. See `docs/adr/0008-originals-albums.md`.
 _Avoid_: full-size album, HDR album, backup
@@ -174,6 +178,7 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | High (profile)    | **High quality**                          | The switch on a video being added, with the size of each choice. Under a playing video: "Size: 38 MB, high quality".                                                               |
 | Default (profile) | **Normal quality**                        | Never named: it is what a video gets unless you turn on High quality.                                                                                                              |
 | Poster            | _(hidden)_                                | People see a picture with a play button.                                                                                                                                           |
+| Cover photo       | **Cover photo**                           | The Admin's tick in a photo's menu. The album's card shows that photo to everybody.                                                                                                |
 
 **Holding record**:
 `/holding.json` and `/held/<id>` in a phone's own album drive: the photos it has a full copy of. A claim the phone makes; it never expires; only that phone withdraws it, by leaving, or once removed, by deleting the album from the phone. Every listed photo carries `holders`, worked out from these records and from when each phone was last connected.

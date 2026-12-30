@@ -829,7 +829,7 @@ function wrap(raw: any, wrapOpts: WrapOptions): { drive: Drive; closeReads(): Pr
       const { core, span, byteLength } = found;
       const isHere = span.from === span.to || (await core.has(span.from, span.to));
       if (!isHere) return "notHere";
-      return byteLength === options.bytes ? "here" : "unknown";
+      return byteLength === (options.bytes ?? byteLength) ? "here" : "unknown";
     } catch {
       return "unknown";
     }

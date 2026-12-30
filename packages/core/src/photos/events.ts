@@ -114,6 +114,9 @@ export type ListArgs = ListOptions & { all?: boolean };
 /** `isOn` false: the person saves and shares only their own photos of the album, and their phone blocks screenshots there. */
 export type SetSharingArgs = { folderId: string; memberKey: string; isOn: boolean };
 
+/** `cover` as `FolderSummary.cover`; without it no photo is the Cover photo any more. */
+export type SetCoverArgs = { folderId: string; cover?: string };
+
 /** One page of photos. `next` is where the next page starts and `listId` the list it comes from; both unset on the last page. */
 export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 
@@ -434,6 +437,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.setKeepAll",
     args: {} as KeepAllChange,
+    result: {} as { ok: boolean },
+  },
+  setCover: {
+    pluginId: "justus.photos",
+    name: "photos.setCover",
+    args: {} as SetCoverArgs,
     result: {} as { ok: boolean },
   },
   setNetwork: {
@@ -938,6 +947,10 @@ export const photoEvents = {
       change: KeepAllChange,
     ): InvokeEnvelope<"photos.setKeepAll", KeepAllChange, { ok: boolean }> {
       return invokeEvent(photoSpecs.setKeepAll, change, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Admin: marks the photo on the album's card, or takes the mark off. */
+    setCover(args: SetCoverArgs): InvokeEnvelope<"photos.setCover", SetCoverArgs, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setCover, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     /** Tells the backend, which cannot see it, whether the phone is on mobile data. */
     setNetwork(

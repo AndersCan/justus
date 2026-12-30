@@ -45,6 +45,36 @@ test("an empty album you were removed from has no plus sign on its card", async 
   expect(host.querySelector('[data-album-card="b"]')?.textContent).not.toContain("＋");
 });
 
+test.each([
+  ["a video", { video: { codec: "h264", seconds: 2, width: 8, height: 8 } }, "1 video"],
+  ["an original", { original: { mime: "image/heic", size: 9 } }, "1 photo"],
+])("an album with only %s and no small picture has no plus sign", async (_what, kind, items) => {
+  const item = {
+    id: "p",
+    url: "/full/p",
+    name: "p",
+    mime: "",
+    size: 9,
+    addedAt: 0,
+    member: { key: "ben", name: "Ben" },
+    folderId: "a",
+    ...kind,
+  };
+  hoisted.gateway.list.mockResolvedValue([null, { photos: [item] }]);
+  hoisted.gateway.folders.mockResolvedValue([
+    null,
+    { folders: [album], archived: [], activeFolderId: "a" },
+  ]);
+  const host = document.createElement("div");
+  render(albumGridView(), host);
+  folders.refresh();
+  gallery.load();
+  const card = await vi.waitUntil(() => host.querySelector('[data-album-card="a"]'));
+  await vi.waitFor(() => expect(card.getAttribute("aria-label")).toBe(`Hytta, ${items}`));
+  expect(host.querySelector("[data-album-cover]")).toBeNull();
+  expect(card.textContent).not.toContain("＋");
+});
+
 test("a cover never asks for the whole file of somebody else", async () => {
   const photo = {
     id: "p",

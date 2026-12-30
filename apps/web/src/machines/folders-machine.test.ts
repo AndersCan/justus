@@ -490,6 +490,7 @@ describe("album lifecycle in the folders machine", () => {
       askToAddPhotos: ok(),
       setKeepAll: ok(),
       setHelper: ok(),
+      setCover: ok(),
       ...port,
     };
     const actor = foldersMachine.create({ gateway: gw as any });
@@ -542,6 +543,17 @@ describe("album lifecycle in the folders machine", () => {
     await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
     expect(gw.setKeepAll).toHaveBeenCalledWith(change);
   });
+
+  test.each([{ cover: "k:p1" }, { cover: undefined }])(
+    "marking a Cover photo passes the album and the photo on: $cover",
+    async ({ cover }) => {
+      const { actor, gw } = await loaded();
+      send(actor, "CHANGE_ALBUM", { kind: "cover", folderId: "f1", cover, name: "Trip" });
+      expect(foldersViewModel(actor.snapshot()).busy).toBe(true);
+      await vi.waitFor(() => expect(path(actor)).toBe("showingAlbums"));
+      expect(gw.setCover).toHaveBeenCalledWith({ folderId: "f1", cover });
+    },
+  );
 
   test("choosing a computer passes the identity on, and null for nobody's", async () => {
     const { actor, gw } = await loaded();

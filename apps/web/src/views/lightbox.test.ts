@@ -780,6 +780,7 @@ describe("a removed phone's details", () => {
           { id: "summer", name: "Summer" },
         ],
       },
+      path: [],
     } as never);
     openLightbox(removed);
     lightboxActor.send(lightboxEvents.detailsOpened.create());

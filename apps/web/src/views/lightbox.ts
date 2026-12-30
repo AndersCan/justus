@@ -1,4 +1,5 @@
 import { html, nothing, svg, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { when } from "lit-html/directives/when.js";
 import { watch } from "@mantaq/lit";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -29,9 +30,11 @@ import {
   sharePhotos,
 } from "../machines/share-photos/share-photos";
 import { isStoreApp } from "../utils/is-store-app";
-import { foldersActor } from "../machines/folders-machine";
+import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
+import { coverKeyOf } from "../cover-photo/cover-photo";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
 import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
+import { isOnlyLookedAt } from "../utils/only-looked-at";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
@@ -422,7 +425,7 @@ interface ChosenAction {
   detail: { item: { value: string } };
 }
 
-type MoreValue = "details" | "save" | "copy" | "report" | "delete";
+type MoreValue = "details" | "save" | "copy" | "cover" | "report" | "delete";
 
 function moreLabel(value: MoreValue, deleting: boolean): string {
   if (value === "details") return copy("lightbox.details");
@@ -431,18 +434,56 @@ function moreLabel(value: MoreValue, deleting: boolean): string {
       ? copy("share_photos.save_to_photos")
       : copy("share_photos.save_to_downloads");
   if (value === "copy") return copy("copy_photos.one_photo");
+  if (value === "cover") return copy("lightbox.cover_photo");
   if (value === "report") return copy("lightbox.report");
   return deleting ? copy("lightbox.deleting") : copy("lightbox.delete_2");
 }
 
-/** Details, then what is used less (saving, copying your own, reporting someone else's), then delete. */
-function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, deleting: boolean) {
+/** The Admin's tick on the photo that the album's card shows. */
+interface CoverTick {
+  isTicked: boolean;
+  /** The albums are loading for the first time, or another change is being saved. */
+  isBusy: boolean;
+  /** Marks the photo, or takes the mark off when it has it. */
+  change(): void;
+}
+
+/** Undefined for everybody but the Admin of the photo's album. */
+function coverTickFor(
+  photo: Photo,
+  albums: ReturnType<typeof foldersViewModel>,
+): CoverTick | undefined {
+  const album = albums.folders.find(({ id }) => id === photo.folderId);
+  if (album?.role !== "creator" || isOnlyLookedAt(album)) return undefined;
+  const key = coverKeyOf(photo);
+  const isTicked = album.cover === key;
+  return {
+    isTicked,
+    isBusy: !albums.canChange,
+    change() {
+      const target = { folderId: album.id, name: album.name };
+      folders.setCover(isTicked ? target : { ...target, cover: key });
+    },
+  };
+}
+
+interface MoreMenuOptions {
+  album: AlbumOptions;
+  canDelete: boolean;
+  isDeleting: boolean;
+  coverTick: CoverTick | undefined;
+}
+
+/** Details, then what is used less (saving, copying your own, the Cover photo, reporting someone else's), then delete. */
+function moreMenu(photo: Photo, options: MoreMenuOptions) {
   const { folderId } = photo;
+  const { album, canDelete, coverTick } = options;
   const values: MoreValue[] = ["details"];
   if (folderId !== undefined) {
     // Nothing is copied from an Originals album to another album.
-    if (canSaveOut(photo, options)) values.push("save");
-    if (photo.mine === true && options.kind === undefined) values.push("copy");
+    if (canSaveOut(photo, album)) values.push("save");
+    if (photo.mine === true && album.kind === undefined) values.push("copy");
+    if (coverTick !== undefined) values.push("cover");
     if (photo.mine !== true) values.push("report");
   }
   if (canDelete) values.push("delete");
@@ -455,6 +496,7 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
       trigger?.focus();
       void deleteFromLightbox(photo);
     }
+    if (value === "cover") coverTick?.change();
     if (folderId === undefined) return;
     if (value === "report") reportPhoto(photo);
     if (value === "copy") copyPhotos.start(photosToCopy([photo], { folderId }));
@@ -479,11 +521,23 @@ function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, delet
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${steadyEntries(values, (value) => moreItem(value, deleting))}
+    ${steadyEntries(values, (value) => moreItem(value, options))}
   </wa-dropdown>`;
 }
 
-function moreItem(value: MoreValue, deleting: boolean) {
+function moreItem(value: MoreValue, options: MoreMenuOptions) {
+  const { isDeleting: deleting, coverTick } = options;
+  if (value === "cover") {
+    // The item ticks itself on a tap, also when the change is not saved.
+    const isTicked = live(coverTick?.isTicked === true);
+    return html`<wa-dropdown-item
+      type="checkbox"
+      value=${value}
+      ?disabled=${coverTick?.isBusy}
+      .checked=${isTicked}
+      >${moreLabel(value, deleting)}</wa-dropdown-item
+    >`;
+  }
   const isDelete = value === "delete";
   return html`<wa-dropdown-item
     value=${value}
@@ -509,11 +563,13 @@ function sharingOptionsOf(photo: Photo, options: AlbumsOptions): AlbumOptions {
 function viewerActions(photo: Photo) {
   const share = watch(foldersActor, (f) => shareButton(photo, sharingOptionsOf(photo, f.context)));
   const more = watch(foldersActor, (f) => {
-    const options = sharingOptionsOf(photo, f.context);
+    const album = sharingOptionsOf(photo, f.context);
     const canDelete = canRemove(photo, roleFor(photo, f.context.folders));
-    return watch(galleryActor, (s) =>
-      moreMenu(photo, options, canDelete, galleryViewModel(s, null).state === "removingPhoto"),
-    );
+    const coverTick = coverTickFor(photo, foldersViewModel(f));
+    return watch(galleryActor, (s) => {
+      const isDeleting = galleryViewModel(s, null).state === "removingPhoto";
+      return moreMenu(photo, { album, canDelete, isDeleting, coverTick });
+    });
   });
   return html`<div class="flex shrink-0 items-center gap-1">${share} ${more}</div>`;
 }
