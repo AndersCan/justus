@@ -82,3 +82,4 @@ The same moment always gets the same words:
 
 - Store listing (2026-12-12): never "love" ("the people you love" was rejected). Say what it means for the person, concretely: "Direct from your phone to theirs. No server in the middle that can look at your photos." beat "No server keeps a copy."
 - Store images: the first three are a drawn scene that says what Justus is for, not screenshots; screenshots alone give no context.
+- Originals (2026-12-30): name what goes along, not a hint at it: "Originals include their metadata, such as location, date taken, and other fields your camera adds." replaced "which can show where they were taken". "Metadata" is fine when examples follow it.
