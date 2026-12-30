@@ -30,25 +30,61 @@ export function statusBarFor(look: PageLook): StatusBarArgs {
 
 type TellPhone = (args: StatusBarArgs) => Promise<CoreError | undefined>;
 
+interface CreateStatusBarTellerOptions {
+  /** Wait before a value that did not arrive is tried again. */
+  retryMs?: number;
+}
+
+interface SendOptions {
+  retries: number;
+}
+
+interface TellOptions {
+  retries: number;
+}
+
+/** A value that did not arrive is tried again this often, this many times, while it is still the current one. */
+const RETRY_MS = 2000;
+const MAX_RETRIES = 3;
+
 /**
  * Tells the phone, one call after the other.
  * - the first value -> sent, also a light one: a page that loads again can find the phone on an old value
  * - the same value again -> not sent
+ * - a value that did not arrive -> tried again later, while it is still the current one
  * - a phone that does not know the message -> not told again
  */
-export function createStatusBarTeller(tellPhone: TellPhone): (args: StatusBarArgs) => void {
+export function createStatusBarTeller(
+  tellPhone: TellPhone,
+  options: CreateStatusBarTellerOptions = {},
+): (args: StatusBarArgs) => void {
+  const retryMs = options.retryMs ?? RETRY_MS;
   let told: StatusBarArgs | undefined;
   let isKnown = true;
   let calls = Promise.resolve();
-  async function tell(args: StatusBarArgs): Promise<void> {
+  function send(args: StatusBarArgs, sendOptions: SendOptions): void {
+    told = args;
+    calls = calls.then(() => tell(args, { retries: sendOptions.retries }));
+  }
+  async function tell(args: StatusBarArgs, tellOptions: TellOptions): Promise<void> {
     if (!isKnown) return;
-    const error = await tellPhone(args);
-    if (error?.code === ErrorCode.UNSUPPORTED_CAPABILITY) isKnown = false;
+    // a call that rejects is not sent; the chain goes on with the next value
+    const answer = await tellPhone(args).then(
+      (error) => ({ isSent: error === undefined, error }),
+      () => ({ isSent: false, error: undefined }),
+    );
+    if (answer.error?.code === ErrorCode.UNSUPPORTED_CAPABILITY) isKnown = false;
+    if (answer.isSent || told !== args) return;
+    // still the current value and not sent: forget it, so the same value is sent again
+    told = undefined;
+    if (!isKnown || tellOptions.retries >= MAX_RETRIES) return;
+    setTimeout(() => {
+      if (told === undefined && isKnown) send(args, { retries: tellOptions.retries + 1 });
+    }, retryMs);
   }
   return (args) => {
     if (told?.isDark === args.isDark && told.isPageDark === args.isPageDark) return;
-    told = args;
-    calls = calls.then(() => tell(args));
+    send(args, { retries: 0 });
   };
 }
 

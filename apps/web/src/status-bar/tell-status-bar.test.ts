@@ -47,6 +47,10 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function openViewer(): void {
   lightboxActor.send(lightboxEvents.opened.create({ photo, within: undefined }));
 }
@@ -168,4 +172,81 @@ test("startTellingStatusBar: the phone turns dark, which only Auto follows", asy
   preferDark(false);
   await settle();
   expect(phone.told).toEqual([DARK, LIGHT]);
+});
+
+test("createStatusBarTeller: a failed or rejected call is sent again when the same value comes, and a rejection does not stop the next", async () => {
+  const told: StatusBarArgs[] = [];
+  let answer: () => Promise<CoreError | undefined> = () => Promise.reject(new Error("bridge"));
+  const tell = createStatusBarTeller((args) => {
+    told.push(args);
+    return answer();
+  });
+  tell(DARK);
+  await settle();
+  tell(LIGHT);
+  await settle();
+  expect(told).toEqual([DARK, LIGHT]);
+  answer = () => Promise.resolve(new CoreError(ErrorCode.TIMEOUT, "slow"));
+  tell(DARK);
+  await settle();
+  answer = () => Promise.resolve(undefined);
+  tell(DARK);
+  await settle();
+  expect(told).toEqual([DARK, LIGHT, DARK, DARK]);
+});
+
+test("createStatusBarTeller: a failed value does not undo a newer one that is queued, so the newer one is not sent again", async () => {
+  const told: StatusBarArgs[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tell = createStatusBarTeller(
+    async (args) => {
+      told.push(args);
+      if (told.length === 1) await gate;
+      return told.length === 1 ? new CoreError(ErrorCode.TIMEOUT, "slow") : undefined;
+    },
+    { retryMs: 0 },
+  );
+  tell(DARK);
+  tell(LIGHT);
+  release();
+  await settle();
+  tell(LIGHT);
+  await settle();
+  expect(told).toEqual([DARK, LIGHT]);
+});
+
+test("createStatusBarTeller: a failed value is tried again without a new change, until it arrives", async () => {
+  const told: StatusBarArgs[] = [];
+  const tell = createStatusBarTeller(
+    (args) => {
+      told.push(args);
+      return Promise.resolve(
+        told.length < 3 ? new CoreError(ErrorCode.TIMEOUT, "slow") : undefined,
+      );
+    },
+    { retryMs: 5 },
+  );
+  tell(DARK);
+  await wait(50);
+  expect(told).toEqual([DARK, DARK, DARK]);
+  tell(DARK);
+  await wait(50);
+  expect(told).toEqual([DARK, DARK, DARK]);
+});
+
+test("createStatusBarTeller: a value that keeps failing is tried a few times, then left alone", async () => {
+  const told: StatusBarArgs[] = [];
+  const tell = createStatusBarTeller(
+    (args) => {
+      told.push(args);
+      return Promise.resolve(new CoreError(ErrorCode.TIMEOUT, "slow"));
+    },
+    { retryMs: 1 },
+  );
+  tell(DARK);
+  await wait(50);
+  expect(told).toEqual([DARK, DARK, DARK, DARK]);
 });

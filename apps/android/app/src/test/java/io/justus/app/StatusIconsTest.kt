@@ -28,4 +28,11 @@ class StatusIconsTest {
             }
         }
     }
+
+    @Test fun theBarIsDrawnOverTheLockScreenFirstThenTheVideoThenThePage() {
+        assertEquals(BehindBar.LOCK_SCREEN, behindBarFor(isLocked = true, isCovered = false, isFullscreen = true))
+        assertEquals(BehindBar.LOCK_SCREEN, behindBarFor(isLocked = false, isCovered = true, isFullscreen = false))
+        assertEquals(BehindBar.FULLSCREEN_VIDEO, behindBarFor(isLocked = false, isCovered = false, isFullscreen = true))
+        assertEquals(BehindBar.PAGE, behindBarFor(isLocked = false, isCovered = false, isFullscreen = false))
+    }
 }
