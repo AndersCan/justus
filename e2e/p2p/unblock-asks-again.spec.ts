@@ -54,12 +54,12 @@ test("an unblock does not let B into another album: B must ask again, and a new 
   await expect(b).toHaveURL(/\/albums\/[^/]+$/, { timeout: 60_000 });
 
   await openPeopleOf(a, { name: ALBUM });
-  const members1 = a.locator("section", {
+  const members = a.locator("section", {
     has: a.getByRole("heading", { name: copyText("album.members"), exact: true }),
   });
-  const benRow1 = members1.getByRole("listitem").filter({ hasText: BEN });
+  const benRow = members.getByRole("listitem").filter({ hasText: BEN });
   // Cause: B's member row appears once the membership has synced to A's phone.
-  await expect(benRow1.locator("[data-person-open]")).toBeVisible({ timeout: 60_000 });
+  await expect(benRow.locator("[data-person-open]")).toBeVisible({ timeout: 60_000 });
 
   // 2. Album 2: B asks to join it, and A sees the ask.
   await createAlbum(a, { name: ALBUM_2, file: PHOTO_2, colour: 32 });
@@ -76,9 +76,14 @@ test("an unblock does not let B into another album: B must ask again, and a new 
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
 
+  // The yes is saved: B is listed in album 2, so what ends below is a yes and not an open ask.
+  await openPeopleOf(a, { name: ALBUM_2 });
+  // Cause: the People page loads its list from the backend after the reload.
+  await expect(benRow).toBeVisible({ timeout: 20_000 });
+
   // 5. A blocks B in album 1, then unblocks B in Settings.
   await openPeopleOf(a, { name: ALBUM });
-  const sheet = await openPersonSheet(benRow1);
+  const sheet = await openPersonSheet(benRow);
   await sheet.getByRole("button", { name: copyText("friend_sheet.block"), exact: true }).click();
   const confirm = a.locator("wa-dialog[open]", {
     hasText: copyText("friend_sheet.block_confirm_title", { name: BEN }),
@@ -102,17 +107,22 @@ test("an unblock does not let B into another album: B must ask again, and a new 
   // Cause: the unblock is saved on the backend, then the row leaves the list.
   await expect(unblock).toHaveCount(0, { timeout: 20_000 });
 
-  // 6. B wakes. Positive sign first: B's waiting sheet closes, so B has heard from A.
+  // 6. B wakes and hears that the ask was not accepted.
   resumeB();
   // Cause: B's phone has to reconnect to the hub and receive A's answer after waking.
-  await expect(b.getByRole("dialog", { name: pattern("invite.waiting_to_join") })).toBeHidden({
-    timeout: 60_000,
-  });
+  await expect(
+    b.getByRole("dialog", { name: pattern("invite.didn_t_accept_your_request") }),
+  ).toBeVisible({ timeout: 60_000 });
 
-  // Then B is not in album 2 and its old ask is over.
+  // B is not in album 2, on either phone. Album 1 and A's own row show that the lists have loaded.
   await b.goto("/albums");
+  // Cause: B's albums load from the backend after the reload.
+  await expect(albumCard(b, { name: ALBUM })).toBeVisible({ timeout: 20_000 });
   await expect(albumCard(b, { name: ALBUM_2 })).toHaveCount(0);
-  await expect(b).not.toHaveURL(/\/albums\/[^/]+$/);
+  await openPeopleOf(a, { name: ALBUM_2 });
+  // Cause: the People page loads its list from the backend after the reload.
+  await expect(members.getByRole("listitem").first()).toBeVisible({ timeout: 20_000 });
+  await expect(benRow).toHaveCount(0);
 
   // B asks again; A sees the new ask and accepts; B opens album 2 and sees its photo.
   await askToJoin(b, { link: link2 });
@@ -120,7 +130,6 @@ test("an unblock does not let B into another album: B must ask again, and a new 
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM_2 }))).toBeVisible({
     timeout: 60_000,
   });
-  await openPeopleOf(a, { name: ALBUM_2 });
   await a
     .getByRole("button", { name: copyText("album.accept_as_collaborator"), exact: true })
     .click();
