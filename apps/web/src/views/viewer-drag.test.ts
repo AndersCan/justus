@@ -224,6 +224,28 @@ describe("a drag while the picture still glides", () => {
   });
 });
 
+describe("a step grabbed while the picture springs back", () => {
+  /** Grabbed 100 px to the right of its place, the finger moves on to the next picture and goes. */
+  function steppedOn(neighbours: StepDirection[]) {
+    const { press, move, lift, glideAt, glideStart, done } = phone({ neighbours });
+    glideAt(100);
+    press(START);
+    move({ x: 190, y: 400, after: 200 });
+    move({ x: 150, y: 400, after: 4 });
+    lift({ x: 140, y: 400, after: 4 });
+    return { glideStart: glideStart(), done };
+  }
+
+  test("starts at the finger's speed, 6.25 px per ms, whatever the neighbours are", () => {
+    const oneNeighbour = steppedOn([1]);
+    const bothNeighbours = steppedOn([-1, 1]);
+    expect(oneNeighbour.done).toEqual(["step 1"]);
+    // Over 325 ms, the step is 390 + 84 px with one neighbour (the picture sits 84 px off its place) and 390 + 50 px with both.
+    expect(oneNeighbour.glideStart).toBeCloseTo((6.25 * 325) / 474, 1);
+    expect(bothNeighbours.glideStart).toBeCloseTo((6.25 * 325) / 440, 1);
+  });
+});
+
 describe("a drag down", () => {
   test("moves the picture down, and the page shows through more and more", () => {
     const { press, move, place } = phone();
