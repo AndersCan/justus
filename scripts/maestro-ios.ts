@@ -6,7 +6,13 @@
 // store-listing/captures/ios/). Builds the Debug app, boots the first available Simulator, installs,
 // and runs Maestro.
 // Manual run only (no CI job). --invite is the only check of the iOS Open in Justus handoff.
-import { chooseSimulator, flowFor, iosCaptureNames, listeningPort, pageFile } from "./maestro-ios-lib.ts";
+import {
+  chooseSimulator,
+  flowFor,
+  iosCaptureNames,
+  listeningPort,
+  pageFile,
+} from "./maestro-ios-lib.ts";
 import type { SimulatorDevice } from "./maestro-ios-lib.ts";
 import {
   cpSync,
