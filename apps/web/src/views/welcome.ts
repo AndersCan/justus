@@ -115,7 +115,7 @@ function shownStep(): string {
   const { path, context } = onboardingActor.snapshot();
   switch (path[0]) {
     case "showingIntroCards":
-      return `card ${context.card}`;
+      return `card-${context.card}`;
     case "choosingCreateOrJoin":
       return "start";
     case "offeringAppLock":
