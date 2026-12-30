@@ -311,6 +311,90 @@ describe("the sound choice for every video", () => {
       saved: "on",
     });
   });
+
+  test("a saved off mutes a video on another phone at join, and a press on play keeps it silent", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const video = fakeVideo(document);
+    const open = viewer().openVideoFor(videoPhoto({ here: false }));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    const atJoin = video.element.muted;
+    open.play();
+    await settle();
+    expect({
+      atJoin,
+      afterPress: video.element.muted,
+      isSoundOff: open.actor.snapshot().context.isSoundOff,
+    }).toEqual({ atJoin: true, afterPress: true, isSoundOff: true });
+  });
+
+  test("a saved off mutes a video on this phone at join when motion is reduced, and a press keeps it silent", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const video = fakeVideo(document);
+    const device = { format: "probably", isMotionReduced: true };
+    const open = viewer(device).openVideoFor(videoPhoto({ here: true }));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    const atJoin = video.element.muted;
+    open.play();
+    await settle();
+    expect({
+      atJoin,
+      afterPress: video.element.muted,
+      isSoundOff: open.actor.snapshot().context.isSoundOff,
+    }).toEqual({ atJoin: true, afterPress: true, isSoundOff: true });
+  });
+
+  test("a saved off mutes the element that replaces one on an open video", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const open = viewer().openVideoFor(videoPhoto({ here: false }));
+    open.joinElement(fakeVideo(document).element);
+    const next = fakeVideo(document);
+    open.joinElement(next.element);
+    await Promise.resolve();
+    expect({
+      isMuted: next.element.muted,
+      isSoundOff: open.actor.snapshot().context.isSoundOff,
+    }).toEqual({ isMuted: true, isSoundOff: true });
+  });
+
+  test("a mute in a video's own controls is saved when the start's mute event was dropped", async () => {
+    const { element, emit, open } = await joinedHere("a");
+    // The press loads the video, which drops the start's mute event; the press's unmute is ours.
+    open.play();
+    element.muted = true;
+    emit("volumechange");
+    expect(savedChoice()).toBe("off");
+  });
+
+  test("a video opened after a mute in its own controls starts muted", async () => {
+    const first = await joinedHere("a");
+    first.open.play();
+    first.element.muted = true;
+    first.emit("volumechange");
+    const next = await joinedHere("b");
+    expect(next.element.muted).toBe(true);
+  });
+
+  test("an unmute in a video's own controls is saved when the start's mute event was dropped", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const first = await joinedHere("a");
+    first.element.muted = false;
+    first.emit("volumechange");
+    const next = await joinedHere("b");
+    expect({ saved: savedChoice(), isMuted: next.element.muted }).toEqual({
+      saved: "on",
+      isMuted: false,
+    });
+  });
+
+  test("a volume level change alone saves nothing", async () => {
+    const { element, emit } = await joinedHere();
+    emit("volumechange");
+    element.volume = 0.5;
+    emit("volumechange");
+    expect(savedChoice()).toBeUndefined();
+  });
 });
 
 describe("an open video", () => {

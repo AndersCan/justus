@@ -93,8 +93,8 @@ interface VideoLink extends AttachVideoOptions {
   clockTimer: ReturnType<typeof setTimeout> | undefined;
   /** The clock has not moved since the last jump. */
   isJumpPending: boolean;
-  /** Volume changes this code made whose events are still to come; those events are not the person's choice. */
-  echoesPending: number;
+  /** The mute last seen on the element or set by this code. A change to another mute is the person's choice. */
+  lastMuted: boolean;
 }
 
 /** Joins a video element to the player machine. Nothing is fetched before the first play. */
@@ -113,7 +113,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     clockAt: 0,
     clockTimer: undefined,
     isJumpPending: false,
-    echoesPending: 0,
+    lastMuted: options.video.muted,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
   listenToVideo(link);
@@ -134,11 +134,7 @@ interface SetMutedOptions {
 
 function setMuted(link: VideoLink, options: SetMutedOptions): void {
   const { isMuted } = options;
-  if (link.video.muted === isMuted) {
-    return;
-  }
-  // The browser reports each change in its own event, so each one is counted and skipped once.
-  link.echoesPending += 1;
+  link.lastMuted = isMuted;
   link.video.muted = isMuted;
 }
 
@@ -307,6 +303,10 @@ interface PlayRefusal {
 
 /** The browser wants a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
 function playRefused(link: VideoLink, refusal: PlayRefusal): void {
+  // A refusal that comes after the video was detached or replaced belongs to a player that is gone.
+  if (link.listening.signal.aborted) {
+    return;
+  }
   const { error } = refusal;
   if (error instanceof DOMException && error.name === "NotAllowedError") {
     if (link.onStartRefused?.()) {
@@ -317,15 +317,17 @@ function playRefused(link: VideoLink, refusal: PlayRefusal): void {
   }
 }
 
+/** A volume event that leaves the mute as it was is no choice, so a dropped event cannot hide a later one. */
 function soundSeen(link: VideoLink): void {
-  link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: link.video.muted }));
-  if (link.echoesPending > 0) {
-    link.echoesPending -= 1;
+  const { muted } = link.video;
+  link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: muted }));
+  if (muted === link.lastMuted) {
     return;
   }
+  link.lastMuted = muted;
   // Before the length is known the browser may change the mute itself while it loads, so that is no choice.
   if (link.video.readyState >= HAS_LENGTH) {
-    link.onSoundChosen?.(link.video.muted);
+    link.onSoundChosen?.(muted);
   }
 }
 

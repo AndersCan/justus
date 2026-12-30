@@ -98,20 +98,28 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   let isStartingWithSound = false;
   // A video still on its way costs data, so it waits for a press.
   let canStartItself = isHeld && !browser.isMotionReduced();
-  function startItself(attached: AttachedVideo): void {
+  function startItself(mine: JoinedVideo): void {
     canStartItself = false;
     const sound = readVideoSound();
     const isSilent = sound !== "on";
     // Silence the person chose stays through a press on play; the start's own silence does not.
     isMutedByStart = sound === undefined;
     isStartingWithSound = !isSilent;
-    if (isSilent) attached.setMuted(true);
+    if (isSilent) mine.attached.setMuted(true);
     // The view is still drawing the element, and playing draws the view again.
     queueMicrotask(() => {
-      if (joined === undefined) return;
+      if (joined !== mine) return;
       // Loading the video makes the browser drop its own word on the mute.
       if (isSilent) actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
-      joined.attached.play();
+      mine.attached.play();
+    });
+  }
+  /** A saved silence holds for a video that waits for a press too; a press on play does not take it away. */
+  function silenceSaved(mine: JoinedVideo): void {
+    mine.attached.setMuted(true);
+    // The view is still drawing the element, so the actor is told in a microtask.
+    queueMicrotask(() => {
+      if (joined === mine) actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
     });
   }
   /** The browser refused the sound of a start by itself: mute once and try again, saving nothing. */
@@ -146,12 +154,17 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         onSoundChosen: soundChosen,
         onStartRefused: retryMuted,
       });
-      joined = {
+      const mine: JoinedVideo = {
         attached,
         video: element,
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
-      if (canStartItself) startItself(attached);
+      joined = mine;
+      if (canStartItself) {
+        startItself(mine);
+      } else if (readVideoSound() === "off") {
+        silenceSaved(mine);
+      }
     }
   }
   function play(): void {
