@@ -8,22 +8,6 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- The logo until the page has drawn (StartCover.kt). It takes the taps, so none lands on a page nobody sees yet. -->
-    <FrameLayout
-        android:id="@+id/start_cover"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/app_background"
-        android:clickable="true"
-        android:importantForAccessibility="noHideDescendants">
-
-        <ImageView
-            android:layout_width="160dp"
-            android:layout_height="160dp"
-            android:layout_gravity="center"
-            android:src="@mipmap/ic_launcher" />
-    </FrameLayout>
-
     <include layout="@layout/lock_screen" />
 
 </FrameLayout>
