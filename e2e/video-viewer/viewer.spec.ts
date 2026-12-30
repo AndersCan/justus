@@ -262,8 +262,8 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   await showClips(page, {
     clips: [
       { name: NAME, where: { mine: true } },
-      { name: LAKE, where: { mine: true } },
-      { name: SUNSET, where: onAnotherPhone },
+      { name: LAKE, where: onAnotherPhone },
+      { name: SUNSET, where: { mine: true } },
     ],
   });
   // On this phone a video starts by itself without sound: the speaker turns it on.
@@ -274,10 +274,10 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   await expect.poll(() => startOf(first)).toEqual({ isPlaying: true, muted: false });
   const { middle } = await frameOf(page);
   await swipeLeft(page, middle - 40);
-  await expectStopped(first);
-
-  // The next video waits for a press, and the press plays it with the sound chosen for the first.
-  const second = await pressPlay(page);
+  // The sunset, on this phone, starts by itself with the sound chosen for the first.
+  // The sunset's fetch is counted by expectStopped, so only the first's pause is checked here.
+  await expect.poll(() => isPaused(first)).toBe(true);
+  const second = await videoOn(page);
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: false });
 
   // Muted in its own controls, as the native ones do; the choice is kept across a restart.
@@ -287,7 +287,8 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: true });
   await page.reload();
 
-  await tileOf(page, { name: SUNSET }).click();
+  // The lake is on another phone: it waits for a press, and the press keeps the silence.
+  await tileOf(page, { name: LAKE }).click();
   await expect(playButton(page)).toBeVisible();
   const third = await pressPlay(page);
   await expect(page.getByRole("button", { name: copyText("lightbox.unmute") })).toBeVisible();
