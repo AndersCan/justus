@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vite-plus/test";
 import { FakeLoopbackServer, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 import { createPhotoStore } from "../src/photo-store.ts";
+import { PhotoError } from "../src/photo-error.ts";
 
 const PATIENT = { timeout: 5000 };
 const HOUR = 3_600_000;
@@ -81,21 +82,58 @@ async function benAsks(options: AskingOptions) {
   }
   await ask(ben);
   await expect.poll(() => askersOf(ada.store), PATIENT).toEqual(["Ben"]);
-  return { ada, ben, cleo, id, ask };
+  /** Ben takes his ask back and asks again. */
+  async function benAsksAnew(): Promise<void> {
+    if (way === "link") await ben.store.cancelAsk(invite?.code ?? "");
+    await ask(ben);
+  }
+  return { ada, ben, cleo, id, ask, benAsksAnew };
 }
+
+/** Ada has said No to Ben, and her app starts again while his phone is off. */
+async function heldNo(options: AskingOptions) {
+  const album = await benAsks(options);
+  const { ada, ben, id } = album;
+  const [held] = (await ada.store.requests()).requests;
+  if (!held) throw new Error("no request");
+  ben.connect(false);
+  await ada.store.close();
+  const again = createPhotoStore(restarted(ada.deps));
+  await again.ready();
+  function sendNo() {
+    const shown = { askedBy: held?.requesterIdentity, asked: held };
+    return again.respond(id, held?.requesterKey ?? "", false, undefined, shown);
+  }
+  return { ...album, held, again, sendNo };
+}
+
+it.each([{ way: "plain" as const }, { way: "link" as const }])(
+  "a No to the ask before does not close a newer one: $way",
+  async ({ way }) => {
+    const { ben, cleo, benAsksAnew, held, again, sendNo } = await heldNo({ way });
+    await benAsksAnew();
+    ben.connect(true);
+    async function asks() {
+      const { requests } = await again.requests();
+      return requests.map(({ requesterKey, requestedAt }) => {
+        return { requesterKey, isNewer: requestedAt > held.requestedAt };
+      });
+    }
+    const newer = [{ requesterKey: held.requesterKey, isNewer: true }];
+    await expect.poll(asks, PATIENT).toEqual(newer);
+    const [error] = await sendNo();
+    expect(error?.code).toBe(PhotoError.REQUEST_CANCELLED);
+    expect(await asks()).toEqual(newer);
+    await Promise.all([again, ben.store, cleo.store].map((store) => store.close()));
+  },
+  30_000,
+);
 
 it.each([{ way: "plain" as const }, { way: "link" as const }])(
   "a No sent at the start, before the asker connects, counts until they ask again: $way",
   async ({ way }) => {
-    const { ada, ben, cleo, id, ask } = await benAsks({ way });
-    const [held] = (await ada.store.requests()).requests;
-    if (!held) throw new Error("no request");
-    ben.connect(false);
-    await ada.store.close();
-    const again = createPhotoStore(restarted(ada.deps));
-    await again.ready();
-    const shown = { askedBy: held.requesterIdentity, asked: held };
-    await again.respond(id, held.requesterKey, false, undefined, shown);
+    const { ben, cleo, id, ask, again, sendNo } = await heldNo({ way });
+    expect(await sendNo()).toEqual([null, { ok: true }]);
 
     ben.connect(true);
     await ask(cleo);

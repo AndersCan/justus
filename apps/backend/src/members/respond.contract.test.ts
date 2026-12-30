@@ -187,6 +187,36 @@ describe("respond", () => {
       ]);
     });
 
+    it("does not take the place of a Yes to the same person", async () => {
+      const { world, ports } = await fakePorts();
+      world.accepted = [IDENTITY];
+      const result = await respond(ports, { ...row, approve: false });
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("keeps a No to a plain ask of somebody with a Yes: it is saved by key", async () => {
+      const { world, ports } = await fakePorts();
+      world.accepted = [IDENTITY];
+      const asked = { ...unread, viaInvite: false };
+      const result = await respond(ports, { ...row, approve: false, asked });
+      expect(result).toEqual(ok({ ok: true }));
+      expect(world.calls).toContain(`rememberDeniedAsk:${KEY}`);
+    });
+
+    it.each([
+      { viaInvite: true, calls: `recordAnswer:${IDENTITY}:declined` },
+      { viaInvite: false, calls: undefined },
+    ])("a No to a removed key counts through a link only: $viaInvite", async (each) => {
+      const { world, ports } = await fakePorts();
+      await noteRemoved(ports, { key: KEY });
+      const asked = { ...unread, viaInvite: each.viaInvite };
+      const result = await respond(ports, { ...row, approve: false, asked });
+      const refused = err(PhotoError.NOT_PENDING, "They were removed from this album");
+      expect(result).toEqual(each.viaInvite ? ok({ ok: true }) : refused);
+      expect(world.calls[2]).toBe(each.calls);
+    });
+
     it("refuses a Yes, which needs the ask itself", async () => {
       const { world, ports } = await fakePorts();
       const result = await respond(ports, row);

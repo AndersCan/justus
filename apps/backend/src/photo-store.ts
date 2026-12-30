@@ -4942,6 +4942,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       readRequests: () => readRequestsFromPeers(rt),
       isRefusedReturn: (request) => isRefusedReturn(request, returnFacts(rt)),
+      isAccepted: (identity) => rt.record.answers?.[identity] === "accepted",
       isInAnotherAlbum: (key) => isInAnotherAlbum(rt, { key }),
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
