@@ -286,7 +286,18 @@ function loadVideo(link: VideoLink): void {
 function opened(link: VideoLink): void {
   dataSeen(link);
   link.refusals = 0;
+  takeMuteFromElement(link);
   resume(link);
+}
+
+/** While it loads, the browser may change the mute without an event, so the mute is read again once the length is known. */
+function takeMuteFromElement(link: VideoLink): void {
+  const { muted } = link.video;
+  const wasMuted = link.lastMuted;
+  link.lastMuted = muted;
+  if (muted !== wasMuted) {
+    link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: muted }));
+  }
 }
 
 function resume(link: VideoLink): void {

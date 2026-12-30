@@ -388,6 +388,25 @@ describe("the sound choice for every video", () => {
     });
   });
 
+  test("a mute in a video's own controls is saved after the browser unmuted it silently while loading", async () => {
+    const { element, emit } = await joinedHere("a");
+    element.muted = false;
+    emit("loadedmetadata");
+    element.muted = true;
+    emit("volumechange");
+    expect(savedChoice()).toBe("off");
+  });
+
+  test("an unmute by the browser while loading saves nothing, and the speaker button leaves", async () => {
+    const { element, emit, open } = await joinedHere("a");
+    element.muted = false;
+    emit("loadedmetadata");
+    expect({ saved: savedChoice(), isSoundOff: open.actor.snapshot().context.isSoundOff }).toEqual({
+      saved: undefined,
+      isSoundOff: false,
+    });
+  });
+
   test("a volume level change alone saves nothing", async () => {
     const { element, emit } = await joinedHere();
     emit("volumechange");
