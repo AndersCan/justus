@@ -243,13 +243,13 @@ describe("videos being added", () => {
     await settle();
     expect(sizeLines()).toEqual([
       "Making an HD copy, about 24 MB…",
-      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Turn on for Full HD, about 60 MB. Everyone who opens it downloads it too, using their own data and storage.",
     ]);
     button("[role=switch]")?.click();
     await settle();
     expect(sizeLines()).toEqual([
       "Making a Full HD copy, about 60 MB…",
-      "Turn off for HD, about 24 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Turn off for HD, about 24 MB. Everyone who opens it downloads it too, using their own data and storage.",
     ]);
   });
 
@@ -261,7 +261,7 @@ describe("videos being added", () => {
       document.getElementById(toggle?.getAttribute(attribute) ?? "")?.textContent;
     expect([textOf("aria-labelledby"), textOf("aria-describedby")]).toEqual([
       "High quality",
-      "Turn on for Full HD, about 60 MB. Everyone who plays it downloads it too, using their own data and storage.",
+      "Turn on for Full HD, about 60 MB. Everyone who opens it downloads it too, using their own data and storage.",
     ]);
   });
 
