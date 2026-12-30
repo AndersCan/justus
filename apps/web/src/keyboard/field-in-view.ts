@@ -18,14 +18,19 @@ export function keepFieldInView(): void {
     field.scrollIntoView({ block: field.closest("dialog") === null ? "center" : "nearest" });
   }
 
-  function onFocusIn(event: FocusEvent): void {
+  /** An iPhone would scroll the page to put the field in the middle of the screen, as if nothing were covered. WebKit
+   * reports the focus itself after this event. iOS 26 goes by its first report, iOS 27 by the last one of a frame. */
+  function onFocus(event: FocusEvent): void {
     const { target } = event;
     if (!(target instanceof HTMLElement) || !target.matches(FIELDS)) return;
-    // An iPhone would scroll the page to put the field in the middle of the screen, as if nothing were covered.
     target.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (document.activeElement === target) target.focus({ preventScroll: true });
+    });
     showField();
   }
 
   new ResizeObserver(showField).observe(covered);
-  document.addEventListener("focusin", onFocusIn);
+  // Not focusin: that is not sent when the app comes back with its keyboard open.
+  document.addEventListener("focus", onFocus, { capture: true });
 }
