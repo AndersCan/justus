@@ -24,13 +24,13 @@
     "approved": true
   },
   "sevenInchScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "sevenInchScreenshots/04_photo.png": {
     "approved": true
@@ -39,13 +39,13 @@
     "approved": true
   },
   "tenInchScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "tenInchScreenshots/04_photo.png": {
     "approved": true
@@ -54,13 +54,13 @@
     "approved": true
   },
   "chromebookScreenshots/01_album.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/02_invite.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/03_settings.png": {
-    "approved": true
+    "approved": false
   },
   "chromebookScreenshots/04_photo.png": {
     "approved": true
