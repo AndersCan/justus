@@ -5,6 +5,7 @@ import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { photoAdd } from "../machines/photo-add-machine";
 import { albumGridView, galleryView } from "./gallery";
+import { prefs } from "../machines/prefs-machine";
 import { copy } from "../copy/copy";
 
 const hoisted = vi.hoisted(() => ({
@@ -91,6 +92,17 @@ test("the tiles are laid out as what comes: photos close together, album cards a
     "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-0.5 overflow-hidden rounded-xl";
   const cards = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4";
   expect(lists.map(tilesLayout)).toEqual([photos, photos, cards]);
+});
+
+test("compact density lays the loading photos out in its columns", async () => {
+  prefs.setDensity("compact");
+  const compact = show(galleryView({ kind: "all" }));
+  await vi.waitFor(() =>
+    expect(tilesLayout(compact)).toBe(
+      "grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-0.5 overflow-hidden rounded-xl",
+    ),
+  );
+  prefs.setDensity("comfortable");
 });
 
 test("a failed list says so and Retry reads it again", async () => {
