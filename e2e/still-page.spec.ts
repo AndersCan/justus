@@ -137,6 +137,8 @@ test("a page that gets longer or shorter behind a sheet has its place, or its ne
   await addSpace(page, { above: 900, below: 2000 });
   await cancelNewAlbum(page);
   expect(await scrolledTo(page)).toBe(before);
+  // To the end of the longer page, which no album count can put the place past.
+  await scrollPage(page, { top: 9999 });
 
   await openNewAlbum(page);
   await addSpace(page, { above: 200, below: 0 });
