@@ -58,6 +58,7 @@ describe("opening a video", () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  localStorage.clear();
 });
 
 describe("starting by itself", () => {
@@ -144,6 +145,158 @@ describe("starting by itself", () => {
     videos.closeVideo();
     await Promise.resolve();
     expect(video.calls).toEqual(["pause", "load"]);
+  });
+});
+
+describe("the sound choice for every video", () => {
+  const SOUND_KEY = "justus:video-sound";
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  function savedChoice(): string | undefined {
+    return localStorage.getItem(SOUND_KEY) ?? undefined;
+  }
+
+  /** Joins a video on this phone to the viewer, with its length known so the browser's mute counts. */
+  async function joinedHere(id = "a") {
+    const video = fakeVideo(document);
+    Object.defineProperty(video.element, "readyState", { value: 4 });
+    const open = viewer().openVideoFor(videoPhoto({ id, here: true }));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    return { ...video, open };
+  }
+
+  /** Lets the refusals and their retries settle. */
+  function settle(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  test("without a choice, a video starts muted, a press on play has sound, and nothing is saved", async () => {
+    const { element, open } = await joinedHere();
+    const wasMuted = element.muted;
+    open.play();
+    expect({ wasMuted, isMuted: element.muted, saved: savedChoice() }).toEqual({
+      wasMuted: true,
+      isMuted: false,
+      saved: undefined,
+    });
+  });
+
+  test("a choice of off keeps a video muted through a press on play", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const { element, open, emit } = await joinedHere();
+    Object.defineProperty(element, "videoWidth", { value: 720 });
+    const wasMuted = element.muted;
+    open.play();
+    emit("volumechange");
+    expect({
+      wasMuted,
+      isMuted: element.muted,
+      isSoundOff: open.actor.snapshot().context.isSoundOff,
+    }).toEqual({
+      wasMuted: true,
+      isMuted: true,
+      isSoundOff: true,
+    });
+  });
+
+  test("a choice of on starts a video by itself with sound", async () => {
+    localStorage.setItem(SOUND_KEY, "on");
+    const { calls, element } = await joinedHere();
+    expect({ calls, isMuted: element.muted }).toEqual({
+      calls: ["src http://phone.test/a", "play"],
+      isMuted: false,
+    });
+  });
+
+  test("the speaker button saves on, so the next video starts with sound", async () => {
+    const first = await joinedHere("a");
+    first.open.turnSoundOn();
+    first.emit("volumechange");
+    const next = await joinedHere("b");
+    expect({ saved: savedChoice(), isMuted: next.element.muted }).toEqual({
+      saved: "on",
+      isMuted: false,
+    });
+  });
+
+  test("a mute in the video's own controls saves off, so the next video starts muted", async () => {
+    const first = await joinedHere("a");
+    first.emit("volumechange");
+    first.open.play();
+    first.emit("volumechange");
+    first.element.muted = true;
+    first.emit("volumechange");
+    const next = await joinedHere("b");
+    expect({ saved: savedChoice(), isMuted: next.element.muted }).toEqual({
+      saved: "off",
+      isMuted: true,
+    });
+  });
+
+  test("an unmute in the video's own controls saves on", async () => {
+    localStorage.setItem(SOUND_KEY, "off");
+    const { element, emit } = await joinedHere();
+    emit("volumechange");
+    element.muted = false;
+    emit("volumechange");
+    expect(savedChoice()).toBe("on");
+  });
+
+  test("a start by itself and a press on play save nothing", async () => {
+    const { element, emit, open } = await joinedHere();
+    emit("volumechange");
+    open.play();
+    emit("volumechange");
+    expect({ isMuted: element.muted, saved: savedChoice() }).toEqual({
+      isMuted: false,
+      saved: undefined,
+    });
+  });
+
+  test("a refused start with sound mutes once, tries again, and saves nothing", async () => {
+    localStorage.setItem(SOUND_KEY, "on");
+    const video = fakeVideo(document);
+    Object.defineProperty(video.element, "readyState", { value: 4 });
+    const play = video.element.play;
+    let refusals = 1;
+    video.element.play = () => {
+      if (refusals === 0) return play();
+      refusals -= 1;
+      video.calls.push("play");
+      return Promise.reject(new DOMException("refused", "NotAllowedError"));
+    };
+    const open = viewer().openVideoFor(videoPhoto({ here: true }));
+    open.joinElement(video.element);
+    await settle();
+    expect({
+      calls: video.calls,
+      isMuted: video.element.muted,
+      isSoundOff: open.actor.snapshot().context.isSoundOff,
+      saved: savedChoice(),
+    }).toEqual({
+      calls: ["src http://phone.test/a", "play", "play"],
+      isMuted: true,
+      isSoundOff: true,
+      saved: "on",
+    });
+  });
+
+  test("a start with sound that is refused again pauses, as before", async () => {
+    localStorage.setItem(SOUND_KEY, "on");
+    const video = fakeVideo(document);
+    Object.defineProperty(video.element, "readyState", { value: 4 });
+    video.refusePlayWith("NotAllowedError");
+    const open = viewer().openVideoFor(videoPhoto({ here: true }));
+    open.joinElement(video.element);
+    await settle();
+    expect({ calls: video.calls, saved: savedChoice() }).toEqual({
+      calls: ["src http://phone.test/a", "play", "play", "pause"],
+      saved: "on",
+    });
   });
 });
 

@@ -207,7 +207,10 @@ photos) carries the color; chrome stays quiet.
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
   play button with the length and size; nothing is fetched before play. A video already on this phone
   starts by itself without sound, unless the phone asks for less motion; a press on play has sound, and so has
-  the speaker button that a muted video shows. One button adds both. What is
+  the speaker button that a muted video shows. One button adds both. The sound choice is one setting for every
+  video: the speaker button, or muting or unmuting in the video's own controls, is kept for the next video and
+  the next launch. Until the person chooses, a video starts muted. A choice of sound starts videos with sound,
+  and if the browser refuses that start, the video mutes and tries once more. What is
   being added shows as one list under it, with one count: a row for the photos of a pick, and a row per
   video with its poster, the size of the picked file and of the copy, progress, Cancel or Retry, and a High quality switch that says the size it would give when High is offered.
 - **Software by others** is listed at the end of Help, one closed row for each library.
