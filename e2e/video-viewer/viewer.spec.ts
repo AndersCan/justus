@@ -949,6 +949,20 @@ test.describe("on a phone screen", () => {
     expect(x + width).toBeLessThanOrEqual(SIDE.width - SIDE_INSETS.right);
     const adder = await boxOf(page.locator("[data-viewer-facts] > :first-child"));
     expect(adder.x).toBeGreaterThanOrEqual(SIDE_INSETS.left);
+
+    /**
+     * No real share runs in this test, so a button is put in by hand where viewerBar
+     * renders Cancel while a file is made ready. The info bar must then keep its background.
+     */
+    const background = await page.evaluate(() => {
+      const share = document.querySelector("[data-lightbox] [data-viewer-share]");
+      if (!share) throw new Error("the viewer has no share bar");
+      share.append(document.createElement("button"));
+      const info = share.closest("[data-part=info]");
+      return info ? getComputedStyle(info).backgroundColor : "";
+    });
+    expect(background).not.toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(() => pictureAtBottomMiddle(page)).toBe(false);
   });
 });
 
