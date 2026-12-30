@@ -152,6 +152,10 @@ describe("sentenceFor", () => {
     expect(new Set(sentences).size).toBe(codes.length);
   });
 
+  test("the must-wait sentence names the wait in seconds", () => {
+    expect(sentenceFor("connect.error", { why: "must-wait" })).toMatch(/\d+ seconds/);
+  });
+
   test("a connect.error without a known code gets the generic sentence", () => {
     const generic = sentenceFor("connect.error", { why: "other" });
     expect(sentenceFor("connect.error", {})).toBe(generic);
