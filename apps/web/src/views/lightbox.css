@@ -114,17 +114,17 @@ html:not([data-page-zoomed]) [data-slide] {
   }
 }
 
-/* A phone on its side is too low for the bars and a wide picture. A video takes the height, Close and
- * the steps lie at its sides, and the details wait until the phone is upright again. Over a photo only the
- * two ends of the bar stay, the words and the buttons, and a tap between them is on the photo. While a file is
- * made ready its words and Cancel need the whole bar. */
+/* A phone on its side is too low for the bars and a wide picture. A video takes the height, below a status bar
+ * that shows, Close and the steps lie at its sides, and the details wait until the phone is upright again. Over
+ * a photo only the two ends of the bar stay, the words and the buttons, and a tap between them is on the photo.
+ * While a file is made ready its words and Cancel need the whole bar. */
 @media (orientation: landscape) and (max-height: 30rem) and (pointer: coarse) {
   [data-lightbox]:has([data-slide="0"] [data-part="player"]) [data-part="info"] {
     display: none;
   }
 
   [data-lightbox] [data-part="player"] {
-    padding: 0 calc(3.5rem + max(0.5rem, env(safe-area-inset-right))) 0
+    padding: env(safe-area-inset-top) calc(3.5rem + max(0.5rem, env(safe-area-inset-right))) 0
       calc(3.5rem + max(0.5rem, env(safe-area-inset-left)));
   }
 

@@ -909,6 +909,10 @@ test.describe("on a phone screen", () => {
     expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
     const close = closeButton(page);
     await expect(close).toBeInViewport({ ratio: 1 });
+    // An Android phone keeps its status bar on its side: the video and its speaker button begin below it.
+    const phone = await page.context().newCDPSession(page);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 24 } });
+    await expect.poll(async () => (await video.boundingBox())?.y).toBeGreaterThanOrEqual(24);
     // Close comes after the video's own controls, however many of those the browser has.
     await expect(async () => {
       await page.keyboard.press("Tab");
