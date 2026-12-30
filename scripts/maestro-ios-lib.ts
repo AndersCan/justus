@@ -11,6 +11,9 @@ interface FlowOptions {
   captures: boolean;
 }
 
+/** The store-listing.json captures this step writes (store-capture-<name>.png from the flow). */
+export const iosCaptureNames = ["settings", "originals"];
+
 export function flowFor(options: FlowOptions): string {
   if (options.captures) return ".maestro/ios/store-captures.yaml";
   if (options.ipad) return ".maestro/ios/ipad-share.yaml";

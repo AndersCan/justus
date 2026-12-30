@@ -2,11 +2,17 @@
 // Walks .maestro/flows/first-run.yaml on an iPhone Simulator (up to the share menu), or with
 // --ipad .maestro/ios/ipad-share.yaml on an iPad Simulator, or with --invite
 // .maestro/ios/invite-page.yaml (Safari, the invite page, then the app), or with --captures
-// .maestro/ios/store-captures.yaml (the Settings and Help screens for the App Store images, written to
+// .maestro/ios/store-captures.yaml (the Settings screen and the Originals choice for the App Store images, written to
 // store-listing/captures/ios/). Builds the Debug app, boots the first available Simulator, installs,
 // and runs Maestro.
 // Manual run only (no CI job). --invite is the only check of the iOS Open in Justus handoff.
-import { chooseSimulator, flowFor, listeningPort, pageFile } from "./maestro-ios-lib.ts";
+import {
+  chooseSimulator,
+  flowFor,
+  iosCaptureNames,
+  listeningPort,
+  pageFile,
+} from "./maestro-ios-lib.ts";
 import type { SimulatorDevice } from "./maestro-ios-lib.ts";
 import {
   cpSync,
@@ -43,7 +49,6 @@ const driverId = "dev.mobile.maestro-driver-iosUITests.xctrunner";
  * looks them up by name after the walk and copies them to where the store images read them.
  */
 const capturesDir = path.join(root, "store-listing/captures/ios");
-const captureNames = ["settings", "help"];
 const faceMatchNote = "com.apple.BiometricKit_Sim.pearl.match";
 const startedAt = Date.now();
 
@@ -347,7 +352,7 @@ async function main() {
 
   if (captures && status === 0) {
     mkdirSync(capturesDir, { recursive: true });
-    for (const captureName of captureNames) {
+    for (const captureName of iosCaptureNames) {
       const shot = newestCapture(`store-capture-${captureName}.png`);
       if (!shot) fail(`the walk passed but no store-capture-${captureName}.png was written`);
       cpSync(shot, path.join(capturesDir, `${captureName}.png`));

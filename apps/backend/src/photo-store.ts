@@ -1695,8 +1695,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   };
   /** A phone on a newer Justus refused us; for this session only. */
   let updateNeeded = false;
-  /** Names of phones on an older Justus we refused; for this session only. */
-  const peersBehind: string[] = [];
+  /** Phones on an older Justus we refused: identity key to name. A name can be on two phones. For this session only. */
+  const peersBehind = new Map<string, string>();
   /** Admins (identity keys) of open asks whose phone runs a newer Justus; this session only. */
   const versionGaps = new Set<string>();
   const MAX_PEERS_BEHIND = 5;
@@ -3114,6 +3114,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (e.type === "proven") {
       const signer = conns.get(e.conn);
       if (signer) signer.signedAs = e.identity;
+      clearPeerBehind(e.conn);
       pictureSharing?.proven({ conn: e.conn, identity: e.identity });
     } else if (e.type === "picture") {
       receivePicture({ conn: e.conn, picture: e.picture });
@@ -9448,7 +9449,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         photos: 0,
         members: [],
         updateNeeded,
-        peersBehind: [...peersBehind],
+        peersBehind: [...new Set(peersBehind.values())],
         ...damageShown(),
       };
     }
@@ -9496,7 +9497,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       photos,
       members: memberList,
       updateNeeded,
-      peersBehind: [...peersBehind],
+      peersBehind: [...new Set(peersBehind.values())],
       ...damageShown(),
     };
   }
@@ -9733,7 +9734,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!c) return;
     const own = deps.peerProtocol ?? PEER_PROTOCOL;
     c.protocol = remote;
-    if (remote === own) return;
+    if (remote === own) {
+      clearPeerBehind(connId);
+      return;
+    }
     if (remote > own) {
       c.refused = "newer";
       if (!updateNeeded) {
@@ -9768,12 +9772,37 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
     const found = await Promise.race([read, linkGone()]).catch(() => undefined);
     if (found === undefined && closed) return;
-    const name = found ?? "Someone";
-    if (!peersBehind.includes(name) && peersBehind.length < MAX_PEERS_BEHIND) {
-      peersBehind.push(name);
+    const known = peersBehind.get(identity);
+    const name = found ?? known ?? "Someone";
+    const hasRoom = known !== undefined || peersBehind.size < MAX_PEERS_BEHIND;
+    // The link from before an update can end after the updated phone is back.
+    const isBack = [...conns.values()].some((other) => currentPeerOn(other) === identity);
+    const isNews = name !== known && hasRoom && !isBack;
+    if (isNews) {
+      peersBehind.set(identity, name);
       deps.onChanged({ cause: "version" });
     }
     network.drop(connId);
+  }
+
+  interface PeerOnOptions {
+    protocol?: number;
+    refused?: "newer" | "older";
+    signedAs?: string;
+  }
+
+  /** Who signed for a connection that speaks our peer protocol. */
+  function currentPeerOn(options: PeerOnOptions): string | undefined {
+    const { protocol, refused, signedAs } = options;
+    return protocol === undefined || refused ? undefined : signedAs;
+  }
+
+  /** Takes an updated phone off `peersBehind`. Its greeting is only a claim, so it goes by its signature, which can come before or after its version. */
+  function clearPeerBehind(connId: number) {
+    const c = conns.get(connId);
+    const identity = c && currentPeerOn(c);
+    if (identity === undefined || !peersBehind.delete(identity)) return;
+    deps.onChanged({ cause: "version" });
   }
 
   /** Marks (or clears) the open asks to `identity`: its phone runs a newer Justus. */

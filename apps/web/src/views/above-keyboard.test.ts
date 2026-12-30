@@ -26,7 +26,10 @@ function openSheet() {
   function placed() {
     return { top: dialog.style.top, height: dialog.style.height };
   }
-  return { field, moveTo, placed, resize, stop };
+  function underKeyboard() {
+    return dialog.style.getPropertyValue("--under-keyboard");
+  }
+  return { field, moveTo, placed, resize, stop, underKeyboard };
 }
 
 afterEach(() => {
@@ -45,6 +48,21 @@ describe("keepAboveKeyboard", () => {
     resize({ height: 450 });
     moveTo(120);
     expect(placed()).toEqual({ top: "120px", height: "450px" });
+  });
+
+  it("tells how far the surface goes on behind the keyboard, until it closes", () => {
+    const { moveTo, resize, underKeyboard } = openSheet();
+    resize({ height: 450 });
+    const whileOpen = underKeyboard();
+    // The keyboard is as tall wherever the phone moves the visible part.
+    moveTo(120);
+    const whileMoved = underKeyboard();
+    resize({ height: SCREEN_PX });
+    expect({ whileOpen, whileMoved, afterClose: underKeyboard() }).toEqual({
+      whileOpen: "350px",
+      whileMoved: "350px",
+      afterClose: "",
+    });
   });
 
   it("puts the sheet back when the keyboard closes, also when the visible part stays moved", () => {
