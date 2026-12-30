@@ -39,7 +39,11 @@ final class PageView: WKWebView {
     guard let screen = window?.screen.coordinateSpace,
       let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
     else { return }
-    let height = coveredHeight(of: bounds, by: convert(end, from: screen))
+    var bar: CGRect?
+    if let view = inputAccessoryView, view.window != nil {
+      bar = convert(view.convert(view.bounds, to: screen), from: screen)
+    }
+    let height = coveredHeight(of: bounds, by: convert(end, from: screen), bar: bar)
     guard height != covered else { return }
     covered = height
     safeAreaInsetsDidChange()
