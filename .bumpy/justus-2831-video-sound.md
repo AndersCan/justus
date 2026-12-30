@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Videos you open now play their sound straight away instead of starting muted.
+[user]: Videos on the phone apps may now play their sound without a tap; a video you open still starts muted until you press play.
