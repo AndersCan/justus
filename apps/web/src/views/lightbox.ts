@@ -580,7 +580,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const adderEdge = adderFill === undefined ? "border border-muted bg-surface" : "";
   const info = viewerInfo(html`
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex items-center justify-between gap-3" data-viewer-facts>
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 text-xs text-fg">
           <span
