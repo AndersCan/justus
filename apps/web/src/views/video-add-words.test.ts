@@ -7,7 +7,7 @@ it("does not promise a smaller copy when the size stays the same", () => {
   const row = { state: "shrinking", reason: undefined, sizes } as const;
   expect(videoStateText({ ...row, quality: "high" })).toBe("Making a Full HD copy, about 8.0 MB…");
   expect(highSwitchText(sizes, { quality: "default" })).toBe(
-    "Turn on for Full HD, about 8.0 MB. Everyone who plays it downloads it too, using their own data and storage.",
+    "Turn on for Full HD, about 8.0 MB. Everyone who opens it downloads it too, using their own data and storage.",
   );
 });
 
