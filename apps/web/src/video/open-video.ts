@@ -203,6 +203,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
     if (joined !== undefined) {
       // A press asks for the sound too. Silence the person chose stays.
       if (isMutedByStart) joined.attached.setMuted(false);
+      actor.send(videoPlayerEvents.soundChanged.create({ isOff: joined.video.muted }));
       isMutedByStart = false;
       isStartingWithSound = false;
       hasStartedItself = false;

@@ -572,6 +572,16 @@ describe("a video that started itself, when the phone goes to mobile data", () =
       saved: localStorage.getItem(SOUND_KEY) ?? undefined,
     }).toEqual({ isMuted: false, saved: undefined });
   });
+
+  test("after a stop, a press on play has sound and the speaker button leaves", async () => {
+    const { device, video, element, open } = await watching({ here: false });
+    goToMobileData(device);
+    open.play();
+    // A new load drops the browser's `volumechange` of the press, so none comes.
+    video.emit("loadedmetadata");
+    const { isSoundOff } = open.actor.snapshot().context;
+    expect({ isMuted: element.muted, isSoundOff }).toEqual({ isMuted: false, isSoundOff: false });
+  });
 });
 
 describe("the sound choice for every video", () => {
