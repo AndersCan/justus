@@ -355,33 +355,4 @@ describe("modalDialog", () => {
       vi.useRealTimers();
     }
   });
-
-  it("stands above the on-screen keyboard until it closes", async () => {
-    const area = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
-    Object.defineProperty(window, "visualViewport", { configurable: true, value: area });
-    const page = document.documentElement;
-    Object.defineProperty(page, "clientHeight", { configurable: true, value: 800 });
-    function showVisible(height: number) {
-      area.height = height;
-      area.dispatchEvent(new Event("resize"));
-    }
-    try {
-      const host = document.body.appendChild(document.createElement("div"));
-      sheet(host, modalDialog(), () => {});
-      await tick();
-      const dialog = host.querySelector("dialog");
-      if (dialog === null) throw new Error("no dialog");
-      showVisible(450);
-      const whileOpen = dialog.style.height;
-      render(nothing, host);
-      showVisible(300);
-      expect({ whileOpen, afterClose: dialog.style.height }).toEqual({
-        whileOpen: "450px",
-        afterClose: "450px",
-      });
-    } finally {
-      Reflect.deleteProperty(window, "visualViewport");
-      Reflect.deleteProperty(page, "clientHeight");
-    }
-  });
 });

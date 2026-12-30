@@ -31,7 +31,7 @@ struct BareWebView: UIViewRepresentable {
     configuration.allowsInlineMediaPlayback = true
     // Without this the page cannot start a video's sound unless the person taps it first.
     configuration.mediaTypesRequiringUserActionForPlayback = []
-    let webView = WKWebView(frame: .zero, configuration: configuration)
+    let webView = PageView(frame: .zero, configuration: configuration)
 
     runtime.attach(webView: webView, lock: lock)
 

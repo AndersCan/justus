@@ -9,6 +9,7 @@ import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
 import { keepHeldDeclines } from "./machines/held-declines/held-declines";
 import { keepHeldRemoves } from "./machines/held-removes";
+import { keepFieldInView } from "./keyboard/field-in-view";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
@@ -309,13 +310,16 @@ const sideRail = (page: AppPage | undefined) => html`<aside
   <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
 </aside>`;
 
-const bottomTabs = (page: AppPage | undefined) => html`<nav
-  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+/** Its padding is for the home bar only, so it stays under the on-screen keyboard. */
+function bottomTabs(page: AppPage | undefined) {
+  return html`<nav
+  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[min(env(safe-area-inset-bottom),3.5rem)] backdrop-blur md:hidden"
   data-tab-bar
   aria-label=${copy("app.main")}
 >
   ${navLinks(page, "tab")}
 </nav>`;
+}
 
 startPresenceAnnouncements();
 wirePresenceClockToPage(presenceClockActor, document);
@@ -351,7 +355,7 @@ render(
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
         data-pull-page
       >
         ${pullSpinner()}
@@ -397,6 +401,7 @@ render(
   renderRoot!,
 );
 releaseOnLeave();
+keepFieldInView();
 readStorageOnOpen();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);

@@ -89,10 +89,14 @@ html:not([data-page-zoomed]) [data-slide] {
 }
 
 /* The bars are one row of buttons high (2.75rem, with 0.75rem above and below). A video keeps clear of
- * them, so they never cover its own controls. */
+ * them, so they never cover its own controls. The keyboard of a sheet over the viewer is safe area too, but far more
+ * than the home bar, and moves nothing here. */
 [data-lightbox] [data-part="player"] {
   padding-block: calc(4.25rem + env(safe-area-inset-top))
-    calc(4.25rem + env(safe-area-inset-bottom));
+    calc(4.25rem + min(env(safe-area-inset-bottom), 3.5rem));
+}
+[data-lightbox] [data-part="info"] {
+  padding-bottom: min(env(safe-area-inset-bottom), 3.5rem);
 }
 
 /* A phone on its side is too low for the bars and a wide video: the video takes the height, Close and
