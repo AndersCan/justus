@@ -667,3 +667,25 @@ describe("closing the viewer", () => {
     expect(state()).toBe("playing");
   });
 });
+
+describe("the sound choice reports only the person's changes", () => {
+  test("a set to the current mute counts no echo, so the person's next change is saved", () => {
+    const video = fakeVideo(document);
+    const chosen: boolean[] = [];
+    const actor = videoPlayerMachine.create({ holderConnected: true });
+    const attached = attachVideo({
+      video: video.element,
+      actor,
+      url: URL_OF_VIDEO,
+      fetchPart: () => respond(206),
+      onSoundChosen: (isOff) => chosen.push(isOff),
+    });
+    opened.push(attached);
+    Object.defineProperty(video.element, "readyState", { value: 4 });
+    expect(video.element.muted).toBe(false);
+    attached.setMuted(false);
+    video.element.muted = true;
+    video.emit("volumechange");
+    expect(chosen).toEqual([true]);
+  });
+});
