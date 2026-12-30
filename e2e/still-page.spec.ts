@@ -131,7 +131,8 @@ test("a page that gets longer or shorter behind a sheet has its place, or its ne
   await page.goto("/albums");
   await expect(page.locator("[data-album-card]").first()).toBeVisible({ timeout: 20_000 });
   await addSpace(page, { above: 900, below: 900 });
-  const before = await scrollPage(page, { top: 800 });
+  // From the end, for the albums of other tests make the page longer.
+  const before = await scrollPage(page, { top: (await room(page)) - 100 });
   await openNewAlbum(page);
   await addSpace(page, { above: 900, below: 2000 });
   await cancelNewAlbum(page);
@@ -147,6 +148,32 @@ test("a page that gets longer or shorter behind a sheet has its place, or its ne
   expect(end).toBe(0);
   await cancelNewAlbum(page);
   expect(await scrolledTo(page)).toBe(await room(page));
+});
+
+test("a page that gets shorter in the moment its sheet closes shows its new end", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
+  await addSpace(page, { above: 900, below: 900 });
+  await scrollPage(page, { top: await room(page) });
+  await openNewAlbum(page);
+  const cancel = newAlbumSheet(page).getByRole("button", { name: copyText("invite.cancel") });
+  await cancel.evaluate((button) => {
+    const shorter = document.createElement("style");
+    shorter.textContent =
+      "main::before { height: 200px !important } main::after { height: 0 !important }";
+    document.head.append(shorter);
+    if (button instanceof HTMLElement) button.click();
+  });
+  await expect(newAlbumSheet(page)).toHaveCount(0);
+  await settled(page);
+  expect(await scrolledTo(page)).toBe(await room(page));
+  expect(
+    await page.evaluate(
+      () => document.querySelector("[data-app-shell]")?.getAttribute("style") ?? "",
+    ),
+  ).not.toContain("fixed");
 });
 
 /** Notes how far the page is scrolled each time something gets focus, and each time focus is asked for without a scroll. */
@@ -189,8 +216,9 @@ test("two quick taps on a scrolled page open one sheet", async ({ page }) => {
   await page.goto("/albums");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
   await addSpace(page, { above: 900, below: 900 });
-  await scrollPage(page, { top: 800 });
   const button = page.getByRole("button", { name: copyText("gallery.new_album"), exact: true });
+  await button.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  expect(await scrolledTo(page)).toBeGreaterThan(0);
   const box = await button.boundingBox();
   expect(box).not.toBeNull();
   if (box === null) return;
