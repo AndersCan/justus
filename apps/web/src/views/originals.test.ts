@@ -389,19 +389,22 @@ test("a refused original says why, once for each reason", () => {
   ]);
 });
 
-test("the choice and the question before the first add both say that everybody gets the original, with its place", async () => {
+test("the choice and the question before the first add both say that everybody gets the original, with its place, and not that they can save it", async () => {
   const everybodyGets = /^Everyone .*gets the (full|original) photos/;
   const place = /can (show|include) where they were taken/;
+  const canSave = /save|share/;
   void startAlbum("Create", { mayHoldOriginals: true });
   const [originals, copies] = kindCards().map(aboutOf);
   expect(copies?.textContent).not.toMatch(everybodyGets);
   expect(originals?.textContent).toMatch(everybodyGets);
   expect(originals?.textContent).toMatch(place);
+  expect(originals?.textContent).not.toMatch(canSave);
   hoisted.confirmAction.mockResolvedValueOnce(false);
   await agreeToAddOriginals("trip");
   const { detail } = hoisted.confirmAction.mock.calls[0][0];
   expect(detail).toMatch(everybodyGets);
   expect(detail).toMatch(place);
+  expect(detail).not.toMatch(canSave);
 });
 
 test("an original that nothing can open is added, and the person is told", async () => {
