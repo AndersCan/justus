@@ -73,17 +73,20 @@ export const seenMachine = machine("seen", {
   create: (options: { port?: SeenPort }) => {
     const { port = gateway.seen } = options;
 
-    /** Saves the whole record; a failure is logged and the next change writes it again. */
-    const save = (ctx: SeenContext) => {
-      const record: SeenRecord = { version: 1, known: ctx.known };
-      if (ctx.lastAlbum !== undefined) record.lastAlbum = ctx.lastAlbum;
+    /** Saves the record without the albums still starting; a failure is logged and the next change writes it again. */
+    function save(context: SeenContext) {
+      const known = Object.fromEntries(
+        Object.entries(context.known).filter(([albumId]) => !context.starting.includes(albumId)),
+      );
+      const record: SeenRecord = { version: 1, known };
+      if (context.lastAlbum !== undefined) record.lastAlbum = context.lastAlbum;
       port.write(record).then(
         ([err]) => {
           if (err) console.error("seen: could not save", err);
         },
         (e) => console.error("seen: could not save", e),
       );
-    };
+    }
 
     return Actor({
       inputs: [albumsListed, albumOpened, visitEnded],
@@ -136,7 +139,8 @@ export const seenMachine = machine("seen", {
           /**
            * An album with no record starts one with its photos. Until the lists settle, the album is
            * starting: later lists add the photos it lacks. A settled list ends every start.
-           * Nothing is set when nothing changed, so the change does not list again.
+           * Nothing is set when nothing changed, so the change does not list again. Only a settled list saves:
+           * an album still starting is not saved until it settles.
            */
           .on(albumsListed, {
             handler: (e, opts) => {
@@ -169,7 +173,9 @@ export const seenMachine = machine("seen", {
               if (!knownChanged && startingNext.length === ctx.starting.length) return {};
               const next = { ...ctx, known, knownAtVisitStart: atStart, starting: startingNext };
               opts.context.set(next);
-              if (knownChanged) save(next);
+              const settledWithChange = settled && knownChanged;
+              const startEnded = settled && ctx.starting.length > 0;
+              if (settledWithChange || startEnded) save(next);
               return {};
             },
           })
