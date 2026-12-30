@@ -1,5 +1,5 @@
 import { albumCard, openAlbum, openPeople, pickFromAlbumMenu, startAlbum } from "./album-pages.ts";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
 import { closeInviteSheet, openInviteSheet } from "./invite-sheet.ts";
@@ -88,128 +88,104 @@ test("New album in Photos names the album in place and opens it", async ({ page 
   await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible({ timeout: 20_000 });
 });
 
-interface VisiblePart {
-  height: number;
-  offsetTop?: number;
+interface Covered {
+  bottom: number;
 }
 
-/** A browser on a computer has no on-screen keyboard, so the page is told what a phone tells it. */
-function showVisible(page: Page, visible: VisiblePart) {
-  return page.evaluate(({ height, offsetTop = 0 }) => {
-    const area = window.visualViewport;
-    if (area === null) throw new Error("no visual viewport");
-    Object.defineProperty(area, "height", { configurable: true, value: height });
-    Object.defineProperty(area, "offsetTop", { configurable: true, value: offsetTop });
-    area.dispatchEvent(new Event("resize"));
-  }, visible);
+/** A browser on a computer has no on-screen keyboard. The iPhone app counts it as bottom safe area. */
+async function openKeyboard(page: Page, covered: Covered) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: covered });
 }
 
-test("New album stays above the on-screen keyboard and goes back down when it closes", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  const field = sheet.getByLabel(copyText("start_album.album_name"));
-  await expect(field).toBeFocused();
+async function bottomOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error("not on screen");
+  return box.y + box.height;
+}
 
-  async function bottomOf(locator: typeof field) {
-    const box = await locator.boundingBox();
-    if (box === null) throw new Error("not on screen");
-    return box.y + box.height;
-  }
-  const create = sheet.getByRole("button", { name: copyText("start_album.create_album") });
-
-  await showVisible(page, { height: 500 });
-  expect(await bottomOf(field)).toBeLessThan(500);
-  expect(await bottomOf(create)).toBeLessThan(500);
-  await expect(field).toBeFocused();
-
-  await showVisible(page, { height: 844 });
-  expect(await bottomOf(create)).toBeGreaterThan(700);
-});
-
-for (const { width, offsetTop } of [
-  { width: 393, offsetTop: 0 },
-  // The sheet is as wide as this phone.
-  { width: 375, offsetTop: 120 },
+for (const { where, height, covered } of [
+  { where: "a phone", height: 844, covered: 396 },
+  { where: "a phone too small for the sheet", height: 600, covered: 380 },
 ]) {
-  test(`at ${width} px, New album's surface goes on behind the on-screen keyboard, page moved ${offsetTop} px`, async ({
+  test(`on ${where}, New album's field and button come above the on-screen keyboard and its surface goes on behind it`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 852 });
+    await page.setViewportSize({ width: 390, height });
     await page.goto("/albums");
     await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
     const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
     const field = sheet.getByLabel(copyText("start_album.album_name"));
     await expect(field).toBeFocused();
+    const create = sheet.getByRole("button", { name: copyText("start_album.create_album") });
     // The sheet comes in from below.
     await sheet.evaluate((dialog) =>
       Promise.all(dialog.getAnimations({ subtree: true }).map((rise) => rise.finished)),
     );
+    const closed = await bottomOf(create);
 
-    /** What shows from the end of the visible part down to the end of the page. */
-    function behindKeyboard(visibleEnd: number) {
-      return sheet.evaluate((dialog, from) => {
-        const panel = dialog.firstElementChild;
-        if (panel === null) throw new Error("no panel");
-        const { left, right } = panel.getBoundingClientRect();
-        const points = [from + 2, from + 60, window.innerHeight - 2].flatMap((y) =>
-          [left + 2, (left + right) / 2, right - 2].map((x) => document.elementFromPoint(x, y)),
-        );
-        return points.every((at) => at === panel) ? "sheet" : "page";
-      }, visibleEnd);
-    }
-    /** How far the sheet and the page can scroll. */
-    function scrollRoom() {
-      return sheet.evaluate((dialog) => ({
-        sheet: dialog.scrollHeight - dialog.clientHeight,
-        sideways: dialog.scrollWidth - dialog.clientWidth,
-        page: document.documentElement.scrollHeight,
-      }));
-    }
-    function panelPlace() {
-      return sheet.evaluate((dialog) => dialog.firstElementChild?.getBoundingClientRect().toJSON());
-    }
-    const closed = await panelPlace();
-    const room = await scrollRoom();
-    expect(room).toMatchObject({ sheet: 0, sideways: 0 });
-
-    await showVisible(page, { height: 456, offsetTop });
-    expect(await behindKeyboard(offsetTop + 456)).toBe("sheet");
-    expect(await scrollRoom()).toEqual(room);
-
-    // Larger text or a smaller phone: the sheet scrolls, and its last button still comes above the keyboard.
-    await showVisible(page, { height: 200, offsetTop });
-    const create = sheet.getByRole("button", { name: copyText("start_album.create_album") });
+    await openKeyboard(page, { bottom: covered });
+    await expect.poll(() => bottomOf(field)).toBeLessThanOrEqual(height - covered);
     await create.evaluate((button) => button.scrollIntoView({ block: "nearest" }));
-    const box = await create.boundingBox();
-    if (box === null) throw new Error("not on screen");
-    expect(box.y + box.height).toBeLessThanOrEqual(offsetTop + 200);
-    expect(await behindKeyboard(offsetTop + 200)).toBe("sheet");
+    expect(await bottomOf(create)).toBeLessThanOrEqual(height - covered);
+    const behind = await sheet.evaluate((dialog, from) => {
+      const panel = dialog.firstElementChild;
+      if (panel === null) throw new Error("no panel");
+      const { left, right } = panel.getBoundingClientRect();
+      const points = [from + 2, from + 60, window.innerHeight - 2].flatMap((y) =>
+        [left + 2, (left + right) / 2, right - 2].map((x) => document.elementFromPoint(x, y)),
+      );
+      return points.every((at) => at === panel) ? "sheet" : "page";
+    }, height - covered);
+    expect(behind).toBe("sheet");
 
-    await showVisible(page, { height: 852 });
-    expect(await panelPlace()).toEqual(closed);
-    expect(await scrollRoom()).toEqual(room);
+    await openKeyboard(page, { bottom: 0 });
+    await expect.poll(() => bottomOf(create)).toBe(closed);
   });
 }
 
-test("a sheet in the middle of a wide screen ends where it did, keyboard or not", async ({
+test("a finger cannot scroll the page behind a sheet, and its place is kept", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await page.goto("/albums");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
+  await page.addStyleTag({
+    content: "main::before { content: ''; display: block; height: 1500px }",
+  });
+  await page.evaluate(() => window.scrollTo(0, 700));
+  const button = page.getByRole("button", { name: copyText("gallery.new_album"), exact: true });
+  await button.evaluate((element) => element instanceof HTMLElement && element.click());
+  await expect(
+    page.getByRole("dialog", { name: copyText("gallery.start_an_album") }),
+  ).toBeVisible();
+  function state() {
+    return page.evaluate(() => ({
+      at: window.scrollY,
+      overflow: getComputedStyle(document.documentElement).overflow,
+    }));
+  }
+  expect(await state()).toEqual({ at: 700, overflow: "hidden" });
+  await page.getByRole("button", { name: copyText("invite.cancel") }).click();
+  await expect.poll(state).toEqual({ at: 700, overflow: "visible" });
+  await context.close();
+});
+
+test("a field low on the page itself comes above the on-screen keyboard and its tab bar", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
-  const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
-  await expect(sheet.getByLabel(copyText("start_album.album_name"))).toBeFocused();
-  await showVisible(page, { height: 700 });
-  const box = await sheet.boundingBox();
-  const below = await sheet.evaluate((dialog) => {
-    const panel = dialog.firstElementChild;
-    return panel && getComputedStyle(panel, "::after").content;
-  });
-  expect({ height: box?.height, below }).toEqual({ height: 700, below: "none" });
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto("/settings");
+  const name = page.getByRole("textbox").first();
+  await name.focus();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await openKeyboard(page, { bottom: 300 });
+  await expect.poll(() => bottomOf(name)).toBeLessThan(300 - 56);
 });
 
 test("New album is a real dialog: focus stays inside, a drag out keeps it, Escape and an outside tap close it", async ({

@@ -1,0 +1,42 @@
+import WebKit
+
+/// The page. To an iPhone's web view the keyboard lies over the page, which it then scrolls about to show the
+/// field, also from under an open sheet. This one keeps the page still and counts the keyboard, with the bar above its keys,
+/// as bottom safe area: `env(safe-area-inset-bottom)` tells the page how much of it is covered.
+final class PageView: WKWebView {
+  private var covered: CGFloat = 0
+
+  override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+    super.init(frame: frame, configuration: configuration)
+    let center = NotificationCenter.default
+    // The web view would make room for the keyboard as well.
+    for name in [
+      UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
+      UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification,
+    ] {
+      center.removeObserver(self, name: name, object: nil)
+    }
+    center.addObserver(
+      self, selector: #selector(keyboardMoves),
+      name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("made in code only") }
+
+  override var safeAreaInsets: UIEdgeInsets {
+    var insets = super.safeAreaInsets
+    insets.bottom = max(insets.bottom, covered)
+    return insets
+  }
+
+  @objc private func keyboardMoves(_ notification: Notification) {
+    guard let screen = window?.screen.coordinateSpace,
+      let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+    else { return }
+    let height = coveredHeight(of: bounds, by: convert(end, from: screen))
+    guard height != covered else { return }
+    covered = height
+    safeAreaInsetsDidChange()
+  }
+}

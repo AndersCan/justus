@@ -9,6 +9,7 @@ import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
 import { keepHeldDeclines } from "./machines/held-declines/held-declines";
 import { keepHeldRemoves } from "./machines/held-removes";
+import { keepFieldInView } from "./keyboard/field-in-view";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
@@ -351,7 +352,7 @@ render(
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
         data-pull-page
       >
         ${pullSpinner()}
@@ -397,6 +398,7 @@ render(
   renderRoot!,
 );
 releaseOnLeave();
+keepFieldInView();
 readStorageOnOpen();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);

@@ -46,10 +46,9 @@ export default defineConfig({
     "ui-input": inputClass(),
     // The bottom padding clears the iPhone home bar; placing the sheet is app code.
     // A sheet is a <dialog> filling the screen; its panel sits at the bottom on phones, centred from sm.
-    // `--under-keyboard` is set while the on-screen keyboard is open: the sheet's surface goes on for that much below its
-    // content, since an iPhone shows what is behind the keyboard's upper edge.
-    "ui-sheet-dialog": `fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-transparent p-0 text-fg [&[open]]:flex flex-col items-center backdrop:(${sheetScrimClass()}) max-sm:(box-content pb-[var(--under-keyboard,0px)] scroll-pb-[var(--under-keyboard,0px)])`,
-    "ui-sheet": `${sheetClass()} pb-[max(1.25rem,env(safe-area-inset-bottom))] mt-auto sm:mb-auto max-sm:(relative after:(absolute top-full inset-x-0 h-[var(--under-keyboard,0px)] bg-surface shadow-[-1px_0_rgb(var(--line)),1px_0_rgb(var(--line))] content-empty))`,
+    // In the iPhone app the on-screen keyboard is part of the bottom safe area, so the sheet's surface goes on behind it.
+    "ui-sheet-dialog": `fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-transparent p-0 text-fg [&[open]]:flex flex-col items-center backdrop:(${sheetScrimClass()}) scroll-pb-[env(safe-area-inset-bottom)]`,
+    "ui-sheet": `${sheetClass()} pb-[max(1.25rem,env(safe-area-inset-bottom))] mt-auto sm:mb-auto`,
     // The toast host ignores taps, so each toast takes them back; placing toasts is app code.
     "ui-toast": `${toastClass()} pointer-events-auto`,
     // 44px to tap, in a toast that stays as high as its text needs.
