@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { photoAnchor, pickAnchor, type TileBox } from "./photo-anchor";
+import { photoAnchor, pickAnchor, type TileBox, topAfterTurn } from "./photo-anchor";
 import { html, nothing, render } from "lit-html";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import type { Photo } from "@justus/core";
@@ -461,5 +461,202 @@ describe("photoAnchor", () => {
     document.body.append(host);
     await change({});
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("topAfterTurn", () => {
+  test("a tile that still fits stays at its top", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: 300, width: 390 },
+        tile: tile({ key: "a", top: 300 }),
+        isFirst: false,
+        width: 290,
+        screenHeight,
+      }),
+    ).toBe(300);
+  });
+
+  test("a tile that no longer fits moves up just enough to be wholly on screen", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: 500, width: 390 },
+        tile: { key: "a", top: 500, height: 200 },
+        isFirst: false,
+        width: 290,
+        screenHeight: 390,
+      }),
+    ).toBe(190);
+  });
+
+  test("a tile taller than the screen goes to the top of the screen", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: 100, width: 390 },
+        tile: { key: "a", top: 100, height: 500 },
+        isFirst: false,
+        width: 290,
+        screenHeight: 390,
+      }),
+    ).toBe(0);
+  });
+
+  test("a tile partly above the screen goes to the top of the screen", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: -40, width: 390 },
+        tile: tile({ key: "a", top: -40 }),
+        isFirst: false,
+        width: 290,
+        screenHeight,
+      }),
+    ).toBe(0);
+  });
+
+  test("back at the width it was left at, the exact top returns, even when negative", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: -40, width: 390 },
+        tile: tile({ key: "a", top: 0 }),
+        isFirst: false,
+        width: 390,
+        screenHeight,
+      }),
+    ).toBe(-40);
+  });
+
+  test("the first photo keeps its top", () => {
+    expect(
+      topAfterTurn({
+        place: { key: "a", top: 500, width: 390 },
+        tile: { key: "a", top: 500, height: 200 },
+        isFirst: true,
+        width: 290,
+        screenHeight: 390,
+      }),
+    ).toBe(500);
+  });
+});
+
+describe("photoAnchor when the page gets another width", () => {
+  interface Turning {
+    width: number;
+    height: number;
+    tops: Tops;
+  }
+
+  let pageWidth: number;
+
+  beforeEach(() => {
+    pageWidth = 390;
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      get: () => pageWidth,
+      configurable: true,
+    });
+  });
+
+  function figureOf(id: string) {
+    return [...document.querySelectorAll<HTMLElement>("[data-photo-tile]")].find(
+      (figure) => figure.dataset.photoTile === photoKey(photoOf(id)),
+    );
+  }
+
+  function screenTop(id: string) {
+    return Number(figureOf(id)?.dataset.top) - scrollY;
+  }
+
+  function lay(options: Turning) {
+    pageWidth = options.width;
+    window.innerHeight = options.height;
+    for (const [id, top] of Object.entries(options.tops)) {
+      const figure = figureOf(id);
+      if (figure) figure.dataset.top = String(top);
+    }
+  }
+
+  async function turn(options: Turning) {
+    lay(options);
+    window.dispatchEvent(new Event("resize"));
+    await flush();
+  }
+
+  test("turned, the first photo on screen keeps its place; turned back, the page is where it was", async () => {
+    await mount({ tops: { a: 500, b: 600 }, scroll: 450 });
+    await turn({ width: 290, height: screenHeight, tops: { a: 300, b: 400 } });
+    expect(screenTop("a")).toBe(50);
+    await turn({ width: 390, height: screenHeight, tops: { a: 500, b: 600 } });
+    expect(scrollY).toBe(450);
+  });
+
+  test("turned twice, with the browser clamping the scroll and a scroll before the resize, turning back returns exactly", async () => {
+    pageHeight = 1200;
+    await mount({ tops: { a: 500, b: 600 }, scroll: 450 });
+    pageHeight = 1000;
+    Object.defineProperty(window, "scrollBy", {
+      value: (options: ScrollToOptions) => {
+        scrollY = Math.min(Math.max(scrollY + (options.top ?? 0), 0), pageHeight - screenHeight);
+      },
+      configurable: true,
+    });
+    lay({ width: 290, height: screenHeight, tops: { a: 700, b: 800 } });
+    scrollY = Math.min(scrollY, pageHeight - screenHeight);
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    await flush();
+    pageHeight = 100_000;
+    lay({ width: 390, height: screenHeight, tops: { a: 500, b: 600 } });
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    await flush();
+    expect(scrollY).toBe(450);
+  });
+
+  test("a scroll made after the turn is kept when turning back", async () => {
+    await mount({ tops: { a: 500, b: 600, c: 700 }, scroll: 450 });
+    await turn({ width: 290, height: screenHeight, tops: { a: 300, b: 400, c: 500 } });
+    scrollY = 400;
+    window.dispatchEvent(new Event("scroll"));
+    await turn({ width: 390, height: screenHeight, tops: { a: 500, b: 600, c: 700 } });
+    expect(screenTop("b")).toBe(0);
+    expect(scrollY).toBe(600);
+  });
+
+  test("only the height changing, as when the keyboard opens, scrolls nothing", async () => {
+    await mount({ tops: { a: 500, b: 600 }, scroll: 450 });
+    await turn({ width: 390, height: 300, tops: { a: 500, b: 600 } });
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scrollY).toBe(450);
+  });
+
+  test("at the top of the page a turn scrolls nothing", async () => {
+    await mount({ tops: { a: 10, b: 110 }, scroll: 0 });
+    await turn({ width: 290, height: screenHeight, tops: { a: 300, b: 400 } });
+    await turn({ width: 390, height: screenHeight, tops: { a: 10, b: 110 } });
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scrollY).toBe(0);
+  });
+
+  test("an open photo low on the screen is wholly on screen after a turn, and turning back returns exactly", async () => {
+    await mount({ tops: { a: 10, b: 110, c: 800 }, scroll: 300 });
+    lightboxActor.send(lightboxEvents.opened.create({ photo: photoOf("c"), within: undefined }));
+    await turn({ width: 290, height: 400, tops: { a: 10, b: 110, c: 900 } });
+    expect(screenTop("c")).toBe(300);
+    await turn({ width: 390, height: screenHeight, tops: { a: 10, b: 110, c: 800 } });
+    expect(scrollY).toBe(300);
+  });
+
+  test("an open photo far off the screen does not take the place of the first photo on screen", async () => {
+    await mount({ tops: { a: 500, b: 600, c: 5000 }, scroll: 450 });
+    lightboxActor.send(lightboxEvents.opened.create({ photo: photoOf("c"), within: undefined }));
+    await turn({ width: 290, height: screenHeight, tops: { a: 300, b: 400, c: 5000 } });
+    expect(screenTop("a")).toBe(50);
+  });
+
+  test("photos re-rendered after the turn without moving keep the place for turning back", async () => {
+    const { change } = await mount({ tops: { a: 500, b: 600 }, scroll: 450 });
+    await turn({ width: 290, height: screenHeight, tops: { a: 300, b: 400 } });
+    await change({ a: 300, b: 400 });
+    await turn({ width: 390, height: screenHeight, tops: { a: 500, b: 600 } });
+    expect(scrollY).toBe(450);
   });
 });

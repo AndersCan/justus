@@ -79,6 +79,39 @@ function scrollNeeded(change: HeldMove): number {
   return from + moved - now;
 }
 
+/** The photo a turn of the phone keeps in view, and where it was on screen. */
+interface Place {
+  key: string;
+  top: number;
+  /** The page's width when the person left it here. */
+  width: number;
+  /** Where the last turn scrolled the page; until the person scrolls on, the next turn starts from this place too. */
+  turnedTo?: number;
+}
+
+interface Turn {
+  place: Place;
+  tile: TileBox;
+  isFirst: boolean;
+  width: number;
+  screenHeight: number;
+}
+
+/**
+ * Where on screen the photo goes when the page got another width: where it was, moved no more than
+ * it takes to be wholly on screen. Back at the width it was left at, exactly where it was. The
+ * first photo is not moved up, so the top of the page stays in view above it.
+ */
+export function topAfterTurn(turn: Turn): number {
+  const { place, tile, isFirst, width, screenHeight } = turn;
+  if (isFirst || width === place.width) return place.top;
+  return Math.max(0, Math.min(place.top, screenHeight - tile.height));
+}
+
+function pageWidth(): number {
+  return document.documentElement.clientWidth;
+}
+
 let active: (() => void) | undefined;
 
 /** Scrolls the page back by what a change moved the held photo. */
@@ -90,6 +123,8 @@ class PhotoAnchor extends AsyncDirective {
   #settle: string | undefined;
   #root: Element | undefined;
   #held: Held | undefined;
+  #place: Place | undefined;
+  #width = 0;
   #observer: MutationObserver | undefined;
   #stopLightbox: (() => void) | undefined;
   #openKey: string | undefined;
@@ -110,6 +145,7 @@ class PhotoAnchor extends AsyncDirective {
     if (settle !== this.#settle) {
       this.#settle = settle;
       this.#held = undefined;
+      this.#place = undefined;
       queueMicrotask(this.#capture);
     }
     return noChange;
@@ -117,6 +153,7 @@ class PhotoAnchor extends AsyncDirective {
 
   #connect(root: Element) {
     this.#root = root;
+    this.#width = pageWidth();
     active = this.#hold;
     document.documentElement.style.overflowAnchor = "none";
     this.#observer = new MutationObserver(() => this.restore());
@@ -140,6 +177,7 @@ class PhotoAnchor extends AsyncDirective {
     const root = this.#root;
     if (!root) return;
     const all = [...root.querySelectorAll<HTMLElement>("[data-photo-tile]")];
+    if (this.#width !== pageWidth()) this.#turn(all);
     const tiles: TileBox[] = [];
     const elements = new Map<string, HTMLElement>();
     /**
@@ -159,6 +197,7 @@ class PhotoAnchor extends AsyncDirective {
       elements.set(box.key, all[index]);
       if (box.top >= window.innerHeight) break;
     }
+    this.#keepPlace(tiles);
     const open = all.find((tile) => tile.dataset.photoTile === this.#openKey);
     if (open && !elements.has(this.#openKey ?? "")) {
       const box = measureTile(open);
@@ -182,10 +221,46 @@ class PhotoAnchor extends AsyncDirective {
         : { key, top: documentTop(tile), scrollY: window.scrollY };
   }
 
+  /** Remembers the place for the next turn: the open photo when it is on screen, else the first one wholly on it. */
+  #keepPlace(tiles: readonly TileBox[]) {
+    if (this.#place && this.#place.turnedTo === window.scrollY) return;
+    const screenHeight = window.innerHeight;
+    const shown = tiles.filter((tile) => tile.top < screenHeight);
+    const key = pickAnchor({
+      tiles: shown,
+      screenHeight,
+      scrollY: window.scrollY,
+      openKey: this.#openKey,
+      held: undefined,
+    });
+    const tile = shown.find((candidate) => candidate.key === key);
+    this.#place = tile && { key: tile.key, top: tile.top, width: this.#width };
+  }
+
+  /** The page has another width, so the photos stand in other rows: scrolls to where the place is now. */
+  #turn(all: readonly HTMLElement[]) {
+    this.#width = pageWidth();
+    this.#held = undefined;
+    const place = this.#place;
+    const index = all.findIndex((tile) => tile.dataset.photoTile === place?.key);
+    if (!place || index === -1) return;
+    const tile = measureTile(all[index]);
+    const top = topAfterTurn({
+      place,
+      tile,
+      isFirst: index === 0,
+      width: this.#width,
+      screenHeight: window.innerHeight,
+    });
+    window.scrollBy({ top: tile.top - top, behavior: "instant" });
+    this.#place = { ...place, turnedTo: window.scrollY };
+  }
+
   restore() {
     const root = this.#root;
     const held = this.#held;
-    if (!root || !held) {
+    const isHolding = held !== undefined && this.#width === pageWidth();
+    if (!root || !isHolding) {
       this.capture();
       return;
     }
