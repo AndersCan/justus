@@ -1,4 +1,5 @@
 import type { AppPage } from "../machines/router-machine";
+import { scrollPageTo } from "../still-page/still-page";
 import { canMove, movePages } from "./page-transition";
 
 const NAME = "data-vt";
@@ -56,19 +57,19 @@ export function albumSwap(
     }
     apply();
     // Members opens at its top: its header carries More options, and the album's scroll would hide it.
-    if (from?.route !== "album" && to?.route === "album") window.scrollTo(0, 0);
+    if (from?.route !== "album" && to?.route === "album") scrollPageTo(0);
     // Back from that album's Members: the album opens where it was left.
     if (from?.route === "album" && to?.route === "photoAlbum" && to.params.id === albumY.id) {
-      window.scrollTo(0, albumY.y);
+      scrollPageTo(albumY.y);
     }
     return;
   }
   if (opening) gridY = window.scrollY;
   const id = opening ? to.params.id : from.params.id;
-  const land = () => {
+  function land(): void {
     apply();
-    window.scrollTo(0, opening ? 0 : gridY);
-  };
+    scrollPageTo(opening ? 0 : gridY);
+  }
   if (!canMove()) return land();
 
   clearCover();

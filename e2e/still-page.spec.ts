@@ -201,6 +201,65 @@ test("photos that land above, behind an open photo with a sheet, leave its tile 
   expect(await topOfTile()).toBe(before);
 });
 
+test("photos that go above, behind an open photo with a sheet at the page's end, leave its tile where it is", async ({
+  page,
+}) => {
+  await startAlbum(page, { name: "Going", holdsCopies: true });
+  const tile = page.locator("[data-photo-tile]").last();
+  await expect(tile).toBeAttached({ timeout: 20_000 });
+  await addSpace(page, { above: 1500, below: 0 });
+  await scrollPage(page, { top: 9999 });
+  function topOfTile() {
+    return tile.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  }
+  await tile.click();
+  const sheet = await openDetails(page);
+  const before = await topOfTile();
+
+  await tile.evaluate((element) => {
+    const shorter = document.createElement("style");
+    shorter.textContent = "main::before { height: 1000px }";
+    document.head.append(shorter);
+    // The grid is drawn again in the same step, before the browser tells of the new height.
+    element.toggleAttribute("data-drawn-again");
+  });
+  await settled(page);
+  expect(await topOfTile()).toBe(before);
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await settled(page);
+  expect(await topOfTile()).toBe(before);
+});
+
+test("a link that opens Albums with a sheet over it finds Albums where it was", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  const card = page.locator("[data-album-card]").first();
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await addSpace(page, { above: 900, below: 1500 });
+  const before = await scrollPage(page, { top: 300 });
+  await pressInPlace(card);
+  await expect(page).toHaveURL(/\/albums\/[^/]+$/);
+  await expect(page.locator("[data-photo-tile]").first()).toBeAttached();
+  await settled(page);
+  expect(await scrollPage(page, { top: 1500 })).toBe(1500);
+
+  const code = "a".repeat(64);
+  await page.evaluate((detail) => {
+    window.dispatchEvent(new CustomEvent("justus:invite", { detail }));
+  }, `justus://join?b=${code}&m=${code}&n=Mac`);
+  await expect(page).toHaveURL(/\/albums$/);
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  await expect(card).toBeAttached();
+  await settled(page);
+  await sheet.locator("[data-dismiss]").click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => scrolledTo(page)).toBe(before);
+});
+
 test("Back with a sheet open, and an album made from its sheet, find Albums where it was", async ({
   page,
 }) => {
@@ -224,6 +283,7 @@ test("Back with a sheet open, and an album made from its sheet, find Albums wher
   await openNewAlbum(page);
   await page.goBack();
   await expect(page).toHaveURL(/8090\/$/);
+  await expect(sheet).toHaveCount(0);
   // The page that comes is free to scroll.
   await expect.poll(() => room(page)).toBeGreaterThan(0);
 });

@@ -7,6 +7,7 @@ import {
   foldersViewModel,
 } from "../machines/folders-machine";
 import { onStateChange } from "../machines/actor-utils";
+import { onPageChange } from "../machines/router-machine";
 import { newAlbumKind } from "../machines/new-album-kind-machine";
 
 import { copy, t } from "../copy/copy";
@@ -33,13 +34,14 @@ interface NewAlbum {
 
 /** The "New album" sheet in Photos.
  * Resolves the new album's name and kind, or
- * undefined on Cancel / Escape / backdrop tap. Same overlay pattern as
+ * undefined on Cancel / Escape / backdrop tap, or when the page behind it changes, as on Back. Same overlay pattern as
  * `confirmAction`. */
 function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefined> {
   return new Promise((resolve) => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     function close(result: NewAlbum | undefined) {
+      stopWatching();
       render(null, host);
       host.remove();
       resolve(result);
@@ -47,6 +49,7 @@ function askAlbumName(options: AskAlbumNameOptions): Promise<NewAlbum | undefine
     function cancel() {
       close(undefined);
     }
+    const stopWatching = onPageChange(cancel);
     render(
       html`
         <dialog

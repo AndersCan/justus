@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { keepPageStill, letPageGo, letPageMove, movePage, pageScroll } from "./still-page";
+import {
+  aboveScreen,
+  keepPageStill,
+  letPageGo,
+  letPageMove,
+  movePage,
+  pageScroll,
+  scrollPageTo,
+} from "./still-page";
 
 const SCREEN_PX = 800;
 
@@ -113,6 +121,30 @@ describe("still page", () => {
     letPageMove(sheet);
     await nextStep();
     expect(scrollY).toBe(700);
+  });
+
+  it("stands where it was until it is placed again, when photos above went and it got too short", () => {
+    keepPageStill({});
+    scrollY = 0;
+    pageHeight = 1500;
+    const unplaced = { place: heldAt(), above: aboveScreen(), scroll: pageScroll() };
+    movePage(-500);
+    expect({ unplaced, place: heldAt(), above: aboveScreen() }).toEqual({
+      unplaced: { place: "-1200px", above: 1200, scroll: 1200 },
+      place: "-700px",
+      above: 700,
+    });
+  });
+
+  it("goes where the page that comes was, when the sheet opens before that page does", async () => {
+    const sheet = {};
+    keepPageStill(sheet);
+    scrollY = 0;
+    scrollPageTo(300);
+    const behind = heldAt();
+    letPageMove(sheet);
+    await nextStep();
+    expect({ behind, scrollY }).toEqual({ behind: "-300px", scrollY: 300 });
   });
 
   it("lets go at once when the page changes, and a sheet that closes later moves nothing", async () => {

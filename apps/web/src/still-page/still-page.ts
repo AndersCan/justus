@@ -9,6 +9,8 @@ interface StillPage {
   shell: HTMLElement;
   /** How far the page was scrolled. */
   scrolled: number;
+  /** How much of it was put above the screen. Behind `scrolled` when the page got too short for it. */
+  above: number;
   /** Follows a page that gets longer or shorter. */
   sizes: ResizeObserver;
 }
@@ -21,9 +23,10 @@ export function pageScroll(): number {
   return still === undefined ? window.scrollY : aboveScreen();
 }
 
-/** How much of the page a hold keeps above the screen; 0 without one. A page that got shorter shows its end. */
+/** How much of the page a hold keeps above the screen; 0 without one. A page that got shorter is still where it was
+ * until it is placed again, so what is measured before that adds up. */
 export function aboveScreen(): number {
-  return still === undefined ? 0 : Math.min(still.scrolled, scrollEnd());
+  return still === undefined ? 0 : still.above;
 }
 
 /** The farthest the page can be scrolled. */
@@ -44,8 +47,20 @@ export function movePage(px: number): void {
   place(still);
 }
 
+/** Scrolls the page to `top` at once, also while it is held still. */
+export function scrollPageTo(top: number): void {
+  if (still === undefined) {
+    window.scrollTo(0, top);
+    return;
+  }
+  still.scrolled = top;
+  place(still);
+}
+
+/** Puts the page where it was scrolled to. One that got shorter shows its end. */
 function place(page: StillPage): void {
-  const top = -aboveScreen();
+  page.above = Math.min(page.scrolled, scrollEnd());
+  const top = -page.above;
   page.shell.style.top = `${top}px`;
 }
 
@@ -58,7 +73,8 @@ export function keepPageStill(sheet: object): void {
   if (still !== undefined) return;
   // Below 0 is the iPhone's own bounce.
   const scrolled = Math.max(0, window.scrollY);
-  const page: StillPage = { shell, scrolled, sizes: new ResizeObserver(() => place(page)) };
+  const sizes = new ResizeObserver(() => place(page));
+  const page: StillPage = { shell, scrolled, above: scrolled, sizes };
   Object.assign(shell.style, { position: "fixed", left: "0", right: "0" });
   still = page;
   place(page);
@@ -77,8 +93,8 @@ export function letPageMove(sheet: object): void {
 export function letPageGo(): void {
   sheets.clear();
   if (still === undefined) return;
-  const { shell, sizes } = still;
-  const top = aboveScreen();
+  place(still);
+  const { shell, sizes, above: top } = still;
   still = undefined;
   sizes.disconnect();
   Object.assign(shell.style, { position: "", top: "", left: "", right: "" });

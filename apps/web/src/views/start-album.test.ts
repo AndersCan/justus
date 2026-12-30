@@ -6,6 +6,7 @@ vi.mock("../gateway", () => ({ gateway: hoisted }));
 vi.mock("./toast", () => ({ toast: hoisted.toast }));
 
 import { folders } from "../machines/folders-machine";
+import { open } from "../machines/router-machine";
 import { startAlbum } from "./start-album";
 
 const NOT_MADE = [["Couldn't create the album. Try again."]];
@@ -70,6 +71,14 @@ test("closing the sheet forgets the name that could not be made", async () => {
   expect(nameField().value).toBe("");
   document.querySelector<HTMLButtonElement>("[data-dismiss]")?.click();
   await next;
+});
+
+test("leaving the page closes the sheet", async () => {
+  const starting = startAlbum();
+  nameField().value = "Trip";
+  open("/settings");
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(await starting).toBeNull();
 });
 
 test("an album the phone made after the app stopped waiting is taken, not told as failed", async () => {
