@@ -276,8 +276,8 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   await swipeLeft(page, middle - 40);
   await expectStopped(first);
 
-  // The next video starts with the sound chosen for the first, not the silence it would start with.
-  const second = await videoOn(page);
+  // The next video waits for a press, and the press plays it with the sound chosen for the first.
+  const second = await pressPlay(page);
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: false });
 
   // Muted in its own controls, as the native ones do; the choice is kept across a restart.
