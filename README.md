@@ -24,7 +24,7 @@ validates the ekrooh framework's beta (findings are filed as ekrooh issues).
 - **Sync** — folders replicate peer-to-peer over Hyperswarm (hyperdrive +
   corestore per app).
 - **Videos** — the adding device shrinks a video to H.264 MP4 before it is stored;
-  other phones fetch it when someone presses play
+  other phones fetch it when someone opens it
   ([ADR 0005](docs/adr/0005-video-format-and-playback.md)).
 - **State** — every state machine is a mantaq actor; views read actor
   state through `@mantaq/lit` (lit-html + UnoCSS).

@@ -187,6 +187,39 @@
       ]
     },
     {
+      "name": "The browser refuses to start the video by itself, so the person presses play",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "START_REFUSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The link drops without an error, and the video goes on by itself",
       "end": "playing",
       "steps": [
@@ -220,6 +253,51 @@
         {
           "kind": "event",
           "event": "RETRY_DUE",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "The phone goes to mobile data, and the video goes on once play is pressed",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 12
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PRESS_NEEDED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
           "payload": {}
         },
         {

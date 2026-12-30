@@ -36,6 +36,23 @@ const onAnotherPhone: Partial<Photo> = {
   },
 };
 
+/** Another phone has the video, but it has left: the video waits with its poster and never starts. */
+const onAPhoneThatLeft: Partial<Photo> = {
+  mine: false,
+  holders: {
+    kind: "inAlbum",
+    here: false,
+    previewHere: true,
+    others: [{ key: "b", name: "Ben", connected: false }],
+    quiet: [],
+    unsure: [],
+    waiting: [],
+    previews: [],
+    former: [],
+    left: [],
+  },
+};
+
 /** A photo to make a video, and where it is. */
 interface ClipOptions {
   name: string;
@@ -102,10 +119,12 @@ function videoOn(page: Page): Promise<JSHandle<HTMLVideoElement>> {
   return page.locator("video").evaluateHandle((element: HTMLVideoElement) => element);
 }
 
-/** Opens the video and presses play. */
+/** Opens the video, which another connected phone has, and waits until it starts by itself. */
 async function playIt(page: Page): Promise<JSHandle<HTMLVideoElement>> {
   await tileOf(page).click();
-  return pressPlay(page);
+  const video = await videoOn(page);
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
+  return video;
 }
 
 /** Presses play on the video open in the viewer, and waits until it runs. */
@@ -196,6 +215,7 @@ async function frameOf(page: Page): Promise<Frame> {
 }
 
 test("closing shrinks the video itself, without the black around it", async ({ page }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openIt(page);
   const start = await closeFrom(page);
   expect(start.width / start.height).toBeCloseTo(clip.width / clip.height, 1);
@@ -205,6 +225,7 @@ test("closing shrinks the video itself, without the black around it", async ({ p
 test("the tile and the poster say how long and how large it is, and nothing is fetched before play", async ({
   page,
 }) => {
+  await showClip(page, onAPhoneThatLeft);
   await expect(tileOf(page)).toContainText(LENGTH);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
@@ -219,6 +240,18 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   await expect(details).toHaveCount(0);
   await page.waitForTimeout(1_000);
   expect(media.starts).toEqual([]);
+});
+
+test("a video on another connected phone starts by itself without sound, and a swipe away stops it", async ({
+  page,
+}) => {
+  await tileOf(page).click();
+  const video = await videoOn(page);
+  await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: true });
+  const { middle } = await frameOf(page);
+  await swipeLeft(page, middle - 40);
+  await expect(closeButton(page)).toBeVisible();
+  await expectStopped(video);
 });
 
 test("a video on this phone starts by itself without sound, the speaker turns it on, and closing stops it", async ({
@@ -241,7 +274,9 @@ test("a video on this phone starts by itself without sound, the speaker turns it
 });
 
 test("a press on play plays it with its sound, and it seeks", async ({ page }) => {
-  const video = await playIt(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tileOf(page).click();
+  const video = await pressPlay(page);
   const sound = await video.evaluate((element) => ({
     isMuted: element.muted,
     volume: element.volume,
@@ -287,12 +322,11 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: true });
   await page.reload();
 
-  // The lake is on another phone: it waits for a press, and the press keeps the silence.
+  // The lake is on another connected phone: it starts by itself, and the saved silence keeps it muted, with no press.
   await tileOf(page, { name: LAKE }).click();
-  await expect(playButton(page)).toBeVisible();
-  const third = await pressPlay(page);
-  await expect(page.getByRole("button", { name: copyText("lightbox.unmute") })).toBeVisible();
+  const third = await videoOn(page);
   await expect.poll(() => startOf(third)).toEqual({ isPlaying: true, muted: true });
+  await expect(page.getByRole("button", { name: copyText("lightbox.unmute") })).toBeVisible();
 });
 
 test("a swipe that starts on the playing video goes to the next photo and stops it", async ({
@@ -341,6 +375,7 @@ test("the picture follows the finger with the next one beside it, and glides to 
 test("a swipe that starts while the picture still glides takes it up where it is", async ({
   page,
 }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openIt(page);
   // Slow enough to be sure that the second finger comes during the glide.
   await page.addStyleTag({ content: ":root { --duration-normal: 5s !important; }" });
@@ -360,6 +395,7 @@ test("a swipe that starts while the picture still glides takes it up where it is
 });
 
 test("a swipe goes on when what it started on leaves the page", async ({ page }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openIt(page);
   const button = await playButton(page).boundingBox();
   if (button === null) throw new Error("The play button has no place on the page");
@@ -387,6 +423,7 @@ test("a finger on the video's own controls moves the scrubber, not the picture",
 });
 
 test("a drag down takes the picture along and closes it", async ({ page }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openIt(page);
   const lift = await drag(page, { from: { x: 60, y: 300 }, to: { x: 60, y: 560 } });
   const slide = await page.locator('[data-slide="0"]').boundingBox();
@@ -398,6 +435,7 @@ test("a drag down takes the picture along and closes it", async ({ page }) => {
 test("a tap beside the play button hides the bars, and another brings them back", async ({
   page,
 }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openIt(page);
   const { middle } = await frameOf(page);
   await page.touchscreen.tap(60, middle);
@@ -448,8 +486,8 @@ test("without space for the video it says so and stops, and play works once ther
   page,
 }) => {
   media.fillUp();
+  // Opening starts the fetch by itself, and the space runs out before any press.
   await tileOf(page).click();
-  await playButton(page).click();
   const message = page.getByText(copyText("lightbox.video_no_space"));
   await expect(message).toBeVisible();
   await expect(page.locator("[data-spinner]")).toHaveCount(0);
@@ -484,6 +522,7 @@ test("when the space runs out halfway it says so and stops, and goes on from the
 });
 
 test("the keyboard alone opens, plays, pauses, seeks and closes it", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await tileOf(page).focus();
   await page.keyboard.press("Enter");
   await expect(closeButton(page)).toBeFocused();
@@ -512,6 +551,7 @@ test("the keyboard alone opens, plays, pauses, seeks and closes it", async ({ pa
 });
 
 test("a screen reader hears a name for every button and for the video", async ({ page }) => {
+  await showClip(page, onAPhoneThatLeft);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
   const before = await spokenNames(page, "button");
@@ -519,6 +559,11 @@ test("a screen reader hears a name for every button and for the video", async ({
   expect(before).not.toContain("");
   expect(await spokenNames(page, "video")).toEqual([]);
 
+  // A press needs a phone that has the video: Ben's is back, and less motion keeps it from starting by itself.
+  await showClip(page, onAnotherPhone);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tileOf(page).click();
+  await expect(playButton(page)).toBeVisible();
   await playButton(page).click();
   await expect(page.locator("video")).toBeFocused();
   // Until the file is asked for, Chrome names any video "Unable to play media".
@@ -582,6 +627,7 @@ test("Back closes a photo's sheet, then the photo; a photo closed by hand leaves
 });
 
 test("Back after a reload with a video open leaves the album at once", async ({ page }) => {
+  await showClip(page, onAPhoneThatLeft);
   await openFromAlbums(page);
   await tileOf(page).click();
   await expect(playButton(page)).toBeVisible();
@@ -628,6 +674,7 @@ test.describe("on a phone screen", () => {
   test("the steps are out of sight and out of the finger's way, and a keyboard and a screen reader reach them", async ({
     page,
   }) => {
+    await showClip(page, onAPhoneThatLeft);
     await openIt(page);
     const viewer = viewerOf(page);
     const previous = viewer.getByRole("button", {
@@ -681,7 +728,7 @@ test.describe("on a phone screen", () => {
     const upright = await video.boundingBox();
     expect(upright?.width).toBe(390);
     await expect(details).toBeVisible();
-    await playButton(page).click();
+    // Another connected phone has it, so it starts by itself, muted: no press.
     await expect.poll(async () => timeOf(await videoOn(page))).toBeGreaterThan(0.2);
 
     await page.setViewportSize({ width: 844, height: 390 });

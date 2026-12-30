@@ -12,6 +12,7 @@ interface Device {
 }
 
 const SLOW = "This video is slow to load. Justus keeps trying.";
+const SOUND_KEY = "justus:video-sound";
 
 /** The player drawn beside a Close button, as in the viewer. */
 function draw(facts: VideoFacts = {}, device: Device = {}) {
@@ -21,6 +22,8 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
     canPlayType: () => device.format ?? "probably",
     isMotionReduced: () => true,
     fetchPart: () => Promise.reject(new TypeError("offline")),
+    mayFetchUnasked: () => true,
+    onNetworkSeen: () => {},
   });
   const open = videos.openVideoFor(photo);
   const host = document.createElement("div");
@@ -235,6 +238,48 @@ describe("a video that cannot start", () => {
       status: message,
       hasButton: false,
     });
+  });
+});
+
+describe("a start by itself that the browser refuses", () => {
+  test("ends with the app's play button and no device controls on the video", async () => {
+    const original = Reflect.get(HTMLVideoElement.prototype, "play");
+    let tries = 0;
+    HTMLVideoElement.prototype.play = () => {
+      tries += 1;
+      return Promise.reject(new DOMException("refused", "NotAllowedError"));
+    };
+    localStorage.setItem(SOUND_KEY, "on");
+    try {
+      // Not the draw() above: its stub play would replace the refusing one after the start.
+      const photo = { ...videoPhoto(), thumbUrl: "http://phone.test/poster" };
+      const videos = openVideos({
+        canPlayType: () => "probably",
+        isMotionReduced: () => false,
+        fetchPart: () => Promise.reject(new TypeError("offline")),
+        mayFetchUnasked: () => true,
+        onNetworkSeen: () => {},
+      });
+      const open = videos.openVideoFor(photo);
+      const host = document.createElement("div");
+      host.innerHTML = `<div data-part="top"><button>Close</button></div><main></main>`;
+      document.body.append(host);
+      const slot = find(host, { selector: "main" });
+      if (!isVideoPhoto(photo)) throw new Error("not a video");
+      render(videoPlayer(photo, { open, isLinuxComputer: false, onEscape: () => {} }), slot);
+      const video = find(slot, { selector: "video" });
+      // The start, its retry muted and the refusal of that retry all run in microtasks.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect({
+        controls: video.hasAttribute("controls"),
+        hasPlayButton: playButton(slot) !== null,
+        state: open.actor.snapshot().path[0],
+        tries,
+      }).toEqual({ controls: false, hasPlayButton: true, state: "poster", tries: 2 });
+    } finally {
+      HTMLVideoElement.prototype.play = original;
+      localStorage.removeItem(SOUND_KEY);
+    }
   });
 });
 

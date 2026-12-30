@@ -2,7 +2,12 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-machine";
 import { type FakeVideo, fakeVideo } from "./fake-video";
-import { type AttachedVideo, attachVideo, type FetchPart } from "./video-element";
+import {
+  type AttachedVideo,
+  attachVideo,
+  type FetchPart,
+  type StartRefusal,
+} from "./video-element";
 
 const URL_OF_VIDEO = "http://phone.test/video";
 
@@ -670,7 +675,7 @@ describe("closing the viewer", () => {
   test("a refusal that comes after it is closed does nothing", async () => {
     const video = fakeVideo(document);
     // The first answer would play again; the second would send the press back to paused.
-    const answers = [true, false];
+    const answers: StartRefusal[] = ["tryAgain", "pause"];
     let refusals = 0;
     const actor = videoPlayerMachine.create({ holderConnected: true });
     const attached = attachVideo({
@@ -680,7 +685,7 @@ describe("closing the viewer", () => {
       fetchPart: () => respond(206),
       onStartRefused: () => {
         refusals += 1;
-        return answers.shift() ?? false;
+        return answers.shift() ?? "pause";
       },
     });
     opened.push(attached);

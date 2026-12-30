@@ -1,7 +1,7 @@
 import { Actor, event, machine, state } from "@mantaq/core";
 
 /**
- * One video open in the viewer. A video on this phone starts by itself, muted; any other waits for a press, and plays with sound.
+ * One video open in the viewer. A video on this phone starts by itself, muted; a video on a connected phone does too when this phone may spend the data. Any other waits for a press, and plays with sound.
  * Playing needs a phone that holds the whole video or a phone that has it and
  * is connected; otherwise the viewer waits for that phone or says nobody has it.
  */
@@ -29,7 +29,7 @@ export type VideoPlayerInput = {
   canDecode: boolean;
 };
 
-/** The person pressed play, or the video on this phone starts by itself. */
+/** The person pressed play, or the video starts by itself. */
 const playPressed = event("PLAY_PRESSED")();
 /** The picture and sound started to run: the browser said so, or its clock moves on. */
 const started = event("PLAYBACK_BEGAN")();
@@ -55,8 +55,12 @@ const noSpaceFound = event("NO_SPACE_FOUND")();
 const soundChanged = event("SOUND_CHANGED")<{ isOff: boolean }>();
 /** The phone could not decode the video. */
 const decodeFailed = event("DECODE_FAILED")();
+/** The browser refused a start by itself: it wants a press first. */
+const startRefused = event("START_REFUSED")();
+/** The phone went to mobile data, where this video may not be fetched before the person asks for it. */
+const pressNeeded = event("PRESS_NEEDED")();
 
-/** Nothing is fetched yet: the poster with a play button is shown. */
+/** The poster with a play button is shown: before the first play, after the end, and when going on needs a press. */
 const poster = state("poster")();
 /** Play was pressed and the video is being fetched; a spinner shows. */
 const fetchingVideo = state("fetchingVideo")();
@@ -122,6 +126,8 @@ export const videoPlayerMachine = machine("videoPlayer", {
         noSpaceFound,
         soundChanged,
         decodeFailed,
+        startRefused,
+        pressNeeded,
       ],
       internal: [],
       outputs: [],
@@ -211,6 +217,28 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
+        for (const at of [fetchingVideo, playing, paused, holderDropped]) {
+          m.state(at)
+            /** The video may not be fetched on without a press: back to the poster, and a press goes on at the kept position. */
+            .on(pressNeeded, {
+              to: [poster],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), isSlow: false });
+                return { state: poster };
+              },
+            });
+        }
+        m.state(fetchingVideo)
+          /** The browser refused a start by itself: back to the poster from the start, else paused where it was. */
+          .on(startRefused, {
+            to: [poster, paused],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              if (c.position > 0) return { state: paused };
+              options.context.set({ ...c, isSlow: false });
+              return { state: poster };
+            },
+          });
         for (const at of [fetchingVideo, playing, holderDropped]) {
           m.state(at)
             /** The video is paused at its position. */
@@ -334,4 +362,6 @@ export const videoPlayerEvents = {
   noSpaceFound,
   soundChanged,
   decodeFailed,
+  startRefused,
+  pressNeeded,
 };
