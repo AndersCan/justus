@@ -199,7 +199,7 @@ async function watchFocus(page: Page) {
 
 for (const { where, top, noted } of [
   { where: "scrolled", top: 800, noted: ["input at 0", "input asked in place at 0"] },
-  { where: "at its top", top: 0, noted: ["input at 0"] },
+  { where: "unscrolled", top: 0, noted: ["input at 0"] },
 ]) {
   test(`with the page ${where} a sheet's field gets focus once the page is held at 0`, async ({
     page,
