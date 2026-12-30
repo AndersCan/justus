@@ -814,7 +814,7 @@ type FolderRecord = {
   answers?: Answers;
   /** Creator only: when the newest ask behind each answer was made. A yes that ends closes the asks up to this one too. */
   declinedAsks?: Record<string, number>;
-  /** Creator only: a plain join request (no invite link) that was said No to, by requester drive key, with the time of that request. Unlisted until the asker asks again with a newer time. */
+  /** Creator only: a plain join request (no invite link) that was said No to, by requester drive key, with the time of that request. Unlisted until the asker files a request with a different time. */
   deniedAsks?: Record<string, number>;
   /** Creator only: who this phone declined, by identity, for the declined lines; never handed over. */
   declines?: Record<string, Decline>;
@@ -4902,8 +4902,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const askedAt = options.seat && (askTimes.get(options.seat.key) ?? answeredAt);
         setAnswer(rt, identity, options.answer);
         if (askedAt !== undefined) keepAskTime(rt, { identity, askedAt });
-        // An accept ends the plain No kept for this requester.
-        if (options.seat) forgetDeniedAsk(rt, { requesterKey: options.seat.key });
         return () => {
           // Their "in" can be on its way already, also through the helper: only an "out" ends it there.
           const isSaidIn = !wasIn && rt.record.notes?.[identity]?.state === "in";
@@ -4916,6 +4914,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
       rememberDeclinedAsk: (asked) => rememberDeclinedAsk(rt, asked),
       rememberDeniedAsk: (denied) => rememberDeniedAsk(rt, denied),
+      forgetDeniedAsk: (requesterKey) => forgetDeniedAsk(rt, { requesterKey }),
       denyForSession: (key) => {
         deniedRequesters.add(key);
       },

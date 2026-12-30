@@ -51,6 +51,8 @@ export interface AnswerPorts {
   rememberDeclinedAsk(asked: FoundJoinRequest): void;
   /** Keeps a No to a plain request, so it stays unlisted across restarts until the asker asks again. */
   rememberDeniedAsk(denied: FoundJoinRequest): void;
+  /** An accept ends the plain No kept for this requester. */
+  forgetDeniedAsk(requesterKey: string): void;
   /** For the rest of this session a request from `requesterKey` is not listed. */
   denyForSession(requesterKey: string): void;
   /** The colour of a new seat. */
@@ -146,6 +148,7 @@ export async function acceptAsViewer(
     return err(ErrorCode.HOST_ERROR, "Cannot add the Viewer: " + seatError.message);
   }
   ports.keepViewers(seated.viewers.viewers);
+  ports.forgetDeniedAsk(requesterKey);
   await ports.forgetFormer(identity, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   ports.deliverAnswers(identity);
@@ -184,6 +187,7 @@ export async function acceptAsCollaborator(
     return err(ErrorCode.HOST_ERROR, "Cannot enroll the member: " + joinError.message);
   }
   await ports.loadMemberDrive(requesterKey, { name: joined.member.name });
+  ports.forgetDeniedAsk(requesterKey);
   await ports.forgetFormer(identity ?? learned, { key: requesterKey });
   ports.changed({ cause: "enroll", memberKey: requesterKey });
   if (identity !== undefined) ports.deliverAnswers(identity);

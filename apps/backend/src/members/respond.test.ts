@@ -33,6 +33,7 @@ describe("respond", () => {
       "readRegistry",
       "seatFor:none",
       `loadMemberDrive:${KEY}:Nils`,
+      `forgetDeniedAsk:${KEY}`,
       `forgetFormer:${DRIVE_IDENTITY}`,
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);

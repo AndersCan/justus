@@ -56,6 +56,7 @@ describe("acceptAsCollaborator edges", () => {
     expect(world.calls).toEqual([
       "seatFor:none",
       "loadMemberDrive:" + KEY + ":New member",
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + LEARNED,
       'changed:{"cause":"enroll","memberKey":"' + KEY + '"}',
     ]);
@@ -140,7 +141,7 @@ describe("pendingJoinRequests with a saved No to a plain request", () => {
     return [{ ...found, request: { ...found.request, requestedAt } }];
   }
 
-  it("does not list a plain request that is not newer than the one said No to", () => {
+  it("does not list the same request again after a No to it", () => {
     const out = pendingJoinRequests(plainAt(5), {
       registry,
       denied: new Set(),
@@ -150,30 +151,11 @@ describe("pendingJoinRequests with a saved No to a plain request", () => {
     expect(out).toEqual([]);
   });
 
-  it("an older request than the one said No to stays unlisted", () => {
+  it("lists a request with another time, since the phone's clock can go back", () => {
     const out = pendingJoinRequests(plainAt(3), {
       registry,
       denied: new Set(),
       deniedAsks: { [KEY]: 5 },
-      answers: undefined,
-    });
-    expect(out).toEqual([]);
-  });
-
-  it("lists the request again once the asker asks with a newer time", () => {
-    const out = pendingJoinRequests(plainAt(9), {
-      registry,
-      denied: new Set(),
-      deniedAsks: { [KEY]: 5 },
-      answers: undefined,
-    });
-    expect(out.map((r) => r.requesterKey)).toEqual([KEY]);
-  });
-
-  it("lists the request when no No is saved", () => {
-    const out = pendingJoinRequests(plainAt(5), {
-      registry,
-      denied: new Set(),
       answers: undefined,
     });
     expect(out.map((r) => r.requesterKey)).toEqual([KEY]);

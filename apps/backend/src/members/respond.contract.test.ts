@@ -325,6 +325,7 @@ describe("respond", () => {
         `recordAnswer:${IDENTITY}:accepted`,
         `seatFor:${IDENTITY}`,
         `keepViewers:${KEY}`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
         `deliverAnswers:${IDENTITY}`,
@@ -343,6 +344,7 @@ describe("respond", () => {
         `recordAnswer:${IDENTITY}:accepted`,
         `seatFor:${IDENTITY}`,
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
         `deliverAnswers:${IDENTITY}`,
@@ -360,6 +362,7 @@ describe("respond", () => {
         "readRegistry",
         `seatFor:none`,
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${LEARNED}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
       ]);
@@ -380,6 +383,7 @@ describe("respond", () => {
         "readRegistry",
         "seatFor:none",
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${DRIVE_IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
       ]);

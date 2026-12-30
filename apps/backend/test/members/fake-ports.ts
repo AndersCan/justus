@@ -128,6 +128,7 @@ export async function fakePorts(): Promise<{
     },
     rememberDeclinedAsk: (asked) => log("rememberDeclinedAsk", asked.identity),
     rememberDeniedAsk: (denied) => log("rememberDeniedAsk", denied.request.requesterKey),
+    forgetDeniedAsk: (key) => log("forgetDeniedAsk", key),
     denyForSession: (key) => log("denyForSession", key),
     seatFor: (identity) => {
       log("seatFor", identity);

@@ -1,6 +1,6 @@
 /**
  * A No to a plain join request (no invite link) is kept in the album record, so
- * a restart does not list it again. A newer ask from the same phone is listed.
+ * a restart does not list it again. A new ask from the same phone (a different time) is listed.
  */
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 import { describe, expect, it } from "vite-plus/test";
@@ -178,6 +178,42 @@ describe("a No to a plain join request survives a restart", () => {
     await until(async () => (await back.admin.store.requests()).requests.length === 1);
     const listed = (await back.admin.store.requests()).requests;
     expect(listed.map((r) => r.requesterKey)).toEqual([KEY]);
+    await back.admin.store.close();
+    await scene.joiner.store.close();
+  });
+
+  it("an accept clears the saved No, so the file no longer keeps it", async () => {
+    const scene = await scenario();
+    await fileAsks(scene, { [KEY]: 1_000 });
+    await connect(scene);
+    await until(async () => (await scene.admin.store.requests()).requests.length === 1);
+    await scene.admin.store.respond(scene.folderId, KEY, false);
+
+    const back = await restartAdmin(scene);
+    await fileAsks(scene, { [KEY]: 3_000 });
+    await connect(back);
+    await until(async () => (await back.admin.store.requests()).requests.length === 1);
+    await back.admin.store.respond(back.folderId, KEY, true);
+    expect(savedFile(back.admin.deps).folders[0].deniedAsks).toBeUndefined();
+    await back.admin.store.close();
+    await scene.joiner.store.close();
+  });
+
+  it("drops invalid saved No entries on load, and saves only the valid ones", async () => {
+    const scene = await scenario();
+    const file = savedFile(scene.admin.deps);
+    file.folders[0].deniedAsks = { "not-hex": 1_000, [KEY]: "1000" };
+    scene.admin.deps.fs.writeFileSync(
+      join(scene.admin.deps.storageDir, "justus.json"),
+      JSON.stringify(file),
+    );
+
+    const back = await restartAdmin(scene);
+    await fileAsks(back, { [OTHER]: 2_000 });
+    await connect(back);
+    await until(async () => (await back.admin.store.requests()).requests.length === 1);
+    await back.admin.store.respond(back.folderId, OTHER, false);
+    expect(savedFile(back.admin.deps).folders[0].deniedAsks).toEqual({ [OTHER]: 2_000 });
     await back.admin.store.close();
     await scene.joiner.store.close();
   });
