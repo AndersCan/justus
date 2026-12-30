@@ -60,11 +60,11 @@
       "subline": "Lock the app the way you lock your phone. Your family's photos stay yours."
     },
     {
-      "id": "08_help",
+      "id": "08_originals",
       "layout": "headline-below",
-      "capture": "help",
-      "headline": "Help in plain words",
-      "subline": "Not sure how it works? The help inside the app explains it in everyday words."
+      "capture": "originals",
+      "headline": "Every photo, as you took it",
+      "subline": "New albums share the original photos. Or pick Smaller copies."
     }
   ],
   "panorama": {

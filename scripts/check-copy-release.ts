@@ -39,7 +39,7 @@ export const STORE_SHOTS = [
   "05_invite",
   "06_keep",
   "07_app_lock",
-  "08_help",
+  "08_originals",
 ];
 
 /** Expected store screenshots whose manifest entry is missing or not approved: true. */

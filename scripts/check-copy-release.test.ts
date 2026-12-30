@@ -37,7 +37,7 @@ test("draftShots lists screenshots without approved: true", () => {
 
 test("a screenshot missing from the manifest, or an empty manifest, is unapproved", () => {
   expect(draftShots({})).toEqual(STORE_SHOTS);
-  expect(draftShots({ ...allShots, "08_help": {} })).toEqual(["08_help"]);
+  expect(draftShots({ ...allShots, "08_originals": {} })).toEqual(["08_originals"]);
 });
 
 test("unmanifestedShots flags every screenshot the manifest cannot approve", () => {
@@ -101,7 +101,7 @@ test("app scope names draft app ids and ignores store ids", () => {
 test("store scope names draft listing text and screenshots", () => {
   expect(releaseProblems({ catalogue, manifest, scope: "store" })).toEqual([
     "Draft store listing text: store.short_description",
-    "Store screenshots not approved: 02_direct, 03_you_decide, 04_album, 05_invite, 06_keep, 07_app_lock, 08_help",
+    "Store screenshots not approved: 02_direct, 03_you_decide, 04_album, 05_invite, 06_keep, 07_app_lock, 08_originals",
   ]);
 });
 
