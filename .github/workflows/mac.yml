@@ -228,7 +228,7 @@ jobs:
       # Homebrew has no ready-made ffmpeg for this runner and compiles it for half an hour.
       - name: Install ffmpeg
         run: |
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ffmpeg.zip" "https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip"
+          curl -fsSL -o "$RUNNER_TEMP/ffmpeg.zip" "https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip"
           cd "$RUNNER_TEMP"
           shasum -a 256 -c <<'SUMS'
           d67db25908eff64b7d0eaa73784f0c55728d9e036a96931095fcf8e8968eefab  ffmpeg.zip
@@ -277,7 +277,7 @@ jobs:
       - name: Install ffmpeg
         run: |
           for tool in ffmpeg ffprobe; do
-            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o "$RUNNER_TEMP/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-8.1.zip"
+            curl -fsSL -o "$RUNNER_TEMP/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-8.1.zip"
           done
           cd "$RUNNER_TEMP"
           shasum -a 256 -c <<'SUMS'
