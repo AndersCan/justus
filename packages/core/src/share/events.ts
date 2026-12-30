@@ -11,8 +11,8 @@ export type BlockScreenshotsArgs = { isBlocked: boolean };
 export type StatusBarArgs = {
   /** What is behind the clock and battery now is dark: a dark page, or the photo viewer. */
   isDark: boolean;
-  /** The page itself is dark, whatever is open over it. The phone starts with this the next time. */
-  isPageDark: boolean;
+  /** The choice in Settings, `system` being Auto. The app's own screens and its next start screen follow it. */
+  theme: "system" | "light" | "dark";
 };
 
 /** The code of a failed `share.save_files` when the person does not let Justus add to their Photos. */
@@ -101,7 +101,7 @@ export const justusShareEvents = {
     ): InvokeEnvelope<"share.block_screenshots", BlockScreenshotsArgs, BlockScreenshotsArgs> {
       return invokeEvent(shareSpecs.blockScreenshots, args);
     },
-    /** The clock and battery get the colour that can be read on the page. */
+    /** The clock and battery get the colour that can be read on the page, and the app's own screens the chosen theme. */
     statusBar(
       args: StatusBarArgs,
     ): InvokeEnvelope<"share.status_bar", StatusBarArgs, StatusBarArgs> {
