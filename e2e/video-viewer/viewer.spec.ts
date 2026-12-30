@@ -275,7 +275,7 @@ test("a sound choice holds for the next video, and a silence kept through a rest
   const { middle } = await frameOf(page);
   await swipeLeft(page, middle - 40);
   // The sunset, on this phone, starts by itself with the sound chosen for the first.
-  /** Its fetch is counted by expectStopped, so only the first's pause is checked here. */
+  // The sunset's fetch is counted by expectStopped, so only the first's pause is checked here.
   await expect.poll(() => isPaused(first)).toBe(true);
   const second = await videoOn(page);
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: false });
