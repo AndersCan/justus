@@ -1,5 +1,6 @@
-import { chooseSimulator, flowFor, listeningPort, pageFile } from "./maestro-ios-lib.ts";
+import { chooseSimulator, flowFor, iosCaptureNames, listeningPort, pageFile } from "./maestro-ios-lib.ts";
 import { describe, expect, test } from "vite-plus/test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 interface DeviceOptions {
@@ -125,5 +126,18 @@ describe("listeningPort", () => {
 
   test("returns undefined for a pipe path", () => {
     expect(listeningPort({ address: () => "/tmp/invite.sock" })).toBeUndefined();
+  });
+});
+
+describe("iosCaptureNames", () => {
+  test("are the listing captures the iOS flow writes, never help", () => {
+    const listing = JSON.parse(readFileSync(new URL("../store-listing.json", import.meta.url), "utf8"));
+    const listed: string[] = listing.images.flatMap((image: { capture?: string }) =>
+      image.capture ? [image.capture] : [],
+    );
+    expect({ names: iosCaptureNames, listed: listed.filter((name) => iosCaptureNames.includes(name)) }).toEqual({
+      names: ["settings", "originals"],
+      listed: ["settings", "originals"],
+    });
   });
 });

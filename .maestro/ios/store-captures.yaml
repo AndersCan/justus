@@ -1,6 +1,6 @@
 appId: no.cankode.justus
 ---
-# The two app screens framed in the App Store images (store-listing.json: "settings", "help"), on an
+# The two app screens framed in the App Store images (store-listing.json: "settings", "originals"), on an
 # iPhone Simulator. Run with `node scripts/maestro-ios.ts --captures`, which answers the Face ID prompt
 # and copies the store-capture-*.png files Maestro writes to store-listing/captures/ios/.
 - launchApp:
@@ -38,6 +38,15 @@ appId: no.cankode.justus
     visible: "Start sharing"
     timeout: 20000
 - hideKeyboard
+# The Originals choice on the Start sharing page: the image shows its line under the name.
+- tapOn:
+    text: "Originals.*"
+    retryTapIfNoChange: false
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Originals.*"
+    timeout: 10000
+- takeScreenshot: store-capture-originals
 - tapOn:
     text: "Settings"
     waitToSettleTimeoutMs: 500
@@ -66,25 +75,3 @@ appId: no.cankode.justus
     direction: DOWN
     timeout: 10000
 - takeScreenshot: store-capture-settings
-# The Help row reads as one label with its subtitle.
-- scrollUntilVisible:
-    element:
-      text: "Help How peer to peer works.*"
-    direction: DOWN
-    timeout: 10000
-- tapOn:
-    text: "Help How peer to peer works.*"
-    retryTapIfNoChange: false
-    waitToSettleTimeoutMs: 1000
-- extendedWaitUntil:
-    visible: "What is Justus?"
-    timeout: 30000
-# One tap only: a repeated tap closes the answer again.
-- tapOn:
-    text: "What is Justus?"
-    retryTapIfNoChange: false
-    waitToSettleTimeoutMs: 1000
-- extendedWaitUntil:
-    visible: "What is peer to peer\\?.*"
-    timeout: 10000
-- takeScreenshot: store-capture-help
