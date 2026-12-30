@@ -16,14 +16,14 @@ What you share stays yours
 • Connections are encrypted. No server receives your photos or videos.
 • They stay on the phones and computers in your album, not in a cloud.
 • Only what you add is shared, not your gallery.
-• You pick Originals or Smaller copies per album. Originals keep each photo as picked, up to 100 MB.
-• You choose who can save or share photos. Originals can include where they were taken.
+• You pick Originals (up to 100 MB each) or Smaller copies per album. Originals include their metadata, such as location, date taken, and other fields your camera adds.
+• You choose who can save or share photos.
 • Lock Justus as you lock your phone.
 • In Kid mode, children can only look.
 • No tracking, no analytics.
 
 Good to know
 • Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.
-• Videos are made smaller for the album. Your original stays as is.
+• Videos are made smaller. Your original stays as is.
 • On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.
 • Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.

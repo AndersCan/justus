@@ -5362,7 +5362,7 @@
     "screen": ""
   },
   "store.full_description": {
-    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.\n\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Only you can let people in.\n• You choose who can add, or only look.\n• Remove someone any time.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Connections are encrypted. No server receives your photos or videos.\n• They stay on the phones and computers in your album, not in a cloud.\n• Only what you add is shared, not your gallery.\n• You pick Originals or Smaller copies per album. Originals keep each photo as picked, up to 100 MB.\n• You choose who can save or share photos. Originals can include where they were taken.\n• Lock Justus as you lock your phone.\n• In Kid mode, children can only look.\n• No tracking, no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.\n• Videos are made smaller for the album. Your original stays as is.\n• On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.",
+    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.\n\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Only you can let people in.\n• You choose who can add, or only look.\n• Remove someone any time.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Connections are encrypted. No server receives your photos or videos.\n• They stay on the phones and computers in your album, not in a cloud.\n• Only what you add is shared, not your gallery.\n• You pick Originals (up to 100 MB each) or Smaller copies per album. Originals include their metadata, such as location, date taken, and other fields your camera adds.\n• You choose who can save or share photos.\n• Lock Justus as you lock your phone.\n• In Kid mode, children can only look.\n• No tracking, no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.\n• Videos are made smaller. Your original stays as is.\n• On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.",
     "status": "approved",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",
@@ -6405,9 +6405,9 @@
     "screen": ""
   },
   "originals.what_it_holds": {
-    "text": "What the album holds",
+    "text": "Photo quality",
     "status": "approved",
-    "where": "New album sheet, first screen, New album with these people › name of the two choices for a screen reader",
+    "where": "New album sheet, first screen, New album with these people › label over the two choices",
     "who": "Everyone who makes an album",
     "screen": ""
   },
@@ -6419,9 +6419,9 @@
     "screen": ""
   },
   "originals.copies_about": {
-    "text": "They arrive faster and take less space.",
+    "text": "Photos arrive faster with less detail, and don't show where they were taken.",
     "status": "approved",
-    "where": "New album sheet, first screen, New album with these people › text on the choice",
+    "where": "New album sheet, first screen, New album with these people › line under the two choices, while this one is picked",
     "who": "Everyone who makes an album",
     "screen": ""
   },
@@ -6433,16 +6433,16 @@
     "screen": ""
   },
   "originals.originals_about": {
-    "text": "Everyone in the album can save or share the original photos, which can include where they were taken. Videos are smaller copies.",
+    "text": "Originals include their metadata, such as location, date taken, and other fields your camera adds.",
     "status": "approved",
-    "where": "New album sheet, first screen, New album with these people › text on the choice",
+    "where": "New album sheet, first screen, New album with these people › line under the two choices, while this one is picked",
     "who": "Everyone who makes an album",
     "screen": ""
   },
   "originals.kind_is_fixed": {
     "text": "You can't change this later.",
     "status": "approved",
-    "where": "New album sheet, first screen, New album with these people › text under the two choices",
+    "where": "New album sheet, first screen, New album with these people › beside the label over the two choices",
     "who": "Everyone who makes an album",
     "screen": ""
   },
@@ -6489,7 +6489,7 @@
     "screen": ""
   },
   "originals.add_detail": {
-    "text": "Everyone here, now and later, gets the original photos, which can include where they were taken.",
+    "text": "Everyone here, now and later, gets the originals with metadata, such as location and date taken.",
     "status": "approved",
     "where": "Album › question before the first add on this phone",
     "who": "People in an Originals album",
