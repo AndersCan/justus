@@ -96,6 +96,7 @@ import { followVideoRows } from "./views/video-add-changes";
 import { readShownFormats } from "./utils/shown-formats";
 import { startTellingNetwork } from "./network/tell-network";
 import { startKeepingPhotosIn } from "./sharing-off/keep-photos-in";
+import { startTellingStatusBar } from "./status-bar/tell-status-bar";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
@@ -327,6 +328,7 @@ const addVideo = startAddVideo({
 useAddVideo(addVideo);
 if (addVideo) followVideoRows(addVideo);
 startKeepingPhotosIn();
+startTellingStatusBar();
 startTellingNetwork({
   shell: inNativeShell() ? "phone" : "browser",
   read: gateway.network.read,

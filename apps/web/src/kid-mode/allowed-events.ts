@@ -52,6 +52,8 @@ export const KID_MODE_EVENTS = {
   "network.read": "allowed",
   // The app sends it by itself, for the album on screen.
   "share.block_screenshots": "allowed",
+  // The app sends it by itself, when the page turns dark or light.
+  "share.status_bar": "allowed",
   "friends.list": "allowed",
   "blocks.list": "allowed",
   "sharedIn.list": "allowed",
