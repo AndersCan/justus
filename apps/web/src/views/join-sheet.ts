@@ -248,6 +248,7 @@ export function renderJoinSheet(
       ? "mt-4 flex flex-wrap justify-end gap-2"
       : "mt-4 flex justify-end gap-2";
     const closeClass = warn || storeUrl ? "ui-btn-ghost" : "ui-btn-primary";
+    const cancelClass = warn ? "ui-btn-primary" : "ui-btn-ghost mr-auto";
     // A plain https link opens outside the app in the iOS and Android shells; target="_blank" opens nothing, so there is no target.
     const storeLink = storeUrl
       ? html`<a class="ui-btn-primary" href=${storeUrl}>${copy("invite.update_justus_button")}</a>`
@@ -282,7 +283,7 @@ export function renderJoinSheet(
         ${lines.checkCode}
         <div class=${rowClass}>
           <button
-            class=${warn ? "ui-btn-primary" : "ui-btn-ghost"}
+            class=${cancelClass}
             ?autofocus=${warn}
             @click=${() => actions.cancelRequest()}
           >
@@ -303,6 +304,7 @@ export function renderJoinSheet(
   }
   if (state === "waitingToJoin") {
     const failed = invite.step === "cannotOpen";
+    const cancelClass = failed ? "ui-btn-primary" : "ui-btn-ghost mr-auto";
     const shown = albumShown(invite.album, { linkAlbum: invite.linkAlbum });
     const failedTitle =
       shown === ""
@@ -320,7 +322,7 @@ export function renderJoinSheet(
         <p id=${WAITING_LINE_ID} class="mt-3 text-sm text-fg">${line}</p>
         <div class="mt-4 flex justify-end gap-2">
           <button
-            class=${failed ? "ui-btn-primary" : "ui-btn-ghost"}
+            class=${cancelClass}
             ?autofocus=${failed}
             @click=${() => actions.cancelRequest()}
           >
