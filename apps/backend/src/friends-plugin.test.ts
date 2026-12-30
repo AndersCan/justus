@@ -21,7 +21,10 @@ function fakeLinks() {
   let newcomers: readonly string[] = [A];
   const links: FriendLinkMessages = {
     start() {},
+    full: () => undefined,
+    met: () => [A],
     link: () => own,
+    heldBy: () => [A],
     renew: () => ({ ...own, secret: A }),
     accepted: () => accepted,
     newcomers: () => newcomers,
@@ -55,6 +58,7 @@ describe("justus.friends plugin", () => {
   test("list and add round-trip through the store", async () => {
     const stored: { identity: string; name: string }[] = [];
     const store: FriendsStore = {
+      damage: () => undefined,
       list: () => [null, stored],
       add: async (identity, name) => {
         stored.push({ identity, name });
@@ -159,6 +163,19 @@ describe("justus.friends plugin", () => {
         const [error] = await invoke(replaced, name, {});
         expect(error?.code).toBe("justus.friends/not-their-phone");
       }
+    });
+
+    test("asking who has the link makes none", async () => {
+      const kept = await links();
+      let made = 0;
+      const counted = createFriendsPlugin({
+        store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+        ownIdentity: () => B,
+        crypto,
+        links: async () => ({ ...kept, link: () => ((made += 1), kept.link()) }),
+      });
+      expect(await invoke(counted, "friends.linkHolders", {})).toEqual([null, { heldBy: [A] }]);
+      expect(made).toBe(0);
     });
 
     test("a new link takes the place of the one before", async () => {

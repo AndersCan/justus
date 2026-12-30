@@ -13,6 +13,7 @@ import {
   type AlbumPerson,
 } from "../machines/sharing/album-from-album-machine";
 import { nameList, type Person } from "../utils/people";
+import { albumKindChoice } from "./album-kind-choice";
 import { modalDialog } from "./modal-dialog";
 import { toast } from "./toast";
 
@@ -110,7 +111,8 @@ function sheet({ draft, isMaking, hasFailed }: SheetState): TemplateResult {
         placeholder=${copy("start_album.album_name")}
         ?disabled=${isMaking}
       />
-      <p class="ui-label mt-4">${t("albums.ask_to_join")}</p>
+      ${albumKindChoice()}
+      <p class="ui-label mt-4">${t("invite.invite_people")}</p>
       <ul class="max-h-[40vh] divide-y divide-line overflow-y-auto">
         ${draft.people.map((person) => personRow(person, draft.ticked.includes(person.identity)))}
       </ul>

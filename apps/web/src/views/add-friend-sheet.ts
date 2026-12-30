@@ -9,6 +9,7 @@ import type {
   FriendRole,
 } from "../machines/sharing/add-friend-machine";
 import { people } from "../machines/people-machine";
+import { currentPage } from "../machines/router-machine";
 import { nameList } from "../utils/people";
 import { toast } from "./toast";
 import { modalDialog } from "./modal-dialog";
@@ -42,10 +43,10 @@ export function openAddFriend(
   });
 }
 
-/** The picker is opened from the invite sheet, so closing it goes back there. */
+/** On a People page the picker is opened from the invite sheet, so closing it goes back there. */
 function closeSheet() {
   addFriend.closePicker();
-  people.openInvite();
+  if (currentPage()?.route === "album") people.openInvite();
 }
 
 interface RoleButtonOptions {
@@ -80,7 +81,7 @@ function focusButton(el?: Element) {
 
 const closeButton = html`<div class="mt-4 flex justify-end">
   <button
-    class="ui-btn-primary"
+    class="ui-btn-ghost"
     data-add-friend-primary
     data-dismiss
     autofocus

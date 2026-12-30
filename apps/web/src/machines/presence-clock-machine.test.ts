@@ -2,6 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { PRESENCE_TICK_MS } from "../utils/presence";
+import { CONNECTING_FOR_MS, connectionGivenUp, reachHintOf } from "../utils/reach-hint";
 import { membersChanged, presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { foldersMachine } from "./folders-machine";
 import { galleryMachine } from "./gallery-machine";
@@ -62,6 +63,59 @@ test("the first away status stamps now, so a friend who just left is still insid
   expect(actor.snapshot().context.now).toBe(600_000);
 });
 
+describe("since when nobody can be reached", () => {
+  function setup() {
+    const clock = VirtualClock();
+    const actor = presenceClockMachine.create({ clock });
+    const cannotReach = (name: string) =>
+      actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: name }));
+    const hint = () => reachHintOf(actor.snapshot().context);
+    return { clock, actor, cannotReach, hint };
+  }
+
+  test("connecting lasts 15 seconds, and the hint comes after 30", () => {
+    const { clock, actor, cannotReach, hint } = setup();
+    cannotReach("Maya");
+    clock.advance(CONNECTING_FOR_MS - 1);
+    expect(connectionGivenUp(actor.snapshot().context)).toBe(false);
+    clock.advance(1);
+    expect([connectionGivenUp(actor.snapshot().context), hint()]).toEqual([true, null]);
+    clock.advance(PRESENCE_TICK_MS);
+    expect(hint()).toMatch(/Can't reach Maya/);
+  });
+
+  test("the same news again does not delay the hint, and the name follows it", () => {
+    const { clock, cannotReach, hint } = setup();
+    for (let passed = 0; passed < 30_000; passed += 5_000) {
+      cannotReach("Maya");
+      clock.advance(5_000);
+    }
+    cannotReach("Ola");
+    expect(hint()).toMatch(/Can't reach Ola/);
+  });
+
+  test("reaching somebody clears the hint, and the next time counts afresh", () => {
+    const { clock, actor, cannotReach, hint } = setup();
+    cannotReach("Maya");
+    clock.advance(30_000);
+    actor.send(away);
+    expect(hint()).toBeNull();
+    clock.advance(30_000);
+    expect(hint()).toBeNull();
+    cannotReach("Maya");
+    expect(hint()).toBeNull();
+  });
+
+  test("when the clock runs already for someone else, the hint comes at the next tick", () => {
+    const { clock, actor, cannotReach, hint } = setup();
+    actor.send(away);
+    clock.advance(1_000);
+    cannotReach("Maya");
+    clock.advance(44_000);
+    expect(hint()).toMatch(/Can't reach Maya/);
+  });
+});
+
 describe("wirePresenceClock", () => {
   const status = (others: boolean[]) =>
     ({
@@ -116,6 +170,15 @@ describe("wirePresenceClock", () => {
 
   test("everyone else connected keeps it still, even when the own row reads not connected", () => {
     expect(wired(status([true, true])).actor.state.name).toBe("everyoneConnected");
+  });
+
+  test("nobody else connected is news of who cannot be reached, one connected is not", () => {
+    const { sync, actor, gallery } = wired(status([false, false]));
+    expect(actor.snapshot().context.unreached).toEqual({ name: "F0", since: 0 });
+    gallery.inject(listed([photoWaiting(false)]));
+    expect(actor.snapshot().context.unreached).toEqual({ name: "F0", since: 0 });
+    sync.send(statusSeen.create({ status: status([true, false]) }));
+    expect(actor.snapshot().context.unreached).toBeUndefined();
   });
 
   test("no status yet keeps it still", () => {

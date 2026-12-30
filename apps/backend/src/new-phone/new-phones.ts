@@ -5,6 +5,7 @@
  */
 import type { Whose } from "../devices/known-devices";
 import {
+  isFollowed,
   groupsOf,
   isAgreed,
   MAX_NAMINGS,
@@ -394,23 +395,10 @@ function lastInLine(lineAfter: PhonesView["lineAfter"], options: PhoneOptions): 
   return phone;
 }
 
-interface PlaceOptions {
-  phone: string;
-  old: string;
-}
-
-/** Whether this device follows the phone as the one that took the old one's place, also when others came between them. */
-export function tookPlaceOf(view: PhonesView, options: PlaceOptions): boolean {
-  const seen = new Set<string>();
-  let now = options.old;
-  while (!seen.has(now)) {
-    seen.add(now);
-    const next = view.lineAfter(now).next?.said.phone;
-    if (next === undefined) return false;
-    if (next === options.phone) return true;
-    now = next;
-  }
-  return false;
+/** Whether the lost phone itself said yes to the one that took its place. */
+export function saidYes(view: Pick<PhonesView, "lineAfter">, options: PhoneOptions): boolean {
+  const { next } = view.lineAfter(options.phone);
+  return next !== undefined && isAgreed(next);
 }
 
 /** The namings by which the phone stands for the person's first one, the oldest first. */
@@ -442,6 +430,36 @@ export function stateOf(
   return { state: "waiting", ...(isEnding ? { endsAt: heardAt + SILENCE_MS } : {}) };
 }
 
+/** Whether this device followed the phone, and then another one the same computer named after it: the person had both. One nobody followed can be anybody's. */
+export function isReplacedAgain(view: PhonesView, options: PhoneOptions): boolean {
+  const naming = view.namingOf(options.phone);
+  if (naming === undefined || !isFollowed(naming)) return false;
+  const { next } = view.lineAfter(naming.said.old);
+  const isNewer = next !== undefined && next.said.counter > naming.said.counter;
+  return isNewer && next.said.computer === naming.said.computer;
+}
+
+/**
+ * The phones whose place this one took, step by step, each step followed on this device, with those the same
+ * computer named before and that broke. None while the old phone can still say no, or after its no: until then
+ * anybody at the computer can have named it.
+ */
+export function phonesReplacedBy(view: PhonesView, options: PhoneOptions): Set<string> {
+  const replaced = new Set<string>();
+  let { phone } = options;
+  while (stateOf(view, { phone })?.state === "followed") {
+    const old = view.namingOf(phone)?.said.old;
+    if (old === undefined || replaced.has(old)) break;
+    replaced.add(old);
+    for (const { said } of view.all) {
+      const isBroken = said.old === old && isReplacedAgain(view, { phone: said.phone });
+      if (isBroken && !view.isRefused(said.phone)) replaced.add(said.phone);
+    }
+    phone = old;
+  }
+  return replaced;
+}
+
 interface StandOptions {
   identity: string;
   /** Whose device it is by the lists of computers alone. */
@@ -464,7 +482,12 @@ export function standsFor(view: PhonesView, options: StandOptions): Whose {
     if (isPhone) isShutOut ||= stateOf(view, { phone: person })?.state === "out";
     person = naming.said.old;
   }
-  return { person, isShutOut };
+  if (base.formerly === undefined) return { ...base, person, isShutOut };
+  // The phone that listed it stays too: one that was refused, or still waits, is no phone of that person.
+  const formerly = base.formerly.flatMap((phone) => {
+    return [phone, namingsBefore(view, { phone })[0]?.said.old ?? phone];
+  });
+  return { ...base, person, isShutOut, formerly: [...new Set(formerly)] };
 }
 
 /** The new phones whose lists of computers count for nothing. */

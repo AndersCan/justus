@@ -32,8 +32,8 @@ const h = (p: Partial<PhotoHolders>): PhotoHolders => ({
   left: [],
   ...p,
 });
-const nobody = { yourName: "", friends: {}, album: "", admin: "" };
-const removedBen = { yourName: "Ben", friends: {}, album: "Summer", admin: "Ada" };
+const nobody = { yourName: "", friends: {} };
+const removedBen = { yourName: "Ben", friends: {} };
 const draw = (t: unknown) => {
   const el = document.createElement("div");
   render(t as never, el);
@@ -65,13 +65,16 @@ describe("what the bar says", () => {
   });
 });
 
-describe("the line in the sheet", () => {
+describe("the note over the lists", () => {
   const line = (p: Photo) =>
     draw(detailsSheet(p, nobody, 0)).querySelector(".justus-holders-text")?.textContent;
-  it("says who has it, in one line over the list", () => {
-    expect(line(photo(h({ waiting: [w("Nils")] })))).toBe(
-      "On your phone. On its way to Nils's phone",
-    );
+  it("says nothing the lists say", () => {
+    expect(line(photo(h({ waiting: [w("Nils")] })))).toBeUndefined();
+    expect(line(photo(h({ here: false, others: [m("Ada")], former: ["Ola"] })))).toBeUndefined();
+  });
+  it("says how the others get a video only this phone has", () => {
+    const mine = { ...photo(h({ waiting: [w("Nils")] })), video };
+    expect(line(mine)).toBe("Only on your phone until someone else plays all of it.");
   });
   it("says it can't tell, and lists nobody", () => {
     expect(line(photo(undefined))).toContain("Can't tell who has this photo yet");
@@ -88,8 +91,10 @@ describe("the line in the sheet", () => {
     const el = document.createElement("div");
     render(detailsSheet(photo(h({})), nobody, 0), el);
     const before = el.querySelector(".justus-holders-text");
-    render(detailsSheet(photo(h({ others: [m("Ben")] })), nobody, 0), el);
-    expect(el.querySelector(".justus-holders-text")).not.toBe(before);
+    render(detailsSheet(photo(undefined), nobody, 0), el);
+    const after = el.querySelector(".justus-holders-text");
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
   });
 });
 
@@ -126,7 +131,10 @@ describe("detailsSheet", () => {
   });
   it("shows the unsure and former sections when they have rows", () => {
     const el = draw(
-      detailsSheet(photo(h({ here: false, unsure: [m("Jo")], former: ["Ola"] })), nobody),
+      detailsSheet(
+        photo(h({ here: false, others: [m("Ada")], unsure: [m("Jo")], former: ["Ola"] })),
+        nobody,
+      ),
     );
     expect(el.textContent).toContain("Hasn't said yet");
     expect(el.textContent).toContain("No longer in this album");
@@ -135,43 +143,37 @@ describe("detailsSheet", () => {
   });
 });
 
+describe("detailsSheet arriving when holders are off", () => {
+  function arrivingShown(holders: PhotoHolders) {
+    const text = draw(detailsSheet(photo(holders), nobody, 0)).textContent ?? "";
+    return text.includes("Arriving…");
+  }
+  it("does not say Arriving when the only holder is off", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false)] }))).toBe(false);
+  });
+  it("does not say Arriving when the only holder is quiet, off for 3 days or more", () => {
+    const quiet = [{ ...w("Ben", false), lastSeenAt: 0 }];
+    expect(arrivingShown(h({ here: false, quiet }))).toBe(false);
+  });
+  it("still says Arriving when one holder is off and another is on", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false), m("Ben")] }))).toBe(true);
+  });
+  it("still says Arriving when the holder is on", () => {
+    expect(arrivingShown(h({ here: false, others: [m("Ada")] }))).toBe(true);
+  });
+});
+
 describe("a removed phone's sheet", () => {
   const removed = { kind: "removed", here: true } as never;
   const note = (el: HTMLElement) =>
     el.querySelector('[data-copy-id^="photo_holders.removed_"]')?.textContent?.trim();
-  it("on its own photo says the Admin's phone no longer shows it", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: true }, removedBen));
-    expect(note(el)).toBe(
-      "Ada removed you from “Summer”, so Ada's phone no longer shows this photo there.",
-    );
+  it.each([
+    { what: "its own photo", mine: true },
+    { what: "someone else's photo", mine: false },
+  ])("on $what says that the list shows only this phone, and blames nobody", ({ mine }) => {
+    const el = draw(detailsSheet({ ...photo(removed), mine }, removedBen));
+    expect(note(el)).toBe("This list shows only your phone now.");
     expect([...el.querySelectorAll("li .text-fg")].map((n) => n.textContent)).toEqual(["You"]);
-  });
-  it("on someone else's photo says the list shows only this phone", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: false }, removedBen));
-    expect(note(el)).toBe("Ada removed you from “Summer”. This list shows only your phone now.");
-  });
-  it("says the Admin when this phone has no name for them", () => {
-    const own = draw(detailsSheet({ ...photo(removed), mine: true }, { ...removedBen, admin: "" }));
-    expect(note(own)).toBe(
-      "The Admin removed you from “Summer”, so the Admin's phone no longer shows this photo there.",
-    );
-    const other = draw(
-      detailsSheet({ ...photo(removed), mine: false }, { ...removedBen, admin: "" }),
-    );
-    expect(note(other)).toBe(
-      "The Admin removed you from “Summer”. This list shows only your phone now.",
-    );
-  });
-  it("leaves the note out when the album's name is unknown", () => {
-    const el = draw(detailsSheet({ ...photo(removed), mine: true }, { ...removedBen, album: "" }));
-    expect(note(el)).toBeUndefined();
-    expect(
-      [...el.querySelectorAll("p")].map((p) => p.textContent?.replace(/\s+/g, " ").trim()),
-    ).toEqual([
-      "Size: 0.1 MB",
-      "On your phone",
-      "Copies someone saved or sent outside Justus aren't shown here.",
-    ]);
   });
   it("leaves the note out on a phone still in the album", () => {
     const el = draw(detailsSheet({ ...photo(h({})), mine: true }, removedBen));
@@ -216,6 +218,36 @@ describe("detailsSheet leavers", () => {
 });
 
 describe("detailsSheet waiting", () => {
+  function details(shown: Photo) {
+    const rows = draw(detailsSheet(shown, nobody, 0)).querySelectorAll("li .text-xs");
+    return [...rows].map((detail) => detail.textContent);
+  }
+  it("says whose phone the photo is on its way to, and whose is not connected", () => {
+    const waiting = [w("Ben"), w("Cy", false)];
+    expect(details(photo(h({ waiting })))).toEqual(["On its way", "Not connected"]);
+  });
+  it("says neither for a video, which comes when they play it, nor while this phone waits too", () => {
+    const waiting = [w("Ben"), w("Cy", false)];
+    expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
+    expect(details(photo(h({ here: false, waiting })))).toEqual([]);
+  });
+  it("says Arriving… beside You only while a phone that has the photo is connected", () => {
+    expect(details(photo(h({ here: false, others: [m("Ada")] })))).toEqual(["Arriving…"]);
+    expect(details(photo(h({ here: false, others: [{ ...m("Ada"), connected: false }] })))).toEqual(
+      [],
+    );
+    expect(details(photo(h({ here: false, others: [] })))).toEqual([]);
+  });
+  it("does not say this phone gets a photo it cannot show, only that somebody else's can", () => {
+    function smallLines(waiting: ReturnType<typeof w>[]) {
+      const away = photo(h({ here: false, others: [m("Ada")], waiting }));
+      const sheet = draw(detailsSheet({ ...away, originalState: "cannotShow" }, nobody));
+      const lines = sheet.querySelectorAll("li .min-w-0, p.text-xs");
+      return [...lines].map((line) => line.textContent?.replace(/\s+/g, " ").trim());
+    }
+    expect(smallLines([])).toEqual(["Ada", "You"]);
+    expect(smallLines([w("Cy")])).toEqual(["Ada", "Can still get it from Ada", "You", "Cy"]);
+  });
   it("names the phones a waiting friend gets the photo from, above Hasn't said yet", () => {
     const el = draw(detailsSheet(photo(h({ waiting: [w("Maya")], unsure: [m("Jo")] })), nobody));
     const text = el.textContent ?? "";
@@ -254,7 +286,7 @@ describe("detailsSheet waiting", () => {
   });
 });
 
-const ben = { yourName: "Ben", friends: { "id-1": "Mum" }, album: "", admin: "" };
+const ben = { yourName: "Ben", friends: { "id-1": "Mum" } };
 const fillOf = (li: Element) => li.querySelector("span[style]")?.getAttribute("style");
 const initialsOfRow = (li: Element) => li.querySelector("span[aria-hidden]")?.textContent;
 const ours = (p: Partial<PhotoHolders>) => h({ yourColor: 0, ...p });
@@ -431,7 +463,7 @@ describe("detailsSheet quiet phones", () => {
     const el = draw(
       detailsSheet(
         photo(h({ quiet: [{ ...q("Ben", friday), identity: "id-ben" }, q("Cy", friday)] })),
-        { yourName: "", friends, album: "", admin: "" },
+        { yourName: "", friends },
         now,
       ),
     );
@@ -501,5 +533,34 @@ describe("a video's holders", () => {
       expect(sheet.textContent).toContain("Who has this video");
       expect(sheet.innerHTML).not.toMatch(/photo(?![-_.])/i);
     }
+  });
+});
+
+describe("a photo that a computer of the person can have too", () => {
+  function lineOf(shown: Photo, hasComputer: boolean) {
+    const sheet = draw(detailsSheet(shown, { ...nobody, hasComputer }, 0));
+    return sheet.querySelector(".justus-holders-text")?.textContent;
+  }
+  const onlyYours = photo(h({}));
+  const unplayed = { ...photo(h({ waiting: [w("Ben")] })), video };
+
+  it.each([
+    // Not that the computer has it: this phone cannot know.
+    { hasComputer: true, line: "On your phone" },
+    { hasComputer: false, line: "Only on your phone" },
+  ])("a photo, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(onlyYours, hasComputer)).toBe(line);
+  });
+
+  it.each([
+    // The list under it says the same.
+    { hasComputer: true, line: undefined },
+    { hasComputer: false, line: "Only on your phone until someone else plays all of it." },
+  ])("a video nobody else played, with a computer: $hasComputer", ({ hasComputer, line }) => {
+    expect(lineOf(unplayed, hasComputer)).toBe(line);
+  });
+
+  it("leaves the line out over a list that says the same", () => {
+    expect(lineOf(photo(h({ previews: [m("Ben")] })), true)).toBeUndefined();
   });
 });

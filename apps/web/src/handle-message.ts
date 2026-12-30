@@ -4,6 +4,7 @@ import { guardClearing, guardPush, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
 import { folders, foldersActor } from "./machines/folders-machine";
 import { photoList } from "./machines/paced-reload";
+import { friends } from "./machines/friends-machine";
 import { gallery } from "./machines/gallery-machine";
 import { requests } from "./machines/requests-machine";
 import { friendOffer } from "./machines/sharing/friend-offer";
@@ -128,12 +129,15 @@ export function handleMessage(msg: WireMessage) {
     // A friend link was accepted or answered: only the friends changed.
     if (changeCause(h) === "friend") {
       void readFriendLinks();
+      void friends.readMet();
       return;
     }
     // The person's own computers changed, or how far one is.
     if (changeCause(h) === "computers") {
       void readOwnComputers();
       void readNewPhone();
+      // A new phone's yes (or no) can lift the hold on leaving an album: the albums say so.
+      folders.refresh();
       return;
     }
     // One original can be loaded now, or is stuck for another reason: the open photo's line, then the list.

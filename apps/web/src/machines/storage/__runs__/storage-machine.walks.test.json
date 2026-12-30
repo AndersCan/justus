@@ -1,56 +1,6 @@
 {
   "storage": [
     {
-      "name": "Ada empties the JPEGs of originals",
-      "end": "showingStorage",
-      "steps": [
-        {
-          "kind": "event",
-          "event": "PAGE_OPENED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "STORAGE_READ",
-          "payload": {
-            "report": {
-              "totalBytes": 9,
-              "freeBytes": 5,
-              "cacheBytes": 3,
-              "albums": []
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "EMPTY_ASKED",
-          "payload": {}
-        },
-        {
-          "kind": "event",
-          "event": "ENDED",
-          "payload": {
-            "ending": {
-              "kind": "emptied",
-              "freedBytes": 3
-            }
-          }
-        },
-        {
-          "kind": "event",
-          "event": "STORAGE_READ",
-          "payload": {
-            "report": {
-              "totalBytes": 9,
-              "freeBytes": 5,
-              "cacheBytes": 3,
-              "albums": []
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "Ada opens Storage and clears two photos of Trip",
       "end": "showingStorage",
       "steps": [
@@ -66,7 +16,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -108,7 +57,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -131,7 +79,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": [],
               "clearing": {
                 "folderId": "trip",
@@ -166,7 +113,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -189,7 +135,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -217,7 +162,6 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
             }
           }
@@ -250,8 +194,113 @@
             "report": {
               "totalBytes": 9,
               "freeBytes": 5,
-              "cacheBytes": 3,
               "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Justus restarts while Ada's photos are cleared, and the bar goes",
+      "end": "showingStorage",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "albums": [],
+              "clearing": {
+                "folderId": "trip",
+                "done": 1,
+                "total": 3
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "albums": [],
+              "clearing": {
+                "folderId": "trip",
+                "done": 1,
+                "total": 3
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "albums": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "The phone isn't asked while the bar of Ada's clearing moves",
+      "end": "followingClear",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "albums": [],
+              "clearing": {
+                "folderId": "trip",
+                "done": 1,
+                "total": 3
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESSED",
+          "payload": {
+            "folderId": "trip",
+            "done": 2,
+            "total": 3
+          }
+        },
+        {
+          "kind": "event",
+          "event": "STORAGE_READ",
+          "payload": {
+            "report": {
+              "totalBytes": 9,
+              "freeBytes": 5,
+              "albums": [],
+              "clearing": {
+                "folderId": "trip",
+                "done": 1,
+                "total": 3
+              }
             }
           }
         }

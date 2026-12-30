@@ -106,6 +106,43 @@ describe("flags contract", () => {
     );
   });
 
+  it("lists a viewer's report to the Admin when the Admin reads that viewer's drive", async () => {
+    const VIEWER_KEY = "d".repeat(64);
+    const album = makeAlbum();
+    const reported = await reportFlag(album.portsFor(VIEWER_KEY, { isAdmin: false }), {
+      about: { driveKey: ABOUT_KEY },
+      reason: "other",
+    });
+    expect(reported).toEqual(ok({ id: "flag-1" }));
+
+    const adminPorts = album.portsFor(ADMIN_KEY, { isAdmin: true });
+    const viewerDrive: FlagDrivePort = {
+      driveKey: VIEWER_KEY,
+      name: "Vera",
+      readText: (): Promise<FlagRead> => {
+        const text = album.drives.get(VIEWER_KEY);
+        return Promise.resolve(text === undefined ? { kind: "absent" } : { kind: "text", text });
+      },
+    };
+    const listed = await listFlags({
+      ...adminPorts,
+      members: async () => [...(await adminPorts.members()), viewerDrive],
+    });
+    expect(listed).toEqual(
+      ok({
+        flags: [
+          {
+            id: "flag-1",
+            from: { driveKey: VIEWER_KEY, name: "Vera" },
+            about: { driveKey: ABOUT_KEY, name: "Oscar" },
+            reason: "other",
+            at: 1001,
+          },
+        ],
+      }),
+    );
+  });
+
   it("hides a report once the Admin dismisses it", async () => {
     const album = makeAlbum();
     await reportFlag(album.portsFor(MEMBER_KEY, { isAdmin: false }), {

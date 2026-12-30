@@ -11,7 +11,6 @@ import {
   type VideoFile,
   type VideoProfileName,
   type VideoRecord,
-  type VideoSwitch,
 } from "@justus/core";
 import { SPARE_BYTES } from "../albums/move-space";
 import type { P2pLog } from "../p2p-log";
@@ -56,7 +55,6 @@ export interface VideoTarget {
 }
 
 export interface AddVideoDeps {
-  videoSwitch: VideoSwitch;
   target: VideoTarget;
   file: VideoFile;
   poster: Uint8Array;
@@ -87,7 +85,6 @@ export type AddVideoResult = AddedVideo | VideoRefusal;
 
 /** What `findEarlyRefusal` needs: everything known before the bytes arrive. */
 export interface EarlyCheck {
-  videoSwitch: VideoSwitch;
   target: VideoTarget;
   freeBytes: () => number | undefined;
   /** Bytes the add will take on this disk. */
@@ -116,9 +113,6 @@ export async function findEarlyRefusal(
   claim: VideoClaim,
   check: EarlyCheck,
 ): Promise<VideoRefusal | undefined> {
-  if (check.videoSwitch === "off") {
-    return refuse("off");
-  }
   const refusal = check.target.findRefusal() ?? findClaimProblem(claim);
   if (refusal) {
     return refusal;

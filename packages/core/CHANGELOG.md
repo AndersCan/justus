@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.5.0
+
+<sub>2026-12-30</sub>
+
+- _(minor)_
+  Friend links between phones: a link with a secret that can be renewed makes two people friends without an album, and friends meet on a topic of their own, so an album invite reaches a friend you share no album with. No screen uses it yet.
+- _(minor)_
+  A computer shows a code that works once and for 15 minutes. A phone that has the code makes the computer one of its person's, can rename it and can shut it out. No screen uses it yet.
+- _(minor)_
+  A person's computer gets every album from their phone and saves all its photos. It keeps an album its person left or deleted for 30 days more. The phone knows how many photos and albums a computer still lacks. No screen shows it yet.
+- _(minor)_
+  [user]: Add your own computer in Settings › Your computers: scan the code it shows once, and it saves every album you're in.
+- _(minor)_ [user]: Lost your phone? Your own computer gives your new phone your albums.
+- _(minor)_
+  A new phone gets the albums of a lost one back with a code that a computer shows, to look at first. After a day the computer is the new phone's, and a no of the old phone undoes it. No screen shows it yet.
+- _(minor)_ [user]: A new phone that got your albums back can add photos to them again, also in other people's albums.
+- _(minor)_
+  [user]: Were you the Admin on a phone you lost? Your new phone shows the album, and makes a new one with the same people. Leaving an album you led on the lost phone says that you can't get it back. The others are told that nobody new can join. They keep the album as it was when your new phone replaced the lost one for them, a day after they heard of it, or sooner if you say yes on the old one. Photos you added on the lost phone that somebody had not heard of by then come to them after that yes.
+- _(minor)_
+  [user]: An album made with version 0.5.0 or older, or one that got a new Admin back then, can only be looked at now. All your photos and videos in it stay on your phone. To add more, start a new album with the same people.
+  [user]: If your phone was off for so long that an old album went on without it, ask the Admin for a new link. You keep the photos you have.
+- _(patch)_
+  Types, calls and machines for albums that hold originals. An album can be made as one and keeps its kind on every phone, and takes photos as they were picked: they are shared byte for byte and streamed from the drive. A phone can clear its originals that another phone in the album confirms it has, and fetches them again when they are opened.
+- _(patch)_
+  [user]: Album invites from someone you blocked no longer show, also when they have a new phone.
+  [user]: Settings shows which friends need your friend link before your album invites can reach them, as after a move to a new phone.
+  [user]: Blocking someone who used your friend link turns that link off and makes a new one. Justus says so first.
+  A friend's ID shows once both are friends: the one shown before Accept was made from the link and never matched.
+  A friend link takes 100 people and says so when it is full. Accepting a link of somebody you blocked says that you blocked them.
+  The phone leaves the topic of a friend link seven days after it was turned off. `off` in friend-links.json holds `{ secret, at }`; plain secrets are still read.
+  The join page cuts the name in a link to 80 characters and leaves out hidden ones.
+- _(patch)_
+  [user]: Opening an invite link to an album you are already in opens the album.
+  [user]: An invite link that was cut off says so, instead of opening Sharing without a word.
+  [user]: The row of someone you just accepted no longer jumps.
+  [user]: On a phone, a message such as "Invite link copied" no longer covers the sheet it is about.
+  [user]: The invite sheet still says that the link is off, or ran out, after Justus was closed.
+- _(patch)_
+  [user]: Adding your computer no longer says it failed when this phone is only slow to answer. The same goes for getting your albums back on a new phone.
+  [user]: Blocking someone also says that your friend link stops working when they used it on another of their phones.
+  `friends.linkHolders` names each holder by every identity whose block ends the link.
+- _(patch)_
+  [user]: On a new phone in place of a lost one, or when the computer that took join requests is gone, Justus tells you to choose a computer for them.
+  Somebody with a lost and a new phone becomes a Viewer on both, or can be tried again. A role read from the Admin's lists is saved.
+- _(patch)_
+  [user]: Your own computer can take join requests while your phone is off: turn it on in Settings › Your computers, on the computer.
+- _(patch)_
+  [user]: In albums from the first version of Justus, a screenshot or a very large photo from someone else shows its name in the grid. Tap it to open it.
+  [user]: A GIF, AVIF or BMP, or a photo above 64 megapixels, that someone else added with the first version of Justus no longer opens.
+
+  A PNG or WebP that is too large to open is refused when it is added to an Originals album. An invite taken back while the phone reads its albums does not show, and one sender holds at most 10 such invites. The test of the desktop commands stays off the public network.
+
+- _(patch)_
+  [user]: A damaged or harmful picture from someone in an album can no longer make Justus run out of memory.
+
+  The size of every profile picture, grid picture, video poster and full copy from another person is read from the picture itself before it is shown, also of those kept by an earlier version. A PNG or WebP original above 64 megapixels, or a PNG above 32 with 16 bits for each colour, is kept and passed on, not opened. XMP with more than 100,000 attributes, end tags or comments is refused.
+
+- _(patch)_
+  [user]: Your albums, friends and blocked people stay when the phone runs out of battery or its storage gives an error while Justus saves. If what was saved is damaged, Justus uses its last good copy and tells you.
+
+  Saved JSON files reach the disk before they replace the old one, and each keeps its last good copy as `<name>.last`. A damaged file moves to `<name>.damaged-<time>`. Reading a whole file writes a missing or older copy, and a copy that cannot be replaced is deleted. When `justus.json` stays unreadable its copy is used; without one the store opens nothing and writes nothing.
+
+- _(patch)_
+  Removes the developers' copy editor (`dev:copy`, `copy:pr`), the video switch that was always on, and exports nobody used. A hold ask is answered in one place. The phones stage an original as `.bin`; the backend tells the format from its bytes.
+- _(patch)_
+  [user]: In an Originals album, a phone that can't open iPhone photos shows them without HDR, or shows the small copy. The original isn't changed.
+  Phones no longer make JPEGs for each other: each fetches the original and converts it for its own screen. The peer messages, `/made` files and the native HDR joining are gone.
+- _(patch)_
+  [user]: On a new phone you can share photos and videos you added on the lost one, from albums of smaller copies too. The sheet for a new album with the same people no longer sits too low. Somebody who was removed from an album is no longer offered to save or share the photos of others there, which always failed.
+- _(patch)_
+  [user]: When you decline somebody and close Justus while Undo still shows, your No is sent the next time it opens.
+  [user]: When originals were cleared on your computer, your phone says how many it doesn't have, not that it has everything.
+  [user]: A big album that is slow to read no longer holds up the others: its photos show as soon as they are read.
+- _(patch)_
+  [user]: The Admin can turn off saving and sharing of others' photos for one person, on the card of somebody who asks to join and on that person's page. Off holds on every phone and computer of that person, and their own photos can still be shared.
+  [user]: On a phone, screenshots and recordings are blocked while an album or its photos are open, for a person with it off. A computer doesn't block screenshots.
+  The new `isSharingOff` flag on a member or viewer entry in `/members.json` and `/viewers.json` (see docs/adr/0012-sharing-per-person.md): the backend refuses the copy, the page leaves out the buttons, and the phone apps block screenshots with `share.block_screenshots`.
+
 ## 0.4.0
 
 <sub>2026-12-27</sub>

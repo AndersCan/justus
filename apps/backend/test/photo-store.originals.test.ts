@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ErrorCode } from "@ekrooh/bare/core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { gridPicture, photoOf } from "./originals-files.ts";
+import { jpeg, png } from "../../../packages/core/src/photos/inspect/testing-photo.ts";
 import { fakeStoreDeps, joinAsMember, restarted } from "./fakes/fake-store-deps.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
 import { albumKeyIn } from "./p2p-scenarios.ts";
@@ -64,6 +65,22 @@ it("keeps a photo as it was picked, under the type its bytes say, also after a r
   expect(photo?.originalState).toBeUndefined();
 });
 
+it("takes a photo shared from another app out of its share, as it was shared", async () => {
+  const phone = await start(fakeStoreDeps());
+  const folderId = await newAlbum(phone, "originals");
+  const bytes = photoOf(1, 1);
+  const staged = stage(phone, { bytes, folder: "shared-in/batch-1" });
+  const items = [{ file: "beach.heic", thumb: "beach-thumb.jpg" }];
+  phone.deps.fs.writeFileSync(
+    join(staged.path, "../batch.json"),
+    JSON.stringify({ version: 1, items }),
+  );
+  const [error, added] = await phone.store.addOriginal({ ...staged, folderId });
+  expect(error).toBeNull();
+  expect(added?.photo.original).toMatchObject({ format: "jpeg", bytes: bytes.length });
+  expect(phone.deps.fs.existsSync(staged.path)).toBe(false);
+});
+
 it("refuses with a fixed code and keeps the staged file for another try", async () => {
   const phone = await start(fakeStoreDeps());
   const folderId = await newAlbum(phone, "originals");
@@ -117,7 +134,7 @@ async function inAlbumThatSays(text: string) {
     ["Ada", "Ben"].map((deviceName) => {
       const node = addFakeNode(hub);
       setFakeNodeConnected({ hub, node, connected: true });
-      return start(fakeStoreDeps({ hub, node, deviceName, videoSwitch: "on" }));
+      return start(fakeStoreDeps({ hub, node, deviceName }));
     }),
   );
   if (!ada || !ben) throw new Error("two phones start");
@@ -217,15 +234,96 @@ it("Download all fetches no file that is longer or shorter than its record says"
   expect(fetched()).not.toContain("/photos/false.jpg");
 });
 
-it("gives no photo of an Originals album to another app", async () => {
-  const phone = await start(fakeStoreDeps());
-  const folderId = await newAlbum(phone, "originals");
-  const [error, added] = await phone.store.addOriginal({
-    ...stage(phone, { bytes: photoOf(1, 1) }),
-    folderId,
-  });
-  if (error) throw error;
-  const [refused, file] = await phone.store.copyOut(added.photo.id, { folderId, batch: "one" });
-  expect([refused?.code, file]).toEqual([PhotoError.UNSUPPORTED_FORMAT, null]);
-  expect(phone.deps.fs.existsSync(join(phone.deps.cacheDir, "shared-out"))).toBe(false);
+const VIDEO = { codec: "h264", durationMs: 1000, width: 640, height: 480, quality: "default" };
+const HUGE = { width: 12_000, height: 12_000 };
+const GRID = jpeg({ width: 640, height: 480 });
+const COPIES = '{"name":"Trip"}';
+const ORIGINALS = '{"name":"Trip","kind":"originals"}';
+
+interface FromAdaOptions {
+  album: string;
+  extension: string;
+  full: Uint8Array;
+  /** Left out: the photo has no grid picture. */
+  grid?: Uint8Array;
+  more?: object;
+}
+
+/** What Ben's phone answers for the one photo Ada's app wrote, whatever that app is. */
+async function fromAda(options: FromAdaOptions) {
+  const { album, extension, full, grid, more } = options;
+  const { store, deps, ada, shareKey, folderId } = await inAlbumThatSays(album);
+  const adas = await albumDrive(ada.deps, shareKey);
+  if (grid) await adas.put("/thumbs/one.jpg", Buffer.from(grid));
+  const facts = { addedAt: 5, name: "one", mime: "image/jpeg", sha256: "ab".repeat(32) };
+  const metadata = { ...facts, ...(grid ? { thumb: true } : {}), ...more };
+  await adas.put(`/photos/one.${extension}`, Buffer.from(full), { metadata });
+  await ada.store.list({ all: true });
+  await vi.waitFor(async () => expect(await store.list({ all: true })).toHaveLength(1));
+  const [photo] = await store.list({ all: true });
+  const server = deps.server as unknown as {
+    getForTest(path: string): Promise<{ status: number; body: Buffer }>;
+  };
+  async function statusOf(url = ""): Promise<number> {
+    const { pathname, search } = new URL(url);
+    return (await server.getForTest(`${pathname}${search}`)).status;
+  }
+  function cachedPath(url = ""): string {
+    return join(deps.cacheDir, "photos", folderId, url.slice(url.lastIndexOf("/") + 1));
+  }
+  return { deps, photo, statusOf, cachedPath };
+}
+
+it.each([
+  { what: "a photo", album: COPIES, extension: "jpg", more: {} },
+  { what: "a video", album: COPIES, extension: "mp4", more: { video: VIDEO } },
+  {
+    what: "a video in an Originals album",
+    album: ORIGINALS,
+    extension: "mp4",
+    more: { video: VIDEO },
+  },
+])("serves no huge grid picture of $what from another person", async (row) => {
+  const { photo, statusOf } = await fromAda({ ...row, full: GRID, grid: png(HUGE) });
+  expect(await statusOf(photo?.thumbUrl)).toBe(502);
+});
+
+it.each([
+  { what: "with a grid picture", grid: GRID, full: jpeg({ width: 5_000, height: 5_000 }) },
+  { what: "without one", grid: undefined, full: png(HUGE) },
+])("serves no huge full photo $what from another person", async ({ grid, full }) => {
+  const { photo, statusOf } = await fromAda({ album: COPIES, extension: "jpg", full, grid });
+  expect(await statusOf(photo?.url)).toBe(502);
+});
+
+it.each([
+  { what: "the largest copies", grid: GRID, full: jpeg({ width: 2_560, height: 2_560 }) },
+  { what: "a camera's own file", grid: undefined, full: jpeg({ width: 8_192, height: 6_144 }) },
+])("serves $what that earlier versions shared", async ({ grid, full }) => {
+  const { photo, statusOf } = await fromAda({ album: COPIES, extension: "jpg", full, grid });
+  expect(await statusOf(photo?.url)).toBe(200);
+  expect(await statusOf(photo?.thumbUrl ?? photo?.url)).toBe(200);
+});
+
+it.each([
+  { what: "a phone's own JPEG", full: jpeg({ width: 4_624, height: 3_468 }), inGrid: 200 },
+  { what: "a larger JPEG", full: jpeg({ width: 8_192, height: 6_144 }), inGrid: 502 },
+  { what: "a PNG", full: png({ width: 8_000, height: 8_000 }), inGrid: 502 },
+])("answers $inGrid in the grid for $what without a grid picture, and opens it", async (row) => {
+  const { photo, statusOf } = await fromAda({ album: COPIES, extension: "jpg", full: row.full });
+  expect(photo?.thumbUrl).toBeUndefined();
+  expect(await statusOf(`${photo?.url}?for=grid`)).toBe(row.inGrid);
+  expect(await statusOf(photo?.url)).toBe(200);
+});
+
+it("serves no huge picture that is in the cache already, and copies it only once", async () => {
+  const shared = { album: COPIES, extension: "jpg", full: GRID, grid: GRID };
+  const { deps, photo, statusOf, cachedPath } = await fromAda(shared);
+  expect(await statusOf(photo?.thumbUrl)).toBe(200);
+  const cached = cachedPath(photo?.thumbUrl);
+  expect(deps.fs.existsSync(cached)).toBe(true);
+  deps.fs.writeFileSync(cached, Buffer.from(png(HUGE)));
+  expect(await statusOf(photo?.thumbUrl)).toBe(502);
+  expect(await statusOf(photo?.thumbUrl)).toBe(502);
+  expect(deps.fs.existsSync(cached)).toBe(false);
 });

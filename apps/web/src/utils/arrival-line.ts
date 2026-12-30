@@ -8,7 +8,6 @@ export type Saved = { here: number; total: number };
 /** What the speed row starts with: how far along it is, as well as that is known. */
 export type SpeedLead =
   | { kind: "saved"; saved: Saved }
-  | { kind: "allSaved" }
   | { kind: "coming"; count: number }
   | { kind: "downloading" }
   | { kind: "downloaded" };
@@ -25,6 +24,11 @@ export interface ArrivalLineOptions {
   saved?: Saved;
 }
 
+/** The count to show, or none: an album with nothing in it has no "saved" to say. Shared by every place that shows the count. */
+export function countToShow(saved: Saved | undefined): Saved | undefined {
+  return saved && saved.total > 0 ? saved : undefined;
+}
+
 interface SpeedLeadOptions {
   isDone: boolean;
   saved: Saved | undefined;
@@ -32,7 +36,8 @@ interface SpeedLeadOptions {
 
 function speedLead(wait: PhotoWait, options: SpeedLeadOptions): SpeedLead {
   const { isDone, saved } = options;
-  if (saved) return saved.here < saved.total ? { kind: "saved", saved } : { kind: "allSaved" };
+  const shown = countToShow(saved);
+  if (shown) return { kind: "saved", saved: shown };
   if (wait.coming !== undefined) return { kind: "coming", count: wait.coming };
   return { kind: isDone ? "downloaded" : "downloading" };
 }

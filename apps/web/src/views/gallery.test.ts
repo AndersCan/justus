@@ -16,8 +16,6 @@ import {
   scopePhotos,
   viewerLine,
 } from "./gallery";
-import { joinActor } from "../machines/sharing/join-request";
-import { joinerMovedOn, requestAnswered } from "../machines/sharing/join-request-machine";
 import { focusOnArrival } from "./arrival-focus";
 import type { PhotoScope } from "../utils/photo-scope";
 
@@ -277,9 +275,42 @@ describe("albumAddRow for a removed album", () => {
     };
     render(albumAddRow({ status: null, folders: [album] } as never, album as never), host);
     expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "You're no longer in Trip. You can still see what you have.",
+      "You're no longer in this album. Only what this phone has in full is left.",
     );
     expect(host.querySelector("button")).toBeNull();
+  });
+});
+
+describe("an album from an old version", () => {
+  const album = { id: "f1", name: "Trip", role: "reader", notice: { kind: "oldVersion" } };
+  const page = { status: null, folders: [album] };
+
+  test("says why it can only be looked at and what to do, with no way to add", () => {
+    const host = document.createElement("div");
+    render(albumAddRow(page as never, album as never), host);
+    expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "This album is from an old version of Justus, so you can only look at it. To add photos, start a new album.",
+    );
+    expect(host.querySelector("button")).toBeNull();
+    render(albumAddButtons(page as never, album as never), host);
+    expect(host.querySelector("button, input")).toBeNull();
+  });
+
+  test("has a button that starts a new album, not in kid mode", () => {
+    const host = document.createElement("div");
+    function labels(isKidMode: boolean) {
+      const status = { folder: album, members: [], online: [], peers: 0 };
+      render(albumAddRow({ ...page, status, isKidMode } as never, album as never), host);
+      return [...host.querySelectorAll("button")].map((button) => button.textContent?.trim());
+    }
+    expect([labels(false), labels(true)]).toEqual([["New album"], []]);
+  });
+
+  test("says when it has no photos here", () => {
+    const host = document.createElement("div");
+    render(scopeEmptyState(page as never, {} as never, album as never), host);
+    expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
+    expect(host.querySelector("p")).toBeNull();
   });
 });
 
@@ -292,9 +323,7 @@ describe("scopeEmptyState for an album", () => {
   test("a removed album says how to come back, with no button", () => {
     const host = draw({ id: "f1", name: "Trip", role: "reader", notice: { kind: "removed" } });
     expect(host.querySelector("h2")?.textContent).toBe("No photos or videos on this phone");
-    expect(host.querySelector("p")?.textContent).toBe(
-      copy("gallery.removed_empty_body", { name: "Trip" }),
-    );
+    expect(host.querySelector("p")?.textContent).toBe(copy("gallery.removed_empty_body"));
     expect(host.querySelector("button, a")).toBeNull();
   });
   test("a reader who was not removed keeps the usual text", () => {
@@ -361,8 +390,8 @@ describe("albumHeader when people left", () => {
       ?.click();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_WHO_LEFT",
-      payload: { folderId: "f1", name: "Trip" },
+      type: "CHANGE_ALBUM",
+      payload: { kind: "dismissWhoLeft", folderId: "f1", name: "Trip" },
     });
     send.mockRestore();
   });
@@ -390,7 +419,9 @@ describe("albumHeader for a removed album", () => {
     expect(host.querySelector("[data-who-is-in]")).toBeNull();
     expect(text).not.toContain("updated");
     expect(host.querySelector("[data-presence-dots]")).toBeNull();
-    expect(text).toContain("You're no longer in Trip. You can still see what you have.");
+    expect(text).toContain(
+      "You're no longer in this album. Only what this phone has in full is left.",
+    );
   });
 
   test("still shows who is connected while in the album", () => {
@@ -635,59 +666,6 @@ describe("albumHeader join request line", () => {
   });
 });
 
-describe("albumHeader line for a joined album", () => {
-  const album = { id: "f1", name: "Summer", role: "reader", members: 2 };
-  const draw = (a: Record<string, unknown>) => {
-    const host = document.createElement("div");
-    const page = { status: null, folders: [a], requests: [], photos: [] };
-    render(albumHeader(page as never, a as never), host);
-    return host.textContent?.replace(/\s+/g, " ") ?? "";
-  };
-  const accept = (folderId: string) => {
-    joinActor.send(requestAnswered.create({ code: "c", answer: "accepted", folderId }));
-  };
-  afterEach(() => {
-    joinActor.send(joinerMovedOn.create());
-  });
-
-  test("says the person is now in the album they were just let into", () => {
-    accept("f1");
-    expect(draw(album)).toContain("You're now in “Summer”.");
-  });
-
-  test("the Admin line takes the place of You're now in", () => {
-    accept("f1");
-    const text = draw({ ...album, adminChanged: { fromName: "Ada", toName: "Ben" } });
-    expect(text).toContain(
-      "Ada handed “Summer” to Ben. Ben is the Admin now and accepts new people.",
-    );
-    expect(text).not.toContain("You're now in");
-  });
-
-  test("says nothing on another album", () => {
-    accept("f9");
-    expect(draw(album)).not.toContain("You're now in");
-  });
-
-  test("says nothing on a removed album", () => {
-    accept("f1");
-    expect(draw({ ...album, notice: { kind: "removed" } })).not.toContain("You're now in “");
-  });
-
-  test("says nothing once the person moved on", () => {
-    accept("f1");
-    joinActor.send(joinerMovedOn.create());
-    expect(draw(album)).not.toContain("You're now in");
-  });
-
-  test("the joined line takes the place of You're now in", () => {
-    accept("f1");
-    const text = draw({ ...album, whoJoined: ["Cy"] });
-    expect(text).toContain("Cy joined this album.");
-    expect(text).not.toContain("You're now in");
-  });
-});
-
 describe("albumHeader when people joined", () => {
   const draw = (album: Record<string, unknown>, foldersCanChange = false) => {
     const host = document.createElement("div");
@@ -714,30 +692,6 @@ describe("albumHeader when people joined", () => {
     expect(host.querySelectorAll(sel)).toHaveLength(1);
   });
 
-  test("a member reads who handed the album to whom, with its own Dismiss that clears only that line", () => {
-    const send = vi.spyOn(foldersActor, "send").mockImplementation(() => {});
-    const host = draw({ ...base, adminChanged: { fromName: "Ada", toName: "Ben" } }, true);
-    // The add row's status region is empty unless a line is showing; only the text counts.
-    const lines = [...host.querySelectorAll("[role=status]")]
-      .map((e) => e.textContent?.trim())
-      .filter(Boolean);
-    expect(lines).toEqual([
-      "Ada handed “Trip” to Ben. Ben is the Admin now and accepts new people.",
-    ]);
-    host.querySelector<HTMLButtonElement>(sel)?.click();
-    expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_ADMIN_CHANGED",
-      payload: { folderId: "f1", name: "Trip" },
-    });
-    send.mockRestore();
-  });
-
-  test("the Admin line's Dismiss is off while the album list cannot be changed", () => {
-    const album = { ...base, adminChanged: { fromName: "Ada", toName: "Ben" } };
-    expect(draw(album, false).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(true);
-    expect(draw(album, true).querySelector<HTMLButtonElement>(sel)?.disabled).toBe(false);
-  });
-
   test("no line when nobody joined", () => {
     expect(draw(base).textContent).not.toContain("joined this album");
   });
@@ -755,8 +709,8 @@ describe("albumHeader when people joined", () => {
       ?.click();
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toMatchObject({
-      type: "DISMISS_WHO_JOINED",
-      payload: { folderId: "f1", name: "Trip" },
+      type: "CHANGE_ALBUM",
+      payload: { kind: "dismissWhoJoined", folderId: "f1", name: "Trip" },
     });
     send.mockRestore();
   });

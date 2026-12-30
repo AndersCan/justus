@@ -24,8 +24,6 @@ export type NoteAlbum = {
   shareKey: string;
   /** Identity key of the Admin now. Missing when this phone does not know it. */
   admin?: string;
-  /** The Admin's phones before, when a new one took the place of a lost one: their "out" notes still stand. */
-  adminsBefore?: readonly string[];
   notes: SavedNotes;
 };
 
@@ -39,13 +37,6 @@ interface SavedNotesOptions {
 interface NewsOptions {
   known: MembershipNote | undefined;
   isByAdminNow: (note: MembershipNote) => boolean;
-  /** Signed by one of the Admin's phones before. */
-  isByLostPhone: (note: MembershipNote) => boolean;
-}
-
-interface CheckOptions {
-  album: NoteAlbum;
-  verify: Verify;
 }
 
 interface ReceiveOptions {
@@ -117,28 +108,12 @@ export function wireTextOf(note: MembershipNote, discoveryKeyOf: DiscoveryKeyOf)
   return JSON.stringify({ ...note, album: discoveryKeyOf(note.album) });
 }
 
-/**
- * Whether `note` counts over `known`. Counters of two Admins do not compare: the Admin now wins. Those of one
- * Admin's phones do, or the new phone's word about an old copy of the lists would let somebody back in.
- */
+/** Whether `note`, signed by the Admin now, counts over `known`. Counters of two Admins do not compare: the Admin now wins. */
 function isNews(note: MembershipNote, options: NewsOptions): boolean {
-  const { known, isByAdminNow, isByLostPhone } = options;
-  if (known === undefined) return true;
-  const isKnownFromNow = isByAdminNow(known);
-  if (!isKnownFromNow && !isByLostPhone(known)) return true;
-  if (known.counter === note.counter && known.state === note.state) {
-    return !isKnownFromNow && isByAdminNow(note);
-  }
+  const { known, isByAdminNow } = options;
+  if (known === undefined || !isByAdminNow(known)) return true;
+  if (known.counter === note.counter && known.state === note.state) return false;
   return newerNote(known, note) === note;
-}
-
-/** Whether one of the Admin's phones before the one now signed the note. */
-export function isByAdminBefore(note: MembershipNote, options: CheckOptions): boolean {
-  const { album, verify } = options;
-  const { shareKey, adminsBefore = [] } = album;
-  return adminsBefore.some(
-    (admin) => checkNote(note, { album: shareKey, admin, verify })[0] === null,
-  );
 }
 
 /**
@@ -165,15 +140,12 @@ export function receiveNote(
   }
 
   const check = { album: shareKey, admin, verify };
-  const note = { ...wire, album: shareKey.toLowerCase() };
-  const [error] = checkNote(note, check);
-  const isStanding = state === "out" && isByAdminBefore(note, { album, verify });
-  if (error && !isStanding) return [error, null];
+  const [error, note] = checkNote({ ...wire, album: shareKey.toLowerCase() }, check);
+  if (error) return [error, null];
 
   const isKept = isNews(note, {
     known: notes[identity],
     isByAdminNow: (known) => checkNote(known, check)[0] === null,
-    isByLostPhone: (known) => isByAdminBefore(known, { album, verify }),
   });
   const after = isKept ? putNote(notes, note) : notes;
   const amRemoved = identity === self && self !== admin && after[identity]?.state === "out";
@@ -236,7 +208,7 @@ export function claimOwed(album: NoteAlbum, options: OwedOptions): MembershipCla
 /**
  * Admin's start: the "in" claims to sign. One for each listed person who has no
  * note, or only one signed by an earlier Admin. An own "out" stays: the Remove
- * may have been cut short. So does one signed by the phone this one took the place of.
+ * may have been cut short.
  */
 export function notesToWrite(album: NoteAlbum, options: WriteOptions): MembershipClaim[] {
   const { self, listed, now, verify } = options;
@@ -247,8 +219,7 @@ export function notesToWrite(album: NoteAlbum, options: WriteOptions): Membershi
     if (identity === undefined || identity === self) continue;
     const known = notes[identity];
     const isDone = known && checkNote(known, { album: shareKey, admin, verify })[0] === null;
-    const isStanding = known?.state === "out" && isByAdminBefore(known, { album, verify });
-    if (!isDone && !isStanding) claims.push(nextClaim(album, { identity, state: "in", now }));
+    if (!isDone) claims.push(nextClaim(album, { identity, state: "in", now }));
   }
   return claims;
 }

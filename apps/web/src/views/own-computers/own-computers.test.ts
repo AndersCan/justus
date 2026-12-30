@@ -33,6 +33,16 @@ const backend = vi.hoisted(() => ({
   isSilent: false,
   /** How many of the photos could not be saved. */
   failed: 0,
+  /** Whether this is the phone app, and whether its person unlocks the phone when asked. */
+  isPhoneApp: false,
+  isUnlocked: false,
+  /** What adding a computer answers, when that takes a while. */
+  adding: undefined as Promise<unknown> | undefined,
+}));
+
+vi.mock("../../utils/is-store-app", async (original) => ({
+  ...(await original<typeof import("../../utils/is-store-app")>()),
+  isStoreApp: () => backend.isPhoneApp,
 }));
 
 function done(name: string, ...args: unknown[]) {
@@ -43,9 +53,12 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../../gateway", () => ({
   gateway: {
+    lock: {
+      confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
+    },
     computers: {
       read: () => Promise.resolve([null, backend.summary]),
-      add: (code: unknown) => done("add", code),
+      add: (code: unknown) => backend.adding ?? done("add", code),
       stopAdding: () => done("stopAdding"),
       showCode: () => done("showCode"),
       hideCode: () => done("hideCode"),
@@ -142,6 +155,34 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   expect(backend.calls).toEqual([["add", CODE], ["stopAdding"]]);
 });
 
+test("each step of adding a computer gets focus when the button before it goes", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  await settled();
+  const link = document.querySelector<HTMLInputElement>("#computer-link");
+  if (link === null) throw new Error("no link field");
+  link.focus();
+  link.value = buildComputerLink(CODE);
+  link.dispatchEvent(new Event("input"));
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Add Home Mac?");
+  backend.summary = { isComputer: false, computers: [], adding: { ...CODE, state: "reaching" } };
+  const add = [...document.querySelectorAll("button")].find((each) => {
+    return each.textContent?.trim() === "Add Home Mac";
+  });
+  add?.focus();
+  add?.click();
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Looking for Home Mac");
+  document.querySelector<HTMLElement>("dialog [data-dismiss]")?.focus();
+  await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
+  await settled();
+  expect(document.activeElement?.textContent).toBe("Added Home Mac");
+  backend.summary = { isComputer: false, computers: [HOME_MAC] };
+  tap("Close");
+  await settled();
+});
+
 test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
@@ -150,9 +191,26 @@ test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves: everything }] });
   await settled();
   expect(textOf("[data-own-computer]")).toContain(
-    "Home Mac Unreachable Had everything when last connected",
+    "Home Mac Not connected Had everything when last connected",
   );
-  expect(textOf("nav a")).toContain("Unreachable · Had everything when last connected");
+  expect(textOf("nav a")).toContain("Not connected · Had everything when last connected");
+});
+
+test.each([
+  { notKept: 1, except: "except 1 original" },
+  { notKept: 3, except: "except 3 originals" },
+])("originals cleared on the computer are told: $notKept", async ({ notKept, except }) => {
+  const saves = { photosLeft: 0, albumsLeft: 0, notKept };
+  await backendSays({ computers: [{ ...HOME_MAC, saves }] });
+  await settled();
+  expect(textOf("nav a")).toContain(`Has everything ${except}`);
+  expect(textOf("[data-own-computer]")).toContain(`Has everything ${except}`);
+  await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves }] });
+  await settled();
+  expect(textOf("nav a")).toContain(`Had everything ${except} when last connected`);
+  await backendSays({ computers: [{ ...HOME_MAC, saves: { ...saves, photosLeft: 2 } }] });
+  await settled();
+  expect(textOf("nav a")).toContain("2 photos left to save to Home Mac");
 });
 
 test("a whole link pasted into the box is asked about without another tap", async () => {
@@ -244,6 +302,19 @@ test("a computer shows its code, then says whose it is", async () => {
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });
 
+test("a computer that became somebody's before its code was made says whose it is at once", async () => {
+  await backendSays({ isComputer: true });
+  backend.summary = { isComputer: true, computers: [], owner: ANDERS };
+  tap("Show code");
+  await settled();
+  expect(backend.calls).toEqual([["showCode"]]);
+  expect(textOf("[data-computer-owner]")).toContain("This is Anders's computer.");
+  expect(
+    document.querySelector("[data-show-code]")?.closest("[data-new-phone-code]"),
+  ).not.toBeNull();
+  await backendSays({ isComputer: true });
+});
+
 /** Taps a button of the question. Its element is not loaded here, so the test says that it closed. */
 async function answerQuestion(label: string): Promise<void> {
   tap(label);
@@ -255,8 +326,8 @@ test("a computer starts over only after a yes, and says to open Justus again", a
   const removed = { ...ANDERS, isShutOut: true };
   localStorage.setItem("justus:welcome-seen", "1");
   await backendSays({ isComputer: true, owner: removed });
-  tap("Start over");
-  expect(textOf("wa-dialog h3")).toBe("Start over on this computer?");
+  tap("Delete albums from this computer");
+  expect(textOf("wa-dialog h3")).toBe("Delete albums from this computer?");
   await answerQuestion("Keep");
   expect(backend.calls).toEqual([]);
   backend.summary = {
@@ -264,7 +335,7 @@ test("a computer starts over only after a yes, and says to open Justus again", a
     computers: [],
     owner: { ...removed, willStartOver: true },
   };
-  tap("Start over");
+  tap("Delete albums from this computer");
   await answerQuestion("Delete everything");
   expect(textOf("[data-reopen]")).toBe(
     "Nothing is deleted yet. Quit Justus and open it again to delete everything.",
@@ -308,4 +379,85 @@ test("a phone shows no deleted photos", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
   expect(document.querySelector("[data-deleted-photos]")).toBeNull();
+});
+
+test("a computer is added only once the phone is unlocked", async () => {
+  await backendSays({});
+  backend.isPhoneApp = true;
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([]);
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  backend.isUnlocked = true;
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([["add", CODE]]);
+  tap("Stop looking");
+  await settled();
+  backend.isPhoneApp = false;
+});
+
+test("a computer that is refused after the sheet was closed says so", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Keep looking");
+  expect(textOf("dialog h3")).toBe("");
+  refuse();
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Couldn't add Home Mac"));
+  expect(textOf("dialog [role=alert]")).toContain("This computer belongs to a phone.");
+  tap("Close");
+  await settled();
+  backend.adding = undefined;
+});
+
+test("a computer the person stopped looking for says nothing when it is refused", async () => {
+  await backendSays({});
+  let refuse = () => {};
+  backend.adding = new Promise((resolve) => {
+    refuse = () => resolve([{ code: "justus.computers/is-owned", message: "" }, null]);
+  });
+  openLinkFromOutside(buildComputerLink(CODE));
+  tap("Add Home Mac");
+  await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Looking for Home Mac"));
+  tap("Stop looking");
+  refuse();
+  await settled();
+  expect(textOf("dialog h3")).toBe("");
+  backend.adding = undefined;
+});
+
+test("the sheet of a computer opens on its title, and Save comes with another name", async () => {
+  const { ownComputers } = await import("../../machines/own-computer/own-computers");
+  await backendSays({ computers: [HOME_MAC] });
+  ownComputers.open(HOME_MAC.identity);
+  await settled();
+  expect(document.activeElement?.textContent?.trim()).toBe("Home Mac");
+  const field = document.querySelector<HTMLInputElement>("#computer-name");
+  if (field === null) throw new Error("no name field");
+  const isSaveHidden = [" Home Mac", "Attic Mac", ""].map((name) => {
+    field.value = name;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    return document.querySelector("[data-save-name]")?.classList.contains("hidden");
+  });
+  expect(isSaveHidden).toEqual([true, false, true]);
+  ownComputers.close();
+  await settled();
+});
+
+test("a sheet with a link field opens on its title, and Paste is not the loud button", async () => {
+  const { addComputer } = await import("../../machines/own-computer/own-computers");
+  await backendSays({});
+  addComputer.open();
+  await settled();
+  expect(document.activeElement?.tagName).toBe("H3");
+  expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
+  addComputer.close();
+  await settled();
 });

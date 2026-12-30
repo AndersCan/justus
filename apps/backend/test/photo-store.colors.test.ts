@@ -30,10 +30,6 @@ function phone(hub: ReturnType<typeof createFakeHub>, deviceName: string) {
 }
 
 type P = ReturnType<typeof phone>;
-/** The share key the Admin shows now; a move changes it. */
-const shareKeyNow = async (store: P["store"], folderId: string) =>
-  (await store.folders()).folders.find((f) => f.id === folderId)!.shareKey;
-
 /** Seat by person: "admin" or the joiner's drive key. */
 const seats = async (p: P) =>
   Object.fromEntries(
@@ -321,34 +317,6 @@ async function restartAdmin(
   return { ...admin, deps, store };
 }
 
-/**
- * Moves the album the way that is left: at its next start the Admin's phone gives an album it
- * was handed a new key and new drives, once. A Remove moves nothing.
- */
-async function moveAlbum(
-  admin: P,
-  options: { folderId: string; prepare?: (deps: P["deps"]) => void },
-): Promise<P> {
-  const { folderId } = options;
-  const before = savedRecord(admin, folderId).shareKey;
-  const moved = await restartAdmin(admin, {
-    ...options,
-    change: (folder) =>
-      Object.assign(folder, { adminChain: [before, before], selfNs: `folder/${folderId}` }),
-  });
-  await until(() => savedRecord(moved, folderId).shareKey !== before);
-  expect(savedRecord(moved, folderId).shareKey).not.toBe(before);
-  return moved;
-}
-
-/** Off the network with the app closed, so a move finds them away. */
-async function goAway(hub: ReturnType<typeof createFakeHub>, people: P[]): Promise<void> {
-  for (const person of people) {
-    await person.store.close();
-    setFakeNodeConnected({ hub, node: person.node, connected: false });
-  }
-}
-
 describe("colour seats through a Remove", () => {
   it("everyone who stays keeps their seat, on every phone", async () => {
     const s = await album();
@@ -427,134 +395,5 @@ describe("colour seats through a Remove", () => {
     const deeKey = await joinThroughAsk(admin.store, folderId, dee.store, shareKey);
     expect(await seats(admin)).toEqual({ admin: 0, [nilsKey]: 1, [deeKey]: 2 });
     for (const p of [admin, nils, ben, dee]) await p.store.close();
-  }, 20_000);
-});
-
-describe("colour seats while an album moves", () => {
-  it("keeps the seat of everyone still to follow away from a newcomer, across a restart", async () => {
-    const s = await album();
-    const nilsId = identityOf(s.nils);
-    await goAway(s.hub, [s.nils, s.ben, s.vera]);
-    const moved = await moveAlbum(s.admin, { folderId: s.folderId });
-    expect(savedRecord(moved, s.folderId).moving[nilsId].color).toBe(1);
-    const admin = await restartAdmin(moved, { folderId: s.folderId });
-    const dee = phone(s.hub, "Dee");
-    await dee.store.ready();
-    const deeKey = await joinThroughAsk(
-      admin.store,
-      s.folderId,
-      dee.store,
-      await shareKeyNow(admin.store, s.folderId),
-    );
-    expect(await seats(admin)).toEqual({
-      admin: 0,
-      [s.keys.nils]: 1,
-      [s.keys.ben]: 2,
-      [s.keys.vera]: 3,
-      [deeKey]: 4,
-    });
-    await dee.store.close();
-    await admin.store.close();
-  }, 20_000);
-
-  it("a Collaborator and a Viewer who followed have the seat they had", async () => {
-    const s = await album();
-    expect((await s.admin.store.makeViewer(s.folderId, s.keys.vera))[0]).toBeNull();
-    const admin = await moveAlbum(s.admin, { folderId: s.folderId });
-    await until(() => savedRecord(admin, s.folderId).moving === undefined, 10_000);
-    expect(savedRecord(admin, s.folderId).moving).toBeUndefined();
-    const { members } = await admin.store.status();
-    const byName = Object.fromEntries(
-      members.map((m: { name: string; viewer?: boolean; color?: number }) => [
-        m.name,
-        [m.color, m.viewer === true],
-      ]),
-    );
-    expect(byName).toEqual({
-      Anna: [0, false],
-      Nils: [1, false],
-      Ben: [2, false],
-      Vera: [3, true],
-    });
-    for (const p of [admin, s.nils, s.ben, s.vera]) await p.store.close();
-  }, 20_000);
-
-  it("parses a bad saved seat as absent", async () => {
-    const s = await album();
-    const nilsId = identityOf(s.nils);
-    await goAway(s.hub, [s.nils, s.ben, s.vera]);
-    const moved = await moveAlbum(s.admin, { folderId: s.folderId });
-    const admin = await restartAdmin(moved, {
-      folderId: s.folderId,
-      change: (folder) => {
-        folder.moving[nilsId].color = 1.5;
-      },
-    });
-    const now = await seats(admin);
-    expect(now).toHaveProperty(s.keys.nils);
-    expect(now[s.keys.nils]).toBeUndefined();
-    await admin.store.close();
-  }, 20_000);
-});
-
-describe("colour seats of someone not known at the move", () => {
-  it("keeps their seat in the waiting list and when the Admin's phone learns who they are", async () => {
-    const hub = createFakeHub();
-    const admin = phone(hub, "Anna");
-    const nils = phone(hub, "Nils");
-    const ben = phone(hub, "Ben");
-    for (const p of [admin, nils, ben]) await p.store.ready();
-    const target = identityOf(nils);
-    let blocked = true;
-    const block = (deps: typeof admin.deps) => {
-      const real = deps.drives.verifyIdentity.bind(deps.drives);
-      deps.drives.verifyIdentity = (proof: Parameters<typeof real>[0]) =>
-        blocked && proof.identityKey === target ? false : real(proof);
-    };
-    block(admin.deps);
-    const created = await admin.store.createFolder("Trip");
-    const folderId = created[1]!.folder.id;
-    const shareKey = created[1]!.folder.shareKey;
-    const nilsKey = await joinThroughAsk(admin.store, folderId, nils.store, shareKey);
-    await joinThroughAsk(admin.store, folderId, ben.store, shareKey);
-    await until(async () => (await admin.store.status()).members.length === 3);
-    // Away: Nils's phone is closed and off the network, so it cannot follow before the checks.
-    await goAway(hub, [nils]);
-    const moved = await moveAlbum(admin, { folderId, prepare: block });
-    const record = () => savedRecord(admin, folderId);
-    expect(record().movingUnknown[nilsKey].color).toBe(1);
-    expect(
-      ((await moved.store.status()).members as { key: string; color?: number }[]).find(
-        (m) => m.key === nilsKey,
-      )?.color,
-    ).toBe(1);
-    // The waiting entry's seat survives a restart of the Admin's phone.
-    const { store: admin2 } = await restartAdmin(moved, { folderId, prepare: block });
-    expect(
-      ((await admin2.status()).members as { key: string; color?: number }[]).find(
-        (m) => m.key === nilsKey,
-      )?.color,
-    ).toBe(1);
-    // A newcomer is kept away from the waiting person's seat.
-    const dee = phone(hub, "Dee");
-    await dee.store.ready();
-    const deeKey = await joinThroughAsk(
-      admin2,
-      folderId,
-      dee.store,
-      await shareKeyNow(admin2, folderId),
-    );
-    expect(
-      ((await admin2.status()).members as { key: string; color?: number }[]).find(
-        (m) => m.key === deeKey,
-      )?.color,
-    ).toBe(3);
-    await dee.store.close();
-    blocked = false;
-    await until(() => record().moving?.[target] !== undefined, 6_000);
-    expect(record().moving[target].color).toBe(1);
-    setFakeNodeConnected({ hub, node: nils.node, connected: true });
-    await ben.store.close();
-    await admin2.close();
   }, 20_000);
 });

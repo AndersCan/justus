@@ -83,10 +83,6 @@ describe("relationOf", () => {
     expect(relationOf({ ...base, albums })).toBe("close");
   });
 
-  test("asked is not close: with lists read it is a stranger", () => {
-    expect(relationOf({ ...base, albums: [album({ standing: "asked" })] })).toBe("stranger");
-  });
-
   test("removing, removed and left are not close, even with an unread list elsewhere", () => {
     for (const standing of ["removing", "removed", "left"] as const) {
       expect(relationOf({ ...base, albums: [album({ standing })] })).toBe("stranger");
@@ -102,7 +98,7 @@ describe("relationOf", () => {
     expect(
       relationOf({
         ...base,
-        albums: [album({ standing: "asked" }), album({ areListsRead: false })],
+        albums: [album({ standing: "unknown" }), album({ areListsRead: false })],
       }),
     ).toBe("unknown");
   });

@@ -49,6 +49,13 @@ function canonicalise(value: unknown, seen: Map<string, string>): unknown {
   return value;
 }
 
+/** The staged route is named by a digest of the picked file's temp path, and Downloads is a temp folder: fixed here, so the fixture is stable. */
+function withoutTempPath(name: string, result: any): unknown {
+  if (name === "photos.saveOut") return { ...result, folder: "/home/ada/Downloads" };
+  if (name !== "photos.readStaged") return result;
+  return { picture: result.picture.replace(/[0-9a-f]{32}\.jpg$/, "0".repeat(32) + ".jpg") };
+}
+
 /** `path:type` lines; array indices collapse so list length is irrelevant. */
 function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
@@ -56,7 +63,10 @@ function shapeOf(value: unknown, path = "$", out = new Set<string>()): Set<strin
     for (const v of value) shapeOf(v, `${path}[]`, out);
   } else if (value && typeof value === "object") {
     out.add(`${path}:object`);
-    for (const [k, v] of Object.entries(value)) shapeOf(v, `${path}.${k}`, out);
+    for (const [k, v] of Object.entries(value)) {
+      // A field without a value is not sent, as in JSON.
+      if (v !== undefined) shapeOf(v, `${path}.${k}`, out);
+    }
   } else out.add(`${path}:${value === null ? "null" : typeof value}`);
   return out;
 }
@@ -81,7 +91,7 @@ describe("backend -> web contract, from real backend output", () => {
     const admin = await net.peer("Phone", undefined, { pictures: true });
     const joiner = await net.peer("Desktop");
     const asker = await net.peer("Tablet");
-    const watcher = await net.peer("Watcher", undefined, { videoSwitch: "on" });
+    const watcher = await net.peer("Watcher");
 
     const captured: Captured = {};
     const plugin = (store: PhotoStore) => {
@@ -94,17 +104,7 @@ describe("backend -> web contract, from real backend output", () => {
         // The plugin already asserts (checkContract): surface its message.
         expect(err?.message ?? null, name).toBeNull();
         expect(checkPhotoResult(name, result), name).toBeNull();
-        // The staged route is named by a digest of the picked file's temp path: fixed here, so the fixture is stable.
-        const stable =
-          name === "photos.readStaged"
-            ? {
-                picture: (result as { picture: string }).picture.replace(
-                  /[0-9a-f]{32}\.jpg$/,
-                  "0".repeat(32) + ".jpg",
-                ),
-              }
-            : result;
-        (captured[name] ??= []).push(stable);
+        (captured[name] ??= []).push(withoutTempPath(name, result));
         return result as any;
       };
     };
@@ -247,6 +247,23 @@ describe("backend -> web contract, from real backend output", () => {
       (r: any) => r.folders.some((f: any) => f.id === watcherFolder.id && f.askPutAway === true),
       "the Viewer's phone shows the ask put away",
     );
+    // The Admin turns Sharing off for the Viewer, and on again.
+    const viewer = { folderId: folder.id, memberKey: viewerKey };
+    await a("photos.setSharing", { ...viewer, isOn: false });
+    const shown = await a("photos.status");
+    expect(shown.members.find((m: any) => m.key === viewerKey).isSharingOff).toBe(true);
+    const viewersAlbum = (r: any) => r.folders.find((f: any) => f.id === watcherFolder.id);
+    await eventually(
+      () => w("photos.folders"),
+      (r: any) => viewersAlbum(r).isSharingOff === true,
+      "the Viewer's phone has Sharing off",
+    );
+    await a("photos.setSharing", { ...viewer, isOn: true });
+    await eventually(
+      () => w("photos.folders"),
+      (r: any) => viewersAlbum(r).isSharingOff === undefined,
+      "the Viewer's phone has Sharing on again",
+    );
 
     // A stranger asks, is declined, taps OK, and the same link asks again.
     const ask = {
@@ -352,7 +369,6 @@ describe("backend -> web contract, from real backend output", () => {
     await a("photos.setHelper", { identity: null });
     await a("photos.dismissWhoLeft", { folderId: folder.id });
     await a("photos.dismissWhoJoined", { folderId: folder.id });
-    await a("photos.dismissAdminChanged", { folderId: folder.id });
 
     // The asker reports the Admin's album drive; the Admin sees it in the list and clears it.
     const adminDrive = (await a("photos.status")).driveKey;
@@ -412,7 +428,10 @@ describe("backend -> web contract, from real backend output", () => {
       fromFolderId: own?.folder.id,
       toFolderId: other?.folder.id,
     });
-    await w("photos.copyOut", { id: video.id, folderId: own?.folder.id, batch: "one" });
+    const clip = { id: video.id, folderId: own?.folder.id };
+    const file = await w("photos.copyOut", { ...clip, batch: "one" });
+    await w("photos.saveOut", { batch: "one", names: [file.name] });
+    await w("photos.cancelCopyOut", { batch: "two" });
     await w("photos.cancelAddVideo", { jobId: "clip" });
 
     const [, trip] = await watcher.store.createFolder("Trip", { kind: "originals" });
@@ -427,7 +446,7 @@ describe("backend -> web contract, from real backend output", () => {
 
     // Every result the web reads was exercised, except the legacy direct enroll and the rest of what Originals albums do.
     const untested = Object.keys(photoResultSchemas).filter((n) => !captured[n]);
-    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats", "photos.emptyCache"]);
+    expect(untested).toEqual(["photos.enroll", "photos.setShownFormats"]);
 
     const pushes = [...admin.changes, ...joiner.changes];
     expect(pushes.length).toBeGreaterThan(0);

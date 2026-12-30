@@ -1,3 +1,5 @@
+import { albumKindChoice } from "./album-kind-choice";
+import { newAlbumKind } from "../machines/new-album-kind-machine";
 import { applyPrimaryButtons, joinBox, joinPanel, pendingAsks } from "./albums";
 import { html, nothing } from "lit-html";
 import { focusOnArrival } from "./arrival-focus";
@@ -372,7 +374,7 @@ function invitedCard(invite: JoinInvite) {
 /** The paste box for a person who already opened a link: there for another one, but not the next step. */
 function foldedJoinPanel() {
   return html`<details class="ui-card p-5">
-    <summary class="ui-label cursor-pointer">${t("albums.join_with_an_invite_link")}</summary>
+    <summary class="ui-label ui-fold">${t("albums.join_with_an_invite_link")}</summary>
     <div class="mt-2">${joinBox()}</div>
   </details>`;
 }
@@ -415,7 +417,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
                 "input",
               ) as HTMLInputElement;
               const name = input.value.trim();
-              if (name) folders.create(name);
+              if (name) folders.create(name, newAlbumKind.chosen());
             }}
           >
             <input
@@ -427,6 +429,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
               required
               @input=${albumNameTyped}
             />
+            ${albumKindChoice()}
             <wa-button
               variant="neutral"
               appearance="outlined"

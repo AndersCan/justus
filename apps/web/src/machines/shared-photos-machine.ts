@@ -1,7 +1,7 @@
 import { Actor, event, machine, state, type Snapshot } from "@mantaq/core";
 import type { SharedBatch } from "@justus/core";
 import { gateway } from "../gateway";
-import { runInvoke } from "./actor-utils";
+import { askBackend } from "./actor-utils";
 
 /**
  * Photos other apps shared to Justus wait in the phone's inbox as copies. When
@@ -176,13 +176,12 @@ export const sharedPhotosMachine = machine("sharedPhotos", {
           .effect({
             name: "removingFromInbox",
             sends: [inboxCleared, inboxClearFailed],
-            fn: ({ signal, emit, context }) =>
-              runInvoke(
-                signal,
-                () => port.remove(context.get().shown.map((b) => b.id)),
-                () => emit(inboxCleared.create()),
-                (message) => emit(inboxClearFailed.create({ message })),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => port.remove(input.context.get().shown.map((b) => b.id)),
+                done: () => inboxCleared.create(),
+                failed: ({ message }) => inboxClearFailed.create({ message }),
+              }),
           })
           /** The batches left the inbox; a share that came meanwhile gets its own sheet. */
           .on(inboxCleared, {

@@ -38,6 +38,7 @@ describe("#94 a pending (awaiting-approval) join must survive a restart", () => 
           shareKey: "0123456789abcdef".repeat(4),
           driveKey: "",
           createdAt: 0,
+          albumKeys: [{ id: "01".repeat(8), key: "02".repeat(32) }],
         },
       ],
     };

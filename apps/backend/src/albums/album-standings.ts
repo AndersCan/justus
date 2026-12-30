@@ -76,13 +76,6 @@ export function tellLists(standings: Standings, news: ListsNews): Standings {
   return changed.length === 0 ? standings : { ...standings, ...Object.fromEntries(changed) };
 }
 
-/** For an album that now counts its notes from the start again. */
-export function withoutCounters(standings: Standings): Standings {
-  return Object.fromEntries(
-    Object.entries(standings).map(([identity, one]) => [identity, { ...one, counter: 0 }]),
-  );
-}
-
 /** Undefined for an album from before standings were saved. Entries that are damaged are left out. */
 export function parseStandings(raw: unknown): Standings | undefined {
   if (!isTextJSON(raw)) return undefined;

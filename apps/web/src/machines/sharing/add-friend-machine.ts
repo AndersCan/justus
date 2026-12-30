@@ -1,4 +1,5 @@
 import { Actor, event, state, machine } from "@mantaq/core";
+import { codeOf } from "../actor-utils";
 
 /**
  * The Admin adds a saved friend to an album without a link. The Admin ticks one
@@ -76,14 +77,6 @@ const friendsAnswered = event("friendsAnswered")<{ answers: FriendAnswer[] }>();
 
 /** Tells the app every ticked friend's phone took the invite: "Asked <friends> to join as <role>s". */
 export const friendsAsked = event("friendsAsked")<{ names: string[]; role: FriendRole }>();
-
-/** The backend's error code, or "" when the error carries none. */
-function codeOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "code" in error) {
-    return typeof error.code === "string" ? error.code : "";
-  }
-  return "";
-}
 
 /** True when the backend kept the invite because the friend did not answer. */
 function isWaiting(result: unknown): boolean {

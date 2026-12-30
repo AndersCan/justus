@@ -9,7 +9,7 @@ import { latinText } from "./latin-text";
 import type { PhotoHeader } from "./photo-header";
 import { readTiffList, readTiffU32 } from "./tiff-entries";
 
-export interface JpegFile {
+interface JpegFile {
   main: JpegPicture;
   /** The other pictures the main one lists: gain maps, previews. */
   inner: JpegPicture[];
@@ -52,7 +52,7 @@ export async function inspectJpeg(reader: HeaderReader): Promise<PhotoHeader | u
 }
 
 /** The main picture and those it lists, from their markers. undefined once the reader failed. */
-export async function readJpegFile(reader: HeaderReader): Promise<JpegFile | undefined> {
+async function readJpegFile(reader: HeaderReader): Promise<JpegFile | undefined> {
   const main = await readJpegPicture(reader, { offset: 0 });
   if (main === undefined) return undefined;
   const places = await readGainMapPlaces(reader, main);

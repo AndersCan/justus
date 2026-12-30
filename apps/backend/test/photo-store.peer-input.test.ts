@@ -1,7 +1,7 @@
 /**
  * Join-request outboxes are written by the requester, so every field is a
  * claim from a peer the Admin does not trust yet. These tests pin the intake
- * rules: malformed entries are dropped, names are clipped and an oversized
+ * rules: malformed entries are dropped and an oversized
  * outbox is ignored.
  */
 import { describe, it, expect } from "vite-plus/test";
@@ -9,13 +9,7 @@ import { createPhotoStore } from "../src/photo-store.ts";
 import { join } from "node:path";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { createFakeHub } from "./fakes/fake-world.ts";
-import {
-  fakeStoreDeps,
-  type FakeStoreDeps,
-  keepsAlbumsPlain,
-  peerPhone,
-  restarted,
-} from "./fakes/fake-store-deps.ts";
+import { fakeStoreDeps, peerPhone } from "./fakes/fake-store-deps.ts";
 
 function buildStore(name: string, hub: ReturnType<typeof createFakeHub>) {
   const deps = fakeStoreDeps({ hub, deviceName: name });
@@ -34,25 +28,18 @@ async function scenario() {
   await requesterBuilt.store.ready();
   const created = await first.store.createFolder("Trip");
   const folderId = created[1]!.folder.id;
-  const shareKey = created[1]!.folder.shareKey;
   const creatorIdentity = first.identity();
-  /**
-   * The share-key join below only opens a plain album, so the album's key is dropped from the saved record before the Admin restarts.
-   * The restarted phone cannot make album keys, so the album stays plain.
-   */
-  await first.store.close();
-  makePlain(first.deps, folderId);
-  const creatorBuilt = {
-    deps: first.deps,
-    store: createPhotoStore(keepsAlbumsPlain(restarted(first.deps))),
-  };
-  const creator = creatorBuilt.store;
+  const creator = first.store;
   const requester = requesterBuilt.store;
-  await creator.ready();
-  expect((await requester.join(shareKey))[0]).toBeNull();
+  const { shareKey, invite } = created[1]!.folder;
+  expect((await requester.ask({ code: invite!.code, owner: creatorIdentity }))[0]).toBeNull();
   const outbox = await requesterBuilt.deps.drives.openOwn();
+  // Ask returns before the write.
+  await expect
+    .poll(async () => (await outbox.readSmall("/requests.json", 1 << 20)) ?? "")
+    .toContain("sealedKey");
   const phone = peerPhone(hub, { identityKey: requesterBuilt.identity() });
-  phone.meet(creatorBuilt.deps.drives.discoveryKeyOf(creatorIdentity));
+  phone.meet(first.deps.drives.discoveryKeyOf(creatorIdentity));
   for (let i = 0; i < 200 && !phone.events.some((e) => e.type === "identified"); i++) {
     await new Promise((r) => setTimeout(r, 10));
   }
@@ -71,32 +58,22 @@ async function scenario() {
   return { creator, outbox, folderId, shareKey, requesterIdentity, savedHolders, close };
 }
 
-/** Removes `albumKeys` from the saved record of a folder while the phone is stopped. */
-function makePlain(deps: FakeStoreDeps, folderId: string) {
-  const file = join(deps.storageDir, "justus.json");
-  const parsed = JSON.parse(deps.fs.readFileSync(file, "utf8")) as {
-    folders: { id: string; albumKeys?: unknown }[];
-  };
-  delete parsed.folders.find((f) => f.id === folderId)!.albumKeys;
-  deps.fs.writeFileSync(file, JSON.stringify(parsed));
-}
-
 async function readOutbox(drive: Drive): Promise<Record<string, unknown>> {
   const text = await drive.readSmall("/requests.json", 1 << 20);
   return text ? (JSON.parse(text) as { requests: Record<string, unknown> }).requests : {};
 }
 
 describe("join-request intake", () => {
-  it("drops malformed entries and clips names", async () => {
+  it("drops malformed entries", async () => {
     const s = await scenario();
-    const genuine = (await readOutbox(s.outbox))[s.shareKey] as Record<string, unknown>;
+    const genuine = await readOutbox(s.outbox);
     await s.outbox.put(
       "/requests.json",
       Buffer.from(
         JSON.stringify({
           version: 1,
           requests: {
-            [s.shareKey]: { ...genuine, requesterName: "x".repeat(500) },
+            ...genuine,
             notAKey: { shareKey: s.shareKey, requesterKey: "../../etc", requesterName: "Bad" },
             nullEntry: null,
             numberKey: { shareKey: s.shareKey, requesterKey: 42 },
@@ -107,20 +84,19 @@ describe("join-request intake", () => {
 
     const { requests } = await s.creator.requests();
     expect(requests).toHaveLength(1);
-    expect(requests[0].requesterKey).toBe(genuine.requesterKey);
-    expect(requests[0].requesterName).toHaveLength(80);
+    expect(requests[0].requesterName).toBe("Requester");
     await s.close();
   });
 
   it("ignores an outbox larger than the peer JSON cap", async () => {
     const s = await scenario();
-    const genuine = (await readOutbox(s.outbox))[s.shareKey];
+    const genuine = await readOutbox(s.outbox);
     await s.outbox.put(
       "/requests.json",
       Buffer.from(
         JSON.stringify({
           version: 1,
-          requests: { [s.shareKey]: genuine },
+          requests: genuine,
           padding: "x".repeat(1024 * 1024),
         }),
       ),

@@ -41,11 +41,13 @@ function album(id: string, name: string) {
   return { id, name, role: "creator", members: 2, shareKey: id, driveKey: id, active: false };
 }
 
-test("the sheet lists the other albums, and a tap copies each photo there", async () => {
+const originals = { ...album("trip", "Trip"), kind: "originals" };
+
+test("the sheet lists the other albums but none of originals, and a tap copies each photo there", async () => {
   hoisted.folders.mockResolvedValue([
     null,
     {
-      folders: [album("hytta", "Hytta"), album("family", "Family")],
+      folders: [album("hytta", "Hytta"), album("family", "Family"), originals],
       archived: [],
       offers: [],
       asks: [],
@@ -71,6 +73,24 @@ test("the sheet lists the other albums, and a tap copies each photo there", asyn
   const names = hoisted.copyTo.mock.calls.map(([args]) => args.jobId);
   expect(new Set(names).size).toBe(2);
   expect(host.querySelector("dialog")).toBeNull();
+});
+
+test("with only albums of originals left, the sheet says why there is none to choose", async () => {
+  hoisted.folders.mockResolvedValue([
+    null,
+    { folders: [album("hytta", "Hytta"), originals], archived: [], offers: [], asks: [] },
+  ]);
+  const host = document.createElement("div");
+  document.body.append(host);
+  render(copyPhotosSheet(), host);
+  folders.refresh();
+  copyPhotos.start({ fromFolderId: "hytta", ids: ["lake"] });
+  await vi.waitFor(() =>
+    expect(host.querySelector(".ui-sheet p")?.textContent?.trim()).toBe(
+      "You can copy only to albums of smaller copies.",
+    ),
+  );
+  copyPhotos.cancel();
 });
 
 test("the heading names the videos among what is copied", async () => {

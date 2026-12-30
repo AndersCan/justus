@@ -33,6 +33,7 @@ interface SavedAlbum {
   id: string;
   shareKey: string;
   notes?: Record<string, { state: string }>;
+  holders?: Record<string, string>;
   albumKeys?: { id: string }[];
   moveOwed?: string[];
   whoLeft?: string[];
@@ -49,7 +50,6 @@ function phone(hub: Hub, options: PhoneOptions) {
     node,
     deviceName: options.deviceName,
     server: new FakeLoopbackServer(),
-    videoSwitch: "on",
   });
   return { deps, store: createPhotoStore(deps) };
 }
@@ -327,11 +327,13 @@ it("a Remove of a person in the album twice, killed between their two places, ta
 interface OwnerOptions {
   person: Phone;
   computer: Phone;
+  /** False when the person took the computer off their list again. */
+  isListed: boolean;
 }
 
-/** Starts the phone again, now knowing that the one is the other's computer. */
+/** Starts the phone again, now knowing that the one is, or was, the other's computer. */
 async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Phone> {
-  const { person, computer } = options;
+  const { person, computer, isListed } = options;
   const [owner, mac] = [identityOf(person), identityOf(computer)];
   const [listError, list] = await writeDeviceList(
     (text: Uint8Array) => person.deps.drives.signAsIdentity(text),
@@ -340,7 +342,7 @@ async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Ph
       person: owner,
       from: owner,
       counter: 1,
-      computers: [{ identity: mac, name: "Mac" }],
+      computers: isListed ? [{ identity: mac, name: "Mac" }] : [],
       shutOut: [],
     },
   );
@@ -359,23 +361,65 @@ async function startedKnowing(stopped: Phone, options: OwnerOptions): Promise<Ph
   return again;
 }
 
-it("removing a person takes out their computer that had joined by itself too", async () => {
-  const s = await threeInAlbum();
-  const { nils: computer, cleo: person } = s;
-  const anna = await startedKnowing(s.anna, { person, computer });
-  function stateOf(one: Phone) {
-    return savedAlbum(anna, { folderId: s.folderId }).notes?.[identityOf(one)]?.state;
-  }
-  async function keyOf(one: Phone) {
-    const summary = (await anna.store.folders()).folders.find(({ id }) => id === s.folderId);
-    return (
-      summary?.identities?.find((each: { identity: string }) => each.identity === identityOf(one))
-        ?.key ?? ""
-    );
-  }
-  await until(async () => (await keyOf(person)) !== "" && (await keyOf(computer)) !== "");
+it.each([
+  { why: "that had joined by itself", isListed: true },
+  { why: "they took off their list before", isListed: false },
+])(
+  "removing a person takes out their computer $why too",
+  async ({ isListed }) => {
+    const s = await threeInAlbum();
+    const { nils: computer, cleo: person } = s;
+    const anna = await startedKnowing(s.anna, { person, computer, isListed });
+    function stateOf(one: Phone) {
+      return savedAlbum(anna, { folderId: s.folderId }).notes?.[identityOf(one)]?.state;
+    }
+    async function keyOf(one: Phone) {
+      const summary = (await anna.store.folders()).folders.find(({ id }) => id === s.folderId);
+      return (
+        summary?.identities?.find((each: { identity: string }) => each.identity === identityOf(one))
+          ?.key ?? ""
+      );
+    }
+    await until(async () => (await keyOf(person)) !== "" && (await keyOf(computer)) !== "");
 
-  expect((await anna.store.removeMember(s.folderId, await keyOf(person)))[0]).toBeNull();
-  await until(() => stateOf(person) === "out" && stateOf(computer) === "out");
-  await Promise.all([anna.store.close(), computer.store.close(), person.store.close()]);
+    expect((await anna.store.removeMember(s.folderId, await keyOf(person)))[0]).toBeNull();
+    await until(() => stateOf(person) === "out" && stateOf(computer) === "out");
+    await Promise.all([anna.store.close(), computer.store.close(), person.store.close()]);
+  },
+  60_000,
+);
+
+it("blocking a person ends the yes their other device did not collect, and leaves them in the album", async () => {
+  const s = await threeInAlbum();
+  const { cleo: person, folderId } = s;
+  const other = phone(s.anna.deps.hub, { deviceName: "Iris" });
+  await other.store.ready();
+  await other.store.ask({ code: s.inviteCode, owner: identityOf(s.anna) });
+  const requests = async () => (await s.anna.store.requests()).requests;
+  await until(async () => (await requests()).length === 1);
+  const [{ requesterKey = "" } = {}] = await requests();
+  // Off before the answer.
+  setFakeNodeConnected({ hub: s.anna.deps.hub, node: other.deps.node, connected: false });
+  expect((await s.anna.store.respond(folderId, requesterKey, true, "member"))[0]).toBeNull();
+  const anna = await startedKnowing(s.anna, { person, computer: other, isListed: true });
+  const people = () => Object.values(savedAlbum(anna, { folderId }).holders ?? {});
+  expect(people()).toEqual(expect.arrayContaining([person, other].map(identityOf)));
+
+  anna.deps.isBlocked = (each) => each === identityOf(person);
+  anna.store.blocksChanged();
+  await settled();
+  // Nobody can tell yet whether it took up the yes unheard.
+  const mac = identityOf(other);
+  expect(people()).toContain(mac);
+  await other.store.close();
+  setFakeNodeConnected({ hub: s.anna.deps.hub, node: other.deps.node, connected: true });
+  const back = createPhotoStore(restarted(other.deps));
+  await back.ready();
+  await until(() => !people().includes(mac));
+  await settled();
+  expect((await back.folders()).folders).toEqual([]);
+  await back.close();
+  expect(people()).toContain(identityOf(person));
+  expect(savedAlbum(anna, { folderId }).notes?.[identityOf(person)]?.state).toBe("in");
+  await Promise.all([anna, s.nils, person].map(({ store }) => store.close()));
 }, 60_000);

@@ -218,11 +218,20 @@ describe("inviteLinkFromAddress", () => {
     expect(inviteLinkFromAddress("/join", e)).toContain(`i=${code}`);
     expect(inviteLinkFromAddress("/join", e)).toContain("e=1800000000");
   });
-  test("is undefined for another path, no query, or a missing key", () => {
+  test("is undefined for another path, or an address with no invite in it", () => {
     expect(inviteLinkFromAddress("/welcome", search)).toBeUndefined();
     expect(inviteLinkFromAddress("/join", "")).toBeUndefined();
-    expect(inviteLinkFromAddress("/join", `?i=${code}`)).toBeUndefined();
+    expect(inviteLinkFromAddress("/join", "?from=chat")).toBeUndefined();
   });
+  test.each([`?i=${code}`, "?i=abc", `?i=${code}&o=bb`])(
+    "hands over an invite that was cut off, so that the person is told: %s",
+    (cut) => {
+      expect(parseInviteLink(inviteLinkFromAddress("/join", cut) ?? "")).toEqual({
+        kind: "garbled",
+      });
+      expect(inviteLinkFromAddress("/join", cut)).toBeDefined();
+    },
+  );
 });
 
 describe("linkNamedOtherAlbum", () => {

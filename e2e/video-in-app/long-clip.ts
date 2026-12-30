@@ -73,7 +73,7 @@ function runFfmpeg(args: string[]): void {
 }
 
 /** ffmpeg always writes a tag box, which the backend refuses. Emptying it in place keeps every offset. */
-function blankTags(clip: string): void {
+export function blankTags(clip: string): void {
   const bytes = readFileSync(clip);
   const name = bytes.indexOf("udta");
   const size = bytes.readUInt32BE(name - 4);

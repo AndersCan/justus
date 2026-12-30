@@ -64,11 +64,26 @@ describe("flags machine", () => {
   test("dismiss removes the report and calls dismissFlag", async () => {
     const { actor, port } = await setup({ flags: [flag("a"), flag("b", 2)] });
     actor.send({ type: "DISMISS_REPORT", payload: { id: "a" } } as never);
-    expect(actor.state.name).toBe("dismissingFlag");
+    expect(actor.state.name).toBe("handlingFlag");
     await actor.settled();
     expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
     expect(actor.state.name).toBe("flagsIdle");
     expect(ids(actor)).toEqual(["b"]);
+  });
+
+  test("a report that could not be dismissed stays, and the app is told nothing", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { actor, port, outputs } = await setup({
+      flags: [flag("a")],
+      dismiss: async () => [new Error("down"), null],
+    });
+    actor.send({ type: "DISMISS_REPORT", payload: { id: "a" } } as never);
+    await actor.settled();
+    expect(port.remove).not.toHaveBeenCalled();
+    expect(port.removeMember).not.toHaveBeenCalled();
+    expect(ids(actor)).toEqual(["a"]);
+    expect(outputs).toEqual([]);
+    errSpy.mockRestore();
   });
 
   test("act removePhoto removes the photo, then dismisses the report", async () => {
@@ -118,7 +133,7 @@ describe("flags machine", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { actor, port, outputs } = await setup({
       flags: [flag("a")],
-      remove: async () => [Object.assign(new Error("locked"), { code: "too-soon" }), null] as never,
+      remove: async () => [new Error("locked"), null] as never,
     });
     actor.send({ type: "ACT_ON_REPORT", payload: { id: "a", action: "removePhoto" } } as never);
     await actor.settled();
@@ -126,10 +141,7 @@ describe("flags machine", () => {
     expect(actor.state.name).toBe("flagsIdle");
     expect(ids(actor)).toEqual(["a"]);
     expect(outputs).toEqual([
-      expect.objectContaining({
-        type: "FLAG_ACTION_FAILED",
-        payload: { message: "locked", code: "too-soon", photoId: flag("a").about.photoId },
-      }),
+      expect.objectContaining({ type: "FLAG_ACTION_FAILED", payload: { message: "locked" } }),
     ]);
     errSpy.mockRestore();
   });
@@ -141,6 +153,64 @@ describe("flags machine", () => {
     expect(actor.snapshot().context.sheetOpen).toBe(true);
     actor.send({ type: "CLOSE_REPORTS" } as never);
     expect(actor.snapshot().context.sheetOpen).toBe(false);
+  });
+
+  describe("while a report is being handled", () => {
+    const dismiss = { type: "DISMISS_REPORT", payload: { id: "a" } } as never;
+    const removePhoto = {
+      type: "ACT_ON_REPORT",
+      payload: { id: "a", action: "removePhoto" },
+    } as never;
+
+    test.each([
+      ["dismissed", dismiss],
+      ["acted on", removePhoto],
+    ])(
+      "the sheet closes at once while a report is %s, and the report still goes",
+      async (_, handle) => {
+        const { actor, port } = await setup({ flags: [flag("a")] });
+        actor.send({ type: "OPEN_REPORTS" } as never);
+        actor.send(handle);
+        actor.send({ type: "CLOSE_REPORTS" } as never);
+        expect(actor.snapshot().context.sheetOpen).toBe(false);
+        await actor.settled();
+        expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
+        expect(actor.snapshot().context.sheetOpen).toBe(false);
+        expect(ids(actor)).toEqual([]);
+      },
+    );
+
+    test("an action that fails after the sheet closed is still told", async () => {
+      const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { actor, outputs } = await setup({
+        flags: [flag("a")],
+        remove: async () => [new Error("locked"), null],
+      });
+      actor.send({ type: "OPEN_REPORTS" } as never);
+      actor.send(removePhoto);
+      actor.send({ type: "CLOSE_REPORTS" } as never);
+      await actor.settled();
+      expect(actor.snapshot().context.sheetOpen).toBe(false);
+      expect(outputs).toEqual([expect.objectContaining({ type: "FLAG_ACTION_FAILED" })]);
+      expect(ids(actor)).toEqual(["a"]);
+      errSpy.mockRestore();
+    });
+
+    test.each([
+      ["dismissed", dismiss],
+      ["acted on", removePhoto],
+    ])("a report that arrives while another is %s is read afterwards", async (_, handle) => {
+      const { actor, port } = await setup({ flags: [flag("a")] });
+      port.flags.mockClear();
+      port.flags.mockImplementation(async () => [null, { flags: [flag("b")] }]);
+      actor.send(handle);
+      actor.send({ type: "REFRESH_FLAGS" } as never);
+      expect(port.flags).not.toHaveBeenCalled();
+      await actor.settled();
+      expect(port.dismissFlag).toHaveBeenCalledWith({ folderId: "f1", id: "a" });
+      expect(port.flags).toHaveBeenCalledTimes(1);
+      expect(ids(actor)).toEqual(["b"]);
+    });
   });
 
   describe("another album opened while the machine works", () => {

@@ -844,12 +844,6 @@ describe("pendingJoinRequests after a decline", () => {
       }
       expect(listed({ requestedAt: REMOVED_AT })).toEqual([]);
     });
-
-    it("judges a person of unknown identity by their drive key", () => {
-      const unknown = { removals: undefined, unknownRemovals: { [key]: removal } };
-      expect(listed({ linkEnd: OLD_LINK.to }, unknown)).toEqual([]);
-      expect(listed({ linkEnd: NEW_LINK.to }, unknown)[0]?.removedEarlier).toEqual(removal);
-    });
   });
 
   it("lists a newer ask, hides the answered one, an unknown time and an accepted one", () => {
@@ -935,6 +929,29 @@ describe("acceptJoinRequest", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("lets the person in with Sharing off when the Admin says so, and on otherwise", async () => {
+    const [admin] = devices(1);
+    const folder = await admin.ports.drives.openOwn("folder/sharing");
+    const [, off] = await acceptJoinRequest(folder, {
+      registry,
+      requesterKey: KEY_A,
+      requests: [asked(KEY_A, "Bo")],
+      color: 2,
+      isSharingOff: true,
+    });
+    expect(off?.member.isSharingOff).toBe(true);
+    expect(
+      (await readRegistry(folder, { log: admin.ports.log })).members[KEY_A]?.isSharingOff,
+    ).toBe(true);
+    const [, on] = await acceptJoinRequest(folder, {
+      registry,
+      requesterKey: KEY_B,
+      requests: [asked(KEY_B, "Cy")],
+      color: 3,
+    });
+    expect(on?.member).not.toHaveProperty("isSharingOff");
   });
 
   it("keeps the addedAt it is given", async () => {

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
+import { decideServing } from "../albums/serve-rule";
+import type { Signed } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
   CLAIM_AGAIN_MS,
@@ -11,7 +13,7 @@ import {
 } from "./computer-code";
 import { createDeviceMessages, type DeviceMessages, type DevicesMessage } from "./device-messages";
 import {
-  computersOf,
+  bundleOf,
   type KnownDevices,
   lastWordOf,
   NO_DEVICES,
@@ -36,6 +38,10 @@ interface Device {
 const fullDisks = new Set<string>();
 /** The phone whose computers its new phone took over without. */
 let leftOutBy: string | undefined;
+/** New phones that the old one said no to. */
+let refusedPhones: ReadonlySet<string> = new Set();
+/** People every device has something to do with: a friend, or somebody in an album. */
+let knownToAll: string[] = [];
 /** Computers that come to every phone later. */
 let toCome: ListedComputer[] = [];
 const hub = createFakeHub();
@@ -70,6 +76,7 @@ async function deviceOf(name: string): Promise<Device> {
   // As photo-store decides it for somebody with no friends and no albums.
   function isKnown(person: string): boolean {
     const own = [identity, whoseDevice(known, { identity }).person];
+    if (knownToAll.includes(person)) return true;
     return own.includes(person) || lastWordOf(known, { identity })?.person === person;
   }
   function sendTo(conn: number, message: ComputerCodeMessage | DevicesMessage): boolean {
@@ -108,6 +115,7 @@ async function deviceOf(name: string): Promise<Device> {
     isKnown,
     isClose: () => true,
     mayHearAbout: (_peer, { person }) => isKnown(person),
+    refusedPhones: () => refusedPhones,
     changed: () => computers.devicesChanged(),
   });
   const computers = createComputerCodes({
@@ -116,6 +124,7 @@ async function deviceOf(name: string): Promise<Device> {
     personName: () => name,
     isComputer: true,
     isLeftOut: () => whoseDevice(known, { identity }).person === leftOutBy,
+    startsOverAsComputer: () => name === "Mac",
     toCome: () => toCome,
     digest: sha256,
     random,
@@ -166,7 +175,9 @@ beforeEach(async () => {
   on = [];
   fullDisks.clear();
   leftOutBy = undefined;
+  refusedPhones = new Set();
   toCome = [];
+  knownToAll = [];
   anders = await deviceOf("Anders's phone");
   ben = await deviceOf("Ben's phone");
   mac = await deviceOf("Mac");
@@ -490,8 +501,8 @@ describe("the person's computers", () => {
     });
     if (list === null) throw new Error("no list");
     anders.devices.put({ person: ben.identity, lists: [list], words: [word] });
-    expect(anders.computers.read().computers).toEqual([]);
     expect(await anders.computers.shutOut({ identity: mac.identity })).toBeUndefined();
+    expect(anders.computers.read().computers).toEqual([]);
     expect(
       relationTo(anders.devices.known(), { person: anders.identity, identity: mac.identity }),
     ).toBe("shutOut");
@@ -517,6 +528,18 @@ describe("the person's computers", () => {
     ben.computers.add(codeOf(mac));
     await timePasses();
     expect(mac.computers.read().owner).toMatchObject({ identity: ben.identity, isShutOut: false });
+  });
+
+  it("still start over when the old phone's no took away who added them", async () => {
+    await added();
+    expect(mac.computers.startOver({ isWanted: true })).toBeUndefined();
+    refusedPhones = new Set([anders.identity]);
+    const waiting = { isShutOut: true, willStartOver: true };
+    expect(mac.computers.read().owner).toMatchObject(waiting);
+    expect(mac.computers.showCode()).toBe("owned");
+    expect(mac.computers.startOver({ isWanted: false })).toBeUndefined();
+    expect(mac.computers.read().owner).toBeUndefined();
+    expect(mac.computers.showCode()).toBeUndefined();
   });
 
   it("are too many when those of the lost phone still come", async () => {
@@ -567,5 +590,95 @@ describe("the person's computers", () => {
     ]);
     const names = anders.computers.read().computers.map(({ name }) => name);
     expect(names.toSorted()).toEqual(["One", "Two"]);
+  });
+});
+
+describe("a stolen computer that says it is somebody else's", () => {
+  interface WordOptions {
+    counter: number;
+  }
+
+  async function wordOfMac(person: string, options: WordOptions): Promise<Signed> {
+    const { counter } = options;
+    const text = { v: 1, person, from: mac.identity, counter } as const;
+    const [error, word] = await writeMyPerson((m) => mac.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    return word;
+  }
+
+  /** What the Mac sends to take itself away from Anders, with the help of Ben, whom Anders knows. */
+  async function toBen(counter: number): Promise<DevicesMessage> {
+    const person = ben.identity;
+    const computers = [{ identity: mac.identity, name: "Mac" }];
+    const text = { v: 1, person, from: person, counter: 1, computers, shutOut: [] } as const;
+    const [error, list] = await writeDeviceList((m) => ben.drives.signAsIdentity(m), text);
+    if (error) throw error;
+    return {
+      kind: "devices",
+      person,
+      lists: [list],
+      words: [await wordOfMac(person, { counter })],
+    };
+  }
+
+  function aboutAnders(): DevicesMessage {
+    const bundle = bundleOf(anders.devices.known(), { person: anders.identity });
+    if (bundle === undefined) throw new Error("no bundle");
+    return { kind: "devices", ...bundle };
+  }
+
+  /** Whether the device gives the Mac an album that Anders is in. */
+  function isMacServedBy(device: Device): boolean {
+    const standings = {
+      [anders.identity]: { name: "inAlbum", counter: 1, wasListed: true },
+    } as const;
+    function whose(identity: string) {
+      return device.devices.whose(identity);
+    }
+    return decideServing(mac.identity, { areListsRead: true, admin: undefined, standings, whose })
+      .isServed;
+  }
+
+  // Two words under one counter make it nobody's, and a newer one makes it Ben's.
+  it.each([1, 2])("stays on the phone's list, by a word with counter %i", async (counter) => {
+    await added();
+    knownToAll = [ben.identity];
+    anders.devices.hear(await toBen(counter), { sender: mac.identity });
+    await timePasses();
+    const { computers } = anders.computers.read();
+    expect(computers.map(({ identity }) => identity)).toEqual([mac.identity]);
+    const renamed = { identity: mac.identity, name: "Stolen" };
+    expect(await anders.computers.rename(renamed)).toBeUndefined();
+    expect(anders.computers.read().computers[0]?.name).toBe("Stolen");
+  });
+
+  it("gets nothing from anybody once it is removed there, whatever it sends them", async () => {
+    await added();
+    const carla = await deviceOf("Carla's phone");
+    const dan = await deviceOf("Dan's phone");
+    knownToAll = [anders.identity, ben.identity];
+    const before = aboutAnders();
+    const claim = await toBen(9);
+    anders.devices.hear(claim, { sender: mac.identity });
+    // Carla hears only of Anders, as somebody who does not know Ben. Dan hears of both.
+    carla.devices.hear(before, { sender: mac.identity });
+    dan.devices.hear(before, { sender: mac.identity });
+    dan.devices.hear(claim, { sender: mac.identity });
+    expect(isMacServedBy(carla)).toBe(true);
+    expect(await anders.computers.shutOut({ identity: mac.identity })).toBeUndefined();
+    expect(anders.computers.read().computers).toEqual([]);
+    const later = {
+      ...before,
+      lists: [],
+      words: [await wordOfMac(anders.identity, { counter: 20 })],
+    };
+    for (const device of [carla, dan]) {
+      device.devices.hear(aboutAnders(), { sender: anders.identity });
+      for (const message of [before, claim, later, await toBen(30)]) {
+        device.devices.hear(message, { sender: mac.identity });
+      }
+      expect(device.devices.whose(mac.identity).isShutOut).toBe(true);
+      expect(isMacServedBy(device)).toBe(false);
+    }
   });
 });

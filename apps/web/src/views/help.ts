@@ -1,17 +1,12 @@
-import { watch } from "@mantaq/lit";
-import { html, nothing } from "lit-html";
-import { foldersActor } from "../machines/folders-machine";
-import { prefsActor } from "../machines/prefs-machine";
-import { pathFor } from "../machines/router-machine";
+import { html } from "lit-html";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
+import { settingsLink } from "./back-links";
 
 interface HelpItem {
   q: string;
   a: string[];
-  /** One more line for whoever can meet an Originals album. */
-  withOriginals?: string;
 }
 
 export const HELP_QA: HelpItem[] = [
@@ -25,8 +20,11 @@ export const HELP_QA: HelpItem[] = [
   },
   {
     q: copy("help.are_the_photos_in"),
-    a: [copy("help.no_when_you_add_a"), copy("help.your_original_stays_on")],
-    withOriginals: copy("help.originals_album"),
+    a: [
+      copy("help.originals_album"),
+      copy("help.no_when_you_add_a"),
+      copy("help.your_original_stays_on"),
+    ],
   },
   {
     q: copy("help.are_videos_full_size"),
@@ -62,7 +60,7 @@ export const HELP_QA: HelpItem[] = [
   },
   {
     q: copy("help.can_i_save_out"),
-    a: [copy("help.can_i_save_out_answer")],
+    a: [copy("help.can_i_save_out_originals"), copy("help.can_i_save_out_answer")],
   },
   {
     q: copy("help.who_can_see_an_album"),
@@ -90,20 +88,17 @@ export const HELP_QA: HelpItem[] = [
 export function helpView() {
   return html`
     <div class="mx-auto max-w-2xl space-y-6">
-      <a class="text-sm text-muted hover:text-fg" href=${pathFor("settings")}
-        >${t("help.settings")}</a
-      >
+      ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("help.help")}</h1>
 
       <section class="space-y-2" aria-label=${copy("help.frequently_asked_questions")}>
         ${HELP_QA.map(
-          (item) => html`<details class="ui-card p-4">
-            <summary class="ui-focus cursor-pointer select-none text-sm font-medium text-fg">
+          (item) => html`<details class="ui-card px-4 py-1">
+            <summary class="ui-focus ui-fold text-sm font-medium text-fg">
               ${item.q}
             </summary>
-            <div class="mt-2 space-y-2 text-sm text-fg">
+            <div class="mb-3 space-y-2 text-sm text-fg">
               ${item.a.map((p) => html`<p>${p}</p>`)}
-              ${originalsLine(item)}
             </div>
           </details>`,
         )}
@@ -114,16 +109,6 @@ export function helpView() {
   `;
 }
 
-function originalsLine({ withOriginals: text }: HelpItem) {
-  if (text === undefined) return nothing;
-  return watch(prefsActor, (prefs) =>
-    watch(foldersActor, (folders) => {
-      const isInOne = folders.context.folders.some(({ kind }) => kind === "originals");
-      return prefs.context.offersOriginals || isInOne ? html`<p>${text}</p>` : nothing;
-    }),
-  );
-}
-
 function softwareList() {
   const rows = BUNDLED_SOFTWARE.map(softwareRow);
   return html`<div data-software>${rows}</div>`;
@@ -131,7 +116,7 @@ function softwareList() {
 
 function softwareRow(software: BundledSoftware) {
   return html`<details class="text-xs text-muted">
-    <summary class="ui-focus cursor-pointer select-none py-3.5">
+    <summary class="ui-focus ui-fold">
       ${software.name} · ${software.license}
     </summary>
     <pre

@@ -163,7 +163,7 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   await askToJoin(b, { link: linkB });
   await b
     .getByRole("dialog")
-    .getByRole("button", { name: copyText("add_friend_sheet.close"), exact: true })
+    .getByRole("button", { name: copyText("invite.ok"), exact: true })
     .click();
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Decline line" })),
@@ -199,7 +199,6 @@ test("after Ada declines Ben, her page says he can ask again with his link; endi
   const ended = b.getByRole("dialog", { name: pattern("join_request.owner_turned_off_this_link") });
   await expect(ended).toBeVisible({ timeout: 60_000 });
   await expect(ended.getByText(pattern("invite.didn_t_accept_your_request"))).toBeVisible();
-  await expect(ended.getByText(words("join_request.your_request_wasn_t_answered"))).toHaveCount(0);
   await a.waitForTimeout(5000);
   await expect(
     a.getByText(copyText("album.wants_to_join", { folderName: "Decline line" })),

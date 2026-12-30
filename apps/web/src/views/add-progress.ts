@@ -17,7 +17,7 @@ import { batchSummary } from "../utils/add-photos";
 import { arePhotosAdded, type JoinedProgress, joinProgress } from "../utils/join-progress";
 import { addRow } from "./add-row";
 import { albumName } from "./album-name";
-import { refusalLines } from "./originals";
+import { canRetry, refusalLines } from "./originals";
 import { keepRowFocus } from "./video-add-changes";
 import { isWorthShowing, videoRowItems } from "./video-add-rows";
 
@@ -125,9 +125,10 @@ function photosRow(photos: PhotosBeingAdded, joined: JoinedProgress) {
     more: hasFailed ? failedDetails(batch) : nothing,
     ...(batch.running && !isWaiting ? { progress: { value: batch.done, max: batch.total } } : {}),
     dismiss: canDismiss ? closePhotos : undefined,
-    retry: hasFailed
-      ? { label: copy("error_banner.retry"), press: () => photoAdd.retryFailed(batch.folderId) }
-      : undefined,
+    retry:
+      hasFailed && canRetry(batch.failed)
+        ? { label: copy("error_banner.retry"), press: () => photoAdd.retryFailed(batch.folderId) }
+        : undefined,
   });
 
   function closePhotos() {

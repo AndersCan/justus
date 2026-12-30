@@ -41,8 +41,6 @@ interface Arrival {
   at: Phone;
   from: Phone;
   admin?: Phone;
-  /** The phone whose place the Admin's took. */
-  before?: Phone;
   notes?: SavedNotes;
 }
 
@@ -88,19 +86,14 @@ function saved(...notes: MembershipNote[]): SavedNotes {
 
 /** Sends `note` the whole way: to its wire text, read again, and into the album at `at`. */
 function arrive(note: MembershipNote, arrival: Arrival) {
-  const { at, from, admin, before, notes = {} } = arrival;
+  const { at, from, admin, notes = {} } = arrival;
   function discoveryKeyOf(key: string) {
     return at.drives.discoveryKeyOf(key);
   }
   const [error, wire] = parseNote(wireTextOf(note, discoveryKeyOf));
   if (error) throw error;
   return receiveNote(wire, {
-    album: {
-      shareKey: ALBUM,
-      notes,
-      ...(admin ? { admin: admin.identity } : {}),
-      ...(before ? { adminsBefore: [before.identity] } : {}),
-    },
+    album: { shareKey: ALBUM, notes, ...(admin ? { admin: admin.identity } : {}) },
     sender: from.identity,
     self: at.identity,
     verify: (proof) => at.drives.verifyIdentity(proof),
@@ -127,35 +120,6 @@ describe("receiveNote", () => {
     expect(arrive(newer, arrival)[1]?.isKept).toBe(true);
     const aboutBen = await noteBy(ada, { identity: ben.identity });
     expect(arrive(aboutBen, arrival)[1]?.isKept).toBe(true);
-  });
-
-  it('still believes an "out" of the phone whose place the Admin\'s took, but no "in"', async () => {
-    const { ada, ben, cy: fresh } = await world();
-    const arrival = { at: ben, from: ben, admin: fresh, before: ada };
-    const out = await noteBy(ada, { state: "out", counter: 2 });
-    expect(arrive(out, arrival)[1]?.isKept).toBe(true);
-    expect(refusal(out, { ...arrival, before: undefined })).toContain("not signed by the Admin");
-    const isIn = await noteBy(ada, { counter: 9 });
-    expect(refusal(isIn, arrival)).toBeDefined();
-  });
-
-  it("compares the counters of one Admin's phones", async () => {
-    const { ada, ben, cy: fresh } = await world();
-    const known = { at: ben, from: fresh, admin: fresh, before: ada };
-    const notes = saved(await noteBy(ada, { identity: ben.identity, state: "out", counter: 2 }));
-    // From an old copy of the lists.
-    const old = await noteBy(fresh, { identity: ben.identity, counter: 1 });
-    expect(arrive(old, { ...known, notes })[1]?.isKept).toBe(false);
-    const byHand = await noteBy(fresh, { identity: ben.identity, counter: 3 });
-    expect(arrive(byHand, { ...known, notes })[1]?.isKept).toBe(true);
-    // The same word, now signed by the phone that is Admin.
-    const same = await noteBy(fresh, { identity: ben.identity, state: "out", counter: 2 });
-    expect(arrive(same, { ...known, notes })[1]?.isKept).toBe(true);
-    const back = { ...known, notes: saved(same) };
-    expect(
-      arrive(await noteBy(ada, { identity: ben.identity, state: "out", counter: 2 }), back)[1]
-        ?.isKept,
-    ).toBe(false);
   });
 
   it("keeps a member's own note with the share key put back", async () => {
@@ -418,24 +382,7 @@ describe("notesToWrite", () => {
     expect(notesToWrite(album, startOf(ada, { listed: [ben.identity] }))).toEqual([]);
   });
 
-  it('leaves an "out" of the phone whose place this one took, and signs its "in" again', async () => {
-    const { ada, ben, cy: fresh } = await world();
-    const notes = saved(
-      await noteBy(ada, { identity: ben.identity, state: "out", counter: 2 }),
-      await noteBy(ada, { counter: 3 }),
-    );
-    const album = {
-      shareKey: ALBUM,
-      admin: fresh.identity,
-      adminsBefore: [ada.identity],
-      notes,
-    };
-    expect(notesToWrite(album, startOf(fresh, { listed: [ben.identity, STRANGER] }))).toEqual([
-      { album: ALBUM, identity: STRANGER, state: "in", counter: 4, at: NOW },
-    ]);
-  });
-
-  it("after a handover writes again over the former Admin's notes, with a higher counter", async () => {
+  it("writes again over the notes of somebody who was the Admin before, with a higher counter", async () => {
     const { ada, ben, cy } = await world();
     const notes = saved(await noteBy(ada, { identity: ben.identity, counter: 4 }));
     const album = { shareKey: ALBUM, admin: cy.identity, notes };

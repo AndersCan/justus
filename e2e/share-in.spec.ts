@@ -5,12 +5,13 @@
  *
  *   pnpm test:e2e e2e/share-in.spec.ts
  */
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openAlbum, pngOf, runColour } from "./add-photos.js";
+import { startAlbum } from "./album-pages.ts";
 import { writeSharedBatch } from "./share-in-helper.js";
 import { copyText } from "./copy.js";
 
@@ -50,22 +51,31 @@ test("photos shared from another app are listed and their bytes served", async (
       sha(readFileSync(fixture("share-b.png"))),
     ];
     for (const [i, p] of photos.entries()) {
-      const got = await page.evaluate(async (url) => {
-        const r = await fetch(url);
-        const bytes = new Uint8Array(await r.arrayBuffer());
-        const digest = await crypto.subtle.digest("SHA-256", bytes);
-        return {
-          status: r.status,
-          type: r.headers.get("content-type"),
-          sha: [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join(""),
-        };
-      }, p.url);
+      const got = await fetchedIn(page, { url: p.url });
       expect(got).toEqual({ status: 200, type: p.type, sha: want[i] });
     }
   } finally {
     rmSync(resolve(CACHE, "shared-in", id), { recursive: true, force: true });
   }
 });
+
+interface FetchedInOptions {
+  url: string;
+}
+
+/** What the page itself gets from an address. */
+function fetchedIn(page: Page, options: FetchedInOptions) {
+  return page.evaluate(async (url) => {
+    const r = await fetch(url);
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return {
+      status: r.status,
+      type: r.headers.get("content-type"),
+      sha: [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join(""),
+    };
+  }, options.url);
+}
 
 /** Two per-run PNGs on disk, shared as a batch. */
 function shareTwo(salt: number, names: [string, string]) {
@@ -79,6 +89,7 @@ function shareTwo(salt: number, names: [string, string]) {
   const batchDir = resolve(CACHE, "shared-in", id);
   return {
     batchDir,
+    hashes: files.map(({ path }) => sha(readFileSync(path))),
     cleanup: () => (
       rmSync(dir, { recursive: true, force: true }),
       rmSync(batchDir, { recursive: true, force: true })
@@ -109,6 +120,41 @@ test("photos shared from another app go into the album tapped on the sheet", asy
     await expect(
       page.getByRole("button", { name: copyText("gallery.view", { name: "share-c.png" }) }),
     ).toBeVisible();
+    await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
+  } finally {
+    shared.cleanup();
+  }
+});
+
+test("photos shared from another app go into an album of originals after its question, byte for byte", async ({
+  page,
+}) => {
+  const name = "Shared originals";
+  await startAlbum(page, { name });
+  const shared = shareTwo(41, ["share-i.png", "share-j.png"]);
+  try {
+    await page.evaluate(() => dispatchEvent(new CustomEvent("justus:shared")));
+    const sheet = page.getByRole("dialog", {
+      name: copyText("share_to_album.add_photos_to", { count: 2 }),
+    });
+    await sheet
+      .getByRole("button", {
+        name: copyText("share_to_album.add_photos_to_album", { count: 2, name }),
+      })
+      .click();
+    const question = page.getByText(copyText("originals.add_title", { album: name }));
+    await expect(question).toBeVisible();
+    await page
+      .getByRole("button", { name: copyText("originals.add_confirm"), exact: true })
+      .click();
+    await expect(sheet).toBeHidden();
+    const tile = page.getByRole("button", {
+      name: copyText("gallery.view", { name: "share-i.png" }),
+    });
+    await tile.click({ timeout: 20_000 });
+    const url = await page.locator("img[data-open-photo]").getAttribute("src");
+    const got = await fetchedIn(page, { url: url ?? "" });
+    expect(got).toEqual({ status: 200, type: "image/png", sha: shared.hashes[0] });
     await expect.poll(() => existsSync(shared.batchDir), { timeout: 10_000 }).toBe(false);
   } finally {
     shared.cleanup();

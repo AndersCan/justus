@@ -33,6 +33,11 @@ function build(name: string, hub: FakeHub, extra: Extra = {}) {
   return { store, deps, changes, identity, topic };
 }
 
+/** A phone of which only the drives are here: `peerPhone` plays its connections, so it is never on two versions at once. */
+function buildDrives(name: string, hub: FakeHub) {
+  return build(name, hub, { network: createFakePeerNetwork({ hub: createFakeHub() }) });
+}
+
 async function until(done: () => boolean | Promise<boolean>, ms = 2_000): Promise<void> {
   for (let waited = 0; waited < ms && !(await done()); waited += 10) {
     await new Promise((r) => setTimeout(r, 10));
@@ -42,7 +47,7 @@ async function until(done: () => boolean | Promise<boolean>, ms = 2_000): Promis
 async function setup(extra: Extra = {}) {
   const hub = createFakeHub();
   const me = build("Me", hub, extra);
-  const peer = build("Nils", hub);
+  const peer = buildDrives("Nils", hub);
   await me.store.ready();
   await peer.store.ready();
   return { hub, me, peer, peerKey: peer.identity() };
@@ -197,6 +202,44 @@ describe("peer versions", () => {
     expect(await markAfterStart(PEER_PROTOCOL)).toEqual(["you"]);
     expect(await markAfterStart(PEER_PROTOCOL + 1)).toEqual([undefined]);
     await peer.store.close();
+  });
+
+  it("asking again through a link without a version keeps the link's version", async () => {
+    const files = createFakeFiles();
+    const storageDir = files.mkdtempSync("/justus-versions-");
+    const code = "e".repeat(64);
+    const owner = "f".repeat(64);
+    const otherCode = "9".repeat(64);
+    files.writeFileSync(
+      join(storageDir, "justus.json"),
+      JSON.stringify({
+        version: 2,
+        name: "Me",
+        folders: [],
+        activeFolderId: null,
+        asks: [
+          {
+            code,
+            owner,
+            albumName: "Trip",
+            ownerName: "Nils",
+            askedAt: 1,
+            status: "declined",
+            linkProtocol: PEER_PROTOCOL + 1,
+          },
+        ],
+        offers: [],
+        gone: [],
+      }),
+    );
+    const me = build("Me", createFakeHub(), { storageDir, fs: files });
+    await me.store.ready();
+    expect((await me.store.ask({ code, owner }))[0]).toBeNull();
+    expect((await me.store.ask({ code: otherCode, owner }))[0]).toBeNull();
+    const asks = (await me.store.folders()).asks;
+    expect(asks.find((a) => a.code === code)?.whoMustUpdate).toBe("you");
+    expect(asks.find((a) => a.code === otherCode)?.whoMustUpdate).toBeUndefined();
+    await me.store.close();
   });
 
   it("only a waiting ask is marked, a declined one is not", async () => {
@@ -426,7 +469,7 @@ describe("peer versions", () => {
     const s = await setup();
     const names = ["a", "b", "c", "d", "e", "f", "g"];
     for (const [i, n] of names.entries()) {
-      const peer = build(n, s.hub);
+      const peer = buildDrives(n, s.hub);
       await peer.store.ready();
       peerPhone(s.hub, { identityKey: peer.identity(), legacy: true }).meet(s.me.topic());
       await until(async () => (await behind(s)).length >= Math.min(5, i + 1));
@@ -435,6 +478,144 @@ describe("peer versions", () => {
     expect((await behind(s)).length).toBe(5);
     await s.me.store.close();
     await s.peer.store.close();
+  });
+});
+
+describe("an older phone that has updated", () => {
+  type Setup = Awaited<ReturnType<typeof setup>>;
+
+  function pushes(pair: Setup): number {
+    return pair.me.changes.filter(({ cause }) => cause === "version").length;
+  }
+
+  async function close(pair: Setup): Promise<void> {
+    await pair.me.store.close();
+    await pair.peer.store.close();
+  }
+
+  /** The phone of `identityKey` meets us on an older Justus, is refused, and is gone again. */
+  async function meetsOlder(pair: Setup, identityKey: string) {
+    const before = pushes(pair);
+    const phone = peerPhone(pair.hub, { identityKey, protocol: PEER_PROTOCOL - 1 });
+    phone.meet(pair.me.topic());
+    await until(() => pushes(pair) > before && phone.network.connectionCount() === 0);
+    await phone.network.close();
+  }
+
+  function meetsUpdated(pair: Setup, identityKey: string) {
+    const phone = peerPhone(pair.hub, { identityKey, protocol: PEER_PROTOCOL });
+    phone.meet(pair.me.topic());
+    return phone;
+  }
+
+  it("leaves the list with one push, and is listed again if it goes back", async () => {
+    const pair = await setup();
+    await meetsOlder(pair, pair.peerKey);
+    expect(await behind(pair)).toEqual(["Nils"]);
+    const before = pushes(pair);
+    const phone = meetsUpdated(pair, pair.peerKey);
+    // It reconnects, and nothing is left to tell.
+    const again = meetsUpdated(pair, pair.peerKey);
+    await until(() => connections(pair).filter((c) => c.identityKey === pair.peerKey).length === 2);
+    await until(() => pushes(pair) > before);
+    expect(await behind(pair)).toEqual([]);
+    expect(pushes(pair)).toBe(before + 1);
+    await phone.network.close();
+    await again.network.close();
+    await meetsOlder(pair, pair.peerKey);
+    expect(await behind(pair)).toEqual(["Nils"]);
+    await close(pair);
+  });
+
+  it("another phone with the same name stays, and the name is told once", async () => {
+    const pair = await setup();
+    const namesake = buildDrives("Nils", pair.hub);
+    await namesake.store.ready();
+    await meetsOlder(pair, pair.peerKey);
+    await meetsOlder(pair, namesake.identity());
+    expect(await behind(pair)).toEqual(["Nils"]);
+    const before = pushes(pair);
+    meetsUpdated(pair, pair.peerKey);
+    await until(() => pushes(pair) > before);
+    expect(await behind(pair)).toEqual(["Nils"]);
+    meetsUpdated(pair, namesake.identity());
+    await until(async () => (await behind(pair)).length === 0);
+    expect(await behind(pair)).toEqual([]);
+    await namesake.store.close();
+    await close(pair);
+  });
+
+  it("makes room in a full list", async () => {
+    const pair = await setup();
+    const phones = ["a", "b", "c", "d", "e", "f"].map((name) => buildDrives(name, pair.hub));
+    await Promise.all(phones.map(({ store }) => store.ready()));
+    // One after the other: the list keeps that order.
+    for (const phone of phones.slice(0, 5)) await meetsOlder(pair, phone.identity());
+    expect(await behind(pair)).toEqual(["a", "b", "c", "d", "e"]);
+    meetsUpdated(pair, phones[1].identity());
+    await until(async () => (await behind(pair)).length === 4);
+    await meetsOlder(pair, phones[5].identity());
+    expect(await behind(pair)).toEqual(["a", "c", "d", "e", "f"]);
+    await Promise.all(phones.map(({ store }) => store.close()));
+    await close(pair);
+  });
+
+  it("the link from before the update ends later and lists nobody", async () => {
+    const pair = await setup();
+    const copy = await pair.me.deps.drives.open(pair.peerKey, { timeoutMs: 1_000 });
+    if (copy[0] || !copy[1]) throw new Error("peer identity drive did not open");
+    copy[1].readSmall = () => Promise.resolve(undefined);
+    const old = peerPhone(pair.hub, { identityKey: pair.peerKey, protocol: PEER_PROTOCOL - 1 });
+    old.meet(pair.me.topic());
+    await until(() => old.network.connectionCount() === 1);
+    meetsUpdated(pair, pair.peerKey);
+    await until(() => connections(pair).some((c) => c.identityKey === pair.peerKey));
+    await old.network.close();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await behind(pair)).toEqual([]);
+    expect(pushes(pair)).toBe(0);
+    await close(pair);
+  });
+
+  it("only its own signature on the current version takes it off", async () => {
+    const hub = createFakeHub();
+    const net = createFakePeerNetwork({ hub });
+    let emit: (e: PeerEvent) => void = () => {};
+    const network: PeerNetwork = {
+      ...net,
+      start: (identity, onEvent, protocol) => {
+        emit = onEvent;
+        net.start(identity, onEvent, protocol);
+      },
+    };
+    const me = build("Me", hub, { network });
+    const peer = buildDrives("Nils", hub);
+    await me.store.ready();
+    await peer.store.ready();
+    const pair = { hub, me, peer, peerKey: peer.identity() };
+    await meetsOlder(pair, pair.peerKey);
+    function connect(conn: number): void {
+      emit({ type: "connected", conn, peerKey: String(conn).repeat(64), initiator: true });
+    }
+    // Says it is Nils, signs as somebody else.
+    connect(-1);
+    emit({ type: "version", conn: -1, protocol: PEER_PROTOCOL });
+    emit({ type: "identified", conn: -1, identityKey: pair.peerKey });
+    expect(await behind(pair)).toEqual(["Nils"]);
+    emit({ type: "proven", conn: -1, identity: "e".repeat(64) });
+    expect(await behind(pair)).toEqual(["Nils"]);
+    // Nils himself, still on the older version.
+    connect(-2);
+    emit({ type: "proven", conn: -2, identity: pair.peerKey });
+    emit({ type: "version", conn: -2, protocol: PEER_PROTOCOL - 1 });
+    expect(await behind(pair)).toEqual(["Nils"]);
+    // Updated: the signature comes before the version.
+    connect(-3);
+    emit({ type: "proven", conn: -3, identity: pair.peerKey });
+    expect(await behind(pair)).toEqual(["Nils"]);
+    emit({ type: "version", conn: -3, protocol: PEER_PROTOCOL });
+    expect(await behind(pair)).toEqual([]);
+    await close(pair);
   });
 });
 

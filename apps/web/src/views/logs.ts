@@ -1,20 +1,22 @@
 import { watch } from "@mantaq/lit";
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { LogEntry, LogLevel } from "@justus/core";
 import { LOGS_VIEW_MAX_ENTRIES } from "@justus/core";
 import { gateway } from "../gateway";
 import { isStoreApp } from "../utils/is-store-app";
 import {
-  availableSources,
   logsMachine,
   logKey,
   logsEvents,
-  visibleEntries,
   type LogsActor,
+  type LogsContext,
 } from "../machines/logs-machine";
 import { groupLogEntries, type LogGroup } from "./log-groups";
+import { settingsLink } from "./back-links";
 import { toast } from "./toast";
+import { onPageChange, pathFor } from "../machines/router-machine";
+import { listRow } from "#design/components/list-row.ts";
 
 import { copy, t } from "../copy/copy";
 /** Tailwind color classes per severity (vision: trust-colored, legible). */
@@ -50,30 +52,18 @@ function errorMessage(e: unknown): string {
   }
 }
 
-/** Every kept line that passes the filters, not only what the page shows. Same-origin in the shell. */
-export function buildLogDownloadUrl(filter: LogFilter): string {
-  const q = new URLSearchParams({ files: "all" });
-  if (filter.level) q.set("level", filter.level);
-  if (filter.sources?.length) q.set("sources", filter.sources.join(","));
-  return `/__logs?${q.toString()}`;
-}
-
-interface LogFilter {
-  level?: LogLevel;
-  sources?: string[];
-}
+/** Every kept line, not only what the page shows. Same-origin in the shell. */
+const DOWNLOAD_URL = "/__logs?files=all";
 
 export type LogsFetch = (opts: {
-  tail?: number;
-  level?: LogLevel;
-  sources?: string[];
+  tail: number;
 }) => Promise<[unknown, { entries: LogEntry[] } | null]>;
 
 export interface LogsControllerDeps {
   fetchLogs: LogsFetch;
   clearLogs: () => Promise<[unknown, { cleared: number } | null]>;
   /** Answers whether the person got the file, or the sheet to send it. */
-  downloadLogs: (filter: LogFilter) => Promise<boolean>;
+  downloadLogs: () => Promise<boolean>;
   intervalMs?: number;
 }
 
@@ -82,8 +72,6 @@ export interface LogsController {
   start(): void;
   stop(): void;
   refresh(): Promise<void>;
-  setLevel(level: LogLevel | "all"): void;
-  toggleSource(source: string): void;
   setPaused(paused: boolean): void;
   toggleTechnical(): void;
   clear(): Promise<boolean>;
@@ -98,19 +86,15 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = true;
 
-  function currentFilter(): LogFilter {
-    const { level, sources } = actor.snapshot().context;
-    return {
-      ...(level !== "all" ? { level } : {}),
-      ...(sources.length ? { sources } : {}),
-    };
-  }
-
   async function refresh() {
     if (stopped) return;
     send(logsEvents.loadingStarted.create());
-    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES, ...currentFilter() });
+    const [err, res] = await deps.fetchLogs({ tail: LOGS_VIEW_MAX_ENTRIES });
     if (err) {
+      // The console goes into the log itself: said once, not at every try.
+      if (actor.snapshot().context.error === undefined) {
+        console.error("[logs]", errorMessage(err));
+      }
       send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
       return;
     }
@@ -132,16 +116,6 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     timer = undefined;
   }
 
-  function setLevel(level: LogLevel | "all") {
-    send(logsEvents.levelChosen.create({ level }));
-    void refresh();
-  }
-
-  function toggleSource(source: string) {
-    send(logsEvents.sourceToggled.create({ source }));
-    void refresh();
-  }
-
   function setPaused(paused: boolean) {
     send(logsEvents.paused.create({ paused }));
   }
@@ -153,7 +127,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function clear(): Promise<boolean> {
     const [err] = await deps.clearLogs();
     if (err) {
-      send(logsEvents.loadFailed.create({ message: errorMessage(err) }));
+      console.error("[logs]", errorMessage(err));
       return false;
     }
     send(logsEvents.cleared.create({ at: Date.now() }));
@@ -164,7 +138,7 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
   async function download(): Promise<void> {
     if (actor.snapshot().context.downloading) return;
     send(logsEvents.downloadStarted.create());
-    const isDone = await deps.downloadLogs(currentFilter()).catch(() => false);
+    const isDone = await deps.downloadLogs().catch(() => false);
     send(logsEvents.downloadEnded.create());
     if (!isDone) toast(copy("logs.couldn_t_download_logs"));
   }
@@ -174,8 +148,6 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
     start,
     stop,
     refresh,
-    setLevel,
-    toggleSource,
     setPaused,
     toggleTechnical,
     clear,
@@ -184,16 +156,16 @@ export function createLogsController(deps: LogsControllerDeps): LogsController {
 }
 
 /** The store apps' web views save no files, so there the worklet writes one and the phone's share sheet takes it. */
-async function shareLogFile(filter: LogFilter): Promise<boolean> {
-  const [saveError, saved] = await gateway.logs.save(filter);
+async function shareLogFile(): Promise<boolean> {
+  const [saveError, saved] = await gateway.logs.save();
   if (saveError || !saved) return false;
   const [sendError] = await gateway.share.sendLogs(saved.name);
   return !sendError;
 }
 
-async function downloadLogFile(filter: LogFilter): Promise<boolean> {
+async function downloadLogFile(): Promise<boolean> {
   try {
-    const response = await fetch(buildLogDownloadUrl(filter));
+    const response = await fetch(DOWNLOAD_URL);
     if (!response.ok) return false;
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
@@ -211,14 +183,19 @@ async function downloadLogFile(filter: LogFilter): Promise<boolean> {
 export const logsController = createLogsController({
   fetchLogs: (opts) => gateway.logs.view(opts),
   clearLogs: () => gateway.logs.clear(),
-  downloadLogs: (filter) => (isStoreApp() ? shareLogFile(filter) : downloadLogFile(filter)),
+  downloadLogs: () => (isStoreApp() ? shareLogFile() : downloadLogFile()),
 });
 
-let started = false;
-function ensureStarted() {
-  if (started) return;
-  started = true;
-  logsController.start();
+/** Stops the tail when the Logs page is left, so nothing polls in the background; it is live again at the next visit. Registered once. */
+let leaveHookSet = false;
+function stopOnLeave() {
+  if (leaveHookSet) return;
+  leaveHookSet = true;
+  onPageChange((page, old) => {
+    if (old?.route !== "logs" || page?.route === "logs") return;
+    logsController.stop();
+    logsController.setPaused(false);
+  });
 }
 
 async function copyAll(entries: LogEntry[]) {
@@ -231,46 +208,51 @@ async function copyAll(entries: LogEntry[]) {
   }
 }
 
-/** The Logs live-tail panel — rendered inside Settings' "Advanced" disclosure. */
-export function logsPanel() {
-  ensureStarted();
-  const c = logsController;
-  return watch(c.actor, (s) =>
-    logsBody({
-      ...s.context,
-      available: availableSources(s),
-      visible: visibleEntries(s),
-      c,
-    }),
-  );
+/** The Settings row that opens the Logs page. */
+export function logsRow() {
+  return listRow({
+    title: t("logs.live_logs"),
+    subtitle: t("logs.what_it_shows"),
+    href: pathFor("logs"),
+    chevron: true,
+  });
 }
 
-function logsBody(ctx: {
-  error: string | undefined;
-  loading: boolean;
-  downloading: boolean;
-  paused: boolean;
-  technical: boolean;
-  updatedAt: number | undefined;
-  level: LogLevel | "all";
-  available: string[];
-  sources: string[];
-  visible: LogEntry[];
-  c: LogsController;
-}) {
-  const { error, loading, downloading, paused, technical, updatedAt, level } = ctx;
-  const { available, sources, visible, c } = ctx;
-  const groups = groupLogEntries(visible);
+/** The Logs page: a live tail that polls only while it is on screen. */
+export function logsPage() {
+  logsController.start();
+  stopOnLeave();
+  const c = logsController;
+  return watch(c.actor, (s) => logsBody({ ...s.context, c }));
+}
+
+function logsBody(context: LogsContext & { c: LogsController }) {
+  const { error, loading, downloading, paused, technical, updatedAt, entries, c } = context;
+  const hasNone = entries.length === 0;
+  const groups = groupLogEntries(entries);
   const plain = groups.filter((group) => group.sentence !== undefined);
   const shown = technical ? groups : plain;
   const technicalCount = groups.length - plain.length;
-  const rows = shown.length === 0 ? emptyText(technicalCount) : logGroups(shown);
+  const errorLine = error
+    ? html`<p class="text-sm text-danger-fg">${t("logs.couldn_t_load_logs")}</p>`
+    : nothing;
+  /** Clearing a log that was scrolled down jumps to its top, which is a scroll too. */
+  function holdStill(event: Event): void {
+    const { currentTarget } = event;
+    if (!(currentTarget instanceof HTMLElement) || currentTarget.scrollTop <= 0) return;
+    if (!c.actor.snapshot().context.paused) c.setPaused(true);
+  }
+  const isEmpty = shown.length === 0;
+  const whyEmpty = error && technicalCount === 0 ? errorLine : emptyText(technicalCount);
   return html`
-    <section class="ui-card p-5">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="ui-label">${t("logs.live_logs")}</h2>
+    <div
+      class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,calc(env(safe-area-inset-top)+0.75rem)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
+    >
+      <div>${settingsLink()}</div>
+      <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("logs.live_logs")}</h1>
         <div class="flex items-center gap-2 text-xs text-muted">
-          ${updatedAt ? html`<span>${t("logs.updated", { time: new Date(updatedAt).toLocaleTimeString() })}</span>` : null}
+          ${updatedAt && !paused ? html`<span>${t("logs.updated", { time: new Date(updatedAt).toLocaleTimeString() })}</span>` : null}
           ${loading ? html`<span class="h-2 w-2 animate-pulse rounded-full bg-warn"></span>` : null}
           ${
             paused
@@ -282,82 +264,44 @@ function logsBody(ctx: {
         </div>
       </div>
 
-      <div class="mb-3 flex flex-wrap items-center gap-2">
-        <label class="text-xs text-muted" for="log-level">${t("logs.severity")}</label>
-        <select
-          id="log-level"
-          class="ui-input w-auto py-1"
-          @change=${(e: Event) => {
-            const v = (e.target as HTMLSelectElement).value;
-            c.setLevel(v as LogLevel | "all");
-          }}
+      <div class="flex gap-2">
+        <button
+          class="ui-btn-ghost flex-1"
+          ?disabled=${hasNone}
+          @click=${() => void copyAll(entries)}
         >
-          <option value="all" ?selected=${level === "all"}>${copy("logs.all")}</option>
-          <option value="debug" ?selected=${level === "debug"}>${copy("logs.debug")}</option>
-          <option value="info" ?selected=${level === "info"}>${copy("logs.info")}</option>
-          <option value="warn" ?selected=${level === "warn"}>${copy("logs.warn")}</option>
-          <option value="error" ?selected=${level === "error"}>${copy("logs.error")}</option>
-        </select>
-
-        <span class="text-xs text-muted">${t("logs.source")}</span>
-        ${
-          available.length === 0
-            ? html`<span class="text-xs text-muted">—</span>`
-            : available.map(
-                (s) => html`
-                  <button
-                    class=${sources.includes(s) ? "ui-chip-on" : "ui-chip"}
-                    @click=${() => c.toggleSource(s)}
-                    aria-pressed=${sources.includes(s)}
-                  >
-                    ${s}
-                  </button>
-                `,
-              )
-        }
-
-        <span class="ml-auto flex gap-2">
-          <button
-            class="ui-btn-ghost"
-            @click=${() => void copyAll(visible)}
-            ?disabled=${visible.length === 0}
-          >
-            ${t("invite.copy")}
-          </button>
-          <button
-            class="ui-btn-ghost"
-            @click=${() => void c.download()}
-            ?disabled=${visible.length === 0 || downloading}
-          >
-            ${t("logs.download")}
-          </button>
-          <button
-            class="ui-btn-ghost"
-            @click=${() =>
-              void c
-                .clear()
-                .then((ok) =>
-                  toast(ok ? copy("logs.logs_cleared") : copy("logs.couldn_t_clear_logs")),
-                )}
-          >
-            ${t("logs.clear")}
-          </button>
-        </span>
+          ${t("invite.copy")}
+        </button>
+        <button
+          class="ui-btn-ghost flex-1"
+          ?disabled=${hasNone || downloading}
+          @click=${() => void c.download()}
+        >
+          ${t("logs.download")}
+        </button>
       </div>
 
-      ${error ? html`<p class="mb-3 text-xs text-danger-fg">${t("logs.couldn_t_load_logs", { error })}</p>` : null}
+      ${isEmpty && whyEmpty === errorLine ? nothing : errorLine}
 
-      ${technicalButton({ isShown: technical, count: technicalCount, onTap: c.toggleTechnical })}
+      ${technicalCount === 0 ? nothing : technicalButton({ isShown: technical, count: technicalCount, onTap: () => c.toggleTechnical() })}
 
       <div
-        class="max-h-80 overflow-auto rounded-2xl border border-line p-3"
-        @scroll=${() => {
-          if (!c.actor.snapshot().context.paused) c.setPaused(true);
-        }}
+        class="min-h-0 flex-1 overflow-auto rounded-2xl border border-line p-3"
+        @scroll=${holdStill}
       >
-        ${rows}
+        ${isEmpty ? whyEmpty : logGroups(shown)}
       </div>
-    </section>
+
+      <button
+        class="ui-btn-ghost self-end text-danger-fg"
+        @click=${() =>
+          void c
+            .clear()
+            .then((ok) => toast(ok ? copy("logs.logs_cleared") : copy("logs.couldn_t_clear_logs")))}
+      >
+        ${t("logs.clear")}
+      </button>
+    </div>
   `;
 }
 
@@ -401,7 +345,7 @@ function groupRow(group: LogGroup) {
   const time = new Date(group.ts).toLocaleTimeString();
   return html`
     <details class="border-l-2 pl-2 ${severityClasses(group.level)}">
-      <summary class="cursor-pointer list-none text-sm text-fg">
+      <summary class="min-h-11 cursor-pointer list-none py-1 text-sm text-fg">
         ${group.sentence}
         <span class="block text-xs text-muted">
           ${time} · ${t("error_details.details")}

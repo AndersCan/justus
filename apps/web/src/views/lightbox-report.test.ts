@@ -5,6 +5,7 @@ import { openLightbox, closeLightbox, lightboxView } from "./lightbox";
 import { openReportSheet } from "./report-sheet";
 import { galleryActor } from "../machines/gallery-machine";
 import type { Photo } from "@justus/core";
+import { chooseInViewerMenu } from "./viewer-menu.test-helper";
 
 const hoisted = vi.hoisted(() => ({
   gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn(), folders: vi.fn() },
@@ -39,12 +40,6 @@ function mountWith(p: Photo) {
   return host;
 }
 
-function chooseReport(host: HTMLElement) {
-  const menu = host.querySelector("wa-dropdown");
-  expect(menu).not.toBeNull();
-  menu!.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value: "report" } } }));
-}
-
 describe("lightbox Report", () => {
   afterEach(() => {
     closeLightbox();
@@ -65,7 +60,7 @@ describe("lightbox Report", () => {
 
   it("opens the report sheet about that photo and its adder", () => {
     const host = mountWith(photo({ mine: false }));
-    chooseReport(host);
+    chooseInViewerMenu(host, { value: "report" });
     expect(openReportSheet).toHaveBeenCalledWith(
       expect.objectContaining({
         folderId: "f1",

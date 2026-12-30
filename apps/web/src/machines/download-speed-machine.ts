@@ -1,4 +1,5 @@
 import { Actor, type Clock, event, machine, type Snapshot, state } from "@mantaq/core";
+import { withTimeout } from "@mantaq/sugar";
 import type { DownloadSpeed } from "@justus/core";
 
 /**
@@ -25,10 +26,8 @@ export const ARRIVED_EXPIRY_MS = 10 * 60_000;
 
 /** Nothing is arriving: no line shows. */
 const nothingArriving = state("nothingArriving")();
-/** Photos are arriving: the line shows the live speed. */
-const photosArriving = state("photosArriving")();
-/** The run is over: the line shows the speed over the whole run. */
-const photosArrived = state("photosArrived")();
+/** The line shows the live speed while photos arrive, and the speed over the whole run once it is over. */
+const showingSpeed = state("showingSpeed")();
 
 /** The backend pushed a speed for the album sync shows. */
 export const speedSeen = event("SPEED_SEEN")<{ speed: DownloadSpeed }>();
@@ -36,9 +35,8 @@ export const speedSeen = event("SPEED_SEEN")<{ speed: DownloadSpeed }>();
 const speedTooOld = event("SPEED_TOO_OLD")();
 
 /**
- * The download speed machine. A speed with `isDone` false starts or keeps the arriving wait;
- * a speed with `isDone` true starts the arrived wait. Each new speed replaces the last and
- * restarts the wait; when a wait runs out with no new speed the speed is cleared.
+ * The download speed machine. Each new speed replaces the last and restarts the wait, which is
+ * short while photos arrive and long once `isDone`; when it runs out the speed is cleared.
  */
 export const downloadSpeedMachine = machine("downloadSpeed", {
   create: (options: DownloadSpeedOptions = {}) => {
@@ -46,77 +44,38 @@ export const downloadSpeedMachine = machine("downloadSpeed", {
     return Actor({
       inputs: [speedSeen],
       internal: [speedTooOld],
-      states: [nothingArriving, photosArriving, photosArrived],
+      states: [nothingArriving, showingSpeed],
       initial: nothingArriving,
       clock,
       context: {} as DownloadSpeedContext,
       setup: (m) => {
-        m.state(nothingArriving)
-          /** The first speed of a run: photos are arriving, or the run is already done. */
-          .on(speedSeen, {
-            to: [photosArriving, photosArrived],
-            handler: (e, { context }) => {
-              context.set({ speed: e.payload.speed });
-              return {
-                state: e.payload.speed.isDone ? photosArrived : photosArriving,
-              };
-            },
-          });
+        for (const from of [nothingArriving, showingSpeed]) {
+          m.state(from)
+            /** A speed arrives: the line shows it, and the wait starts again. */
+            .on(speedSeen, {
+              to: [showingSpeed],
+              handler: (e, { context }) => {
+                // In the context, so a new speed redraws the line while the state stays the same.
+                context.set({ speed: e.payload.speed });
+                return { state: showingSpeed };
+              },
+            });
+        }
 
-        m.state(photosArriving)
-          /** Waits for the next speed; silence this long means the backend stopped. */
+        m.state(showingSpeed)
+          /** Waits for the next speed: 5 seconds while photos arrive, 10 minutes once they have arrived. */
           .effect({
-            name: "arrivingExpiry",
+            name: "speedExpiry",
             sends: [speedTooOld],
-            fn: ({ signal, emit }) => {
-              clock?.setTimeout(ARRIVING_EXPIRY_MS, {
-                cb: () => emit(speedTooOld.create()),
-                signal,
+            fn: (input) => {
+              const isDone = input.context.get().speed?.isDone === true;
+              withTimeout(isDone ? ARRIVED_EXPIRY_MS : ARRIVING_EXPIRY_MS, {
+                input,
+                event: () => speedTooOld.create(),
               });
             },
           })
-          /** A new speed replaces the last and restarts the wait. */
-          .on(speedSeen, {
-            to: [photosArriving, photosArrived],
-            handler: (e, { context }) => {
-              context.set({ speed: e.payload.speed });
-              return {
-                state: e.payload.speed.isDone ? photosArrived : photosArriving,
-              };
-            },
-          })
-          /** The backend stopped: the line goes away. */
-          .on(speedTooOld, {
-            to: [nothingArriving],
-            handler: (_e, { context }) => {
-              context.set({});
-              return { state: nothingArriving };
-            },
-          });
-
-        m.state(photosArrived)
-          /** Waits so the person can read the finished speed. */
-          .effect({
-            name: "arrivedExpiry",
-            sends: [speedTooOld],
-            fn: ({ signal, emit }) => {
-              clock?.setTimeout(ARRIVED_EXPIRY_MS, {
-                cb: () => emit(speedTooOld.create()),
-                signal,
-              });
-            },
-          })
-          /** Another run starts: a speed still arriving replaces the finished one. */
-          .on(speedSeen, {
-            to: [photosArriving, photosArrived],
-            handler: (e, { context }) => {
-              context.set({ speed: e.payload.speed });
-              return {
-                state: e.payload.speed.isDone ? photosArrived : photosArriving,
-              };
-            },
-          })
-          /** The person had time to read it: the line goes away. */
+          /** The backend stopped, or the person had time to read the result: the line goes away. */
           .on(speedTooOld, {
             to: [nothingArriving],
             handler: (_e, { context }) => {
@@ -136,7 +95,6 @@ export const downloadSpeedActor = downloadSpeedMachine.create({});
 
 /** The speed to show: none while nothing is arriving. */
 export function shownSpeed(snapshot: Snapshot<DownloadSpeedContext>): DownloadSpeed | undefined {
-  if (snapshot.path[0] === "nothingArriving") return undefined;
   return snapshot.context.speed;
 }
 

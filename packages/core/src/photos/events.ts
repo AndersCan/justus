@@ -6,7 +6,6 @@ import type {
   ClearProgress,
   ClearRequest,
   ClearResult,
-  EmptyResult,
   LastCopiesShown,
   LeaveResult,
   ShownFormat,
@@ -55,13 +54,23 @@ export type CopyToArgs = {
   jobId?: string;
 };
 
-/** `id` is a photo this phone added to `folderId`. */
 export type CopyOutArgs = {
   id: string;
+  /**
+   * Whose photo it is: the photo's `member.key`. Without it: this phone's own.
+   * Somebody else's only goes out of an Originals album, and never a video.
+   */
+  memberKey?: string;
   folderId: string;
   /** Names one share: the files of a share are in one folder, and a new share clears the ones before it. */
   batch: string;
 };
+
+/** The files of one share, for a computer: `names` as `photos.copyOut` answered. */
+export type SaveOutArgs = { batch: string; names: string[] };
+
+/** `folder` is where the files are now, as a person would find it. */
+export type SavedOut = { saved: number; folder: string };
 
 /** A video the host has shrunk. `name`, `sha256`, `size` and `takenAt` describe the file the person picked. */
 export type AddVideoArgs = {
@@ -100,6 +109,9 @@ export type ListOptions = { from?: number; listId?: string };
 
 /** `all`: every album's photos instead of the active album's. */
 export type ListArgs = ListOptions & { all?: boolean };
+
+/** `isOn` false: the person saves and shares only their own photos of the album, and their phone blocks screenshots there. */
+export type SetSharingArgs = { folderId: string; memberKey: string; isOn: boolean };
 
 /** One page of photos. `next` is where the next page starts and `listId` the list it comes from; both unset on the last page. */
 export type ListResult = { photos: Photo[]; next?: number; listId?: string };
@@ -164,8 +176,22 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.copyOut",
     args: {} as CopyOutArgs,
-    // The file's name in the share's folder, for `share.send_files`.
+    // The file's name in the share's folder, for `share.send_files`, `share.save_files` and `photos.saveOut`.
     result: {} as { name: string },
+  },
+  cancelCopyOut: {
+    pluginId: "justus.photos",
+    name: "photos.cancelCopyOut",
+    // Stops the photo of this share that is being fetched or written, and clears the files of the share.
+    args: {} as { batch: string },
+    result: {} as { cancelled: boolean },
+  },
+  saveOut: {
+    pluginId: "justus.photos",
+    name: "photos.saveOut",
+    // Computers only: moves the files of a share to Downloads. A phone uses `share.save_files`.
+    args: {} as SaveOutArgs,
+    result: {} as SavedOut,
   },
   join: {
     pluginId: "justus.photos",
@@ -288,6 +314,12 @@ export const photoSpecs = {
     args: {} as { folderId: string; memberKey: string },
     result: {} as { ok: boolean },
   },
+  setSharing: {
+    pluginId: "justus.photos",
+    name: "photos.setSharing",
+    args: {} as SetSharingArgs,
+    result: {} as { ok: boolean },
+  },
   removeMember: {
     pluginId: "justus.photos",
     name: "photos.removeMember",
@@ -326,6 +358,7 @@ export const photoSpecs = {
       approve: boolean;
       role?: Role;
       askedBy?: string;
+      isSharingOff?: boolean;
     },
     result: {} as { ok: boolean },
   },
@@ -443,12 +476,6 @@ export const photoSpecs = {
     args: {} as { folderId: string; memberKey: string; askedAt: number },
     result: {} as { ok: boolean },
   },
-  dismissAdminChanged: {
-    pluginId: "justus.photos",
-    name: "photos.dismissAdminChanged",
-    args: {} as { folderId: string },
-    result: {} as { ok: boolean },
-  },
   dismissWhoJoined: {
     pluginId: "justus.photos",
     name: "photos.dismissWhoJoined",
@@ -492,13 +519,6 @@ export const photoSpecs = {
     name: "photos.clearSpace",
     args: {} as ClearRequest,
     result: {} as ClearResult,
-  },
-  /** Deletes the converted photos; they are made again when needed. */
-  emptyCache: {
-    pluginId: "justus.photos",
-    name: "photos.emptyCache",
-    args: {} as Record<string, never>,
-    result: {} as EmptyResult,
   },
   changed: {
     pluginId: "justus.photos",
@@ -574,9 +594,17 @@ export const photoEvents = {
     copyTo(args: CopyToArgs): InvokeEnvelope<"photos.copyTo", CopyToArgs, { copied: boolean }> {
       return invokeEvent(photoSpecs.copyTo, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
-    /** Writes one of this phone's own photos as a file other apps can be given; anyone else's is refused. */
+    /** Writes a photo as a file other apps can be given. An original that is not here is fetched first. */
     copyOut(args: CopyOutArgs): InvokeEnvelope<"photos.copyOut", CopyOutArgs, { name: string }> {
       return invokeEvent(photoSpecs.copyOut, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
+    cancelCopyOut(
+      batch: string,
+    ): InvokeEnvelope<"photos.cancelCopyOut", { batch: string }, { cancelled: boolean }> {
+      return invokeEvent(photoSpecs.cancelCopyOut, { batch }, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    saveOut(args: SaveOutArgs): InvokeEnvelope<"photos.saveOut", SaveOutArgs, SavedOut> {
+      return invokeEvent(photoSpecs.saveOut, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
     enroll(
       key: string,
@@ -701,6 +729,11 @@ export const photoEvents = {
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
+    setSharing(
+      args: SetSharingArgs,
+    ): InvokeEnvelope<"photos.setSharing", SetSharingArgs, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setSharing, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
     removeMember(
       folderId: string,
       memberKey: string,
@@ -755,9 +788,17 @@ export const photoEvents = {
       approve: boolean,
       role?: Role,
       askedBy?: string,
+      isSharingOff?: boolean,
     ): InvokeEnvelope<
       "photos.respond",
-      { folderId: string; requesterKey: string; approve: boolean; role?: Role; askedBy?: string },
+      {
+        folderId: string;
+        requesterKey: string;
+        approve: boolean;
+        role?: Role;
+        askedBy?: string;
+        isSharingOff?: boolean;
+      },
       { ok: boolean }
     > {
       return invokeEvent(
@@ -768,6 +809,7 @@ export const photoEvents = {
           approve,
           ...(role === undefined ? {} : { role }),
           ...(askedBy === undefined ? {} : { askedBy }),
+          ...(isSharingOff === undefined ? {} : { isSharingOff }),
         },
         null,
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
@@ -911,9 +953,6 @@ export const photoEvents = {
     ): InvokeEnvelope<"photos.clearSpace", ClearRequest, ClearResult> {
       return invokeEvent(photoSpecs.clearSpace, request, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
     },
-    emptyCache(): InvokeEnvelope<"photos.emptyCache", Record<string, never>, EmptyResult> {
-      return invokeEvent(photoSpecs.emptyCache, {}, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
-    },
     deleteAlbum(
       folderId: string,
     ): InvokeEnvelope<"photos.deleteAlbum", { folderId: string }, { ok: boolean }> {
@@ -949,16 +988,6 @@ export const photoEvents = {
       folderId: string,
     ): InvokeEnvelope<"photos.dismissWhoJoined", { folderId: string }, { ok: boolean }> {
       return invokeEvent(photoSpecs.dismissWhoJoined, { folderId }, null, PHOTOS_SHORT_TIMEOUT_MS);
-    },
-    dismissAdminChanged(
-      folderId: string,
-    ): InvokeEnvelope<"photos.dismissAdminChanged", { folderId: string }, { ok: boolean }> {
-      return invokeEvent(
-        photoSpecs.dismissAdminChanged,
-        { folderId },
-        null,
-        PHOTOS_SHORT_TIMEOUT_MS,
-      );
     },
     dismissWhoLeft(
       folderId: string,

@@ -15,6 +15,8 @@ import {
   WAIT,
 } from "../fakes/fake-devices.ts";
 import { fakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
+import { addPhotoWithSmallCopy } from "../fakes/lost-phone.ts";
+import { PhotoError } from "../../src/photo-error.ts";
 
 async function noticeOn(device: Device): Promise<string | undefined> {
   const [album] = await albumsOn(device);
@@ -54,6 +56,11 @@ async function newAlbumOf(admin: Device, name: string) {
   const [failed, created] = await admin.store.createFolder(name);
   if (failed) throw failed;
   return created.folder;
+}
+
+async function oldPhotoOn(device: Device) {
+  const photos = await device.store.list({ all: true });
+  return photos.find(({ name, fromOldPhone }) => name === "old.jpg" && fromOldPhone);
 }
 
 async function albumNames(device: Device): Promise<string[]> {
@@ -195,3 +202,24 @@ it("gives a new computer the albums it only looks at while the Admin is off", as
   await expect.poll(() => photosOn(tower), WAIT).toEqual(["a.jpg", "old.jpg"]);
   await expect.poll(left, WAIT).toMatchObject({ albumsLeft: 0 });
 }, 60_000);
+
+it("sends out no photo of the old phone once the Admin removes the person, though it was sent before", async () => {
+  const scene = await albumOnMac();
+  await addPhoto(scene.ada, { name: "a.jpg" });
+  await addPhotoWithSmallCopy(scene.ben, { name: "old.jpg" });
+  await expect.poll(() => photosOn(scene.mac), WAIT).toEqual(["a.jpg", "old.jpg"]);
+  const fresh = await replacedBy(scene, scene.ben);
+  await expect.poll(async () => (await oldPhotoOn(fresh)) !== undefined, WAIT).toBe(true);
+  const kept = await oldPhotoOn(fresh);
+  if (!kept) throw new Error("old.jpg is not listed");
+  const [folder] = await albumsOn(fresh);
+  const share = { folderId: folder.id, batch: "one", memberKey: kept.member.key };
+  const [before, file] = await fresh.store.copyOut(kept.id, share);
+  expect(before?.code).toBeUndefined();
+  expect(file).toBeDefined();
+
+  await removePerson(scene.ada, { id: scene.id, person: scene.ben.store.identity() });
+  await expect.poll(() => noticeOn(fresh), WAIT).toBe("removed");
+  const [after] = await fresh.store.copyOut(kept.id, share);
+  expect(after?.code).toBe(PhotoError.NOT_FOUND);
+}, 90_000);

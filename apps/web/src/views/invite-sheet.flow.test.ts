@@ -80,7 +80,6 @@ beforeEach(async () => {
     );
     render(html`${sheet}`, host);
   };
-  people.open();
   people.openInvite();
   draw();
 });

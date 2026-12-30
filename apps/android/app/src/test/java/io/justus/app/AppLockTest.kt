@@ -24,6 +24,13 @@ class AppLockTest {
         assertTrue(lockDue(true, 0L, 300_000L, OWN_SCREEN_LOCK_AFTER_MS))
     }
 
+    @Test fun windowStaysSecureWhileEitherAsksForIt() {
+        assertFalse(windowIsSecure(lockOn = false, screenshotsBlocked = false))
+        assertTrue(windowIsSecure(lockOn = true, screenshotsBlocked = false))
+        assertTrue(windowIsSecure(lockOn = false, screenshotsBlocked = true))
+        assertTrue(windowIsSecure(lockOn = true, screenshotsBlocked = true))
+    }
+
     @Test fun onePromptAtATime() {
         assertEquals(ConfirmStep.NO_SCREEN_LOCK, confirmStep(isSecure = false, isPromptOpen = false, isStateSaved = false))
         assertEquals(ConfirmStep.NOT_NOW, confirmStep(isSecure = true, isPromptOpen = true, isStateSaved = false))

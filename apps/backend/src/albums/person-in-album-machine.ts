@@ -4,22 +4,14 @@
  * gets the album's drives. Events are what this phone did, read or heard.
  */
 import { Actor, event, machine, state } from "@mantaq/core";
-import type { Role } from "../membership/membership-machine";
-import { isHexKey } from "../membership/records";
+import { isHexKey, type Role } from "../membership/records";
 
-const STANDINGS = [
-  "unknown",
-  "asked",
-  "lettingIn",
-  "inAlbum",
-  "removing",
-  "removed",
-  "left",
-] as const;
+const STANDINGS = ["unknown", "lettingIn", "inAlbum", "removing", "removed", "left"] as const;
 export type StandingName = (typeof STANDINGS)[number];
 
 /** What a yes still has to write: which drive they asked with, as what, and the name in their ask. */
-export type Seat = { key: string; role: Role; name?: string };
+/** `isSharingOff`: the Admin lets them in with Sharing off. */
+export type Seat = { key: string; role: Role; name?: string; isSharingOff?: boolean };
 
 /** What is saved per person. */
 export type Standing = {
@@ -36,10 +28,8 @@ export const NOBODY: Standing = { name: "unknown", counter: 0, wasListed: false 
 
 type Memory = Pick<Standing, "counter" | "wasListed">;
 
-/** Nothing ties this person to the album. */
+/** Nothing ties this person to the album. A request of theirs may wait on the Admin. */
 const unknown = state("unknown")();
-/** Their request waits on the Admin. */
-const asked = state("asked")();
 /** The Admin said yes. It is finished at the next start when the app stops here. */
 const lettingIn = state("lettingIn")<Seat>();
 /** They are in the album. */
@@ -51,10 +41,6 @@ const removed = state("removed")();
 /** They left on their own. */
 const left = state("left")();
 
-/** Their request was read. */
-const askRead = event("askRead")();
-/** Their request is gone, or the Admin said no. */
-const askGone = event("askGone")();
 /** The Admin said yes. */
 const acceptStarted = event("acceptStarted")<Seat>();
 /** They are on the album's lists. */
@@ -87,9 +73,9 @@ const listsRead = event("listsRead")<{
 /** The person's standing, from everything this phone learns about them. No drive is written here. */
 function startState(start: Standing) {
   const { name, seat } = start;
-  if (name !== "lettingIn") return { unknown, asked, inAlbum, removing, removed, left }[name];
-  // Without its seat a yes cannot be finished, so the request waits again.
-  return seat === undefined ? asked : lettingIn.create(seat);
+  if (name !== "lettingIn") return { unknown, inAlbum, removing, removed, left }[name];
+  // Without its seat a yes cannot be finished, so the Admin has to answer again.
+  return seat === undefined ? unknown : lettingIn.create(seat);
 }
 
 export const personInAlbumMachine = machine("personInAlbum", {
@@ -98,8 +84,6 @@ export const personInAlbumMachine = machine("personInAlbum", {
     const memory: Memory = { counter: start.counter, wasListed: start.wasListed };
     return Actor({
       inputs: [
-        askRead,
-        askGone,
         acceptStarted,
         seated,
         seatFailed,
@@ -112,18 +96,11 @@ export const personInAlbumMachine = machine("personInAlbum", {
       ],
       internal: [],
       outputs: [],
-      states: [unknown, asked, lettingIn, inAlbum, removing, removed, left],
+      states: [unknown, lettingIn, inAlbum, removing, removed, left],
       initial: startState(start),
       context: memory,
       setup: (m) => {
-        m.state(unknown)
-          /** They ask to join. */
-          .on(askRead, { to: [asked], handler: () => ({ state: asked }) });
-        m.state(asked)
-          /** They took the request back, or got a no. */
-          .on(askGone, { to: [unknown], handler: () => ({ state: unknown }) });
-
-        for (const outside of [unknown, asked, removing, removed, left]) {
+        for (const outside of [unknown, removing, removed, left]) {
           m.state(outside)
             /** The Admin says yes, also to somebody who was in the album before. */
             .on(acceptStarted, {
@@ -134,29 +111,27 @@ export const personInAlbumMachine = machine("personInAlbum", {
               },
             });
         }
-        for (const outside of [unknown, asked]) {
-          m.state(outside)
-            /** The first word about them: the note says whether they are in. */
-            .on(noteHeard, {
-              to: [inAlbum, removed],
-              handler: (e, { context }) => {
-                context.set({ counter: e.payload.counter, wasListed: false });
-                return { state: e.payload.says === "in" ? inAlbum : removed };
-              },
-            })
-            /** The lists name them as in the album or as removed. */
-            .on(listsRead, {
-              to: [inAlbum, removed],
-              handler: (e, { context }) => {
-                const { says, counter } = e.payload;
-                if (says === "absent") return {};
-                const known = context.get();
-                const isListed = says === "listed";
-                context.set({ counter: counter ?? known.counter, wasListed: isListed });
-                return { state: isListed ? inAlbum : removed };
-              },
-            });
-        }
+        m.state(unknown)
+          /** The first word about them: the note says whether they are in. */
+          .on(noteHeard, {
+            to: [inAlbum, removed],
+            handler: (e, { context }) => {
+              context.set({ counter: e.payload.counter, wasListed: false });
+              return { state: e.payload.says === "in" ? inAlbum : removed };
+            },
+          })
+          /** The lists name them as in the album or as removed. */
+          .on(listsRead, {
+            to: [inAlbum, removed],
+            handler: (e, { context }) => {
+              const { says, counter } = e.payload;
+              if (says === "absent") return {};
+              const known = context.get();
+              const isListed = says === "listed";
+              context.set({ counter: counter ?? known.counter, wasListed: isListed });
+              return { state: isListed ? inAlbum : removed };
+            },
+          });
 
         m.state(lettingIn)
           /** The yes is written on the lists. */
@@ -179,7 +154,7 @@ export const personInAlbumMachine = machine("personInAlbum", {
             },
           })
           /** It could not be written, so the request waits again. */
-          .on(seatFailed, { to: [asked], handler: () => ({ state: asked }) });
+          .on(seatFailed, { to: [unknown], handler: () => ({ state: unknown }) });
 
         for (const inside of [lettingIn, inAlbum]) {
           m.state(inside)
@@ -288,11 +263,16 @@ function isStandingName(value: unknown): value is StandingName {
 
 function parseSeat(raw: unknown): Seat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const { key, role, name }: { [Key in keyof Seat]?: unknown } = raw;
+  const { key, role, name, isSharingOff }: { [Key in keyof Seat]?: unknown } = raw;
   const isRole = role === "reader" || role === "member";
   const isDriveKey = typeof key === "string" && isHexKey(key);
   if (!isDriveKey || !isRole) return undefined;
-  return { key, role, ...(typeof name === "string" && { name }) };
+  return {
+    key,
+    role,
+    ...(typeof name === "string" && { name }),
+    ...(isSharingOff === true && { isSharingOff }),
+  };
 }
 
 export function standingOf(actor: PersonActor): Standing {
@@ -308,7 +288,9 @@ export function standingOf(actor: PersonActor): Standing {
 /** Undefined for anything that is not a saved standing. */
 export function parseStanding(raw: unknown): Standing | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const { name, counter, wasListed, seat }: { [Key in keyof Standing]?: unknown } = raw;
+  const { counter, wasListed, seat, ...rest }: { [Key in keyof Standing]?: unknown } = raw;
+  // Older versions had a name of its own for somebody whose request waited.
+  const name = rest.name === "asked" ? "unknown" : rest.name;
   const isCounter = typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0;
   if (!isStandingName(name)) return undefined;
   if (!isCounter || typeof wasListed !== "boolean") return undefined;
@@ -323,7 +305,6 @@ export function isGivenAlbum(name: StandingName): boolean {
     case "inAlbum":
       return true;
     case "unknown":
-    case "asked":
     case "removing":
     case "removed":
     case "left":

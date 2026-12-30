@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
+import { pickViewerItem } from "../album-pages.ts";
 import { addComputer, button, COMPUTERS } from "./computer-steps.ts";
 import {
   createAlbum,
@@ -21,7 +22,7 @@ interface DeletePhotoOptions {
 async function deletePhoto(ada: Page, options: DeletePhotoOptions): Promise<void> {
   const { file } = options;
   await ada.getByRole("button", { name: words("gallery.view", { name: file }) }).click();
-  await button(ada, { id: "lightbox.delete_2" }).click();
+  await pickViewerItem(ada, { id: "lightbox.delete_2" });
   await ada
     .locator("wa-dialog[open]")
     .getByRole("button", { name: words("lightbox.delete_2") })
@@ -77,7 +78,12 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await expect(deleted).toContainText(words("deleted_photos.days_left", { days: 30 }), {
     timeout: 60_000,
   });
-  await deleted.getByRole("button", { name: words("deleted_photos.save"), exact: true }).click();
+  // The file is named by its date, never by what the phone called it.
+  const save = words("deleted_photos.save_photo_label", { name: "justus-DATE", album });
+  const [start = "", end = ""] = save.split("DATE");
+  await deleted
+    .getByRole("button", { name: new RegExp(`^${start}[-0-9a-z]+\\.jpg${end}$`) })
+    .click();
   await expect(mac.getByText(words("deleted_photos.saved"))).toBeVisible();
 
   await ada.goto(COMPUTERS);

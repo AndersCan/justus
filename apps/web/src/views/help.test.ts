@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 vi.mock("../gateway", () => ({ gateway: {} }));
 
-import { prefs } from "../machines/prefs-machine";
 import { HELP_QA, helpView } from "./help";
 
 const answers = HELP_QA.flatMap((item) => item.a);
@@ -35,11 +34,10 @@ describe("help copy", () => {
   });
 });
 
-test("Help names Originals albums only to somebody who can meet one", () => {
+test("Help tells everybody what the two kinds of album hold, and what can be saved from each", () => {
   const host = document.createElement("div");
   render(helpView(), host);
-  expect(host.textContent).not.toContain("made for originals");
-  prefs.switchOriginals(true);
-  expect(host.textContent).toContain("An album made for originals keeps every photo as it is.");
-  prefs.switchOriginals(false);
+  expect(host.textContent).toContain("Yes, in an album that holds originals.");
+  expect(host.textContent).toContain("In an album of smaller copies");
+  expect(host.textContent).toContain("From an album of originals, unless its Admin turned it off");
 });

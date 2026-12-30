@@ -35,10 +35,10 @@ test("picking several photos adds them all to the album on screen", async ({ pag
   }
 });
 
-test("one photo that fails doesn't stop the rest, and can be retried", async ({ page }) => {
+test("an empty file doesn't stop the rest, and has no Retry", async ({ page }) => {
   const { before } = await settle(page);
 
-  // An empty file is refused by the upload route; the good one still lands.
+  // The good one still lands.
   await pickPhotos(page, [
     png("partial-ok.png", 4),
     { name: "partial-empty.png", mimeType: "image/png", buffer: Buffer.alloc(0) },
@@ -51,9 +51,8 @@ test("one photo that fails doesn't stop the rest, and can be retried", async ({ 
   await expect(alert).toContainText("partial-empty.png");
   await expect(page.locator("figure img")).toHaveCount(before + 1, { timeout: 20_000 });
 
-  // Retry only re-sends the failed one (it fails again), then Dismiss clears it.
-  await alert.getByRole("button", { name: copyText("error_banner.retry") }).click();
-  await expect(alert).toContainText("1 couldn't be added to", { timeout: 20_000 });
+  // It stays empty, so trying again cannot help.
+  await expect(alert.getByRole("button", { name: copyText("error_banner.retry") })).toHaveCount(0);
   await alert.getByRole("button", { name: copyText("albums.dismiss") }).click();
   await expect(alert).toHaveCount(0);
   await expect(page.locator("figure img")).toHaveCount(before + 1);

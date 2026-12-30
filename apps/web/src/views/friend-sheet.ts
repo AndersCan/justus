@@ -1,3 +1,4 @@
+import { gateway } from "../gateway";
 import { folders, foldersActor } from "../machines/folders-machine";
 import { friendSheetOf, friends, friendsActor } from "../machines/friends-machine";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -22,10 +23,11 @@ import { copy, t } from "../copy/copy";
 let opener: HTMLElement | null = null;
 const friendModal = modalDialog(() => opener ?? undefined);
 
-/** Remember the row that opened the sheet so focus can go back to it, and read the album list again. */
+/** Remember the row that opened the sheet so focus can go back to it, and read the albums and the blocked list again. */
 export function rememberFocus(el: HTMLElement) {
   opener = el;
   folders.refresh();
+  blocks.refresh();
 }
 
 interface FriendTarget {
@@ -89,12 +91,24 @@ function addableList(addable: readonly FolderSummary[], friend: FriendTarget) {
 }
 
 function albumsBlock(friend: FriendTarget) {
+  return watch(blocksActor, (snapshot) => {
+    return friendAlbumLists(friend, { isBlockedNow: isBlocked(snapshot, friend.identity) });
+  });
+}
+
+interface FriendAlbumListsOptions {
+  isBlockedNow: boolean;
+}
+
+/** Somebody blocked is offered no album: they could not join it. */
+function friendAlbumLists(friend: FriendTarget, options: FriendAlbumListsOptions) {
   return watch(foldersActor, ({ context }) => {
-    const { shared, addable } = friendAlbums({
+    const { shared, addable: theirs } = friendAlbums({
       identity: friend.identity,
       folders: context.folders,
       archived: context.archived,
     });
+    const addable = options.isBlockedNow ? [] : theirs;
     if (shared.length + addable.length === 0) return nothing;
     return html`<div class="mt-4 max-h-[40vh] overflow-y-auto" data-friend-albums>
       ${sharedList(shared, friend)} ${addableList(addable, friend)}
@@ -151,16 +165,42 @@ onOutput(blocksActor, (e) => {
   }
 });
 
+/** The backend answers at once, except while its albums still open. The dialog waits no longer than a tap may. */
+const LINK_HOLDERS_WAIT_MS = 1_000;
+
+/** Who has this phone's friend link. Nobody when that is not known in time. */
+async function linkHolders(): Promise<readonly string[]> {
+  const tooSlow = new Promise<undefined>((resolve) => {
+    setTimeout(() => resolve(undefined), LINK_HOLDERS_WAIT_MS);
+  });
+  const reading = gateway.friends.linkHolders().catch(() => undefined);
+  const answer = await Promise.race([reading, tooSlow]);
+  return answer?.[1]?.heldBy ?? [];
+}
+
+/** What a block does. It also ends this phone's friend link when the person has it. */
+async function blockDetail(target: FriendTarget): Promise<string> {
+  const detail = copy("friend_sheet.block_confirm_detail");
+  if (!(await linkHolders()).includes(target.identity)) return detail;
+  return `${detail}\n\n${copy("friend_sheet.block_ends_friend_link")}`;
+}
+
+let isAskingToBlock = false;
+
 /** Block asks first; Unblock acts at once. The block takes effect once the person confirms. */
 async function toggleBlock(target: FriendTarget, blockedNow: boolean) {
   if (blockedNow) {
     blocks.unblock(target.identity);
     return;
   }
+  if (isAskingToBlock) return;
+  isAskingToBlock = true;
+  const detail = await blockDetail(target).finally(() => (isAskingToBlock = false));
   const ok = await confirmAction({
     title: copy("friend_sheet.block_confirm_title", { name: target.name }),
-    detail: copy("friend_sheet.block_confirm_detail"),
+    detail,
     confirmLabel: copy("friend_sheet.block"),
+    cancelLabel: copy("invite.cancel"),
     tone: "danger",
   });
   if (ok) blocks.block(target.identity, target.name);
@@ -301,6 +341,8 @@ export interface AlbumPart {
   role: TemplateResult | typeof nothing;
   /** Rows for what this phone can change; nothing when it can change nothing. */
   adding: TemplateResult | typeof nothing;
+  /** The Admin's switch for saving and sharing what others added; nothing for everyone else. */
+  sharing: TemplateResult | typeof nothing;
   /** The Admin's switch for the computer that takes requests, with its line; nothing for everyone else. */
   computer: TemplateResult | typeof nothing;
   remove: TemplateResult | typeof nothing;
@@ -342,7 +384,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
       const primary = isFriend ? t("friend_sheet.rename") : t("friend_sheet.add_to_friends");
       const openName = isFriend ? () => friends.rename() : () => friends.add();
       body = html`<div class="mt-3 divide-y divide-line border-y border-line">
-          ${albumPart?.adding} ${albumPart?.computer}
+          ${albumPart?.adding} ${albumPart?.sharing} ${albumPart?.computer}
           ${wordsRow({ name: title, words: target.words })}
           <button
             class=${SHEET_ROW}

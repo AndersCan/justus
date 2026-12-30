@@ -46,6 +46,8 @@ export type FakeWorldOptions = {
   readyDelayMs?: (key: string) => number;
   /** When true, `list` on a drive with this key throws. */
   unreachable?: (key: string) => boolean;
+  /** A device keeps the older versions it has when the writer clears them, as a real one does. */
+  keepsOlderVersions?: boolean;
 };
 
 type StoredFile = {
@@ -214,10 +216,10 @@ function notifyLater(replica: Replica): void {
   });
 }
 
-/** True when `path` is a file of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs` and `/made`. */
+/** True when `path` is a file of one of `ids`: `/photos/<id>.`, `/photos/<id>/`, and the same under `/thumbs`. */
 function photoOf(path: string, ids: readonly string[]): boolean {
   return ids.some((id) =>
-    ["/photos/", "/thumbs/", "/made/"].some(
+    ["/photos/", "/thumbs/"].some(
       (dir) => path.startsWith(`${dir}${id}.`) || path.startsWith(`${dir}${id}/`),
     ),
   );
@@ -288,7 +290,10 @@ function replicateKey(options: { hub: FakeHub; key: string }): void {
       group.push(...near);
       left = left.filter((node) => !near.includes(node));
     }
-    levelCopies(group.flatMap((node) => node.replicas.get(key) ?? []));
+    levelCopies(
+      group.flatMap((node) => node.replicas.get(key) ?? []),
+      hub.options,
+    );
   }
 }
 
@@ -310,7 +315,7 @@ function filesAfter({ before, source }: FilesAfterOptions): Map<string, StoredFi
 }
 
 /** Brings `holders` up to the longest copy among them. */
-function levelCopies(holders: Replica[]): void {
+function levelCopies(holders: Replica[], options: FakeWorldOptions): void {
   let source: Replica | undefined;
   for (const replica of holders) {
     if (!source || replica.length > source.length) source = replica;
@@ -329,7 +334,8 @@ function levelCopies(holders: Replica[]): void {
     }
     if (target.length >= source.length) continue;
     target.files = filesAfter({ before: target, source });
-    target.history = [...source.history];
+    const known = options.keepsOlderVersions ? target.length + 1 : 0;
+    target.history = [...target.history.slice(0, known), ...source.history.slice(known)];
     target.length = source.length;
     target.lastPut = source.lastPut;
     if (target.keptOnly !== undefined) {
@@ -442,8 +448,13 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
       if (hold) await hold;
       fetchFor(path);
       const file = replica.files.get(path);
-      if (file?.clearedSize !== undefined && opts?.older === false) {
+      const isEmpty = !replica.writable && replica.length === 0;
+      if ((isEmpty || file?.clearedSize !== undefined) && opts?.older === false) {
         throw Object.assign(new Error(`${path} is not here`), { code: "REQUEST_TIMEOUT" });
+      }
+      const isTooLarge = file !== undefined && file.bytes.length > maxBytes;
+      if (isTooLarge && opts?.older === false) {
+        throw new Error(`${path} is larger than ${maxBytes} bytes`);
       }
       if (!file || file.clearedSize !== undefined || file.bytes.length > maxBytes) return undefined;
       return Buffer.from(file.bytes).toString("utf8");
@@ -649,6 +660,10 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
     async update() {
       assertOpen();
     },
+    async updateFrom() {
+      assertOpen();
+      return drive.stats().peers > 0;
+    },
     version() {
       assertOpen();
       return replica.length;
@@ -735,7 +750,12 @@ function makeCopy(options: {
       return cleared;
     },
     sentWithin: (path, ms) => live.sentWithin(path, ms),
+    heldByPeer: (path, opts) => live.heldByPeer(path, opts),
     clearEveryVersion: async () => [new Error("read-only copy"), null],
+    async deletedSince(since, opts) {
+      const deleted = await live.deletedSince(since, opts);
+      return deleted.filter((each) => each.version < version);
+    },
     async *list(dir) {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
       const paths = [...files.keys()].sort((x, y) =>
@@ -756,6 +776,7 @@ function makeCopy(options: {
     writtenAt: async (path) => (files.has(path) ? live.writtenAt(path) : undefined),
     stats: () => ({ length: version, peers: live.stats().peers }),
     async update() {},
+    updateFrom: () => Promise.resolve(false),
   };
   return copy;
 }

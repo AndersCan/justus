@@ -47,7 +47,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                                 |
 | friend                                    | someone saved under Friends                                    | contact                                                        |
 | Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
-| can add photos and videos / can only look | what a person may do                                           | Collaborator, Viewer, role, access, permission                 |
+| can add photos and videos / can only look | what a person may do; "can look" by the switch for saving      | Collaborator, Viewer, role, access, permission                 |
 | invite link                               | what you send to let someone join                              | invite, share link, code, access code                          |
 | friend link                               | what you send to become friends, without an album              | invite, friend code                                            |
 | join / wants to join                      | what the person does with the link                             | ask to join, request, apply, enroll                            |
@@ -74,7 +74,7 @@ The same moment always gets the same words:
 - The message with an invite link ends "so I can let you in". It is the only text that says "let in"; everywhere else the Admin accepts.
 - Waiting: "Waiting for Ada to accept". Answer: "Ada didn't accept."
 - Failure: "Couldn't delete the photo. Try again." A video that did not go in: "Not added.", then the reason, then what to do.
-- Way out: **Keep** when the other button destroys something, **Cancel** in a form, **Close** on a sheet that only shows.
+- Way out: **Keep** when the other button destroys something, **Cancel** in a form and where nothing is kept ("Block Ben?", "Turn off this link?"), **Close** on a sheet that only shows.
 - Coming back after leaving: "To come back you need an invite link from Ada." The link from before still works. After being removed: "a new invite link".
 - Copies outside the app: "Copies saved outside Justus stay."
 
@@ -82,3 +82,4 @@ The same moment always gets the same words:
 
 - Store listing (2026-12-12): never "love" ("the people you love" was rejected). Say what it means for the person, concretely: "Direct from your phone to theirs. No server in the middle that can look at your photos." beat "No server keeps a copy."
 - Store images: the first three are a drawn scene that says what Justus is for, not screenshots; screenshots alone give no context.
+- Originals (2026-12-30): name what goes along, not a hint at it: "Originals include their metadata, such as location, date taken, and other fields your camera adds." replaced "which can show where they were taken". "Metadata" is fine when examples follow it.

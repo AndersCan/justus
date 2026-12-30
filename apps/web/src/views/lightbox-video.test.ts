@@ -7,6 +7,7 @@ import type { TileAdder } from "../utils/adder-dot";
 import { find, videoPhoto } from "../video/fake-video";
 import { photoTile } from "./gallery";
 import { closeLightbox, lightboxView, openLightbox, step } from "./lightbox";
+import { chooseInViewerMenu } from "./viewer-menu.test-helper";
 
 const POSTER = "http://phone.test/poster";
 const { video: _video, ...plain } = videoPhoto({ id: "p" });
@@ -170,8 +171,7 @@ describe("a video in the viewer", () => {
     const hidden = controls(host);
     tap(find(host, { selector: "[data-video-frame]" }));
     const shown = controls(host);
-    // Like a tap on an iPhone, click() moves no focus to the button.
-    find(host, { selector: "[data-details-button]" }).click();
+    chooseInViewerMenu(host, { value: "details" });
     const isNamed = host.querySelector("dialog")?.textContent?.includes("Test friend");
     expect({ hidden, shown, isNamed }).toEqual({ hidden: "hidden", shown: "shown", isNamed: true });
   });

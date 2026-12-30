@@ -1,7 +1,7 @@
-import type { Friend, FriendLink, FriendWords } from "@justus/core";
+import type { Friend, FriendLink, FriendsFull } from "@justus/core";
 import { Actor, event, machine, state } from "@mantaq/core";
 import { gateway } from "../../gateway";
-import { runInvoke } from "../actor-utils";
+import { askBackend } from "../actor-utils";
 
 /**
  * The phone of the person who adds a friend: it shows their friend link, also as a QR code, and says
@@ -11,19 +11,23 @@ import { runInvoke } from "../actor-utils";
 
 export type ShareFriendLinkPort = Pick<typeof gateway.friends, "link" | "renewLink" | "words">;
 
-/** `newcomers`: who came by the link and was not shown yet, the one on screen first. `words`: the ID of that one, undefined until read. */
-type ShareFriendLinkContext = { newcomers: readonly Friend[]; words: string | undefined };
+/** `newcomers`: who came by the link and was not shown yet, the one on screen first. `words`: the ID of that one, undefined until read. `full`: why nobody else gets in. */
+type ShareFriendLinkContext = {
+  newcomers: readonly Friend[];
+  words: string | undefined;
+  full?: FriendsFull;
+};
+
+type LinkAnswer = { link: FriendLink; full?: FriendsFull };
 
 const nobodyCame: ShareFriendLinkContext = { newcomers: [], words: undefined };
 
 /** The friends list, with "Add a friend". The link may still be out there and work. */
 const showingFriends = state("showingFriends")();
-/** The sheet is open and the link is being read. The first time, it is made. */
-const readingFriendLink = state("readingFriendLink")();
-/** The friend link shows, as a QR code and as text to send. It works until a new one takes its place. */
-const showingFriendLink = state("showingFriendLink")<{ link: FriendLink }>();
-/** A new link is being made. The one before stops working. */
-const renewingFriendLink = state("renewingFriendLink")();
+/** The sheet is open and the link is being read. The first time, it is made. `isNew`: a new one is made, and the one before stops working. */
+const readingFriendLink = state("readingFriendLink")<{ isNew: boolean }>();
+/** The friend link shows, as a QR code and as text to send. It works until a new one takes its place, or until it is full: then the sheet says so instead. */
+const showingFriendLink = state("showingFriendLink")<LinkAnswer>();
 /** The link could not be read or made. */
 const friendLinkFailed = state("friendLinkFailed")();
 /** Somebody accepted the link and is a friend now. The sheet shows their name and their ID to check, and a way to remove them again. Later that is done from the friends list. They see no album yet. */
@@ -36,12 +40,15 @@ export const renewFriendLink = event("renewFriendLink")();
 /** The person closes the sheet. */
 export const closeFriendSheet = event("closeFriendSheet")();
 /** The backend says who came by the link and was not shown yet. */
-export const newcomersRead = event("newcomersRead")<{ friends: readonly Friend[] }>();
+export const newcomersRead = event("newcomersRead")<{
+  friends: readonly Friend[];
+  full?: FriendsFull;
+}>();
 /** The person does not know who accepted, and removes them again. */
 export const removeNewFriend = event("removeNewFriend")<{ identity: string }>();
 
 /** The backend gave the link that works now. */
-const linkRead = event("linkRead")<{ link: FriendLink }>();
+const linkRead = event("linkRead")<LinkAnswer>();
 /** The backend gave no link. */
 const linkNotRead = event("linkNotRead")();
 /** The ID of the new friend was worked out. */
@@ -59,23 +66,11 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
       inputs: [openFriendLink, renewFriendLink, closeFriendSheet, newcomersRead, removeNewFriend],
       internal: [linkRead, linkNotRead, wordsRead],
       outputs: [newcomerSeen, dropFriend],
-      states: [
-        showingFriends,
-        readingFriendLink,
-        showingFriendLink,
-        renewingFriendLink,
-        friendLinkFailed,
-        friendAdded,
-      ],
+      states: [showingFriends, readingFriendLink, showingFriendLink, friendLinkFailed, friendAdded],
       initial: showingFriends,
       context: nobodyCame,
       setup: (m) => {
-        const sheetOpen = [
-          readingFriendLink,
-          showingFriendLink,
-          renewingFriendLink,
-          friendLinkFailed,
-        ];
+        const sheetOpen = [readingFriendLink, showingFriendLink, friendLinkFailed];
 
         for (const from of [showingFriends, ...sheetOpen]) {
           m.state(from)
@@ -86,7 +81,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
                 const newcomers = e.payload.friends;
                 const [first] = newcomers;
                 if (first === undefined) return {};
-                context.set({ newcomers, words: undefined });
+                context.set({ newcomers, words: undefined, full: e.payload.full });
                 return { state: friendAdded.create(first) };
               },
             });
@@ -97,7 +92,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             /** The sheet opens. The link is the same one as last time while it works. */
             .on(openFriendLink, {
               to: [readingFriendLink],
-              handler: () => ({ state: readingFriendLink }),
+              handler: () => ({ state: readingFriendLink.create({ isNew: false }) }),
             });
         }
 
@@ -110,73 +105,56 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             });
         }
 
-        for (const from of [readingFriendLink, renewingFriendLink]) {
-          m.state(from)
-            /** The link that works now shows. */
-            .on(linkRead, {
-              to: [showingFriendLink],
-              handler: (e) => ({ state: showingFriendLink.create(e.payload) }),
-            })
-            /** The sheet says so and offers Try again. */
-            .on(linkNotRead, {
-              to: [friendLinkFailed],
-              handler: () => ({ state: friendLinkFailed }),
-            });
-        }
-
         m.state(readingFriendLink)
-          /** The link is read from the backend, which makes one at the first call. */
+          /** The backend gives the link and makes one at the first call. For a new one it turns off the one before. */
           .effect({
             name: "readingFriendLink",
             sends: [linkRead, linkNotRead],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.link(),
-                (result) => emit(linkRead.create(result as { link: FriendLink })),
-                () => emit(linkNotRead.create()),
-              ),
+            fn: (input) =>
+              askBackend(input, {
+                ask: () => (input.state.payload.isNew ? port.renewLink() : port.link()),
+                done: (answer) => (answer ? linkRead.create(answer) : linkNotRead.create()),
+                failed: () => linkNotRead.create(),
+              }),
+          })
+          /** The link that works now shows. */
+          .on(linkRead, {
+            to: [showingFriendLink],
+            handler: (e) => ({ state: showingFriendLink.create(e.payload) }),
+          })
+          /** The sheet says so and offers Try again. */
+          .on(linkNotRead, {
+            to: [friendLinkFailed],
+            handler: () => ({ state: friendLinkFailed }),
           });
 
         for (const from of [showingFriendLink, friendAdded]) {
           m.state(from)
             /** A new link takes the place of this one. Friends stay friends. Somebody can come while the app asks "Make a new link?": they show again after. */
             .on(renewFriendLink, {
-              to: [renewingFriendLink],
-              handler: () => ({ state: renewingFriendLink }),
+              to: [readingFriendLink],
+              handler: () => ({ state: readingFriendLink.create({ isNew: true }) }),
             });
         }
-
-        m.state(renewingFriendLink)
-          /** The backend turns the link off and makes another. */
-          .effect({
-            name: "renewingFriendLink",
-            sends: [linkRead, linkNotRead],
-            fn: ({ signal, emit }) =>
-              runInvoke(
-                signal,
-                () => port.renewLink(),
-                (result) => emit(linkRead.create(result as { link: FriendLink })),
-                () => emit(linkNotRead.create()),
-              ),
-          });
 
         m.state(friendAdded)
           /** Their ID is read once. Without it the sheet shows only the name. */
           .effect({
             name: "readingWords",
             sends: [wordsRead],
-            fn: ({ signal, emit, state: current }) => {
-              const { identity } = current.payload;
-              return runInvoke(
-                signal,
-                () => port.words(identity),
-                (result) => {
-                  const words = (result as { words?: FriendWords } | null)?.words?.theirs;
-                  if (words !== undefined) emit(wordsRead.create({ identity, words }));
+            fn: (input) => {
+              const { identity } = input.state.payload;
+              return askBackend(input, {
+                ask: () => port.words(identity),
+                done: (result) => {
+                  const words = result?.words?.theirs;
+                  return words === undefined ? undefined : wordsRead.create({ identity, words });
                 },
-                (message) => console.error("friends: could not read words", message),
-              );
+                failed: ({ message }) => {
+                  console.error("friends: could not read words", message);
+                  return undefined;
+                },
+              });
             },
           })
           /** The ID shows, when this is still the friend on screen. */
@@ -192,13 +170,13 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             to: [friendAdded, showingFriends],
             handler: (e, { state: current, context }) => {
               const shown = current.payload.identity;
-              const { friends } = e.payload;
+              const { friends, full } = e.payload;
               if (friends.some(({ identity }) => identity === shown)) {
                 const others = friends.filter(({ identity }) => identity !== shown);
-                context.set({ ...context.get(), newcomers: [current.payload, ...others] });
+                context.set({ ...context.get(), newcomers: [current.payload, ...others], full });
                 return {};
               }
-              context.set({ newcomers: friends, words: undefined });
+              context.set({ newcomers: friends, words: undefined, full });
               const [first] = friends;
               return { state: first === undefined ? showingFriends : friendAdded.create(first) };
             },
@@ -210,7 +188,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
               // The question was about somebody who left the screen meanwhile.
               if (e.payload.identity !== current.payload.identity) return {};
               const [, ...others] = context.get().newcomers;
-              context.set({ newcomers: others, words: undefined });
+              context.set({ ...context.get(), newcomers: others, words: undefined });
               const [next] = others;
               return {
                 state: next === undefined ? showingFriends : friendAdded.create(next),
@@ -223,7 +201,7 @@ export const shareFriendLinkMachine = machine("shareFriendLink", {
             to: [friendAdded, showingFriends],
             handler: (_e, { state: current, context }) => {
               const [, ...others] = context.get().newcomers;
-              context.set({ newcomers: others, words: undefined });
+              context.set({ ...context.get(), newcomers: others, words: undefined });
               const [next] = others;
               return {
                 state: next === undefined ? showingFriends : friendAdded.create(next),

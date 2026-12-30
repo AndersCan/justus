@@ -15,7 +15,6 @@ import {
   joinAsMember,
   restarted,
 } from "./fakes/fake-store-deps.ts";
-import { handOver } from "./fakes/handed-over-album.ts";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(check: () => boolean | Promise<boolean>, ms = 8_000) {
@@ -187,19 +186,6 @@ describe("the Admin puts a Viewer's ask away", () => {
     expect((await memberOf(s.ada, s.benKey))?.askPutAway).toBeUndefined();
     await s.close();
   });
-
-  it("is not carried to the next Admin, who shows the Viewer's ask as a new card", async () => {
-    const s = await scene();
-    expect((await s.ada.store.putAskAway(s.folderId, s.benKey, s.askedAt))[0]).toBeNull();
-    await until(async () => (await trip(s.ben))?.askPutAway === true);
-
-    await handOver({ from: s.ada, to: s.cy, folderId: s.folderId });
-    await until(async () => (await trip(s.cy))?.role === "creator");
-    expect(await memberOf(s.cy, s.benKey)).toMatchObject({ askedToAdd: s.askedAt });
-    expect((await memberOf(s.cy, s.benKey))?.askPutAway).toBeUndefined();
-    await until(async () => (await trip(s.ben))?.askPutAway === undefined);
-    await s.close();
-  }, 30_000);
 });
 
 /** Wraps every drive a phone opens, so `patch` can change what its reads and writes do. */

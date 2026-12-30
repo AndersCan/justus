@@ -7,15 +7,16 @@ import { gateway, transport } from "./gateway";
 import { handleMessage } from "./handle-message";
 import { folders } from "./machines/folders-machine";
 import { gallery, galleryActor, samePhoto } from "./machines/gallery-machine";
+import { keepHeldDeclines } from "./machines/held-declines/held-declines";
 import { keepHeldRemoves } from "./machines/held-removes";
 import { toast } from "./views/toast";
 import { lightboxActor } from "./machines/lightbox-machine";
 import { onboardingActor, onboardingViewModel, showsAppNav } from "./machines/onboarding-machine";
 import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
-import { requests } from "./machines/requests-machine";
+import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
-import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
+import { peersBehindLine, updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
 import {
   currentPage,
@@ -40,9 +41,12 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
+import { logsPage } from "./views/logs";
 import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
-import { reachActor, reachHintOf } from "./machines/reach-hint-machine";
+import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
+import { heldStore } from "./utils/held-store";
+import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
   hasSeenWelcome,
@@ -76,8 +80,8 @@ import { computerLinkFromAddress } from "./utils/computer-link";
 import { addComputerSheet } from "./views/own-computers/add-computer-sheet";
 import { computerSheet } from "./views/own-computers/computer-sheet";
 import { newPhoneSheet } from "./views/own-computers/new-phone-sheet";
-import { notDeletedText } from "./views/own-computers/not-allowed-yet";
 import {
+  hiddenWhenStopped,
   isStopped,
   newPhoneQuestionSheet,
   phonePlaceNotice,
@@ -91,15 +95,10 @@ import { inNativeShell } from "./views/photo-picker";
 import { followVideoRows } from "./views/video-add-changes";
 import { readShownFormats } from "./utils/shown-formats";
 import { startTellingNetwork } from "./network/tell-network";
+import { startKeepingPhotosIn } from "./sharing-off/keep-photos-in";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
-/**
- * Dev only: `pnpm dev:copy` (VITE_COPY_EDIT=1) loads the Alt+E copy editor; builds drop this
- * branch.
- */
-const copyEditOn = import.meta.env.DEV && import.meta.env.VITE_COPY_EDIT === "1";
-if (copyEditOn) void loadCopyEditor();
 // The Android/iOS shells serve the app from a path ending in index.html —
 // normalize to Albums so first load never lands on "Not found".
 const appStart = isAppStart(window.location.pathname);
@@ -152,13 +151,18 @@ keepHeldRemoves(galleryActor, {
   store: sessionStorage,
   onNotDeleted: (held) => {
     const name = galleryActor.snapshot().context.photos.find((p) => samePhoto(p, held))?.name;
-    toast(notDeletedText({ name: name ?? held.id, code: held.code }));
+    toast(copy("lightbox.couldn_t_delete_try_again", { name: name ?? held.id }));
   },
 });
 void readShownFormats().then((formats) => gateway.setShownFormats(formats));
 gallery.load();
 sync.refresh();
 folders.refresh();
+// A No tapped before the reload or before the app closed is sent on this load, once the inbox has loaded.
+keepHeldDeclines(requestsActor, {
+  store: heldStore({ key: "held-declines", storage: localStorage }),
+  send: (request) => requests.sendDecline(request.folderId, request.requesterKey),
+});
 requests.refresh();
 startFriendLinks();
 startOwnComputers();
@@ -313,6 +317,7 @@ const bottomTabs = (page: AppPage | undefined) => html`<nav
 </nav>`;
 
 startPresenceAnnouncements();
+wirePresenceClockToPage(presenceClockActor, document);
 wirePhotoAddToGallery(photoAddActor, galleryActor);
 readPhotosWhenAddEnds();
 const addVideo = startAddVideo({
@@ -321,6 +326,7 @@ const addVideo = startAddVideo({
 });
 useAddVideo(addVideo);
 if (addVideo) followVideoRows(addVideo);
+startKeepingPhotosIn();
 startTellingNetwork({
   shell: inNativeShell() ? "phone" : "browser",
   read: gateway.network.read,
@@ -333,7 +339,7 @@ render(
     <div
       class="min-h-screen bg-canvas text-fg ${withAppNav((shows) => (shows ? "md:pl-60" : ""))}"
       data-app-shell
-      ?inert=${watch(lightboxActor, (s) => s.context.photo !== undefined)}
+      ?inert=${hiddenWhenStopped(isPhotoOpen)}
     >
       ${withAppNav((shows, page) => (shows ? sideRail(page) : null))}
       <!-- No mobile app bar: the bottom tabs carry navigation. This strip only
@@ -343,25 +349,27 @@ render(
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-28 pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
         data-pull-page
       >
         ${pullSpinner()}
         ${exceptInKidMode(
-          () => html`${watch(syncActor, (s) =>
-            updateBanner(
-              updateLines(s.context.status),
-              updateStoreUrl(
-                s.context.status,
-                storeUrlFor({
-                  userAgent: navigator.userAgent,
-                  maxTouchPoints: navigator.maxTouchPoints,
-                }),
-              ),
-            ),
+          () => html`${watch(
+            syncActor,
+            (s) =>
+              html`${updateBanner(
+                updateLines(s.context.status),
+                updateStoreUrl(
+                  s.context.status,
+                  storeUrlFor({
+                    userAgent: navigator.userAgent,
+                    maxTouchPoints: navigator.maxTouchPoints,
+                  }),
+                ),
+              )}${peersBehindLine(s.context.status)}`,
           )}
-        ${watch(reachActor, (s) => {
-          const hint = reachHintOf(s);
+        ${watch(presenceClockActor, ({ context }) => {
+          const hint = reachHintOf(context);
           return hint
             ? html`<p
                 class="mb-4 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
@@ -377,11 +385,11 @@ render(
       </main>
       ${withAppNav((shows, page) => (shows ? bottomTabs(page) : null))}
     </div>
-    ${statusRegion()} ${lightboxView()}
+    ${statusRegion()} ${hiddenWhenStopped(lightboxView)}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${joinSheet()} ${sharedPhotosSheet()} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${newPhoneSheet()}`)}
-        ${copyPhotosSheet()}`,
+        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
+        ${hiddenWhenStopped(copyPhotosSheet)}`,
     )}
   `,
   renderRoot!,
@@ -390,6 +398,11 @@ releaseOnLeave();
 readStorageOnOpen();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
+
+/** The page behind a full photo takes no taps. */
+function isPhotoOpen() {
+  return watch(lightboxActor, (s) => s.context.photo !== undefined);
+}
 
 /** What asks for an answer or leads out of the app waits until Kid mode is off. */
 function exceptInKidMode(draw: () => unknown) {
@@ -418,19 +431,9 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
   if (page.route === "help") return helpView();
   if (page.route === "comparePhoto") return comparePhotoView();
+  if (page.route === "logs") return logsPage();
   if (page.route === "storage") return storageView();
   if (page.route === "computers") return homeComputersView();
   if (page.route === "welcome") return welcomeView();
   return settingsView();
-}
-
-function loadCopyEditor(): Promise<void> {
-  return import("./copy/edit-mode").then(({ startEditMode }) => {
-    startEditMode({
-      fetch: window.fetch.bind(window),
-      later: (timer) => {
-        setTimeout(timer.run, timer.ms);
-      },
-    });
-  });
 }

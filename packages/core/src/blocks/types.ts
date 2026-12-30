@@ -1,4 +1,10 @@
-export type Blocked = { identity: string; name: string; at: number };
+export type Blocked = {
+  identity: string;
+  name: string;
+  at: number;
+  /** The same person's other phones, which the block covers too. Absent when this phone knows of none. */
+  otherPhones?: string[];
+};
 
 export const BLOCK_NAME_MAX = 40;
 

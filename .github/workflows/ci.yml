@@ -14,6 +14,41 @@ permissions:
   contents: read
 
 jobs:
+  # Says which slow jobs a pull request can affect (scripts/changed-areas.ts).
+  # Each of them skips only when this says `false`. A push to main skips this
+  # job, so nothing says `false` and they all run; the same when it fails.
+  changes:
+    name: changed areas
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      e2e: ${{ steps.areas.outputs.e2e }}
+      peers: ${{ steps.areas.outputs.peers }}
+      viewer: ${{ steps.areas.outputs.viewer }}
+      encoder: ${{ steps.areas.outputs.encoder }}
+      desktop: ${{ steps.areas.outputs.desktop }}
+      android: ${{ steps.areas.outputs.android }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.18"
+
+      - name: Find the changed areas
+        id: areas
+        run: node scripts/changed-areas.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
   verify:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
@@ -54,7 +89,7 @@ jobs:
 
       # scripts/join-page.test.ts renders with Chromium.
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
 
       # The backend unit suite runs in its own sharded job (backend unit tests).
       - name: Run test suites
@@ -65,7 +100,8 @@ jobs:
   # list but two parts, each with its own job: the e2e files and test/search/.
   backend-unit:
     name: backend unit tests
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.backend != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -101,7 +137,8 @@ jobs:
   # The job above leaves out exactly this folder.
   backend-album-search:
     name: backend album search
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.backend != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -136,7 +173,8 @@ jobs:
   # with verify. Same files and same command as before; verify skips them.
   backend-e2e:
     name: backend e2e (real swarms, Node, shard ${{ matrix.shard }}/3)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.backend != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Vitest splits the files over three runners; every file runs in exactly one shard.
@@ -250,7 +288,8 @@ jobs:
 
   e2e:
     name: e2e (Playwright, real worklet)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.e2e != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -270,17 +309,13 @@ jobs:
       # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
       - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
-      # --with-deps installs the apt libraries Chromium needs.
+      # Without --with-deps: the runner image has every library Chromium needs, and apt takes 28 seconds.
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
       # scripts/e2e-server.ts builds web + backend, then boots the worklet
       # serving the built app same-origin on :8090, as on device.
       - name: Run Playwright tests
         run: pnpm test:e2e
-      - name: The production web build has no copy editor
-        run: "! grep -rl 'Editing text' apps/web/dist"
-      - name: Copy edit mode (dev server)
-        run: pnpm test:copy-edit
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
@@ -290,7 +325,8 @@ jobs:
 
   video-viewer:
     name: video viewer (Google Chrome, real worklet)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.viewer != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -310,9 +346,9 @@ jobs:
       # The bare runtime links libatomic on Linux. The runner image ships it, so apt runs only if it is missing.
       - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
-      # Playwright's own Chromium has no H.264 and no AAC.
-      - name: Install Google Chrome
-        run: pnpm exec playwright install --with-deps chrome
+      # Playwright's own Chromium has no H.264 and no AAC. The runner image ships Google Chrome.
+      - name: Install Google Chrome if missing
+        run: google-chrome --version || pnpm exec playwright install --with-deps chrome
       - name: Play a video in the viewer
         run: pnpm test:viewer
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -324,7 +360,8 @@ jobs:
 
   bare:
     name: p2p flows inside the Bare runtime
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.backend != 'false')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -352,7 +389,8 @@ jobs:
 
   e2e-multi-peer:
     name: e2e (multi-peer hub and p2p)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.peers != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -373,7 +411,7 @@ jobs:
       - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
       - name: Hub harness tests
         run: pnpm test:e2e-hub
       # PRs run one p2p smoke; the full p2p suite is the e2e-p2p job (main, or PRs with the `e2e` label).
@@ -415,7 +453,7 @@ jobs:
       - run: ldconfig -p | grep -q 'libatomic\.so\.1' || (sudo apt-get update && sudo apt-get install -y libatomic1)
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
       - name: Playwright across real worklets
         run: pnpm test:e2e-p2p --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -427,7 +465,8 @@ jobs:
 
   video-encoder:
     name: video encoder (Google Chrome, Linux, shard ${{ matrix.shard }}/3)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.encoder != 'false')) }}
     # Playwright splits the files over three runners; every file runs in exactly one shard.
     # Shard 1 is the lightest, so it also plays the videos in Firefox and WebKit.
     strategy:
@@ -457,9 +496,9 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm install --frozen-lockfile
-      # Playwright's own Chromium has no H.264 and no AAC.
-      - name: Install Google Chrome
-        run: pnpm exec playwright install --with-deps chrome
+      # Playwright's own Chromium has no H.264 and no AAC. The runner image ships Google Chrome.
+      - name: Install Google Chrome if missing
+        run: google-chrome --version || pnpm exec playwright install --with-deps chrome
       - name: Shrink videos in Chrome, check them with ffprobe
         run: pnpm test:video --shard=${{ matrix.shard }}/3
       # Firefox decodes with the ffmpeg installed above, WebKit with the GStreamer that comes with it here.
@@ -488,7 +527,8 @@ jobs:
   desktop-linux:
     name: desktop (Linux tarball smoke)
     # Oldest supported glibc: binaries built here run on newer distros.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.desktop != 'false')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -539,19 +579,20 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts plays-silence
           xvfb-run -a -s "-screen 0 1280x1024x24" node apps/desktop/scripts/play-video.ts refuses-to-add
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ always() }}
         with:
           name: desktop-linux-video
           path: test-results/desktop-video/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: justus-linux-tarball
           path: apps/desktop/dist/justus-linux-*.tar.gz*
 
   android:
     name: android (assembleDebug)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && needs.changes.outputs.android != 'false')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -619,6 +660,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Generate test clips
         run: bash apps/android/scripts/video-clips.sh apps/android/app/src/androidTest/assets/video
+      - name: Generate HEIC photos
+        run: node apps/android/scripts/heic-files.mts apps/android/app/src/androidTest/assets/heic
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -650,6 +693,19 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: bash scripts/photo-tests.sh
+      - name: iPhone photos on the oldest Android, which may fail but not crash
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disk-size: 8G
+          ram-size: 2048M
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          working-directory: apps/android
+          script: bash scripts/photo-tests.sh io.justus.app.photo.HeicConvertTest
       - name: Upload video outputs
         if: ${{ always() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

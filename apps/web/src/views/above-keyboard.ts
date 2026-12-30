@@ -11,7 +11,8 @@ interface KeepAboveKeyboardOptions {
 const KEYBOARD_MIN_PX = 100;
 
 /** The keyboard covers the page without making it smaller, so the dialog takes the size and place of
- * what is still visible. Returns the function that stops it. */
+ * what is still visible. `--under-keyboard` tells its styles how far the sheet's surface goes on below that: an iPhone
+ * shows what is behind the bar above the keys, and counts that bar as keyboard. Returns the function that stops it. */
 export function keepAboveKeyboard(
   dialog: HTMLDialogElement,
   options: KeepAboveKeyboardOptions,
@@ -28,6 +29,8 @@ export function keepAboveKeyboard(
     const isOpen = isKeyboardOpen();
     dialog.style.top = isOpen ? `${visible.offsetTop}px` : "";
     dialog.style.height = isOpen ? `${visible.height}px` : "";
+    const covered = pageHeight() - visible.height;
+    dialog.style.setProperty("--under-keyboard", isOpen ? `${covered}px` : "");
   }
   /** A sheet taller than the space left scrolls, and its field may be out of sight. */
   function placeAndShowField(): void {

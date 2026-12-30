@@ -28,8 +28,11 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     clear: rejected,
     clearWhenIdle: rejected,
     sentWithin: () => Promise.resolve(false),
+    heldByPeer: () => Promise.resolve("unknown"),
     keepOnly: async () => [refuse(), null] as OpenResult<{ olderVersionsCleared: boolean }>,
     clearDeleted: async () => [refuse(), null] as OpenResult<ClearedDeleted>,
+    clearEveryVersion: () => Promise.resolve([null, { cleared: 0 }]),
+    deletedSince: () => Promise.resolve([]),
     list: () => noEntries(),
     fetchIndex: async () => "nothing",
     createReadStream: () => {
@@ -40,5 +43,6 @@ export function lockedDrive(options: { key: string; discoveryKey: string }): Dri
     version: () => 0,
     writtenAt: async () => undefined,
     update: async () => {},
+    updateFrom: () => Promise.resolve(false),
   };
 }

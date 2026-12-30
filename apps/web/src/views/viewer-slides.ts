@@ -160,14 +160,20 @@ function smallCopyLabel(photo: Photo, now: FullPhotoState): TemplateResult | typ
 }
 
 function labelText(photo: Photo, now: FullPhotoState): TemplateResult | undefined {
-  if (now === "waitingForFormat") return t("originals.waiting_for_format");
-  if (now === "nobodyCanOpen") return t("originals.nobody_can_open");
   if (now === "nobodyHasIt") return t("originals.nobody_has_it");
+  if (now === "cannotShow") return cannotShowText(photo);
   if (now === "cannotOpen") return t("originals.cannot_open");
   if (isHeldHere(photo)) return undefined;
   if (now !== "showingSmallCopy" && now !== "requestFailed") return undefined;
   const hasSmallCopy = photo.original === undefined || photo.thumbUrl !== undefined;
   return hasSmallCopy ? smallCopyText(photo, now) : noPictureText(photo, now);
+}
+
+/** The list says `cannotShow` only of a photo this phone never can show. Any other may work the next time it is opened. */
+function cannotShowText(photo: Photo): TemplateResult {
+  return photo.originalState === "cannotShow"
+    ? t("originals.cannot_show")
+    : t("originals.could_not_show");
 }
 
 /** An original without a grid picture: there is no small copy to speak of. */
@@ -177,6 +183,8 @@ function noPictureText(photo: Photo, state: FullPhotoState): TemplateResult {
 }
 
 function smallCopyText(photo: Photo, state: FullPhotoState): TemplateResult {
+  // An album that is only looked at gets nothing more.
+  if (photo.holders?.kind === "removed") return t("lightbox.small_copy_only");
   if (isHolderConnected(photo)) {
     return state === "requestFailed"
       ? t("lightbox.small_copy_failed")

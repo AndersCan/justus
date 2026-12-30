@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { pickViewerItem } from "./album-pages.ts";
 import { copyText } from "./copy.js";
 
 async function expectCreateButton(page: Page) {
@@ -61,7 +62,7 @@ test("no request leaves the device", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   await page.locator("figure").first().click();
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   await expect(page.locator("dialog[open]")).toBeVisible({ timeout: 5_000 });
   await page.getByRole("button", { name: copyText("confirm.keep") }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, { timeout: 5_000 });

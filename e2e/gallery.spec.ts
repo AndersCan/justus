@@ -1,8 +1,8 @@
-import { openPeople } from "./album-pages.ts";
+import { openPeople, pickViewerItem, viewerItem } from "./album-pages.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { openAlbum, pickPhotos } from "./add-photos.js";
+import { openAlbum, pickPhotos, pngOf, runColour } from "./add-photos.js";
 import { copyText } from "./copy.js";
 import { openInviteSheet } from "./invite-sheet.ts";
 import { pattern } from "./p2p/steps.ts";
@@ -11,11 +11,6 @@ import { pattern } from "./p2p/steps.ts";
 const worksUntil = (
   copyText("invite.works_until", { end: "\u0000" }).split("\u0000")[0] ?? ""
 ).trim();
-
-/** A real, decodable 64x64 JPEG — dropped into the dev inbox to test the
- * inbox → photos.add → push → live-gallery path. */
-const TINY_JPEG =
-  "/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAADaADAAQAAAABAAAACAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgACAANAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAgICAgICAwICAwUDAwMFBgUFBQUGCAYGBgYGCAoICAgICAgKCgoKCgoKCgwMDAwMDA4ODg4ODw8PDw8PDw8PD//bAEMBAgICBAQEBwQEBxALCQsQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEP/dAAQAAf/aAAwDAQACEQMRAD8A9E+Hv7PRa3t2+z9VU9Pb6V9LN+z/AOTY237jru7fT2rtPh1/x6Wn+4n8hX0dd/8AHhZ/8D/9lrxeNfDDJ1UuqR+F/Rc8Ss3eGs6vT+up/9k=";
 
 const INBOX = resolve(".dev-e2e/inbox");
 
@@ -54,7 +49,7 @@ async function expectAllImagesDecodable(page: import("@playwright/test").Page) {
 test("gallery loads seeded photos, all decodable, no console errors", async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === copyText("logs.error")) consoleErrors.push(msg.text());
+    if (msg.type() === "error") consoleErrors.push(msg.text());
   });
 
   await page.goto("/");
@@ -75,12 +70,15 @@ test("gallery loads seeded photos, all decodable, no console errors", async ({ p
 });
 
 test("dropping a file into the dev inbox adds it to the gallery live", async ({ page }) => {
+  // The file goes into the album that was open last, and an album of originals takes none from this folder.
+  await openAlbum(page);
   await page.goto("/");
   await expect(page.locator("figure img").first()).toBeAttached({ timeout: 20_000 });
   const before = await page.locator("figure img").count();
 
   mkdirSync(INBOX, { recursive: true });
-  writeFileSync(resolve(INBOX, `e2e-${Date.now()}.jpg`), Buffer.from(TINY_JPEG, "base64"));
+  // A picture of its own: another spec adds the shared fixture to this album, and expects it to be new.
+  writeFileSync(resolve(INBOX, `e2e-${Date.now()}.png`), pngOf(...runColour(98)));
 
   // The worklet's inbox watcher imports it and pushes photos.changed — the
   // gallery must grow by one without any user action.
@@ -113,7 +111,7 @@ test("picking a photo in the browser uploads it to the worklet route and adds it
   await expectAllImagesDecodable(page);
 });
 
-/** A real, decodable 1x1 PNG (distinct from the JPEG used by the inbox and
+/** A real, decodable 1x1 PNG (distinct from the ones used by the inbox and
  * seed paths, so dedupe tests can isolate their own content). */
 const TINY_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -294,7 +292,7 @@ test("keeping the links leaves the invite panel as it was", async ({ page }) => 
   await expect(
     dialog.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: copyText("confirm.keep") }).click();
+  await dialog.getByRole("button", { name: copyText("invite.cancel") }).click();
   await expect(
     page.getByRole("heading", { name: copyText("invite.end_this_link_title") }),
   ).toHaveCount(0);
@@ -315,17 +313,25 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
   const more = page.getByRole("button", { name: copyText("lightbox.more_options") });
   await expect(close).toBeVisible({ timeout: 5_000 });
   await expect(more).toBeVisible();
+  // The bar holds no Delete or Details button: both are items of the More menu.
+  await expect(
+    page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: copyText("lightbox.details"), exact: true }),
+  ).toHaveCount(0);
 
   // Escape closes only the menu.
   await more.click();
   const menuItem = page.getByRole("menuitem", { name: copyText("copy_photos.one_photo") });
   await expect(menuItem).toBeVisible();
+  await expect(viewerItem(page, { id: "lightbox.delete_2" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menuItem).toBeHidden();
   await expect(close).toBeVisible();
 
   // Delete asks first; Keep leaves the photo alone.
-  await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.delete_2" });
   const dialog = page.getByRole("dialog", { name: /^Delete “.+”\?$/ });
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const keep = page.getByRole("button", { name: copyText("confirm.keep") });
@@ -342,13 +348,13 @@ test("a photo's Delete sits in its More menu and asks first", async ({ page }) =
 
 test.describe("holders", () => {
   test.use({ viewport: { width: 320, height: 568 } });
-  test("holders: a photo's line says who has it, and its sheet closes before the photo", async ({
+  test("holders: a photo's sheet says only you have it, and its sheet closes before the photo", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+    await pickViewerItem(page, { id: "lightbox.details" });
     const sheet = page.getByRole("dialog", { name: copyText("lightbox.details") });
     await expect(sheet).toBeVisible();
     await expect(sheet.locator(".justus-holders-text")).toContainText(
@@ -561,7 +567,7 @@ test.describe("dark", () => {
     await page.goto("/");
     await expect(page.locator("figure").first()).toBeAttached({ timeout: 20_000 });
     await page.locator("figure").first().click();
-    await page.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+    await pickViewerItem(page, { id: "lightbox.delete_2" });
     const dialog = page.locator("dialog[open]");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     const bg = await dialog

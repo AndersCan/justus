@@ -26,9 +26,11 @@ const listed = (albums: { albumId: string; photoIds: string[] }[], settled = tru
   ({ type: "ALBUMS_LISTED", payload: { albums, settled } }) as never;
 const opened = (albumId: string, photoIds: string[] = []) =>
   ({ type: "ALBUM_OPENED", payload: { albumId, photoIds } }) as never;
-const looked = (photos: { albumId: string; photoId: string }[]) =>
-  ({ type: "PHOTOS_LOOKED", payload: { photos } }) as never;
-const ended = () => ({ type: "VISIT_ENDED" }) as never;
+const ended = (albumId?: string, photoIds: string[] = []) =>
+  ({
+    type: "VISIT_ENDED",
+    payload: { album: albumId === undefined ? undefined : { albumId, photoIds } },
+  }) as never;
 const ctxOf = (a: Awaited<ReturnType<typeof setup>>["actor"]) => a.snapshot().context;
 
 describe("seen machine", () => {
@@ -58,12 +60,47 @@ describe("seen machine", () => {
     expect(isNewPhoto(ctxOf(actor), { id: "b", folderId: "f1" })).toBe(true);
   });
 
-  test("an unsettled first list is saved at once, and the album starts", async () => {
+  test("an unsettled first list is not saved, and the album starts", async () => {
     const { actor, port } = await setup();
     actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
-    expect(port.write).toHaveBeenCalledWith(record({ f1: ["a"] }));
+    expect(port.write).not.toHaveBeenCalled();
     expect(ctxOf(actor).starting).toEqual(["f1"]);
-    expect(Object.keys(port.write.mock.calls[0][0])).not.toContain("starting");
+  });
+
+  test("an unsettled first list, then a settled one: saved once, with the album", async () => {
+    const { actor, port } = await setup();
+    actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
+    actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], true));
+    expect(port.write).toHaveBeenCalledTimes(1);
+    expect(port.write).toHaveBeenCalledWith(record({ f1: ["a"] }));
+    expect(ctxOf(actor).starting).toEqual([]);
+  });
+
+  test("an album half-loaded before a restart: its photos are not saved, so the full list after restart marks nothing new", async () => {
+    const first = await setup();
+    first.actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
+    expect(first.port.write).not.toHaveBeenCalled();
+    const second = await setup(record());
+    second.actor.send(
+      listed(
+        [
+          { albumId: "f1", photoIds: ["a", "b"] },
+          { albumId: "f2", photoIds: ["x"] },
+        ],
+        true,
+      ),
+    );
+    expect(isNewPhoto(ctxOf(second.actor), { id: "b", folderId: "f1" })).toBe(false);
+    expect(isNewPhoto(ctxOf(second.actor), { id: "x", folderId: "f2" })).toBe(false);
+  });
+
+  test("a still-starting album is left out of a save made for another album", async () => {
+    const { actor, port } = await setup();
+    actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
+    expect(port.write).not.toHaveBeenCalled();
+    actor.send(opened("f2", []));
+    expect(port.write).toHaveBeenCalledWith(record({}, "f2"));
+    expect(port.write.mock.calls[0][0].known).not.toHaveProperty("f1");
   });
 
   test("photos listed before settling join the first list and are not new, after settling a further photo is", async () => {
@@ -80,19 +117,18 @@ describe("seen machine", () => {
     expect(port.write.mock.calls.every(([r]) => !("starting" in r))).toBe(true);
   });
 
-  test("an app closed before settling: photos that arrive later are new", async () => {
+  test("an app closed before settling: the album is not in the saved record, so it is not new at the next start", async () => {
     const first = await setup();
     first.actor.send(listed([{ albumId: "f1", photoIds: ["a"] }], false));
-    const saved = first.port.write.mock.calls[0][0];
-    const second = await setup(saved);
+    expect(first.port.write).not.toHaveBeenCalled();
+    const second = await setup(record());
     expect(ctxOf(second.actor).starting).toEqual([]);
     second.actor.send(listed([{ albumId: "f1", photoIds: ["a", "b"] }], true));
     expect(isNewPhoto(ctxOf(second.actor), { id: "a", folderId: "f1" })).toBe(false);
-    expect(isNewPhoto(ctxOf(second.actor), { id: "b", folderId: "f1" })).toBe(true);
-    expect(Object.keys(saved)).not.toContain("starting");
+    expect(isNewPhoto(ctxOf(second.actor), { id: "b", folderId: "f1" })).toBe(false);
   });
 
-  test("the same unsettled list sent twice emits no second change and writes nothing more", async () => {
+  test("the same unsettled list sent twice emits no second change and writes nothing", async () => {
     const { actor, port } = await setup();
     const changed = vi.fn();
     actor.on("change", { fn: changed });
@@ -102,7 +138,7 @@ describe("seen machine", () => {
     expect(afterFirst).toBeGreaterThan(0);
     actor.send(listed(albums, false));
     expect(changed).toHaveBeenCalledTimes(afterFirst);
-    expect(port.write).toHaveBeenCalledTimes(1);
+    expect(port.write).not.toHaveBeenCalled();
   });
 
   test("the person's own photos and photos of unlisted albums are never new", async () => {
@@ -113,25 +149,42 @@ describe("seen machine", () => {
     expect(isNewPhoto(ctx, { id: "b" })).toBe(false);
   });
 
-  test("looking keeps the mark until the visit ends, and saves at once", async () => {
+  test("what arrived while the album was open is new until the person leaves, and not after", async () => {
     const { actor, port } = await setup(record({ f1: ["a"] }));
-    actor.send(looked([{ albumId: "f1", photoId: "b" }]));
-    expect(port.write).toHaveBeenCalledWith(record({ f1: ["a", "b"] }));
+    actor.send(opened("f1", ["a"]));
     expect(isNewPhoto(ctxOf(actor), { id: "b", folderId: "f1" })).toBe(true);
-    actor.send(ended());
+    actor.send(ended("f1", ["a", "b"]));
+    expect(port.write).toHaveBeenLastCalledWith(record({ f1: ["a", "b"] }, "f1"));
     expect(isNewPhoto(ctxOf(actor), { id: "b", folderId: "f1" })).toBe(false);
   });
 
-  test("looking at a photo of an album with no record changes nothing and writes nothing", async () => {
-    const { actor, port } = await setup();
-    actor.send(looked([{ albumId: "f9", photoId: "x" }]));
-    expect(ctxOf(actor).known).toEqual({});
-    expect(port.write).not.toHaveBeenCalled();
+  test("the app closed on the album page: what was there at the open is known, what arrived later is new at the next start", async () => {
+    const first = await setup(record({ f1: ["a"] }));
+    first.actor.send(opened("f1", ["a", "b"]));
+    const saved = first.port.write.mock.calls[0][0];
+    const second = await setup(saved);
+    expect(isNewPhoto(ctxOf(second.actor), { id: "b", folderId: "f1" })).toBe(false);
+    second.actor.send(opened("f1", ["a", "b", "c"]));
+    expect(isNewPhoto(ctxOf(second.actor), { id: "c", folderId: "f1" })).toBe(true);
+    second.actor.send(ended("f1", ["a", "b", "c"]));
+    expect(isNewPhoto(ctxOf(second.actor), { id: "c", folderId: "f1" })).toBe(false);
   });
 
-  test("looking at a known photo writes nothing", async () => {
+  test("leaving one album for another keeps the other's marks", async () => {
+    const { actor } = await setup(record({ f1: ["a"], f2: ["x"] }));
+    actor.send(opened("f1", ["a", "b"]));
+    actor.send(ended("f1", ["a", "b"]));
+    actor.send(opened("f2", ["x", "y"]));
+    expect(isNewPhoto(ctxOf(actor), { id: "b", folderId: "f1" })).toBe(false);
+    expect(isNewPhoto(ctxOf(actor), { id: "y", folderId: "f2" })).toBe(true);
+  });
+
+  test("leaving an album with no record, or with nothing arrived, writes nothing", async () => {
     const { actor, port } = await setup(record({ f1: ["a"] }));
-    actor.send(looked([{ albumId: "f1", photoId: "a" }]));
+    actor.send(ended("f9", ["x"]));
+    actor.send(ended("f1", ["a"]));
+    actor.send(ended());
+    expect(ctxOf(actor).known).toEqual({ f1: ["a"] });
     expect(port.write).not.toHaveBeenCalled();
   });
 
@@ -170,10 +223,10 @@ describe("seen machine", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { actor, port } = await setup(record({ f1: ["a"] }));
     port.write.mockResolvedValueOnce([new Error("disk"), null] as never);
-    actor.send(looked([{ albumId: "f1", photoId: "b" }]));
+    actor.send(ended("f1", ["b"]));
     await actor.settled();
     await Promise.resolve();
-    actor.send(looked([{ albumId: "f1", photoId: "c" }]));
+    actor.send(ended("f1", ["c"]));
     expect(port.write).toHaveBeenLastCalledWith(record({ f1: ["a", "b", "c"] }));
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
@@ -183,12 +236,12 @@ describe("seen machine", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { actor, port } = await setup(record({ f1: ["a"] }));
     port.write.mockRejectedValueOnce(new Error("gone"));
-    actor.send(looked([{ albumId: "f1", photoId: "b" }]));
+    actor.send(ended("f1", ["b"]));
     await actor.settled();
     await Promise.resolve();
     await Promise.resolve();
     expect(spy).toHaveBeenCalledWith("seen: could not save", expect.any(Error));
-    actor.send(looked([{ albumId: "f1", photoId: "c" }]));
+    actor.send(ended("f1", ["c"]));
     expect(port.write).toHaveBeenLastCalledWith(record({ f1: ["a", "b", "c"] }));
     spy.mockRestore();
   });
@@ -207,7 +260,7 @@ describe("seen machine", () => {
     expect(seenReady(actor.snapshot())).toBe("unreadable");
     actor.send(listed([{ albumId: "f1", photoIds: ["a"] }]));
     actor.send(opened("f1"));
-    actor.send(looked([{ albumId: "f1", photoId: "a" }]));
+    actor.send(ended("f1", ["a"]));
     expect(port.write).not.toHaveBeenCalled();
     expect(isNewPhoto(ctxOf(actor), { id: "b", folderId: "f1" })).toBe(false);
     spy.mockRestore();

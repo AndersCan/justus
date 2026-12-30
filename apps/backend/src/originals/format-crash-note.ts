@@ -68,3 +68,23 @@ function readEnds(saved: unknown): [string, number][] {
   const [photo, count]: unknown[] = saved;
   return typeof photo === "string" && typeof count === "number" ? [[photo, count]] : [];
 }
+
+const NOTE_NAME = /^convert-crash-.*\.json$/;
+
+export interface CrashNoteFileOptions {
+  fs: Files;
+  /** Outlives the app's cache. */
+  storageDir: string;
+  appVersion: string;
+}
+
+/** Where the note is kept: one for each app version, so that an update tries again. Deletes those of other versions. */
+export function crashNoteFile(options: CrashNoteFileOptions): string {
+  const { fs, storageDir, appVersion } = options;
+  const name = `convert-crash-${appVersion}.json`;
+  const files = fs.existsSync(storageDir) ? fs.readdirSync(storageDir).map(String) : [];
+  for (const file of files) {
+    if (NOTE_NAME.test(file) && file !== name) fs.rmSync(`${storageDir}/${file}`, { force: true });
+  }
+  return `${storageDir}/${name}`;
+}

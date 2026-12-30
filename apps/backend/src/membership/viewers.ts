@@ -27,10 +27,12 @@ export async function seatViewer(
     /** Their name when the request cannot be read any more. */
     savedName?: string;
     color: number;
-    /** Keeps the time they were first let in, when they are only moving. */
+    /** Keeps the time they were first let in, for another drive of the same person. */
     addedAt?: number;
-    /** Keeps the name they joined with, when they are only moving: their new request carries the name they have now. */
+    /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
+    /** The Admin let them in with Sharing off. */
+    isSharingOff?: boolean;
   },
 ): Promise<ViewerResult<{ viewers: ViewersFile; viewer: ViewersFile["viewers"][string] }>> {
   const {
@@ -42,6 +44,7 @@ export async function seatViewer(
     color,
     addedAt,
     joinedAs,
+    isSharingOff = false,
   } = options;
   if (registry.members[requesterKey] || viewers.viewers[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
@@ -52,7 +55,13 @@ export async function seatViewer(
     ...viewers,
     viewers: {
       ...viewers.viewers,
-      [requesterKey]: { key: requesterKey, name, addedAt: addedAt ?? Date.now(), color },
+      [requesterKey]: {
+        key: requesterKey,
+        name,
+        addedAt: addedAt ?? Date.now(),
+        color,
+        ...(isSharingOff && { isSharingOff }),
+      },
     },
   };
   try {
@@ -106,6 +115,7 @@ export async function makeViewerMember(
         name: viewer.name,
         addedAt: viewer.addedAt,
         ...(viewer.color === undefined ? {} : { color: viewer.color }),
+        ...(viewer.isSharingOff && { isSharingOff: true }),
       },
     },
   };
@@ -143,26 +153,25 @@ export async function makeMemberViewer(
     if (viewers.viewers[memberKey]) return [null, { viewers, registry, changed: false }];
     return [{ kind: "no-such-member", message: "No such member" }, null];
   }
-  let nextViewers = viewers;
-  if (!viewers.viewers[memberKey]) {
-    nextViewers = {
-      ...viewers,
-      viewers: {
-        ...viewers.viewers,
-        [memberKey]: {
-          key: memberKey,
-          name: member.name,
-          addedAt: member.addedAt,
-          keptVersion,
-          ...(member.color === undefined ? {} : { color: member.color }),
-        },
+  // An entry that is there is from a change that stopped halfway: they added photos since.
+  const nextViewers: ViewersFile = {
+    ...viewers,
+    viewers: {
+      ...viewers.viewers,
+      [memberKey]: {
+        key: memberKey,
+        name: member.name,
+        addedAt: member.addedAt,
+        keptVersion,
+        ...(member.color === undefined ? {} : { color: member.color }),
+        ...(member.isSharingOff && { isSharingOff: true }),
       },
-    };
-    try {
-      await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
-    } catch (thrown: unknown) {
-      return [{ kind: "write-failed", message: errText(thrown) }, null];
-    }
+    },
+  };
+  try {
+    await folderDrive.put(DRIVE_PATH_VIEWERS, Buffer.from(JSON.stringify(nextViewers)));
+  } catch (thrown: unknown) {
+    return [{ kind: "write-failed", message: errText(thrown) }, null];
   }
   const { [memberKey]: _moved, ...rest } = registry.members;
   const nextRegistry: RegistryFile = { ...registry, members: rest };

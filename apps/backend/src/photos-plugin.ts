@@ -14,6 +14,11 @@ function refusedUnshared(): [CoreError, null] {
   ];
 }
 
+/** The refusal for a setting that is no plain yes or no. */
+function refusedSetting(name: string): [CoreError, null] {
+  return errResult(new Error(`${name} must be true or false`));
+}
+
 const SHOWN_FORMATS: readonly ShownFormat[] = ["jpeg", "heic", "png", "webp"];
 
 function errResult(error: unknown): [CoreError, null] {
@@ -87,6 +92,8 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       remove: async (args) => deps.store.remove(args.id, args.folderId),
       copyTo: async ({ id, ...albums }) => deps.store.copyTo(id, albums),
       copyOut: ({ id, ...share }) => deps.store.copyOut(id, share),
+      cancelCopyOut: async ({ batch }) => ok({ cancelled: await deps.store.cancelCopyOut(batch) }),
+      saveOut: (args) => deps.store.saveOut(args),
       join: async (args) => deps.store.join(args.key, args.name),
       enroll: async (args) => deps.store.enroll(args.key),
       status: async () => {
@@ -136,15 +143,21 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       },
       makeMember: async (args) => deps.store.makeMember(args.folderId, args.memberKey),
       makeViewer: async (args) => deps.store.makeViewer(args.folderId, args.memberKey),
+      setSharing: async ({ folderId, memberKey, isOn }) => {
+        if (typeof isOn !== "boolean") return refusedSetting("isOn");
+        return deps.store.setSharing({ folderId, memberKey, isOn });
+      },
       removeMember: async (args) => deps.store.removeMember(args.folderId, args.memberKey),
       report: async (args) => deps.store.report(args),
       flags: async (args) => deps.store.flags(args),
       dismissFlag: async (args) => deps.store.dismissFlag(args),
-      respond: async (args) =>
+      respond: async ({ folderId, requesterKey, approve, role, askedBy, isSharingOff }) => {
+        if (isSharingOff !== undefined && typeof isSharingOff !== "boolean") {
+          return refusedSetting("isSharingOff");
+        }
         // `shown` is always passed: an answer from the app without an identity is checked, not trusted.
-        deps.store.respond(args.folderId, args.requesterKey, args.approve, args.role, {
-          askedBy: args.askedBy,
-        }),
+        return deps.store.respond(folderId, requesterKey, approve, role, { askedBy, isSharingOff });
+      },
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       setHelper: (args) => deps.store.setHelper({ identity: args.identity }),
       saveInviteLink: async (args) => deps.store.saveInviteLink(args.folderId, args.expiresAt),
@@ -164,13 +177,11 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       },
       storage: async () => deps.store.storage(),
       clearSpace: async (args) => deps.store.clearSpace(args),
-      emptyCache: async () => deps.store.emptyCache(),
       deleteAlbum: async (args) => deps.store.deleteAlbum(args.folderId),
       leaveAlbum: async ({ folderId, lastCopies, isUnchecked }) =>
         deps.store.leaveAlbum(folderId, { lastCopies, isUnchecked }),
       dismissAlbumNotice: async (args) => deps.store.dismissAlbumNotice(args.folderId),
       dismissWhoJoined: async (args) => deps.store.dismissWhoJoined(args.folderId),
-      dismissAdminChanged: async (args) => deps.store.dismissAdminChanged(args.folderId),
       dismissWhoLeft: async (args) => deps.store.dismissWhoLeft(args.folderId),
       askToAddPhotos: async (args) => deps.store.askToAddPhotos(args.folderId),
       putAskAway: (args) => deps.store.putAskAway(args.folderId, args.memberKey, args.askedAt),

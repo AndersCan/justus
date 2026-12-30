@@ -1,10 +1,4 @@
-import type {
-  ClearProgress,
-  ClearRequest,
-  ClearResult,
-  EmptyResult,
-  HolderMark,
-} from "@justus/core";
+import type { ClearProgress, ClearRequest, ClearResult, HolderMark } from "@justus/core";
 import type { Clock } from "@mantaq/core";
 import { errText, type P2pLog } from "../p2p-log.ts";
 import type { WholeHere } from "../ports/drive-store.ts";
@@ -12,13 +6,12 @@ import {
   type AskablePhone,
   clearPhotos,
   type CopiesPort,
-  emptyAndGiveBack,
-  type EmptyOptions,
   finishClears,
   type StoredCopy,
 } from "./clear-photos.ts";
 import type { ClearedRef, ClearingList } from "./cleared-list.ts";
-import { answerHoldAsk, type HoldAnswer, type HoldAsk } from "./hold-messages.ts";
+import type { AskedPhoto, HoldAnswer, HoldAsk } from "./hold-messages.ts";
+import { createHourlyLimit } from "./hourly-limit.ts";
 import type { OriginalRef } from "./open-original.ts";
 import { createRealClock } from "./real-clock.ts";
 import type { NotedPhoto, SaidYes } from "./said-yes.ts";
@@ -68,9 +61,12 @@ export interface HoldingPort {
   listedIn(folderId: string): Promise<readonly OriginalRef[]>;
   /** Whether a photo that is whole here is what its record says. Rejects when it could not be read. */
   isGood(photo: OriginalRef): Promise<boolean>;
+  /** Of the drive with that key, as an ask names it. */
+  discoveryKeyOf(driveKey: string): string;
   /** Never the same twice, also after a restart. */
   newAskId(): string;
-  send(conn: number, message: HoldAsk | HoldAnswer): void;
+  /** False when it did not go out. */
+  send(conn: number, message: HoldAsk | HoldAnswer): boolean;
   /** As `DriveStore.giveSpaceBack`. */
   giveSpaceBack(): Promise<"given" | "owed">;
   onProgress(progress: ClearProgress): void;
@@ -117,14 +113,15 @@ export interface Holding {
   endLeaving(folderId: string): void;
   clear(request: ClearRequest): Promise<ClearResult>;
   clearing(): ClearProgress | undefined;
-  /** Deletes files that no photo needs, and gives their space back. */
-  emptyAndGiveBack(options: EmptyOptions): Promise<EmptyResult>;
   /** Tries again to give back the space of an earlier clear, if any is owed. Call it once, at the start. */
   start(): void;
 }
 
 /** The longest somebody who leaves waits to hear which photos may be on no other phone. */
 export const LEAVE_LOOK_MS = 10_000;
+
+/** So many asks of one person are looked at in an hour. Each names up to 200 photos, so a phone can clear 120,000. */
+export const MAX_ASKS_AN_HOUR = 600;
 
 const NOTHING: ClearResult = { cleared: 0, freedBytes: 0, kept: [] };
 
@@ -158,6 +155,7 @@ export function createHolding(port: HoldingPort): Holding {
   const settled = new Set<string>();
   const settling = new Map<string, Promise<void>>();
   const answerListeners = new Set<(answer: HoldAnswer, conn: number) => void>();
+  const askLimit = createHourlyLimit({ max: MAX_ASKS_AN_HOUR, now: () => clock.now() });
   const answering = new Set<number>();
   /** The newest ask of a phone that is still being answered. */
   const nextAsks = new Map<number, HoldAsk>();
@@ -191,7 +189,7 @@ export function createHolding(port: HoldingPort): Holding {
     return photo && { drive: photo.drive, path: photo.path, bytes: photo.facts.bytes };
   }
 
-  /** The one original an ask can mean. A yes names only an id, so two photos with one id are never cleared, nor confirmed. */
+  /** The one original an ask can mean. A note names only an id, so two photos with one id are never cleared, nor confirmed. */
   function findAskable(named: NotedPhoto): OriginalRef | undefined {
     const [photo, ...others] = withId(named);
     if (photo === undefined || others.length > 0) return undefined;
@@ -307,14 +305,22 @@ export function createHolding(port: HoldingPort): Holding {
     if (isChanged) port.onChanged(folderId);
   }
 
-  /** The photo when this phone says it has it, by its note, and is not clearing it. */
-  function findNoted(named: NotedPhoto): OriginalRef | undefined {
-    const photo = findAskable(named);
+  /** The photo when this phone says it has it, by its note, from the drive that was asked for, and is not clearing it. */
+  function findNoted(folderId: string, named: AskedPhoto): OriginalRef | undefined {
+    const { drive, id } = named;
+    const photo = findAskable({ folderId, id });
     if (photo === undefined || cleared.has(refOf(photo))) return undefined;
-    const isNoted = port.album(named.folderId)?.notes()?.has(named.id) === true;
+    if (port.discoveryKeyOf(photo.drive.key) !== drive) return undefined;
+    const isNoted = port.album(folderId)?.notes()?.has(id) === true;
     return isNoted ? photo : undefined;
   }
 
+  async function isNotedHere(folderId: string, named: AskedPhoto): Promise<boolean> {
+    const photo = findNoted(folderId, named);
+    return photo !== undefined && (await wholeHere(photo)) === "here";
+  }
+
+  /** Somebody who is not in the album gets no answer, so learns nothing. */
   async function answer(ask: HoldAsk, options: HoldMessageFrom): Promise<void> {
     const { conn, identity } = options;
     const asked = port.albums().find((open) => open.album === ask.album);
@@ -325,22 +331,24 @@ export function createHolding(port: HoldingPort): Holding {
       return phones.some((phone) => phone.conn === conn && phone.identity === identity);
     }
     if (!isAskerInAlbum()) return;
+    if (!askLimit.take(identity)) {
+      port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, photos: [] });
+      return;
+    }
     if (!lists.has(folderId)) await list(folderId);
-    const held = await answerHoldAsk(ask, {
-      isAskerInAlbum,
-      async isHeld(_album, id) {
-        const photo = findNoted({ folderId, id });
-        return photo !== undefined && (await wholeHere(photo)) === "here";
-      },
-    });
-    if (held === undefined || !isAskerInAlbum()) return;
+    const held: AskedPhoto[] = [];
+    for (const named of ask.photos) {
+      // One that could not be looked at is left out.
+      if (await isNotedHere(folderId, named).catch(() => false)) held.push(named);
+    }
+    if (!isAskerInAlbum()) return;
     // A clear may have begun here while the photos were looked at.
     const isLeaving = leaving.has(folderId);
-    const noted = held.ids.filter((id) => findNoted({ folderId, id }) !== undefined);
-    const isYes = !isLeaving && isYesSaved(noted.map((id) => ({ folderId, id })));
-    const ids = isYes ? noted : [];
-    port.send(conn, { ...held, ids });
-    log("holding.answered", { conn, asked: ask.ids.length, held: ids.length });
+    const noted = held.filter((named) => findNoted(folderId, named) !== undefined);
+    const isYes = !isLeaving && isYesSaved(noted.map(({ id }) => ({ folderId, id })));
+    const photos = isYes ? noted : [];
+    port.send(conn, { kind: "holdAnswer", album: ask.album, ask: ask.ask, photos });
+    log("holding.answered", { conn, asked: ask.photos.length, held: photos.length });
   }
 
   /** A yes that is not on the disk before it is sent would be forgotten when the app is killed. */
@@ -352,6 +360,11 @@ export function createHolding(port: HoldingPort): Holding {
       logError("holding.sayYes")(thrown);
       return false;
     }
+  }
+
+  /** Nobody else has it, or only phones that were not seen for 30 days: those may be gone for good, and nobody asks them now. */
+  function mayBeLast(mark: HolderMark | undefined): boolean {
+    return mark === "onlyHere" || mark === "notSeenLately";
   }
 
   async function countLastCopies(album: HoldingAlbum): Promise<number | "unknown"> {
@@ -368,7 +381,7 @@ export function createHolding(port: HoldingPort): Holding {
         // This person's own photos go with them: the page says so apart.
         drive.key !== selfKey &&
         notes.has(id) &&
-        (saidYes.has({ folderId, id }) || marks.get(id) === "onlyHere"),
+        (saidYes.has({ folderId, id }) || mayBeLast(marks.get(id))),
     );
     return last.length;
   }
@@ -452,6 +465,7 @@ export function createHolding(port: HoldingPort): Holding {
         giveSpaceBack: cleanUpNow,
         clock: port.clock,
         album: album.album,
+        discoveryKeyOf: (key) => port.discoveryKeyOf(key),
         newAskId: () => port.newAskId(),
         phones: () => port.album(folderId)?.phones() ?? [],
         send: (conn, ask) => port.send(conn, ask),
@@ -482,12 +496,15 @@ export function createHolding(port: HoldingPort): Holding {
     isCleared: (photo) => cleared.has(photo),
     isNoteRefused: (named) => withId(named).some((photo) => cleared.has(refOf(photo))),
     takeOffList(photo) {
+      const wasCleared = cleared.has(photo);
       try {
         cleared.remove(photo);
       } catch (thrown: unknown) {
         logError("holding.takeOffList")(thrown);
       }
-      return !cleared.has(photo);
+      const isOff = !cleared.has(photo);
+      if (wasCleared && isOff) port.onChanged(photo.folderId);
+      return isOff;
     },
     received(message, options) {
       if (message.kind === "holdAsk") return answerInTurn(message, options);
@@ -506,8 +523,6 @@ export function createHolding(port: HoldingPort): Holding {
       return result;
     },
     clearing: () => progress,
-    emptyAndGiveBack: (options) =>
-      emptyAndGiveBack({ cleared, giveSpaceBack: cleanUpNow }, options),
     start() {
       if (cleared.isCleanupOwed()) void cleanUpLater();
     },

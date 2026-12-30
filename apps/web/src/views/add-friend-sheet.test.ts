@@ -4,6 +4,7 @@ import { html, render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { people, peopleActor } from "../machines/people-machine";
+import { open } from "../machines/router-machine";
 import { addFriend } from "../machines/sharing/add-friend";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { inviteSheet } from "./invite-sheet";
@@ -43,7 +44,6 @@ const mount = (
 ) => {
   const host = document.createElement("div");
   document.body.append(host);
-  people.open();
   people.openInvite();
   render(
     [
@@ -97,10 +97,20 @@ const primaries = (h: HTMLElement) =>
 beforeEach(() => {
   document.body.replaceChildren();
   addFriend.closePicker();
-  people.close();
+  people.leavePage("f1");
+  open("/sharing/f1");
 });
 
 describe("add a friend as a dialog", () => {
+  test("closed on another page than an album's People page, it opens no invite sheet", async () => {
+    const host = mount("creator", { i1: "Kari" });
+    friendsListButton(host).click();
+    await vi.waitFor(() => expect(box(host, "Kari")).toBeTruthy());
+    open("/settings");
+    host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
+    expect(peopleActor.snapshot().context.invitePart).toBeUndefined();
+  });
+
   test("focus goes back to the page's Invite button even when the tap did not focus it", async () => {
     const host = mount("creator", { i1: "Kari" });
     const add = friendsListButton(host);

@@ -36,6 +36,20 @@ export function isOut(name: ServeReason): boolean {
   return name === "removing" || name === "removed" || name === "left" || name === "shutOut";
 }
 
+/**
+ * A computer that is nobody's now, and was somebody's who is out: it is out too, or that person could sign a
+ * list without it to go on getting the album by the place it had of its own.
+ */
+function formerlyOut(identity: string, album: AlbumServing): StandingName | undefined {
+  if (identity === album.admin) return undefined;
+  const { formerly = [] } = album.whose(identity);
+  const names = formerly.map((person) => {
+    const phones = phonesOf(person, album);
+    return nameOfPerson(person, { standings: album.standings, phones });
+  });
+  return names.find(isOut);
+}
+
 type DeviceStanding = { person: string; name: StandingName | "shutOut" };
 
 /** How the device stands in the album: as its person. A place of its own, from before it was theirs, can only take away. */
@@ -44,6 +58,8 @@ function standingOf(identity: string, album: AlbumServing): DeviceStanding {
   if (isShutOut) return { person, name: "shutOut" };
   const own = album.standings[identity]?.name ?? "unknown";
   if (isOut(own)) return { person, name: own };
+  const out = formerlyOut(identity, album);
+  if (out !== undefined) return { person, name: out };
   const name = nameOfPerson(person, {
     standings: album.standings,
     phones: phonesOf(identity, album),
@@ -89,7 +105,7 @@ export function isAbout(album: AlbumServing, options: PersonOptions): boolean {
   return [person, ...phones].some((phone) => {
     const name = album.standings[phone]?.name ?? "unknown";
     const isTheirs = phone === album.admin || phone === album.self;
-    return isTheirs || (name !== "unknown" && name !== "asked");
+    return isTheirs || name !== "unknown";
   });
 }
 

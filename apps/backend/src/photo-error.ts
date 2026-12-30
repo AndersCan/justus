@@ -16,6 +16,8 @@ export const PhotoError = {
   FORBIDDEN: "justus.photos/import-path-forbidden",
   UNSUPPORTED_FORMAT: "justus.photos/unsupported-format",
   UPDATE_REQUIRED: "justus.photos/update-required",
+  /** The disk did not give the saved albums. Nothing is written then: they can be whole. */
+  SAVED_DATA_UNREADABLE: "justus.photos/saved-data-unreadable",
   FRIEND_UNREACHABLE: "justus.photos/friend-unreachable",
   FRIEND_REFUSED: "justus.photos/friend-refused",
   OFFER_GONE: "justus.photos/offer-gone",
@@ -30,10 +32,11 @@ export const PhotoError = {
   INVALID_LINK_TIME: "justus.photos/invalid-link-time",
   LINK_NOT_FOUND: "justus.photos/link-not-found",
   REQUEST_CANCELLED: "justus.photos/request-cancelled",
+  /** The album is from Justus 0.6.0 or older and has no key of its own: it can only be looked at. */
+  OLD_ALBUM: "justus.photos/old-album",
   HANDOVER_REFUSED: "justus.photos/handover-refused",
-  HANDOVER_PHONE_UNPROVEN: "justus.photos/handover-phone-unproven",
+  ADMIN_UNPROVEN: "justus.photos/admin-unproven",
   FLAGS_UNREADABLE: "justus.photos/flags-unreadable",
-  VIDEO_OFF: "justus.photos/video-off",
   VIDEO_BAD_REQUEST: "justus.photos/video-bad-request",
   VIDEO_BAD_POSTER: "justus.photos/video-bad-poster",
   VIDEO_TOO_BIG: "justus.photos/video-too-big",
@@ -41,6 +44,10 @@ export const PhotoError = {
   VIDEO_DAMAGED: "justus.photos/video-damaged",
   VIDEO_DUPLICATE: "justus.photos/video-duplicate",
   VIDEO_NO_SPACE: "justus.photos/video-no-space",
+  /** An original that is not on this phone, and no phone or computer that has it can be reached now. */
+  ORIGINAL_NOT_HERE: "justus.photos/original-not-here",
+  /** An original whose file is damaged, or not what its record says. */
+  ORIGINAL_DAMAGED: "justus.photos/original-damaged",
   VIDEO_FAILED: "justus.photos/video-failed",
   STORE_LOCKED: "justus.photos/store-locked",
   ORIGINAL_NO_SPACE: "justus.photos/original-no-space",

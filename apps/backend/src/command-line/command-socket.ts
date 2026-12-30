@@ -111,7 +111,8 @@ interface CommandServer {
 }
 
 export interface CommandSocketOptions extends AnswerOptions {
-  path: string;
+  /** The first of them that can hold a socket is the one: not every disk can, and a path can be too long. */
+  paths: readonly string[];
   files: Pick<Files, "rmSync">;
   /** Given by tests. */
   createServer?: () => CommandServer;
@@ -125,24 +126,50 @@ async function barePipeServer(): Promise<() => CommandServer> {
   return () => pipe.default.createServer();
 }
 
+interface ListenOptions {
+  paths: readonly string[];
+  createServer: () => CommandServer;
+}
+
 /** Listens for as long as Justus runs. Without it Justus works, only the command does not. */
 export async function openCommandSocket(options: CommandSocketOptions): Promise<void> {
-  const { path, files, log } = options;
-  function failed(error: unknown): void {
+  const { files, log } = options;
+
+  function logFailed(error: unknown): void {
     log("error", { where: "commandLine.listen", err: String(error) });
   }
-  try {
-    if (Buffer.byteLength(path) > LONGEST_PATH_BYTES) {
-      failed("the path of the folder is too long for a socket");
-      return;
+
+  function listenAt(listenOptions: ListenOptions): void {
+    const { paths, createServer } = listenOptions;
+    const [path, ...others] = paths;
+    if (path === undefined) return;
+    let isFailed = false;
+    function failed(error: unknown): void {
+      logFailed(error);
+      if (isFailed) return;
+      isFailed = true;
+      listenAt({ paths: others, createServer });
     }
-    const server = (options.createServer ?? (await barePipeServer()))();
-    server.on("connection", (connection) => answerCommand(connection, options));
-    server.on("error", failed);
-    // A Justus that was killed leaves it, and only one can have the folder open.
-    files.rmSync(path, { force: true });
-    server.listen({ path, ownerOnly: true });
+    try {
+      if (Buffer.byteLength(path) > LONGEST_PATH_BYTES) {
+        failed("the path of the folder is too long for a socket");
+        return;
+      }
+      const server = createServer();
+      server.on("connection", (connection) => answerCommand(connection, options));
+      server.on("error", failed);
+      // A Justus that was killed leaves it, and only one can have the folder open.
+      files.rmSync(path, { force: true });
+      server.listen({ path, ownerOnly: true });
+    } catch (error: unknown) {
+      failed(error);
+    }
+  }
+
+  try {
+    const createServer = options.createServer ?? (await barePipeServer());
+    listenAt({ paths: options.paths, createServer });
   } catch (error: unknown) {
-    failed(error);
+    logFailed(error);
   }
 }

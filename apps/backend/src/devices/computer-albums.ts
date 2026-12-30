@@ -4,6 +4,7 @@
  * only copy. It also gives them the names of the person and their friends, for a new phone. Decision in docs/adr/0009-a-person-has-devices.md.
  */
 import type { ComputerProgress } from "@justus/core";
+import { keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, GivenAlbum, NamedPerson } from "../membership/records";
 import { type P2pLog, short } from "../p2p-log";
@@ -94,6 +95,8 @@ export interface NewPhonePorts {
 
 interface CountedOptions {
   photosLeft: number;
+  /** Originals it does not fetch again. Unset for none. */
+  notKept?: number | undefined;
 }
 
 interface HearOptions {
@@ -105,6 +108,8 @@ export interface ComputerAlbums {
   start(): void;
   /** Somebody connected, or an album or somebody's devices changed. Never throws. */
   mayTellMore(): void;
+  /** Computer: a new phone hears on that connection that it was named. What it was told before, it did not take. */
+  tellAgain(conn: number): void;
   /** Phone: the person left or deleted the album. */
   albumGone(album: AlbumOptions): void;
   /** Phone: the person took a friend off their list. */
@@ -134,7 +139,11 @@ interface EarlyMessage {
 }
 
 export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums {
-  const { kept, devices } = ports;
+  const { devices } = ports;
+  const kept = keepWhenFull(ports.kept, {
+    onRefused: (error) => ports.log("error", { where: "computer.albums.save", err: String(error) }),
+  });
+  const known = kept.load;
   /** What was sent last, by connection and then by album. */
   const told = new Map<number, Map<string, string>>();
   /** Computer: the word about each album that is done, as text. */
@@ -142,30 +151,13 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const taking = new Set<string>();
   /** Computer: the word about each album that could not be opened, until it is tried again. */
   const failed = new Map<string, string>();
-  const counts = new Map<string, number>();
+  const counts = new Map<string, CountedOptions>();
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
   let hearingEarly: Promise<void> = Promise.resolve();
-  /** What a full disk did not take: it counts all the same, and is saved with the next change. */
-  let unsaved: GivenAlbums | undefined;
   let isStarted = false;
   let roundTimer: ReturnType<typeof setTimeout> | undefined;
   let againTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function known(): GivenAlbums {
-    return unsaved ?? kept.load();
-  }
-
-  function save(albums: GivenAlbums): void {
-    if (albums === kept.load()) return;
-    try {
-      kept.save(albums);
-      unsaved = undefined;
-    } catch (error: unknown) {
-      unsaved = albums;
-      ports.log("error", { where: "computer.albums.save", err: String(error) });
-    }
-  }
 
   /** The person of this computer; undefined on a phone, and on a computer that was shut out. */
   function owner(): string | undefined {
@@ -208,7 +200,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if (!isStarted || !isOwnComputer(identity)) return;
     const albums = ports.albums();
     // One that came back is not gone. Left again, it goes by the id it has now.
-    save(withBack(known(), { albums }));
+    kept.keep(withBack(known(), { albums }));
     for (const { id, shareKey, heardBy } of known().gone) {
       if (heardBy.includes(identity)) continue;
       tell(conn, { message: { kind: "yourAlbumGone", id, shareKey }, about: id });
@@ -217,7 +209,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       tell(conn, { message: { kind: "yourAlbum", album }, about: album.id });
     }
     const { name, friends } = ports.people();
-    save(withFriendsBack(known(), { friends }));
+    kept.keep(withFriendsBack(known(), { friends }));
     const removed = [...known().friendsGone];
     const message = { kind: "yourPeople" as const, name, friends: [...friends], removed };
     tell(conn, { message, about: PEOPLE });
@@ -242,8 +234,9 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const { conn, identity } = peer;
     if ((await ports.provenIdentity(conn)) !== identity) return;
     if (!isStarted || owner() !== identity) return;
-    for (const [id, photosLeft] of counts) {
-      tell(conn, { message: { kind: "albumKept", id, photosLeft }, about: id });
+    for (const [id, { photosLeft, notKept }] of counts) {
+      const message = { kind: "albumKept", id, photosLeft, ...(notKept && { notKept }) } as const;
+      tell(conn, { message, about: id });
     }
   }
 
@@ -307,7 +300,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     }
     if (message.kind === "yourPeople") {
       const { name, friends, removed } = message;
-      save(withFriends(known(), { friends, removed }));
+      kept.keep(withFriends(known(), { friends, removed }));
       if (ports.newPhone?.isHere()) {
         // Those the person took off their list since do not come back.
         const { friendsGone } = known();
@@ -321,7 +314,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     const { album } = message;
     // New phone: its person left or deleted it, and the computer has not heard so.
     if (known().gone.some(({ shareKey }) => shareKey === album.shareKey)) return;
-    save(withGiven(known(), { album }));
+    kept.keep(withGiven(known(), { album }));
     mayTellMore();
   }
 
@@ -371,7 +364,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
 
   async function letGo(options: LetGoOptions): Promise<void> {
     const { id, shareKey, phone } = options;
-    save(withoutGiven(known(), { id }));
+    kept.keep(withoutGiven(known(), { id }));
     taken.delete(id);
     failed.delete(id);
     counts.delete(id);
@@ -387,31 +380,40 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       mayTellMore();
     },
     mayTellMore,
+    tellAgain(conn) {
+      told.delete(conn);
+      mayTellMore();
+    },
     albumGone(album) {
       if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
       const { given, gone } = known();
       // New phone: a computer gave it the album, and knows it by the id the lost phone had for it.
       const { id } = [...given, ...gone].find((each) => each.shareKey === album.shareKey) ?? album;
-      save(withGone(withoutGiven(known(), { id }), { id, shareKey: album.shareKey }));
+      kept.keep(withGone(withoutGiven(known(), { id }), { id, shareKey: album.shareKey }));
       mayTellMore();
     },
     friendGone(friend) {
       if (ports.computers().length === 0 && !ports.newPhone?.isHere()) return;
-      save(withFriendGone(known(), friend));
+      kept.keep(withFriendGone(known(), friend));
       mayTellMore();
     },
     counted(id, options: CountedOptions) {
-      const { photosLeft } = options;
-      if (counts.get(id) === photosLeft) return;
-      counts.set(id, photosLeft);
+      const said = counts.get(id);
+      const isSame = said?.photosLeft === options.photosLeft && said.notKept === options.notKept;
+      if (isSame) return;
+      counts.set(id, options);
       mayTellMore();
     },
     progressOf(computer) {
-      const byAlbum = known().photosLeft[computer] ?? {};
-      const left = ports.albums().map(({ id }) => byAlbum[id]);
+      const { [computer]: byAlbum = {} } = known().photosLeft;
+      const { [computer]: notKeptBy = {} } = known().notKept;
+      const albums = ports.albums();
+      const left = albums.map(({ id }) => byAlbum[id]);
+      const notKept = albums.reduce((sum, { id }) => sum + (notKeptBy[id] ?? 0), 0);
       return {
         photosLeft: left.reduce<number>((sum, each) => sum + (each ?? 0), 0),
         albumsLeft: left.filter((each) => each === undefined).length,
+        ...(notKept > 0 && { notKept }),
       };
     },
     given: () => known().given,
@@ -436,10 +438,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       const before = known();
       const after =
         kind === "albumKept"
-          ? withCount(before, { computer: sender, id, photosLeft: message.photosLeft })
+          ? withCount(before, { ...message, computer: sender })
           : withGoneHeard(before, { id, by: sender, computers: ports.computers() });
       if (after === before) return;
-      save(after);
+      kept.keep(after);
       ports.changed();
     },
     close() {

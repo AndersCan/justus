@@ -19,6 +19,7 @@ export function roleLabel(role: FolderSummary["role"], pending = false): string 
 /** "Yours · 3 people" or "Yours · Only you", one text node so it reads (and matches) as one line. */
 export function roleAndCount(folder: FolderSummary): string {
   if (folder.notice?.kind === "removed") return copy("photo_holders.no_longer_in_this_album");
+  if (folder.notice?.kind === "oldVersion") return copy("albums.old_version");
   const count =
     folder.members === 1
       ? copy("albums.only_you")
@@ -35,12 +36,12 @@ export function archivedSection(archived: FolderSummary[], canChange: boolean) {
   return watch(requestsActor, (q) => {
     const ids = new Set(archived.map((f) => f.id));
     const waiting = q.context.requests.filter((r) => ids.has(r.folderId)).length;
-    return html`<details class="ui-card p-4" data-motion-key="section:archived">
-      <summary class="ui-label cursor-pointer select-none">
+    return html`<details class="ui-card px-4 py-1" data-motion-key="section:archived">
+      <summary class="ui-label ui-fold">
         ${archivedSummary(archived.length, waiting)}
       </summary>
       <ul
-        class="mt-3 space-y-3"
+        class="mb-3 space-y-3"
         aria-label=${copy("albums.archived_albums")}
         ${gridMotion({ keys: archived.map((f) => "archived:" + f.id), settle: "archived" })}
       >

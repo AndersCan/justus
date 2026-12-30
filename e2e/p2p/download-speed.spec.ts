@@ -11,7 +11,7 @@ const ALBUM = "Speed trip";
 /** Noise photos of this side stay several MB each, so the run is over the 5 MB a speed needs. */
 const SIDE = 1600;
 const FILES = ["speed-1.png", "speed-2.png", "speed-3.png", "speed-4.png"];
-const SPEED = /^\s*(\d of \d saved|All saved) · \d+(\.\d)? MB\/s\s*$/;
+const SPEED = /^\s*\d of \d saved · \d+(\.\d)? MB\/s\s*$/;
 const LATER_FILES = FILES.slice(1);
 
 test.afterEach(() => resumeAll());
@@ -63,9 +63,12 @@ test("Ben's album row counts what is saved with the speed, and Ada never sees on
   const box = await speed.boundingBox();
   expect(box?.height ?? 99, "the speed row is one line").toBeLessThanOrEqual(24);
 
-  await expect(speed, "Ben's row says that all came").toHaveText(/All saved · \d/, {
-    timeout: 180_000,
-  });
+  await expect(speed, "Ben's row says that all came").toHaveText(
+    new RegExp(`${FILES.length} of ${FILES.length} saved · \\d`),
+    {
+      timeout: 180_000,
+    },
+  );
 
   const adaSaw = await a.evaluate(() => document.body.dataset.speedShown);
   expect(adaSaw, "Ada's page never shows a speed").toBeUndefined();

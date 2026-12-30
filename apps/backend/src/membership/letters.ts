@@ -85,7 +85,7 @@ function versionOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-/** Only these settle an ask. "handedOver" proves itself on a connection, and "received" is no answer yet. */
+/** Only these settle an ask. "received" is no answer yet. */
 function isLetterAnswer(value: Answer): boolean {
   const { answer } = value;
   return answer === "accepted" || answer === "declined" || answer === "linkOff";

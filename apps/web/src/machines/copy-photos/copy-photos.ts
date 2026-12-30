@@ -1,6 +1,6 @@
 import { ErrorCode } from "@ekrooh/bare/core";
 import { gateway } from "../../gateway";
-import { codeOf } from "../../add-video/phone-jobs";
+import { codeOf } from "../actor-utils";
 import { REQUEST_CANCELLED_CODE } from "../requests-machine";
 import {
   cancel,

@@ -72,6 +72,8 @@ async function benSawOnePhoto() {
     cut: false,
     heals: true,
     calls: [] as { timeoutMs: number }[],
+    /** Tells the last fetch that a part came. */
+    onMore: (): boolean => true,
     /** What each fetch answers; a test replaces it to hold or fail one. */
     answer: async (): Promise<Answer> => "fetched",
     /** Runs inside a cut list before it throws. */
@@ -84,8 +86,9 @@ async function benSawOnePhoto() {
       throw new Error("BLOCK_NOT_AVAILABLE");
     })();
   };
-  adaDrive.fetchIndex = async (opts: { timeoutMs: number }) => {
-    index.calls.push(opts);
+  adaDrive.fetchIndex = async (opts: Parameters<Drive["fetchIndex"]>[0]) => {
+    index.calls.push({ timeoutMs: opts.timeoutMs });
+    index.onMore = opts.onMore ?? (() => true);
     const got = await index.answer();
     if (got === "fetched" && index.heals) index.cut = false;
     return got;
@@ -172,6 +175,74 @@ describe("a drive whose file index is not all on this phone", () => {
     await settle();
 
     expect({ pushes, calls: t.index.calls.length }).toEqual({ pushes: 0, calls: 2 });
+  });
+
+  it("tells the screen while more comes, less and less often, and at the end of a fetch that got only a part", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    let finish = (_: Answer) => {};
+    t.index.answer = () => new Promise<Answer>((resolve) => (finish = resolve));
+    await t.names();
+    await until(() => t.index.calls.length === 1);
+
+    t.index.onMore();
+    const early = t.adds().length;
+    await sleep(4_100);
+    const silent = t.adds().length;
+    t.index.onMore();
+    t.index.onMore();
+    const later = t.adds().length;
+    await sleep(4_100);
+    t.index.onMore();
+    const soonAgain = t.adds().length;
+    await sleep(2_000);
+    t.index.onMore();
+    const again = t.adds().length;
+    finish("timedOut");
+    await until(() => t.adds().length > 2);
+    // The page lists again, and that goes on fetching.
+    await t.names();
+    await until(() => t.index.calls.length > 1);
+
+    expect({ early, silent, later, soonAgain, again }).toEqual({
+      early: 0,
+      silent: 0,
+      later: 1,
+      soonAgain: 1,
+      again: 2,
+    });
+    expect({ end: t.adds().length, calls: t.index.calls.length }).toEqual({ end: 3, calls: 2 });
+  }, 30_000);
+
+  it("goes on after a fetch whose only part was told already", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    let finish = (_: Answer) => {};
+    t.index.answer = () => new Promise<Answer>((resolve) => (finish = resolve));
+    await t.names();
+    await until(() => t.index.calls.length === 1);
+    await sleep(4_100);
+    t.index.onMore();
+    expect(t.adds().length).toBe(1);
+
+    finish("timedOut");
+    await until(() => t.adds().length > 1);
+    expect(t.adds().length).toBe(2);
+  }, 30_000);
+
+  it("ends the fetch once the person is blocked", async () => {
+    const t = await benSawOnePhoto();
+    await t.adaAddsUnseen("two.jpg");
+    t.index.answer = () => new Promise<Answer>(() => {});
+    await t.names();
+    await until(() => t.index.calls.length === 1);
+    const adaId = t.ada.store.identity();
+    t.ben.deps.isBlocked = (identity) => identity === adaId;
+    t.ben.store.blocksChanged();
+    await sleep(1_100);
+
+    expect(t.index.onMore()).toBe(false);
+    expect(t.adds()).toEqual([]);
   });
 
   it("tells the screen once when the index came by itself after the list failed, while another drive was still being listed", async () => {

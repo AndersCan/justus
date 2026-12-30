@@ -1,5 +1,5 @@
-import { startAlbum } from "../album-pages.ts";
-import type { Page } from "@playwright/test";
+import { pickViewerItem, startAlbum } from "../album-pages.ts";
+import type { Locator, Page } from "@playwright/test";
 import { copyText } from "../copy.js";
 import { closeInviteSheet, openInviteSheet } from "../invite-sheet.ts";
 import { expect } from "../hub/fixtures.ts";
@@ -24,11 +24,13 @@ export interface CreateAlbumOptions {
   file: string;
   colour: number;
   picture?: Buffer;
+  /** See `startAlbum`. */
+  opener?: Locator;
 }
 
 export async function createAlbum(a: Page, options: CreateAlbumOptions) {
   const picture = options.picture ?? pngOf(...runColour(options.colour));
-  await startAlbum(a, { name: options.name });
+  await startAlbum(a, { name: options.name, opener: options.opener, holdsCopies: true });
   await a.setInputFiles("input[type=file]", {
     name: options.file,
     mimeType: "image/png",
@@ -350,12 +352,17 @@ export async function closePhoto(page: Page) {
   await expect(page.locator("[data-lightbox]")).toHaveCount(0);
 }
 
-/** Presses the viewer's Details button and returns the sheet it opens. */
+/** Picks Details from the viewer's More options menu and returns the sheet it opens. */
 export async function openDetails(page: Page) {
-  await page.getByRole("button", { name: words("lightbox.details"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.details" });
   const dialog = page.getByRole("dialog", { name: words("lightbox.details") });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** The names the Details sheet lists as having the full photo: this phone first, then the others. */
+export function namesWithIt(sheet: Locator): Locator {
+  return sheet.locator("[data-has-it] .text-fg");
 }
 
 /** Presses Close on the Details sheet and waits until the sheet is gone. */

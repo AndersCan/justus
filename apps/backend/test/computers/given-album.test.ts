@@ -1,6 +1,6 @@
 /** An album a person's computer gave to their new phone, and one it keeps for them, on fake devices. */
 import { join } from "node:path";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { writeDeviceList } from "../../src/devices/device-texts.ts";
 import {
   albumOnMac,
@@ -12,6 +12,8 @@ import {
   WAIT,
 } from "../fakes/fake-devices.ts";
 import { fakeStoreDeps, restarted } from "../fakes/fake-store-deps.ts";
+
+const DAY = 24 * 60 * 60_000;
 
 it("is only to look at on a new phone until the old one says yes, and then it can leave it for good", async () => {
   const { hub, ben, mac } = await albumOnMac();
@@ -41,6 +43,16 @@ it("is only to look at on a new phone until the old one says yes, and then it ca
   const again = await startAgain(fresh);
   await new Promise((done) => setTimeout(done, 1_500));
   expect(await albumsOn(again)).toEqual([]);
+}, 60_000);
+
+it("names a new phone that waits by its person, also when Justus runs on a computer there", async () => {
+  const { hub, mac } = await albumOnMac();
+  const deps = fakeStoreDeps({ hub, deviceName: "Ben", computerName: "Linux computer" });
+  const fresh = await start(deps);
+  await bringBack(fresh, { computer: mac });
+  await expect.poll(async () => (await albumsOn(fresh))[0]?.keptForPerson, WAIT).toEqual({});
+  const { members }: { members: { name: string }[] } = await fresh.store.status();
+  expect(members.map(({ name }) => name)).not.toContain("Linux computer");
 }, 60_000);
 
 it("stays on the computer when the Admin deletes it while the phone's list lacks the computer", async () => {
@@ -74,4 +86,24 @@ it("stays on the computer when the Admin deletes it while the phone's list lacks
   await expect
     .poll(async () => (await albumsOn(again)).map(({ notice }) => notice?.kind), WAIT)
     .toEqual(["removed"]);
+}, 60_000);
+
+it("keeps an album its person left when the computer's clock jumps ahead", async () => {
+  const { ben, mac } = await albumOnMac();
+  const [album] = await albumsOn(ben);
+  expect((await ben.store.leaveAlbum(album?.id ?? "", { isUnchecked: true }))[0]).toBeNull();
+  async function endOf(computer: typeof mac): Promise<number> {
+    const [saved] = await albumsOn(computer);
+    return saved?.keptForPerson?.endsAt ?? 0;
+  }
+  await expect.poll(() => endOf(mac), WAIT).toBeGreaterThan(Date.now());
+  await stop(mac);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.now() + 60 * DAY);
+    const again = await start(restarted(mac.deps));
+    await expect.poll(() => endOf(again), WAIT).toBeGreaterThan(Date.now() + 28 * DAY);
+  } finally {
+    vi.useRealTimers();
+  }
 }, 60_000);

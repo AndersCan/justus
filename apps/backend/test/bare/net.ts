@@ -71,7 +71,6 @@ export async function bareNet(root: string): Promise<Net> {
       isProtocol6?: boolean;
       friends?: string[];
       offerReachMs?: number;
-      videoSwitch?: "on" | "off";
       convert?: PhotoStoreDeps["convert"];
     } = {},
   ): Promise<Peer> {
@@ -111,7 +110,6 @@ export async function bareNet(root: string): Promise<Net> {
       peerProtocol: opts.isProtocol6 ? 6 : opts.peerProtocol,
       isFriend: (identity: string) => opts.friends?.includes(identity) ?? false,
       offerReachMs: opts.offerReachMs,
-      videoSwitch: opts.videoSwitch,
       convert: opts.convert,
       fs,
       path,

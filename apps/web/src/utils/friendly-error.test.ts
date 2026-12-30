@@ -24,6 +24,9 @@ describe("friendlyError", () => {
   });
 
   it("keeps the update line", () => {
+    expect(friendlyError("Could not read the saved data.", WHAT)).toBe(
+      "Couldn't read your albums. Close Justus and open it again.",
+    );
     expect(friendlyError("Update Justus to open your albums.", WHAT)).toBe(
       "Update Justus to open your albums.",
     );

@@ -2,6 +2,7 @@ import type { ProfilePictures } from "@justus/core";
 import { type CoreError, type Either, err, ok } from "@ekrooh/bare/core";
 import { isPictureBytes } from "../adapters/peer-picture";
 import type { LazyMedia } from "../lazy-media";
+import { isDrawablePicture } from "./checked-pictures";
 import type { PictureStore } from "./picture-store";
 import type { createPictureSharing } from "./sharing";
 
@@ -43,6 +44,11 @@ export function createPictureCalls(options: PictureCallsOptions) {
   return {
     async pictures(): Promise<ProfilePictures> {
       const origin = await options.origin();
+      const shown: ReturnType<typeof sharing.all> = [];
+      for (const person of sharing.all()) {
+        // An earlier version kept them without a look at their size.
+        if (await isDrawablePicture(person.picture)) shown.push(person);
+      }
       const now = new Set<string>();
       function serve(picture: ServeOptions): string {
         const version = options.digest(Buffer.from(picture.bytes).toString("hex")).slice(0, 32);
@@ -55,7 +61,7 @@ export function createPictureCalls(options: PictureCallsOptions) {
       const keys = options.memberKeys();
       const answer: ProfilePictures = {
         ...(own ? { own: serve({ bytes: own, file: store.fileOf() }) } : {}),
-        people: sharing.all().map(({ identity, picture }) => ({
+        people: shown.map(({ identity, picture }) => ({
           identity,
           keys: keys.get(identity) ?? [],
           picture: serve({ bytes: picture, file: store.fileOf(identity) }),

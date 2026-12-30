@@ -6,12 +6,15 @@ AAB = "app/build/outputs/bundle/release/app-release.aab"
 MAPPING = "app/build/outputs/mapping/release/mapping.txt"
 TRACKS = %w[internal alpha beta production].freeze
 # The image ids in store-listing.json, in store order; design's `npm run store -- render` draws them.
-SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_album 05_invite 06_keep 07_app_lock 08_help].freeze
+SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_album 05_invite 06_keep 07_app_lock 08_originals].freeze
 # Committed; `pnpm store:render` output is copied here by hand.
 SHOTS_DIR = File.expand_path("metadata/android/en-US/images/phoneScreenshots", __dir__)
 CHROMEBOOK_DIR = File.expand_path("metadata/android/en-US/images/chromebookScreenshots", __dir__)
 CHANGELOGS_DIR = File.expand_path("metadata/android/en-US/changelogs", __dir__)
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
+
+# How the note of a test build starts, on Play and in TestFlight (apps/ios/fastlane/Fastfile). `promote` knows one by it.
+TEST_BUILD_NOTE = "Test build of"
 
 # nil when dir holds exactly the expected PNGs at sizes Play accepts, else the reason.
 def screenshot_problem(dir)
@@ -55,7 +58,7 @@ platform :android do
   desc "Write the release note (the [user]: lines of the version's changelog, or a test build's commit) to changelogs/<code>.txt"
   private_lane :write_release_note do |options|
     commit = ENV["JUSTUS_TEST_COMMIT"].to_s
-    note = "Test build of #{options[:version_name]}, commit #{commit}."
+    note = "#{TEST_BUILD_NOTE} #{options[:version_name]}, commit #{commit}."
     note = sh("node", RELEASE_NOTE_SCRIPT, options[:version_name].to_s, log: false).strip if commit.empty?
     FileUtils.mkdir_p(CHANGELOGS_DIR)
     File.write(File.join(CHANGELOGS_DIR, "#{options[:code]}.txt"), "#{note}\n")
@@ -105,11 +108,29 @@ platform :android do
     UI.important("Chromebook screenshots are not uploaded by supply: add #{CHROMEBOOK_DIR}/*.png in Play Console > Store listing > Chromebook")
   end
 
+  desc "Stop when the release that would be promoted is a test build. Options: from, version_code"
+  private_lane :refuse_test_build do |options|
+    require "supply"
+    require "supply/options"
+    Supply.config = FastlaneCore::Configuration.create(Supply::Options.available_options, { track: options[:from] })
+    client = Supply::Client.make_from_config
+    client.begin_edit(package_name: Supply.config[:package_name])
+    releases = client.tracks(options[:from]).flat_map { |track| track.releases || [] }
+    client.abort_current_edit
+    code = options[:version_code]
+    releases = releases.select { |release| (release.version_codes || []).map(&:to_s).include?(code.to_s) } if code
+    notes = releases.flat_map { |release| release.release_notes || [] }.map { |note| note.text.to_s }
+    next if notes.none? { |note| note.start_with?(TEST_BUILD_NOTE) }
+    UI.user_error!("Nothing promoted: #{code || "a release on #{options[:from]}"} is a test build. Run the release workflow without test_build and promote that build")
+  end
+
   desc "Promote a build. Options: from (internal), to (production), rollout (0.1), version_code (default: the latest release on from)"
   lane :promote do |options|
     to = options[:to] || "production"
+    from = options[:from] || "internal"
+    refuse_test_build(from: from, version_code: options[:version_code]) if to == "production"
     upload_to_play_store(
-      track: options[:from] || "internal",
+      track: from,
       track_promote_to: to,
       # nil leaves supply's default: the release on `from` with status completed.
       version_code: options[:version_code]&.to_i,

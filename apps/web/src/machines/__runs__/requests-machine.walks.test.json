@@ -1,6 +1,58 @@
 {
   "requests": [
     {
+      "name": "Ada lets Ben in with Sharing off",
+      "end": "showingRequests",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REQUESTS_LOADED",
+          "payload": {
+            "requests": [
+              {
+                "requesterKey": "k1",
+                "requesterName": "Ben",
+                "folderId": "f1",
+                "folderName": "Trip",
+                "shareKey": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+                "requestedAt": 0,
+                "viaInvite": true
+              }
+            ],
+            "declined": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SET_SHARING",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1",
+            "isOn": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RESPOND",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RESPONDED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ana asks while Nils looks at his photos, and Nils hears she wants to join",
       "end": "showingRequests",
       "steps": [
@@ -75,17 +127,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         }
       ]
     },
@@ -122,17 +170,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "REQUEST_WAS_CANCELLED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         }
       ]
     },
@@ -165,17 +209,15 @@
         },
         {
           "kind": "event",
-          "event": "RESPOND",
+          "event": "HOLD_DECLINE",
           "payload": {
             "folderId": "f1",
-            "requesterKey": "k1",
-            "approve": false,
-            "role": "member"
+            "requesterKey": "k1"
           }
         },
         {
           "kind": "event",
-          "event": "RESPONDED",
+          "event": "DECLINE_SENT",
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1"
@@ -221,17 +263,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
@@ -412,26 +450,17 @@
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k2"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k3"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
@@ -510,26 +539,17 @@
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k2"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k3"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
@@ -592,17 +612,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k1",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k1"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
@@ -610,17 +626,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k2",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k2"
-          }
+          "payload": {}
         },
         {
           "kind": "event",
@@ -628,17 +640,13 @@
           "payload": {
             "folderId": "f1",
             "requesterKey": "k3",
-            "approve": true,
             "role": "member"
           }
         },
         {
           "kind": "event",
           "event": "RESPONDED",
-          "payload": {
-            "folderId": "f1",
-            "requesterKey": "k3"
-          }
+          "payload": {}
         }
       ]
     }

@@ -74,7 +74,9 @@ test("Zoe gets in through Ada's computer, though she and Ada are never on togeth
   await expect(sheet).toContainText(words("computer.ready"), { timeout: 60_000 });
   await mac.getByRole("button", { name: copyText("album.more_options") }).click();
   const keep = mac.getByRole("menuitemcheckbox", { name: copyText("keep_all.title") });
-  await expect(keep).toContainText(copyText("keep_all.all_saved"), { timeout: 60_000 });
+  await expect(keep).toContainText(copyText("gallery.saved_count", { here: 1, total: 1 }), {
+    timeout: 60_000,
+  });
   await stopPhone(adaPhone);
 
   await startPhone(zoePhone);

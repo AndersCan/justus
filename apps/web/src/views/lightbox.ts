@@ -13,16 +13,25 @@ import {
   galleryViewModel,
   photoKey,
 } from "../machines/gallery-machine";
-import { photoSwap, tileOf } from "./album-transition";
+import { photoSwap } from "./album-transition";
 import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { formatFullDate, formatRelative } from "../utils/time";
 import { memberColor } from "../utils/palette";
 import { confirmAction } from "./confirm";
 import { openReportSheet } from "./report-sheet";
-import { canShareOut, sharePhotos } from "../machines/share-photos/share-photos";
+import { viewerInfo } from "./share-photos-view";
+import {
+  canSaveOut,
+  canShareOut,
+  albumOptionsOf,
+  type AlbumOptions,
+  pickOf,
+  sharePhotos,
+} from "../machines/share-photos/share-photos";
+import { isStoreApp } from "../utils/is-store-app";
 import { foldersActor } from "../machines/folders-machine";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
-import { notDeletedText } from "./own-computers/not-allowed-yet";
+import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
 import { toast } from "./toast";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
@@ -32,7 +41,6 @@ import { isPageZoomed, resetPageZoom, watchPageZoom } from "../utils/page-zoom";
 import { friendsActor } from "../machines/friends-machine";
 import { syncActor } from "../machines/sync-machine";
 import { photoViewer } from "#design/components/photo-viewer.ts";
-import { knownAdminName } from "./invite";
 import { isOnVideoControls, isVideoPhoto, videoPlayer } from "./video-player";
 import { viewerDrag } from "./viewer-drag";
 import { neighbourOf, retryOpenPhoto, viewerSlides } from "./viewer-slides";
@@ -40,7 +48,8 @@ import { openFullPhoto, tellFullPhoto } from "./full-photo";
 import { openVideos } from "../video/open-video";
 import { closeButton } from "../video/player-focus";
 import { isLinuxComputer, videoBrowser } from "../video/this-browser";
-import { closeDetails, detailsButton, detailsSheet, notHereYet } from "./photo-holders";
+import { closeDetails, detailsSheet, notHereYet, openDetails } from "./photo-holders";
+import { steadyEntries } from "./steady-menu";
 import { viewerBack } from "./viewer-back";
 import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
@@ -69,6 +78,12 @@ function openSequence(): Photo[] {
 
 export function step(dir: 1 | -1): void {
   lightboxActor.send(lightboxEvents.stepped.create({ dir, photos: openSequence() }));
+}
+
+/** A screen reader can press these with the ⋮ menu open. The menu closes first, or it would keep this photo's items for the next one. */
+function stepByButton(dir: 1 | -1): void {
+  Object.assign(document.querySelector("wa-dropdown[open]") ?? {}, { open: false });
+  step(dir);
 }
 
 // A photo deleted elsewhere must not stay open: tell the lightbox whenever the album's list is replaced.
@@ -111,13 +126,15 @@ const drag = viewerDrag({
   now: () => performance.now(),
 });
 
-/** While the page is zoomed, one finger pans the photo. A video full screen or under a finger on its scrubber keeps the touch. */
+/** While the page is zoomed, one finger pans the photo. A video full screen or under a finger on its scrubber keeps the touch, and so does the open ⋮ menu. */
 function isLeftAlone(touchEvent: TouchEvent): boolean {
   if (isPageZoomed(window.visualViewport ?? undefined) || document.fullscreenElement) {
     return true;
   }
-  const isStart = touchEvent.type === "touchstart";
-  return isStart && isOnVideoControls(touchEvent.target, touchEvent.touches[0].clientY);
+  if (touchEvent.type !== "touchstart") return false;
+  const { target } = touchEvent;
+  if (target instanceof Element && target.closest("wa-dropdown[open]")) return true;
+  return isOnVideoControls(target, touchEvent.touches[0].clientY);
 }
 
 const touchStart = { handleEvent: drag.touchStarted, passive: true };
@@ -250,14 +267,15 @@ function reportPhoto(photo: Photo) {
 }
 
 export async function deleteFromLightbox(photo: Photo) {
-  if (gallery.state() === "removingPhoto") return;
-  // A delete confirmed during a reload is already waiting: a second would replace it.
-
-  if (galleryActor.snapshot().context.pendingRemove) return;
-  const item = isVideoPhoto(photo) ? "video" : "photo";
+  // Its own delete is on its way already. That of another photo does not hold this one back: `removeWhenFree` waits.
+  if (isHeld(photo)) return;
+  // What somebody else added goes from the person's computer at once.
+  const canBeOnComputer = photo.mine === true && hasOwnComputers();
   const ok = await confirmAction({
     title: copy("lightbox.delete", { name: photo.name }),
-    detail: isVideoPhoto(photo) ? videoDeleteDetail(photo) : deleteDetail(photo.holders),
+    detail: isVideoPhoto(photo)
+      ? videoDeleteDetail(photo, { canBeOnComputer })
+      : deleteDetail(photo.holders, { canBeOnComputer }),
     confirmLabel: copy("lightbox.delete_2"),
     tone: "danger",
   });
@@ -272,10 +290,15 @@ export async function deleteFromLightbox(photo: Photo) {
   let undone = false;
   closeLightbox();
   const { friends } = friendsActor.snapshot().context;
-  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now, item), {
+  const dismissToast = toast(deletedMessage(photo.name, holders, friends, now), {
     action: {
       label: copy("albums.undo"),
-      run: () => gallery.undoRemove(photo.id, photo.folderId),
+      run: () => {
+        gallery.undoRemove(photo.id, photo.folderId);
+        // Undo goes with its toast, so focus goes to the photo's tile, unless another photo is open over it.
+        if (lightboxActor.snapshot().context.photo) return;
+        queueMicrotask(() => focusTile(photoKey(photo), []));
+      },
     },
     // Undo takes the hold out first, so a window closed after Undo sends nothing.
     onClose: () => {
@@ -293,7 +316,7 @@ export async function deleteFromLightbox(photo: Photo) {
           } else if (photoNotDeleted.is(e) && samePhoto(e.payload, photo)) {
             off();
             failureListeners.delete(key);
-            toast(notDeletedText({ name: photo.name, code: e.payload.code }));
+            toast(copy("lightbox.couldn_t_delete_try_again", { name: photo.name }));
           }
         },
       });
@@ -383,50 +406,67 @@ function viewerButton(button: ViewerButton): TemplateResult {
 const shareIcon = svg`<path d="M12 15V3" /><path d="M8 7l4-4 4 4" />
   <path d="M7 11H5v10h14V11h-2" />`;
 
-const deleteIcon = svg`<path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M10 11v6" /><path d="M14 11v6" />`;
-
-/** Sends the open photo or video to another app. Only for your own, on a phone. */
-function shareButton(photo: Photo) {
+/** Sends the open photo or video to another app. */
+function shareButton(photo: Photo, options: AlbumOptions) {
   const { folderId } = photo;
-  if (!canShareOut(photo) || folderId === undefined) return nothing;
+  if (!canShareOut(photo, options) || folderId === undefined) return nothing;
   return viewerButton({
     label: copy("share_photos.share"),
     icon: shareIcon,
-    onClick: () => sharePhotos.now({ folderId, ids: [photo.id] }),
-  });
-}
-
-function deleteButton(photo: Photo) {
-  return watch(galleryActor, (s) => {
-    const isDisabled = galleryViewModel(s, null).state === "removingPhoto";
-    return viewerButton({
-      label: isDisabled ? copy("lightbox.deleting") : copy("lightbox.delete_2"),
-      icon: deleteIcon,
-      isDisabled,
-      onClick: () => void deleteFromLightbox(photo),
-    });
+    onClick: () => sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "share" }),
   });
 }
 
 interface ChosenAction {
+  currentTarget: HTMLElement;
   detail: { item: { value: string } };
 }
 
-/** What is used less: copying your own photo, or reporting someone else's. */
-function moreMenu(photo: Photo) {
-  if (photo.folderId === undefined) return nothing;
-  const from = { folderId: photo.folderId };
+type MoreValue = "details" | "save" | "copy" | "report" | "delete";
+
+function moreLabel(value: MoreValue, deleting: boolean): string {
+  if (value === "details") return copy("lightbox.details");
+  if (value === "save")
+    return isStoreApp()
+      ? copy("share_photos.save_to_photos")
+      : copy("share_photos.save_to_downloads");
+  if (value === "copy") return copy("copy_photos.one_photo");
+  if (value === "report") return copy("lightbox.report");
+  return deleting ? copy("lightbox.deleting") : copy("lightbox.delete_2");
+}
+
+/** Details, then what is used less (saving, copying your own, reporting someone else's), then delete. */
+function moreMenu(photo: Photo, options: AlbumOptions, canDelete: boolean, deleting: boolean) {
+  const { folderId } = photo;
+  const values: MoreValue[] = ["details"];
+  if (folderId !== undefined) {
+    // Nothing is copied from an Originals album to another album.
+    if (canSaveOut(photo, options)) values.push("save");
+    if (photo.mine === true && options.kind === undefined) values.push("copy");
+    if (photo.mine !== true) values.push("report");
+  }
+  if (canDelete) values.push("delete");
   function chosen(event: ChosenAction): void {
     const { value } = event.detail.item;
+    if (value === "details") openDetails();
+    if (value === "delete") {
+      // The confirm returns focus to the menu's trigger when it closes, so it has to be there.
+      const trigger = event.currentTarget.querySelector<HTMLElement>("[data-viewer-menu]");
+      trigger?.focus();
+      void deleteFromLightbox(photo);
+    }
+    if (folderId === undefined) return;
     if (value === "report") reportPhoto(photo);
-    if (value === "copy") copyPhotos.start(photosToCopy([photo], from));
+    if (value === "copy") copyPhotos.start(photosToCopy([photo], { folderId }));
+    if (value === "save") sharePhotos.now({ folderId, photos: [pickOf(photo)], aim: "save" });
   }
-  const lastAction = photo.mine
-    ? html`<wa-dropdown-item value="copy">${copy("copy_photos.one_photo")}</wa-dropdown-item>`
-    : html`<wa-dropdown-item value="report">${copy("lightbox.report")}</wa-dropdown-item>`;
   return html`<wa-dropdown placement="top-end" @wa-select=${chosen}>
-    <button class="ui-icon-btn" slot="trigger" aria-label=${copy("lightbox.more_options")}>
+    <button
+      class="ui-icon-btn"
+      slot="trigger"
+      data-viewer-menu
+      aria-label=${copy("lightbox.more_options")}
+    >
       <svg
         width="20"
         height="20"
@@ -439,39 +479,43 @@ function moreMenu(photo: Photo) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${lastAction}
+    ${steadyEntries(values, (value) => moreItem(value, deleting))}
   </wa-dropdown>`;
 }
 
-interface MayLeaveAlbumOptions {
-  folders: readonly Pick<FolderSummary, "id" | "kind">[];
+function moreItem(value: MoreValue, deleting: boolean) {
+  const isDelete = value === "delete";
+  return html`<wa-dropdown-item
+    value=${value}
+    variant=${isDelete ? "danger" : "default"}
+    ?disabled=${isDelete && deleting}
+    >${moreLabel(value, deleting)}</wa-dropdown-item
+  >`;
 }
 
-/** Photos of an Originals album are not shared or copied out of it. */
-function mayLeaveAlbum(photo: Photo, options: MayLeaveAlbumOptions): boolean {
-  return !options.folders.find(({ id }) => id === photo.folderId)?.kind;
+interface AlbumsOptions {
+  folders: readonly Pick<
+    FolderSummary,
+    "id" | "kind" | "notice" | "keptForPerson" | "isSharingOff"
+  >[];
 }
 
-/** What a person can do with the open photo, in the order of the phone's own photo app: share, details, delete. The rest is behind the dots. */
+function sharingOptionsOf(photo: Photo, options: AlbumsOptions): AlbumOptions {
+  const album = options.folders.find(({ id }) => id === photo.folderId);
+  return albumOptionsOf(album);
+}
+
+/** Share, then the ⋮ menu with details, the rest, and delete. */
 function viewerActions(photo: Photo) {
-  const share = watch(foldersActor, (f) =>
-    mayLeaveAlbum(photo, f.context) ? shareButton(photo) : nothing,
-  );
-  const remove = watch(foldersActor, (f) =>
-    canRemove(photo, roleFor(photo, f.context.folders)) ? deleteButton(photo) : nothing,
-  );
-  const more = watch(foldersActor, (f) =>
-    !photo.mine || mayLeaveAlbum(photo, f.context) ? moreMenu(photo) : nothing,
-  );
-  return html`<div class="flex shrink-0 items-center gap-1">
-    ${share} ${detailsButton()} ${remove} ${more}
-  </div>`;
-}
-
-/** The page draws HDR darker than the phone's own viewer does. Not said of a photo that is not on screen. */
-function hdrLine(photo: Photo) {
-  if (photo.original?.hdr !== "yes" || photo.originalState !== undefined) return nothing;
-  return html`<p class="mt-1 text-xs text-muted" data-hdr-line>${t("originals.hdr_line")}</p>`;
+  const share = watch(foldersActor, (f) => shareButton(photo, sharingOptionsOf(photo, f.context)));
+  const more = watch(foldersActor, (f) => {
+    const options = sharingOptionsOf(photo, f.context);
+    const canDelete = canRemove(photo, roleFor(photo, f.context.folders));
+    return watch(galleryActor, (s) =>
+      moreMenu(photo, options, canDelete, galleryViewModel(s, null).state === "removingPhoto"),
+    );
+  });
+  return html`<div class="flex shrink-0 items-center gap-1">${share} ${more}</div>`;
 }
 
 function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
@@ -479,7 +523,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   const actions = isKidMode ? nothing : viewerActions(photo);
   const adderFill = memberColor(people.find((p) => p.key === photo.member.key)?.color);
   const adderEdge = adderFill === undefined ? "border border-muted bg-surface" : "";
-  const info = html`
+  const info = viewerInfo(html`
     <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 text-xs text-fg">
@@ -492,11 +536,11 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         <p class="mt-0.5 truncate text-xs text-muted" title=${formatFullDate(photo.addedAt)}>
           ${t("lightbox.added", { when: formatRelative(photo.addedAt) })}
         </p>
-        ${notHereYet(photo, now)} ${hdrLine(photo)}
+        ${notHereYet(photo, now)}
       </div>
       ${actions}
     </div>
-  `;
+  `);
   const player = isVideoPhoto(photo)
     ? videoPlayer(photo, {
         open: videos.openVideoFor(photo),
@@ -524,8 +568,8 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         controls,
         closeLabel: copy("lightbox.close"),
         onClose: () => closeLightbox(),
-        previous: { label: copy("lightbox.previous_photo"), onClick: () => step(-1) },
-        next: { label: copy("welcome.next"), onClick: () => step(1) },
+        previous: { label: copy("lightbox.previous_photo"), onClick: () => stepByButton(-1) },
+        next: { label: copy("welcome.next"), onClick: () => stepByButton(1) },
         info,
         onPhotoTap: tapPhoto,
       })}
@@ -533,16 +577,32 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
   `;
 }
 
-/** A tile partly on screen takes focus where it is: scrolling it fully into view would move it. */
-function focusTile(key: string): void {
-  const tile = tileOf(key);
-  if (!tile) return;
+/** The photo's tile, or when the photo is gone the one that shows next, else the one before it. */
+function tileNear(key: string, among: readonly string[]): HTMLElement | undefined {
+  // A photo that just went still fades out as an inert picture.
+  const all = document.querySelectorAll<HTMLElement>("[data-photo-tile]:not([inert])");
+  const tiles = new Map([...all].map((tile) => [tile.dataset.photoTile, tile]));
+  const at = among.indexOf(key);
+  const nearest = [key, ...among.slice(at + 1), ...among.slice(0, Math.max(at, 0)).reverse()];
+  const found = nearest.find((near) => tiles.has(near));
+  return found === undefined ? undefined : tiles.get(found);
+}
+
+/** A tile partly on screen takes focus where it is: scrolling it fully into view would move it. Without a photo left the grid takes it. */
+function focusTile(key: string, among: readonly string[]): void {
+  const tile = tileNear(key, among);
+  if (!tile) {
+    document.querySelector<HTMLElement>("[data-album-photos]")?.focus({ preventScroll: true });
+    return;
+  }
   const box = tile.getBoundingClientRect();
   tile.focus({ preventScroll: box.bottom > 0 && box.top < window.innerHeight });
 }
 
 // The viewer is a dialog: focus goes to Close on open and back to the photo's tile on close.
 let shownKey: string | undefined;
+/** The photos around the open one, in the grid's order, from when it was last among them. */
+let shownAmong: readonly string[] = [];
 lightboxActor.on("change", {
   fn: (s) => {
     const photo = s.context.photo;
@@ -551,9 +611,12 @@ lightboxActor.on("change", {
       queueMicrotask(() => closeButton(document)?.focus());
     }
     if (!photo && key !== undefined) {
-      queueMicrotask(() => focusTile(key));
+      const among = shownAmong;
+      queueMicrotask(() => focusTile(key, among));
     }
     const nextKey = photo ? photoKey(photo) : undefined;
+    const around = photo ? openSequence().map(photoKey) : [];
+    if (nextKey !== undefined && around.includes(nextKey)) shownAmong = around;
     if (nextKey !== undefined && nextKey !== key) queueMicrotask(() => retryOpenPhoto(document));
     tellFullPhoto(photo, { changed: nextKey !== key });
     // An open photo that closes or gives way to another leaves the page unzoomed.
@@ -576,11 +639,11 @@ function detailsSheetFor(options: DetailsSheetOptions) {
     const who = {
       yourName: status?.name ?? "",
       friends: friendsActor.snapshot().context.friends,
-      album: album?.name ?? "",
-      admin: status?.folder.id === photo.folderId ? knownAdminName(status) : "",
       noDelete: whyNoDelete(photo, album),
     };
-    return detailsSheet(photo, who, now);
+    return watch(ownComputersActor, () =>
+      detailsSheet(photo, { ...who, hasComputer: hasOwnComputers() }, now),
+    );
   });
 }
 

@@ -22,7 +22,9 @@
  *     detection),
  *   - a restart on the same storage lands on the same origin,
  *   - `justus start` runs without a window and answers the other commands, makes
- *     way for a window, goes on when that is closed, and takes its backend down.
+ *     way for a window, goes on when that is closed, and takes its backend down,
+ *   - it answers too when its folder cannot hold a socket, and leaves a folder with
+ *     other things in it as it is.
  *
  * The hosts copy the handoff they receive to a file through the
  * `JUSTUS_TEST_HANDOFF_COPY` test hook; nothing else exposes the nonce.
@@ -30,7 +32,17 @@
  * Usage (from apps/desktop): node scripts/smoke.ts
  */
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -361,6 +373,36 @@ try {
     timeoutMs: 10_000,
   });
   console.log("ok: no orphan backend after start");
+
+  // A socket's path has 103 bytes at most.
+  const far = path.join(tmp, "far-".repeat(30));
+  const farStart = launch("far", { storage: far, words: ["start"] });
+  await until("a Justus in a long path to answer", {
+    check: () => status({ args: ["--storage", far] }).window === false,
+  });
+  if (existsSync(path.join(far, "command.sock"))) fail("the long path holds a socket after all");
+  farStart.child.kill("SIGINT");
+  await farStart.exited;
+  console.log("ok: answers when its folder cannot hold a socket");
+
+  const pictures = path.join(tmp, "pictures");
+  mkdirSync(pictures);
+  writeFileSync(path.join(pictures, "holiday.txt"), "mine");
+  chmodSync(pictures, 0o775);
+  for (const storage of [pictures, ""]) {
+    const refused = spawnSync(host, ["--storage", storage, "start"], {
+      encoding: "utf8",
+      timeout: 10_000,
+      cwd: pictures,
+    });
+    if (refused.status !== 1) fail(`start in "${storage}" exited ${refused.status}, not 1`);
+  }
+  const mode = statSync(pictures).mode & 0o777;
+  const names = readdirSync(pictures).join();
+  if (mode !== 0o775 || names !== "holiday.txt") {
+    fail(`a folder in use became mode ${mode.toString(8)} with ${names}`);
+  }
+  console.log("ok: a folder with other things in it is refused and stays as it was");
 } catch (err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`FAIL: ${message}`);

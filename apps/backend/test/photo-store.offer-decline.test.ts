@@ -481,25 +481,6 @@ describe("the Admin's answer", () => {
     await ben.store.close();
   });
 
-  it("a phone that has written the handover lists nobody", async () => {
-    const { ada, ben, benIdentity, code, owner } = await invitedPair();
-    await reopenWith(ada, (saved) => {
-      firstSaved(saved).handover = {
-        to: { key: FRIEND, identity: FRIEND, name: "Cy" },
-        at: 1,
-        written: true,
-        chains: {},
-      };
-    });
-    await reconnect(ada, benIdentity);
-    await declineAndHear(ben, { code, owner });
-    const state = firstSaved(savedState(ada.deps));
-    expect(state.declinedFriends).toBeUndefined();
-    expect(state.invited).toEqual([benIdentity]);
-    await ada.store.close();
-    await ben.store.close();
-  });
-
   it("a phone that is no longer the Admin lists nobody and shows no declined list", async () => {
     const { ada, ben, benIdentity, code, owner } = await invitedPair();
     await reopenWith(ada, (saved) => {

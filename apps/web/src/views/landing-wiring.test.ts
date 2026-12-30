@@ -113,3 +113,32 @@ test("an open invite keeps the start on Albums", async () => {
   await settle();
   expect(location.pathname).toBe("/albums");
 });
+
+test("a link that starts the app opens instead of the album looked at last", async () => {
+  vi.resetModules();
+  history.replaceState(undefined, "", "/albums");
+  mock.read.mockResolvedValue(record);
+  mock.write.mockResolvedValue([null, {}]);
+  mock.folders.mockResolvedValue(listed(["f1"]));
+  const { openLinkFromOutside } = await import("../machines/friend-link/friend-links");
+  const { joinActor } = await import("../machines/sharing/join-request");
+  const { foldersActor, folders } = await import("../machines/folders-machine");
+  const { seenActor } = await import("../machines/seen-machine");
+  const { landOnLastAlbum } = await import("./landing");
+  const { buildInviteLink } = await import("../utils/invite-link");
+  await vi.waitFor(() => expect(seenActor.snapshot().context.status).toBe("ready"));
+  openLinkFromOutside(
+    buildInviteLink({
+      code: "a".repeat(64),
+      owner: "b".repeat(64),
+      album: "Garden",
+      ownerName: "Tom",
+    }),
+  );
+  landOnLastAlbum({ appStart: true });
+  folders.refresh();
+  await vi.waitFor(() => expect(foldersActor.snapshot().context.folders.length).toBe(1));
+  await settle();
+  expect(joinActor.snapshot().path[0]).not.toBe("noInviteOpen");
+  expect(location.pathname).toBe("/albums");
+});

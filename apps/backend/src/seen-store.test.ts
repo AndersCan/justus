@@ -45,6 +45,19 @@ describe("seen store", () => {
     expect(JSON.parse(files.readFileSync(file(), "utf8"))).toEqual(record);
   });
 
+  test("a damaged file reads as the last good copy, and stays beside the new one", async () => {
+    await open().write(record);
+    files.writeFileSync(file(), "{");
+    const store = open();
+    expect(store.read()).toEqual([null, record]);
+    await store.write({ ...record, lastAlbum: "a2" });
+    const aside = files
+      .readdirSync(dir)
+      .map(String)
+      .filter((name) => name.includes(".damaged-"));
+    expect(aside.map((name) => files.readFileSync(path.join(dir, name), "utf8"))).toEqual(["{"]);
+  });
+
   test("a file of the wrong shape reads as empty", () => {
     files.writeFileSync(file(), JSON.stringify({ version: 1, known: 4 }));
     expect(open().read()).toEqual([null, { version: 1, known: {} }]);

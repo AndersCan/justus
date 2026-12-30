@@ -7,7 +7,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { clearPhotos, type CopiesPort, finishClears } from "../src/originals/clear-photos.ts";
 import { type ClearedRef, createClearedList } from "../src/originals/cleared-list.ts";
-import { answerHoldAsk, type HoldAnswer, type HoldAsk } from "../src/originals/hold-messages.ts";
+import type { HoldAnswer, HoldAsk } from "../src/originals/hold-messages.ts";
 import { heldPath } from "../src/photos/holders.ts";
 import type { Drive } from "../src/ports/drive-store.ts";
 import { type SlowLink, slowLink } from "./slow-link.ts";
@@ -123,6 +123,12 @@ async function close(phone: Phone): Promise<void> {
   await life.store.close();
 }
 
+async function isHeld(life: Life, id: string): Promise<boolean> {
+  const isNoted = await life.notes.has(noteOf(id));
+  const whole = await life.photos.wholeHere(pathOf(id), { bytes: PHOTO_BYTES });
+  return whole === "here" && isNoted && !life.port.cleared.has(refOf(id));
+}
+
 /** Hands an ask or an answer to the other phone, as long as that runs. */
 async function deliver(message: HoldAsk | HoldAnswer, to: Phone, from: Phone): Promise<void> {
   await pause(DELAY_MS);
@@ -132,15 +138,12 @@ async function deliver(message: HoldAsk | HoldAnswer, to: Phone, from: Phone): P
     for (const listener of life.listeners) listener(message, 1);
     return;
   }
-  const answer = await answerHoldAsk(message, {
-    isAskerInAlbum: () => true,
-    async isHeld(_album, id) {
-      const isNoted = await life.notes.has(noteOf(id));
-      const whole = await life.photos.wholeHere(pathOf(id), { bytes: PHOTO_BYTES });
-      return whole === "here" && isNoted && !life.port.cleared.has(refOf(id));
-    },
-  });
-  if (answer && !life.isOver) await deliver(answer, from, to);
+  const photos: HoldAsk["photos"] = [];
+  for (const photo of message.photos) {
+    // The store may close meanwhile.
+    if (await isHeld(life, photo.id).catch(() => false)) photos.push(photo);
+  }
+  if (!life.isOver) await deliver({ ...message, kind: "holdAnswer", photos }, from, to);
 }
 
 let asks = 0;
@@ -152,9 +155,13 @@ function clearOn(phone: Phone, options: { other: Phone; ids: readonly string[] }
   return clearPhotos(ids.map(refOf), {
     ...life.port,
     album: ALBUM,
+    discoveryKeyOf: life.store.discoveryKeyOf,
     newAskId: () => String(++asks),
     phones: () => (other.life ? [{ conn: 1, identity: "other" }] : []),
-    send: (_conn, ask) => void deliver(ask, other, phone),
+    send(_conn, ask) {
+      void deliver(ask, other, phone);
+      return true;
+    },
     onAnswer(listener) {
       life.listeners.add(listener);
       return () => life.listeners.delete(listener);

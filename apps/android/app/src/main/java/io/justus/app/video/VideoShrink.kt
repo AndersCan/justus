@@ -58,6 +58,7 @@ class VideoShrink(private val context: Context) {
         val output = File(staged.dir, "video-$attempt.mp4")
         val poster = File(staged.dir, "poster-$attempt.jpg")
         var transformer: Transformer? = null
+        var loader: LoaderFirst? = null
         var poll: Runnable? = null
         var lastPercent = 0
         var lastBytes = 0L
@@ -90,8 +91,13 @@ class VideoShrink(private val context: Context) {
 
     fun cancel(error: VideoError) {
         val job = current ?: return
-        runCatching { job.transformer?.cancel() }
+        runCatching { cancelExport(job) }
         finish(job, ShrinkOutcome.Failed(error, null))
+    }
+
+    private fun cancelExport(job: Job) {
+        job.loader?.releaseBeforeCancel()
+        job.transformer?.cancel()
     }
 
     fun close() {
@@ -146,7 +152,10 @@ class VideoShrink(private val context: Context) {
                 AudioEncoderSettings.Builder().setBitrate(r.audioBitrate).build(),
             )
             .build()
+        val loader = LoaderFirst(context)
+        job.loader = loader
         return Transformer.Builder(context)
+            .setAssetLoaderFactory(loader)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoderFactory)
@@ -282,7 +291,7 @@ class VideoShrink(private val context: Context) {
             job.onProgress(percent)
         }
         if (stalled(job)) {
-            runCatching { transformer.cancel() }
+            runCatching { cancelExport(job) }
             return finish(job, ShrinkOutcome.Failed(VideoError.FAILED, "stalled"))
         }
         job.poll?.let { main.postDelayed(it, POLL_MS) }

@@ -2,7 +2,6 @@ import type { ClearProgress, ClearRequest } from "@justus/core";
 import { gateway } from "../../gateway";
 import {
   clearAsked,
-  emptyAsked,
   pageOpened,
   progressed,
   storageMachine,
@@ -20,11 +19,6 @@ const port: StoragePort = {
     if (error) throw error;
     return result;
   },
-  async emptyCache() {
-    const [error, result] = await gateway.emptyCache();
-    if (error) throw error;
-    return result;
-  },
 };
 
 export const storageActor = storageMachine.create({ port });
@@ -33,6 +27,5 @@ export const storageActor = storageMachine.create({ port });
 export const storage = {
   open: () => storageActor.send(pageOpened.create()),
   clear: (request: ClearRequest) => storageActor.send(clearAsked.create(request)),
-  emptyCache: () => storageActor.send(emptyAsked.create()),
   progressed: (progress: ClearProgress) => storageActor.send(progressed.create(progress)),
 };

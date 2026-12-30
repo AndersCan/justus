@@ -1,11 +1,10 @@
 import type { Snapshot } from "@mantaq/core";
 import { onOutput } from "@mantaq/sugar";
 import { gateway } from "../../gateway";
-import { currentPage, onPageChange, open } from "../router-machine";
+import { currentPage, open } from "../router-machine";
 import { classifyInvite } from "../../utils/classify-invite";
 import type { AskSummary, KeepAllChoice } from "@justus/core";
 import { folders, foldersActor } from "../folders-machine";
-import { lightboxActor } from "../lightbox-machine";
 import {
   requestAnswered,
   requestStep,
@@ -16,28 +15,25 @@ import {
   askAgain,
   askToJoin,
   askWithPastedLink,
-  joinerMovedOn,
   linkEdited,
   cancelRequest,
   closeStoppedLink,
   closeWaiting,
   joinRequestMachine,
-  type JoinScreen,
+  type StoppedInvite,
+  type WaitingInvite,
   dismissDecline,
-  dismissExpired,
+  type HeldLink,
   notNow,
   openLink,
   reopenRequest,
   type RequestAnswer,
-  type RequestStep,
 } from "./join-request-machine";
 
 export const JOIN_STATES = [
   "noInviteOpen",
   "showingLinkProblem",
   "showingHowToCopy",
-  "joinedAlbum",
-  "alreadyInAlbum",
   "checkingLink",
   "checkingPastedLink",
   "decidingToAsk",
@@ -45,18 +41,10 @@ export const JOIN_STATES = [
   "holdingInviteUntilWelcomeEnds",
   "sendingRequest",
   "sendingRequestAgain",
-  "waitingForAdminToAccept",
-  "waitingForYouToUpdate",
-  "gettingAcceptedAlbum",
-  "acceptedButCannotOpen",
+  "waitingToJoin",
   "declinedByAdmin",
   "declinedTwiceByAdmin",
-  "linkExpired",
-  "linkTurnedOffByAdmin",
-  "linkEndedByAdmin",
-  "linkReplacedByAdmin",
-  "albumDeletedByAdmin",
-  "linkStoppedForUnknownReason",
+  "linkStopped",
 ] as const;
 
 /** What the person chose in the join sheet to download of the album. */
@@ -64,10 +52,13 @@ export interface AskChoice {
   keepAll: KeepAllChoice;
 }
 
+/** The open invite, with why its link stopped or what its request waits for when the screen is about that. */
+type OpenInvite = StoppedInvite & Partial<WaitingInvite>;
+
 /** What the join screens draw: which screen, whose album, and any error. */
 export type JoinView = {
   state: (typeof JOIN_STATES)[number];
-  invite: JoinScreen | null;
+  invite: OpenInvite | null;
   error: string;
   /** The raw message behind `error`, when something failed. */
   detail?: string;
@@ -76,6 +67,8 @@ export type JoinView = {
 /** What the join screens draw, as a pure function of the actor snapshot. */
 export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
   const name = snapshot.path[0] as JoinView["state"];
+  const isHeldProblem =
+    name === "holdingInviteUntilWelcomeEnds" && "problem" in (snapshot.payload as HeldLink);
   return {
     state: name,
     invite:
@@ -83,30 +76,42 @@ export function joinViewOf(snapshot: Snapshot<unknown>): JoinView {
       name === "showingWelcome" ||
       name === "showingLinkProblem" ||
       name === "showingHowToCopy" ||
-      name === "joinedAlbum" ||
-      name === "alreadyInAlbum"
+      isHeldProblem
         ? null
-        : (snapshot.payload as JoinScreen),
+        : (snapshot.payload as OpenInvite),
     error: (snapshot.context as { error: string }).error,
     detail: (snapshot.context as { detail: string }).detail || undefined,
   };
 }
 
-/** The album this phone was just let into, while the join screen is in that state. */
-export function joinedNow(snapshot: Snapshot<unknown>): { folderId: string } | undefined {
-  return snapshot.path[0] === "joinedAlbum"
-    ? (snapshot.payload as { folderId: string })
-    : undefined;
+/** The backend refuses an ask for an album this phone has. */
+const ALREADY_IN_ALBUM = "justus.photos/already-enrolled";
+
+function isListingAlbums(): boolean {
+  const [name] = foldersActor.snapshot().path;
+  return name === "albumsNotLoaded" || name === "loadingAlbums";
+}
+
+/** Runs `next` once the album list was read, or could not be. */
+function onceAlbumsListed(next: () => void): void {
+  if (!isListingAlbums()) {
+    next();
+    return;
+  }
+  const stop = foldersActor.on("change", {
+    fn: () => {
+      if (isListingAlbums()) return;
+      stop();
+      next();
+    },
+  });
 }
 
 export const joinActor = joinRequestMachine.create({
-  known: (invite) =>
-    classifyInvite(
-      invite.code,
-      foldersActor.snapshot().context.folders,
-      foldersActor.snapshot().context.asks,
-      invite.expiresAt,
-    ),
+  known: (invite) => {
+    const { folders: albums, archived, asks } = foldersActor.snapshot().context;
+    return classifyInvite(invite.code, [...albums, ...archived], asks, invite.expiresAt);
+  },
   asked: (code) => foldersActor.snapshot().context.asks.find((a) => a.code === code),
   port: {
     ask: async (invite) => {
@@ -119,7 +124,11 @@ export const joinActor = joinRequestMachine.create({
         },
         ...(invite.keepAll === undefined ? {} : { keepAll: invite.keepAll }),
       });
-      if (!outcome[0]) folders.refresh();
+      const [refused] = outcome;
+      const isIn = refused?.code === ALREADY_IN_ALBUM;
+      if (!refused || isIn) folders.refresh();
+      // The screen that comes next is picked from the list, which did not have the album yet.
+      if (isIn) await new Promise<void>(onceAlbumsListed);
       return outcome;
     },
     checkLink: (invite) => gateway.linkTurnedOff(invite.code, invite.owner),
@@ -141,33 +150,6 @@ onOutput(joinActor, (e) => {
     void gateway.cancelAsk((e.payload as { code: string }).code).then(() => folders.refresh());
   }
 });
-
-onPageChange((_page, old) => {
-  const now = joinedNow(joinActor.snapshot());
-  if (now !== undefined && old?.route === "photoAlbum" && old.params.id === now.folderId) {
-    joinActor.send(joinerMovedOn.create());
-  }
-});
-
-/** Opening a photo on the album the accept opened is the first look: the line goes. */
-lightboxActor.on("change", {
-  fn: (s, prev) => {
-    if (prev.context.photo !== undefined || s.context.photo === undefined) return;
-    const now = joinedNow(joinActor.snapshot());
-    const page = currentPage();
-    if (now !== undefined && page?.route === "photoAlbum" && page.params.id === now.folderId) {
-      joinActor.send(joinerMovedOn.create());
-    }
-  },
-});
-
-/** The step each pending screen shows. */
-const STEP_ON_SCREEN: Readonly<Record<string, RequestStep | undefined>> = {
-  waitingForAdminToAccept: "adminToAccept",
-  waitingForYouToUpdate: "youToUpdate",
-  gettingAcceptedAlbum: "gettingAlbum",
-  acceptedButCannotOpen: "cannotOpen",
-};
 
 interface AsksSource {
   snapshot(): {
@@ -197,10 +179,8 @@ export function wireAsksToJoin(foldersSource: AsksSource, target: JoinTarget): (
   return foldersSource.on("change", {
     fn: () => {
       const snap = target.snapshot();
-      const name = snap.path[0];
-      const shownStep = STEP_ON_SCREEN[name];
-      if (shownStep === undefined) return;
-      const shown = snap.payload as JoinScreen;
+      if (snap.path[0] !== "waitingToJoin") return;
+      const shown = snap.payload as WaitingInvite;
       const { code } = shown;
       const ask = foldersSource.snapshot().context.asks.find((a) => a.code === code);
       const step = requestStep(ask);
@@ -210,7 +190,7 @@ export function wireAsksToJoin(foldersSource: AsksSource, target: JoinTarget): (
           : { album: ask.albumName, ownerName: ask.ownerName };
       const named =
         names !== undefined && (names.album !== shown.album || names.ownerName !== shown.ownerName);
-      if (step === shownStep && !named) return;
+      if (step === shown.step && !named) return;
       target.send(requestChanged.create({ code, step, ...(names === undefined ? {} : { names }) }));
     },
   });
@@ -227,6 +207,15 @@ export const join = {
   pasteFoundNothing: () => joinActor.send(pasteFoundNothing.create()),
   /** Pasted text, a scanned code or a link the host opened. */
   openLink: (text: string) => joinActor.send(openLink.create({ text })),
+  /** A link from outside the app. It can come before the first album list, which says whether this phone is in the album. */
+  openLinkOnceListed: (text: string) => {
+    const isWelcome = ["showingWelcome", "holdingInviteUntilWelcomeEnds"].includes(
+      joinViewOf(joinActor.snapshot()).state,
+    );
+    // The welcome holds the link itself, and names who invited.
+    if (isWelcome) join.openLink(text);
+    else onceAlbumsListed(() => join.openLink(text));
+  },
   /** A tapped request row in the albums list. */
   reopenRequest: (row: AskSummary) => joinActor.send(reopenRequest.create({ ask: row })),
   /** "Join" under the paste box. */
@@ -239,7 +228,6 @@ export const join = {
   closeWaiting: () => joinActor.send(closeWaiting.create()),
   dismissDecline: () => joinActor.send(dismissDecline.create()),
   askAgain: () => joinActor.send(askAgain.create()),
-  dismissExpired: () => joinActor.send(dismissExpired.create()),
   closeStoppedLink: () => joinActor.send(closeStoppedLink.create()),
   /** The Admin's answer reached this phone. */
   requestAnswered: (answer: RequestAnswer) => joinActor.send(requestAnswered.create(answer)),

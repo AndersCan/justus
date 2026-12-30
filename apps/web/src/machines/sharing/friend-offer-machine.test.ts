@@ -5,6 +5,7 @@ import { recordRuns } from "@mantaq/inspect/record";
 import { describe, expect, test } from "vite-plus/test";
 import {
   JOIN_WAIT_MS,
+  JOINING_MS,
   OFFER_GONE_CODE,
   friendOfferMachine,
   type FriendOffer,
@@ -105,16 +106,45 @@ test("a thrown invoke returns with couldNotJoin", async () => {
   expect(s.outputs.map((o) => o.type)).toEqual(["couldNotJoin"]);
 });
 
-test("30 seconds with no answer returns with couldNotJoin", async () => {
+test("after 5 seconds the row waits, and after 30 the album no longer opens by itself", async () => {
   const s = setup(sent());
   await s.send("join", { offer: OFFER });
-  s.clock.advance(JOIN_WAIT_MS - 1);
+  s.clock.advance(JOINING_MS - 1);
   await s.actor.settled();
   expect(s.actor.state.name).toBe("joiningFriendsAlbum");
   s.clock.advance(1);
   await s.actor.settled();
+  expect(s.actor.state.name).toBe("waitingForAdminsPhone");
+  s.clock.advance(JOIN_WAIT_MS - JOINING_MS);
+  await s.actor.settled();
   expect(s.actor.state.name).toBe("showingFriendOffers");
-  expect(s.outputs.map((o) => o.type)).toEqual(["couldNotJoin"]);
+  expect(s.outputs).toEqual([]);
+});
+
+test("an Admin's phone that declines again and again neither sends the join again nor keeps the row joining", async () => {
+  let sentTimes = 0;
+  const s = setup({
+    joinOffer: async () => {
+      sentTimes += 1;
+      return [null, { ok: true }];
+    },
+  });
+  await s.send("join", { offer: OFFER });
+  for (let second = 0; second < 6; second++) {
+    s.clock.advance(1_000);
+    await s.actor.settled();
+    await s.send("askAnswered", { code: OFFER.code, answer: "declined" });
+  }
+  expect([s.actor.state.name, sentTimes]).toEqual(["waitingForAdminsPhone", 1]);
+});
+
+test("the album opens when the Admin's phone answers while the row waits", async () => {
+  const s = setup(sent());
+  await s.send("join", { offer: OFFER });
+  s.clock.advance(JOINING_MS);
+  await s.actor.settled();
+  await s.send("askAnswered", { code: OFFER.code, answer: "accepted", folderId: "f9" });
+  expect(s.outputs).toEqual([{ type: "openAlbum", payload: { folderId: "f9" } }]);
 });
 
 test("an answer inside 30 seconds cancels the timeout", async () => {
@@ -127,10 +157,10 @@ test("an answer inside 30 seconds cancels the timeout", async () => {
   expect(s.outputs.map((o) => o.type)).toEqual(["openAlbum"]);
 });
 
-test("Join again after a timeout works", async () => {
+test("Join again while the row waits works", async () => {
   const s = setup(sent());
   await s.send("join", { offer: OFFER });
-  s.clock.advance(JOIN_WAIT_MS);
+  s.clock.advance(JOINING_MS);
   await s.actor.settled();
   await s.send("join", { offer: OFFER });
   expect(s.actor.state.name).toBe("joiningFriendsAlbum");

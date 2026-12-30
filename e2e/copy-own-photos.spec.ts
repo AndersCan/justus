@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openAlbum, pickPhotos, pngOf, runColour } from "./add-photos.js";
+import { chooseSmallerCopies } from "./album-pages.ts";
 import { copyText } from "./copy.js";
 
 const ALBUM = "Copied here";
@@ -8,7 +9,9 @@ async function makeAlbum(page: Page) {
   await page.goto("/albums");
   await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
   await page.getByLabel(copyText("start_album.album_name")).fill(ALBUM);
-  await page.keyboard.press("Enter");
+  // An album of originals takes no copies.
+  await chooseSmallerCopies(page);
+  await page.getByRole("button", { name: copyText("start_album.create_album") }).click();
   await expect(page).toHaveURL(/\/albums\/[^/]+$/, { timeout: 20_000 });
 }
 

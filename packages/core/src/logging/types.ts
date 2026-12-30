@@ -5,8 +5,6 @@
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
-export const LOG_LEVELS: LogLevel[] = ["debug", "info", "warn", "error"];
-
 export interface LogEntry {
   seq: number;
   ts: number;

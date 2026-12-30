@@ -21,6 +21,7 @@ vi.mock("../gateway", () => {
       },
     ]),
     ownWords: vi.fn(async () => [null, { words: "maple river stone goat unit zoo" }]),
+    met: vi.fn(async () => [null, { identities: [] }]),
     add: vi.fn(),
     remove: vi.fn(),
   };

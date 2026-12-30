@@ -5,7 +5,7 @@ import { type AddSource, photoAdd } from "../machines/photo-add-machine";
 import { syncActor } from "../machines/sync-machine";
 import type { PickOptions } from "../add-video/create-add-video";
 import { currentAddVideo } from "../add-video/current-add-video";
-import { imageFiles, planAdd, videoFiles } from "../utils/add-photos";
+import { imageFiles, otherFiles, planAdd, videoFiles } from "../utils/add-photos";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
@@ -72,11 +72,15 @@ export function addableVideos(files: Parameters<typeof videoFiles>[0]): File[] {
   return [];
 }
 
-/** Says that these files are neither photos nor videos. A refused video was already explained. */
-export function refuseOtherFiles(files: Parameters<typeof videoFiles>[0]): void {
-  if (videoFiles(files).length === 0) {
-    toast(copy("gallery.only_photos_can_be_added"));
-  }
+/** Says how many of these files are neither photos nor videos. A refused video was already explained. */
+export function refuseOtherFiles(files: Parameters<typeof otherFiles>[0]): void {
+  const n = otherFiles(files).length;
+  if (n === 0) return;
+  const isAll = n === Array.from(files ?? []).length;
+  const text = isAll
+    ? copy("gallery.only_photos_can_be_added")
+    : copy("gallery.other_files_left_out", { n });
+  toast(text, { duration: READ_AFTER_SHEET_MS });
 }
 
 async function readAndAdd(request: PickOptions) {
@@ -109,8 +113,8 @@ export async function addSharedVideos(folderId: string, videos: SharedVideos): P
 export function addFiles(folderId: string, files: { images: File[]; videos: File[] }): boolean {
   const isOriginal = holdsOriginals(folderId);
   const images = isOriginal ? withoutTooLarge(files.images) : files.images;
-  const sources = images.map(
-    (file): AddSource => (isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file }),
+  const sources = images.map((file): AddSource =>
+    isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file },
   );
   const isAddingPhotos = addPicked(folderId, sources, "library");
   if (files.videos.length === 0) return isAddingPhotos;
@@ -125,12 +129,12 @@ function withoutTooLarge(images: File[]): File[] {
   return fitting;
 }
 
-/** Files dropped or pasted, which no picker asked for: an Originals album first says who gets them. */
+/** Files dropped or pasted, which no picker asked for: an Originals album first says who gets the photos. Videos are never originals. */
 export async function addDroppedFiles(
   folderId: string,
   files: { images: File[]; videos: File[] },
 ): Promise<void> {
-  if (!(await agreeToAddOriginals(folderId))) return;
+  if (files.images.length > 0 && !(await agreeToAddOriginals(folderId))) return;
   addFiles(folderId, files);
 }
 
@@ -211,6 +215,7 @@ export function pickerInput(albumId: string, onAdding?: () => void) {
     @change=${(e: Event) => {
       const input = e.target as HTMLInputElement;
       const files = { images: imageFiles(input.files), videos: addableVideos(input.files) };
+      refuseOtherFiles(input.files);
       if (addFiles(albumId, files)) onAdding?.();
       input.value = "";
     }}
