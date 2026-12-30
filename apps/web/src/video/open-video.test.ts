@@ -62,6 +62,7 @@ describe("opening a video", () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   localStorage.clear();
 });
@@ -236,6 +237,48 @@ describe("starting by itself", () => {
     await Promise.resolve();
     expect(video.calls).toEqual(["pause", "load"]);
   });
+
+  test("a video on another phone is not fetched when it opens after the app went to the background", async () => {
+    // The viewer opens a frame after the tap, inside a view transition: the page can be hidden by then.
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    const { calls } = await joined({ here: false });
+    Reflect.deleteProperty(document, "visibilityState");
+    expect(calls).toEqual([]);
+  });
+
+  test("a video does not start by itself while it is not known that a phone with it is connected", async () => {
+    const video = fakeVideo(document);
+    // The backend leaves `holders` out while it cannot tell yet.
+    const { holders: _unknown, ...photo } = videoPhoto({ here: false });
+    const open = viewer().openVideoFor(photo);
+    open.joinElement(video.element);
+    await Promise.resolve();
+    expect({ calls: video.calls, state: open.actor.snapshot().path[0] }).toEqual({
+      calls: [],
+      state: "poster",
+    });
+  });
+
+  test.each([undefined, "on", "off"])(
+    "after refused starts the play button is back, and its press has sound unless the choice is off (saved choice: %s)",
+    async (saved) => {
+      if (saved !== undefined) localStorage.setItem(SOUND_KEY, saved);
+      const video = fakeVideo(document);
+      const open = viewer().openVideoFor(videoPhoto({ here: false }));
+      open.joinElement(video.element);
+      video.refusePlayWith("NotAllowedError");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // Refused for good: the poster is where the video waits for a press.
+      const refused = open.actor.snapshot().path[0];
+      video.refusePlayWith("");
+      open.play();
+      expect({
+        refused,
+        pressed: open.actor.snapshot().path[0],
+        isMuted: video.element.muted,
+      }).toEqual({ refused: "poster", pressed: "fetchingVideo", isMuted: saved === "off" });
+    },
+  );
 });
 
 describe("the sound choice for every video", () => {
@@ -386,7 +429,7 @@ describe("the sound choice for every video", () => {
     });
   });
 
-  test("a start with sound that is refused again pauses, as before", async () => {
+  test("a start with sound that is refused again goes back to the poster", async () => {
     localStorage.setItem(SOUND_KEY, "on");
     const video = fakeVideo(document);
     Object.defineProperty(video.element, "readyState", { value: 4 });
@@ -398,6 +441,17 @@ describe("the sound choice for every video", () => {
       calls: ["src http://phone.test/a", "play", "play", "pause"],
       saved: "on",
     });
+  });
+
+  test("a press on play that is refused after a refused start pauses, with the device's controls", async () => {
+    const video = fakeVideo(document);
+    const open = viewer().openVideoFor(videoPhoto({ here: false }));
+    open.joinElement(video.element);
+    video.refusePlayWith("NotAllowedError");
+    await settle();
+    open.play();
+    await settle();
+    expect(open.actor.snapshot().path[0]).toBe("paused");
   });
 
   test("a saved off mutes a video on another phone at join, and a press on play keeps it silent", async () => {

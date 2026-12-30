@@ -4,7 +4,13 @@ import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-
 import { readVideoSound, writeVideoSound } from "../utils/video-sound";
 import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import { focusAfterPress, keepFocusInViewer } from "./player-focus";
-import { type AttachedVideo, attachVideo, type FetchPart, type VideoPlayer } from "./video-element";
+import {
+  type AttachedVideo,
+  attachVideo,
+  type FetchPart,
+  type StartRefusal,
+  type VideoPlayer,
+} from "./video-element";
 
 /** The one format videos are shared in: H.264 High 4.1 with AAC sound. */
 const SHARED_FORMAT = 'video/mp4; codecs="avc1.640029, mp4a.40.2"';
@@ -98,12 +104,16 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   let isMutedByStart = false;
   // A start by itself that plays with sound and has not been refused yet.
   let isStartingWithSound = false;
-  // Decided once: a connection or a phone that comes later never starts a video by surprise.
+  // Started by itself, and play was not pressed since.
+  let hasStartedItself = false;
+  // Decided once, so nothing starts by surprise later. Holders not known yet are no connected phone.
   let canStartItself =
     !browser.isMotionReduced() &&
-    (isHeld || (isHolderConnected(photo) && browser.mayFetchUnasked(photo)));
+    (isHeld ||
+      (photo.holders !== undefined && isHolderConnected(photo) && browser.mayFetchUnasked(photo)));
   function startItself(mine: JoinedVideo): void {
     canStartItself = false;
+    hasStartedItself = true;
     const sound = readVideoSound();
     const isSilent = sound !== "on";
     // Silence the person chose stays through a press on play; the start's own silence does not.
@@ -126,14 +136,16 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
       if (joined === mine) actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
     });
   }
-  /** The browser refused the sound of a start by itself: mute once and try again, saving nothing. */
-  function retryMuted(): boolean {
-    if (!isStartingWithSound || joined === undefined) return false;
-    isStartingWithSound = false;
-    isMutedByStart = true;
-    joined.attached.setMuted(true);
-    actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
-    return true;
+  /** A start by itself with sound is muted and tried once more, saving nothing. Refused again, it shows the play button, whose press has sound. */
+  function startRefused(): StartRefusal {
+    if (isStartingWithSound && joined !== undefined) {
+      isStartingWithSound = false;
+      isMutedByStart = true;
+      joined.attached.setMuted(true);
+      actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
+      return "tryAgain";
+    }
+    return hasStartedItself ? "backToStart" : "pause";
   }
   /** The person changed the mute in the video's own controls. */
   function soundChosen(isOff: boolean): void {
@@ -156,7 +168,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         url: photo.url,
         fetchPart,
         onSoundChosen: soundChosen,
-        onStartRefused: retryMuted,
+        onStartRefused: startRefused,
       });
       const mine: JoinedVideo = {
         attached,
@@ -164,7 +176,8 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
       joined = mine;
-      if (canStartItself) {
+      const isPageHidden = element.ownerDocument.visibilityState === "hidden";
+      if (canStartItself && !isPageHidden) {
         startItself(mine);
       } else if (readVideoSound() === "off") {
         silenceSaved(mine);
@@ -177,6 +190,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
       if (isMutedByStart) joined.attached.setMuted(false);
       isMutedByStart = false;
       isStartingWithSound = false;
+      hasStartedItself = false;
       joined.attached.play();
       focusAfterPress({ video: joined.video, actor });
     }

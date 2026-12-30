@@ -55,6 +55,8 @@ const noSpaceFound = event("NO_SPACE_FOUND")();
 const soundChanged = event("SOUND_CHANGED")<{ isOff: boolean }>();
 /** The phone could not decode the video. */
 const decodeFailed = event("DECODE_FAILED")();
+/** The browser refused a start by itself: it wants a press first. */
+const startRefused = event("START_REFUSED")();
 
 /** Nothing is fetched yet: the poster with a play button is shown. */
 const poster = state("poster")();
@@ -122,6 +124,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
         noSpaceFound,
         soundChanged,
         decodeFailed,
+        startRefused,
       ],
       internal: [],
       outputs: [],
@@ -211,6 +214,17 @@ export const videoPlayerMachine = machine("videoPlayer", {
               },
             });
         }
+        m.state(fetchingVideo)
+          /** The browser refused a start by itself: back to the poster from the start, else paused where it was. */
+          .on(startRefused, {
+            to: [poster, paused],
+            handler: (_e, options) => {
+              const c = options.context.get();
+              if (c.position > 0) return { state: paused };
+              options.context.set({ ...c, isSlow: false });
+              return { state: poster };
+            },
+          });
         for (const at of [fetchingVideo, playing, holderDropped]) {
           m.state(at)
             /** The video is paused at its position. */
@@ -334,4 +348,5 @@ export const videoPlayerEvents = {
   noSpaceFound,
   soundChanged,
   decodeFailed,
+  startRefused,
 };

@@ -187,6 +187,39 @@
       ]
     },
     {
+      "name": "The browser refuses to start the video by itself, so the person presses play",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "START_REFUSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The link drops without an error, and the video goes on by itself",
       "end": "playing",
       "steps": [

@@ -241,7 +241,7 @@ describe("a video that cannot start", () => {
 });
 
 describe("a start by itself that the browser refuses", () => {
-  test("ends with the device's controls on the video, so there is something to press", async () => {
+  test("ends with the app's play button and no device controls on the video", async () => {
     const original = Reflect.get(HTMLVideoElement.prototype, "play");
     let tries = 0;
     HTMLVideoElement.prototype.play = () => {
@@ -269,16 +269,11 @@ describe("a start by itself that the browser refuses", () => {
       // The start, its retry muted and the refusal of that retry all run in microtasks.
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect({
-        ...controlsOf(video),
+        controls: video.hasAttribute("controls"),
+        hasPlayButton: playButton(slot) !== null,
         state: open.actor.snapshot().path[0],
         tries,
-      }).toEqual({
-        controls: true,
-        isHidden: false,
-        tabindex: "0",
-        state: "paused",
-        tries: 2,
-      });
+      }).toEqual({ controls: false, hasPlayButton: true, state: "poster", tries: 2 });
     } finally {
       HTMLVideoElement.prototype.play = original;
       localStorage.removeItem(SOUND_KEY);

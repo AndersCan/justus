@@ -5,6 +5,9 @@ export type VideoPlayer = ReturnType<typeof videoPlayerMachine.create>;
 /** Asks for a part of the video, to tell a file this device cannot decode from one nobody can send. */
 export type FetchPart = (url: string, init: RequestInit) => Promise<Response>;
 
+/** What follows a refusal: one more try now that the video is muted, the poster as before the start, or a pause with the device's own controls. */
+export type StartRefusal = "tryAgain" | "backToStart" | "pause";
+
 export interface AttachVideoOptions {
   video: HTMLVideoElement;
   actor: VideoPlayer;
@@ -12,8 +15,8 @@ export interface AttachVideoOptions {
   fetchPart: FetchPart;
   /** The person muted or unmuted the video in its own controls, once its length is known. */
   onSoundChosen?: (isOff: boolean) => void;
-  /** The browser refused a start by itself. Returns true when the video was muted, so one more try may play. */
-  onStartRefused?: () => boolean;
+  /** The browser refused to play. Without an answer the video pauses. */
+  onStartRefused?: () => StartRefusal;
 }
 
 export interface AttachedVideo {
@@ -320,11 +323,22 @@ function playRefused(link: VideoLink, refusal: PlayRefusal): void {
   }
   const { error } = refusal;
   if (error instanceof DOMException && error.name === "NotAllowedError") {
-    if (link.onStartRefused?.()) {
+    followRefusal(link, link.onStartRefused?.() ?? "pause");
+  }
+}
+
+function followRefusal(link: VideoLink, answer: StartRefusal): void {
+  switch (answer) {
+    case "tryAgain":
       link.video.play().catch((again: unknown) => playRefused(link, { error: again }));
       return;
-    }
-    link.actor.send(videoPlayerEvents.pausePressed.create());
+    case "backToStart":
+      link.actor.send(videoPlayerEvents.startRefused.create());
+      // Told first, so this pause is not taken for the person's.
+      link.video.pause();
+      return;
+    case "pause":
+      link.actor.send(videoPlayerEvents.pausePressed.create());
   }
 }
 
