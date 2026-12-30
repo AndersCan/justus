@@ -48,7 +48,10 @@ describe("join sheet: Escape and a tap outside press each state's button", () =>
     const dialog = drawJoin(state, actions).querySelector("dialog")!;
     dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
     expect(actions[action]).toHaveBeenCalledTimes(1);
-    dialog.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    // Stamped well after the sheet opened: a press that soon is a second tap, which does not dismiss.
+    const press = new Event("pointerdown", { bubbles: true });
+    Object.defineProperty(press, "timeStamp", { value: performance.now() + 1000 });
+    dialog.dispatchEvent(press);
     dialog.click();
     expect(actions[action]).toHaveBeenCalledTimes(2);
   });

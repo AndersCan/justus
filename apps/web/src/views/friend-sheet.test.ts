@@ -134,11 +134,14 @@ describe("friend sheet as a dialog", () => {
   }
   const cancel = (host: HTMLElement) =>
     host.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
-  const tapOutside = (host: HTMLElement) => {
+  function tapOutside(host: HTMLElement) {
     const d = host.querySelector("dialog")!;
-    d.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    // Stamped well after the sheet opened: a press that soon is a second tap, which does not dismiss.
+    const press = new Event("pointerdown", { bubbles: true });
+    Object.defineProperty(press, "timeStamp", { value: performance.now() + 1000 });
+    d.dispatchEvent(press);
     d.dispatchEvent(new Event("click", { bubbles: true }));
-  };
+  }
 
   test("opens with focus on the primary button", async () => {
     const { host } = await openFrom();

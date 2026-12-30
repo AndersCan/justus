@@ -235,6 +235,48 @@ test("two quick taps on a scrolled page open one sheet", async ({ page }) => {
   await expect(newAlbumSheet(page)).toHaveCount(1);
 });
 
+test("a second tap that lands as the sheet opens, at the same point, leaves it open", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
+  await addSpace(page, { above: 900, below: 900 });
+  const button = page.getByRole("button", { name: copyText("gallery.new_album"), exact: true });
+  await button.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const box = await button.boundingBox();
+  expect(box).not.toBeNull();
+  if (box === null) return;
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  // Both taps run in the page: the second is sent the moment the sheet is open, however slow the runner is.
+  await page.evaluate(({ x, y }) => {
+    function tapAt() {
+      const target = document.elementFromPoint(x, y);
+      if (target === null) throw new Error("nothing under the tap");
+      for (const type of ["pointerdown", "pointerup", "click"]) {
+        target.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+        );
+      }
+    }
+    function waitForSheet(started: number): Promise<void> {
+      if (document.querySelector("dialog[open]") !== null) {
+        tapAt();
+        return Promise.resolve();
+      }
+      if (performance.now() - started > 10_000) {
+        return Promise.reject(new Error("the sheet did not open"));
+      }
+      return new Promise((resolve) => setTimeout(resolve, 0)).then(() => waitForSheet(started));
+    }
+    tapAt();
+    return waitForSheet(performance.now());
+  }, point);
+  await expect(newAlbumSheet(page)).toHaveCount(1);
+  await settled(page);
+  await expect(newAlbumSheet(page)).toHaveCount(1);
+  await expect(newAlbumSheet(page)).toBeVisible();
+});
+
 /** With a photo open: the sheet with its details. */
 async function openDetails(page: Page) {
   await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();

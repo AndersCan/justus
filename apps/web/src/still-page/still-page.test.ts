@@ -124,6 +124,33 @@ describe("still page", () => {
     expect(scrollY).toBe(700);
   });
 
+  it("holds a page that the iPhone's bounce had pulled above the top at the top", () => {
+    scrollY = -40;
+    keepPageStill({});
+    expect({ scroll: pageScroll(), above: aboveScreen(), place: heldAt() }).toEqual({
+      scroll: 0,
+      above: 0,
+      place: "0px",
+    });
+  });
+
+  it("never moves a held page above its top", () => {
+    scrollY = 100;
+    keepPageStill({});
+    movePage(-500);
+    expect({ scroll: pageScroll(), place: heldAt() }).toEqual({ scroll: 0, place: "0px" });
+  });
+
+  it("does not hold a page that is not there, and leaves it where it is", () => {
+    shell.remove();
+    keepPageStill({});
+    expect({ scrollY, place: heldAt(), scroll: pageScroll() }).toEqual({
+      scrollY: 1200,
+      place: "free",
+      scroll: 1200,
+    });
+  });
+
   it("stands where it was until it is placed again, when photos above went and it got too short", () => {
     keepPageStill({});
     scrollY = 0;

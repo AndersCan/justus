@@ -21,6 +21,13 @@ function sheet(
   );
 }
 
+/** A pointerdown on `dialog` stamped at `timeStamp`, on the `performance.now()` clock. */
+function press(dialog: Element, timeStamp: number) {
+  const event = new Event("pointerdown", { bubbles: true });
+  Object.defineProperty(event, "timeStamp", { value: timeStamp });
+  dialog.dispatchEvent(event);
+}
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -214,9 +221,55 @@ describe("modalDialog", () => {
     sheet(host, modalDialog(), () => pressed++);
     await tick();
     const dialog = host.querySelector("dialog")!;
-    dialog.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    // Long enough after the sheet opened to be a tap of its own.
+    press(dialog, performance.now() + 1000);
     dialog.dispatchEvent(new Event("click", { bubbles: true }));
     expect(pressed).toBe(1);
+  });
+
+  describe("a second tap that lands as the sheet opens", () => {
+    // The clock event times use is the one open() reads, so these stamps are read against the moment it opened.
+    function openedAt(at: number) {
+      vi.spyOn(performance, "now").mockReturnValue(at);
+    }
+
+    it("under 300 ms after it opened keeps the sheet", async () => {
+      openedAt(1000);
+      const host = document.body.appendChild(document.createElement("div"));
+      let pressed = 0;
+      sheet(host, modalDialog(), () => pressed++);
+      await tick();
+      const dialog = host.querySelector("dialog")!;
+      press(dialog, 1100);
+      dialog.dispatchEvent(new Event("click", { bubbles: true }));
+      expect(pressed).toBe(0);
+    });
+
+    it("300 ms or more after it opened dismisses it", async () => {
+      openedAt(1000);
+      const host = document.body.appendChild(document.createElement("div"));
+      let pressed = 0;
+      sheet(host, modalDialog(), () => pressed++);
+      await tick();
+      const dialog = host.querySelector("dialog")!;
+      press(dialog, 1300);
+      dialog.dispatchEvent(new Event("click", { bubbles: true }));
+      expect(pressed).toBe(1);
+    });
+
+    it("pressed before it opened keeps the sheet", async () => {
+      openedAt(1000);
+      const host = document.body.appendChild(document.createElement("div"));
+      let pressed = 0;
+      sheet(host, modalDialog(), () => pressed++);
+      await tick();
+      const dialog = host.querySelector("dialog")!;
+      press(dialog, 900);
+      dialog.dispatchEvent(new Event("click", { bubbles: true }));
+      expect(pressed).toBe(0);
+    });
+
+    afterEach(() => vi.restoreAllMocks());
   });
 
   it("a press that starts in the panel and ends outside keeps it open", async () => {

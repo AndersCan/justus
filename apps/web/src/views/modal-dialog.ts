@@ -5,6 +5,10 @@ import { sheetDrag } from "./sheet-drag";
 /** How long a closed sheet looks after the focus it gave back. */
 const FOCUS_CARE_MS = 5000;
 
+/** A press this soon after a sheet opens is the second tap of a double tap: it lands on the page the sheet came over,
+ * and on the new backdrop it would close the sheet at once. */
+const DOUBLE_TAP_MS = 300;
+
 /** Focus `el`. A disabled button cannot take or keep focus, and a reload can disable one for a moment, so for 5 s it gets
  * focus whenever it is enabled again, unless focus has gone elsewhere. */
 function focusWhenEnabled(el: Element | undefined) {
@@ -72,6 +76,8 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   let stopKeyboardCare: (() => void) | undefined;
   let stepCare: StepCare | undefined;
   let pressStartedOnDialog = false;
+  /** When the sheet was last shown, on the `performance.now()` clock that event times use. */
+  let shownAt = -Infinity;
 
   /** The button that dismisses the sheet; undefined when it cannot be dismissed now. */
   function dismissButton(dialog: HTMLDialogElement): HTMLButtonElement | undefined {
@@ -101,7 +107,8 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     if (!dismiss(dialog)) open(dialog);
   }
   function onPointerDown(e: Event) {
-    pressStartedOnDialog = e.target === e.currentTarget;
+    const isSecondTap = e.timeStamp - shownAt < DOUBLE_TAP_MS;
+    pressStartedOnDialog = e.target === e.currentTarget && !isSecondTap;
   }
   function onClick(e: Event) {
     const started = pressStartedOnDialog;
@@ -114,6 +121,7 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
   function open(dialog: HTMLDialogElement) {
     if (current !== dialog || !dialog.isConnected || dialog.open) return;
     dialog.showModal();
+    shownAt = performance.now();
     // A toast shown just before would lie behind the sheet.
     const toasts = document.querySelector("[data-toast-host]");
     if (toasts) dialog.appendChild(toasts);
