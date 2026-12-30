@@ -31,6 +31,8 @@ type Handle = { destroy(): void | Promise<void>; flushed?: () => Promise<void> }
 const REDISCOVER_MS = [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000];
 /** While the drive has a peer, `findPeers` only watches: that peer may be a dead connection that has not timed out yet, and when it goes the lookups must start again. */
 const WATCH_MS = 5000;
+/** A live connection sends a keepalive every 5 s (`connectionKeepAlive`), so silence this long means the peer is gone. */
+const DEAD_CONNECTION_MS = 12_000;
 
 /** What the hole-punch hook saw for one dial: the router types, and whether the DHT was still spacing its punches. */
 interface DialRouters {
@@ -383,6 +385,8 @@ export function createHyperPeerNetwork(deps: {
       initiator: conn.isInitiator,
       destroy: () => conn.destroy?.(),
     });
+    conn.setTimeout?.(DEAD_CONNECTION_MS);
+    conn.on("timeout", () => conn.destroy?.());
     traces.connOpened(connId, { key: noiseKey });
     log("conn.open", { conn: connId, noise: short(noiseKey), initiator: conn.isInitiator });
     conn.on("error", (e: unknown) =>
