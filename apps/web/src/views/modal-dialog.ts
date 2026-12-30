@@ -1,5 +1,5 @@
 import { keepAboveKeyboard } from "./above-keyboard";
-import { keepPageStill, letPageMove } from "../still-page/still-page";
+import { isScrolledPageStill, keepPageStill, letPageMove } from "../still-page/still-page";
 import { sheetDrag } from "./sheet-drag";
 
 /** How long a closed sheet looks after the focus it gave back. */
@@ -117,9 +117,13 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     // A toast shown just before would lie behind the sheet.
     const toasts = document.querySelector("[data-toast-host]");
     if (toasts) dialog.appendChild(toasts);
-    // Browsers focus it already; happy-dom does not.
     const first = dialog.querySelector("[autofocus]");
-    if (first instanceof HTMLElement && !dialog.contains(document.activeElement)) first.focus();
+    if (!(first instanceof HTMLElement)) return;
+    /** The browser gave it focus, and an iPhone would now scroll to it from where the page was: the sheet would come too
+     * high and jump. Asked again before anything is drawn, it does not scroll. */
+    if (isScrolledPageStill()) first.focus({ preventScroll: true });
+    // Browsers focus it already; happy-dom does not.
+    else if (!dialog.contains(document.activeElement)) first.focus();
   }
 
   function close(dialog: HTMLDialogElement) {

@@ -64,6 +64,11 @@ function place(page: StillPage): void {
   page.shell.style.top = `${top}px`;
 }
 
+/** Whether a page is held still that was scrolled down. */
+export function isScrolledPageStill(): boolean {
+  return still !== undefined && still.scrolled > 0;
+}
+
 /** Holds the page still until `letPageMove` is called for every sheet, or `letPageGo`. */
 export function keepPageStill(sheet: object): void {
   if (!window.matchMedia(PHONE).matches) return;
@@ -73,6 +78,8 @@ export function keepPageStill(sheet: object): void {
   if (still !== undefined) return;
   // Below 0 is the iPhone's own bounce.
   const scrolled = Math.max(0, window.scrollY);
+  // Asked for by name: with the page only cut short, an iPhone finds out by itself, after its keyboard is on the way.
+  window.scrollTo({ top: 0, behavior: "instant" });
   const sizes = new ResizeObserver(() => place(page));
   const page: StillPage = { shell, scrolled, above: scrolled, sizes };
   Object.assign(shell.style, { position: "fixed", left: "0", right: "0" });

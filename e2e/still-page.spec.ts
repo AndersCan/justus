@@ -149,6 +149,62 @@ test("a page that gets longer or shorter behind a sheet has its place, or its ne
   expect(await scrolledTo(page)).toBe(await room(page));
 });
 
+/** Notes how far the page is scrolled each time something gets focus, and each time focus is asked for without a scroll. */
+async function watchFocus(page: Page) {
+  const watched = await page.evaluateHandle(() => {
+    const noted: string[] = [];
+    const { focus } = HTMLElement.prototype;
+    HTMLElement.prototype.focus = function (options) {
+      focus.call(this, options);
+      if (options?.preventScroll) {
+        noted.push(`${this.localName} asked in place at ${window.scrollY}`);
+      }
+    };
+    document.addEventListener("focusin", ({ target }) => {
+      if (target instanceof HTMLElement) noted.push(`${target.localName} at ${window.scrollY}`);
+    });
+    return noted;
+  });
+  return { told: () => watched.jsonValue() };
+}
+
+for (const { where, top, noted } of [
+  { where: "scrolled", top: 800, noted: ["input at 0", "input asked in place at 0"] },
+  { where: "at its top", top: 0, noted: ["input at 0"] },
+]) {
+  test(`with the page ${where} a sheet's field gets focus once the page is held at 0`, async ({
+    page,
+  }) => {
+    await page.goto("/albums");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
+    await addSpace(page, { above: 900, below: 900 });
+    await scrollPage(page, { top });
+    const focus = await watchFocus(page);
+    await openNewAlbum(page);
+    expect(await focus.told()).toEqual(noted);
+  });
+}
+
+test("two quick taps on a scrolled page open one sheet", async ({ page }) => {
+  await page.goto("/albums");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
+  await addSpace(page, { above: 900, below: 900 });
+  await scrollPage(page, { top: 800 });
+  const button = page.getByRole("button", { name: copyText("gallery.new_album"), exact: true });
+  const box = await button.boundingBox();
+  expect(box).not.toBeNull();
+  if (box === null) return;
+  const { x, y, width, height } = box;
+  const middle = { x: x + width / 2, y: y + height / 2 };
+  await Promise.all([
+    page.touchscreen.tap(middle.x, middle.y),
+    page.touchscreen.tap(middle.x, middle.y),
+  ]);
+  await expect(newAlbumSheet(page)).toHaveCount(1);
+  await settled(page);
+  await expect(newAlbumSheet(page)).toHaveCount(1);
+});
+
 /** With a photo open: the sheet with its details. */
 async function openDetails(page: Page) {
   await page.getByRole("button", { name: copyText("lightbox.more_options") }).click();
