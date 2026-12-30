@@ -1,7 +1,9 @@
 /**
- * Two real bare instances: Ben's phone drops off without saying goodbye (SIGSTOP), and Ada's
- * Members list marks him as not connected within 20 s, not the 17-18 s the default timeout took.
+ * Two real bare instances: Ben's phone drops off without saying goodbye (SIGSTOP), and Ada's Delete
+ * sheet stops saying "now" within 15 s; the default timeout took 17-18 s. The sheet follows the
+ * connection itself, while the Members list keeps a lost phone as connected for 30 s more.
  */
+import type { Page } from "@playwright/test";
 import { openAlbum, pickFromAlbumMenu } from "../album-pages.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import {
@@ -32,9 +34,18 @@ function sheetDetail(options: SheetDetailOptions) {
     .trim();
 }
 
+/** Opens the Delete sheet afresh, since its words are set when it opens, and returns its detail. */
+async function deleteSheetText(a: Page) {
+  await pickFromAlbumMenu(a, { item: words("album.delete_album") });
+  const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
+  await a.getByRole("button", { name: words("confirm.keep"), exact: true }).click();
+  await expect(a.locator("wa-dialog[open]")).toHaveCount(0);
+  return text.replace(/\s+/g, " ").trim();
+}
+
 test.afterEach(() => resumeAll());
 
-test("Ben's phone drops off without a goodbye: Ada's Members shows him not connected within 20 s, and her Delete sheet stops saying now", async ({
+test("Ben's phone drops off without a goodbye: Ada's Delete sheet stops saying now within 15 s", async ({
   instancePages,
   instances,
 }) => {
@@ -63,30 +74,26 @@ test("Ben's phone drops off without a goodbye: Ada's Members shows him not conne
     timeout: 60_000,
   });
 
+  await openAlbum(a);
+  expect(await deleteSheetText(a), "Ben connected · Ada's Delete sheet").toEqual(
+    sheetDetail({ now: words("album.lose_it_now", { list: "Ben", n: 1 }), later: "" }),
+  );
+
   const resumeBen = await pausePhone(instances[1]);
   try {
-    // 20 s: the connection times out after 12 s of silence, then the row shows Ben as not connected.
-    await expect(benPresence, "Ben silent · Ada's Members: Ben's row").toHaveCount(1, {
-      timeout: 20_000,
-    });
-    // The Delete sheet says "now" only for an open connection, so once Ben's is dropped it says "when they connect".
-    await openAlbum(a);
-    await pickFromAlbumMenu(a, { item: words("album.delete_album") });
+    // 15 s: 12 s of silence, then the status push and one more look at the sheet. Less than the 17-18 s of the default timeout.
     await expect
-      .poll(
-        async () => {
-          const text = await a.locator('wa-dialog[open] [id^="confirm-detail"]').innerText();
-          return text.replace(/\s+/g, " ").trim();
-        },
-        { message: "Ben silent · Ada's Delete sheet", timeout: 10_000, intervals: [500] },
-      )
+      .poll(() => deleteSheetText(a), {
+        message: "Ben silent · Ada's Delete sheet",
+        timeout: 15_000,
+        intervals: [250],
+      })
       .toEqual(
         sheetDetail({
           now: "",
           later: words("album.lose_it_when_they_connect", { list: "Ben", n: 1 }),
         }),
       );
-    await a.getByRole("button", { name: words("confirm.keep"), exact: true }).click();
   } finally {
     resumeBen();
   }
