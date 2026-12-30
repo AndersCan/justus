@@ -18,6 +18,14 @@ export function keepFieldInView(): void {
     field.scrollIntoView({ block: field.closest("dialog") === null ? "center" : "nearest" });
   }
 
+  function onFocusIn(event: FocusEvent): void {
+    const { target } = event;
+    if (!(target instanceof HTMLElement) || !target.matches(FIELDS)) return;
+    // An iPhone would scroll the page to put the field in the middle of the screen, as if nothing were covered.
+    target.focus({ preventScroll: true });
+    showField();
+  }
+
   new ResizeObserver(showField).observe(covered);
-  document.addEventListener("focusin", showField);
+  document.addEventListener("focusin", onFocusIn);
 }

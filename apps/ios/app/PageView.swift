@@ -16,9 +16,13 @@ final class PageView: WKWebView {
     ] {
       center.removeObserver(self, name: name, object: nil)
     }
-    center.addObserver(
-      self, selector: #selector(keyboardMoves),
-      name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    // The first comes in time for the animation; back from another app it can miss the bar, which comes later.
+    for name in [
+      UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification,
+      UIResponder.keyboardDidShowNotification,
+    ] {
+      center.addObserver(self, selector: #selector(keyboardMoves), name: name, object: nil)
+    }
   }
 
   @available(*, unavailable)
