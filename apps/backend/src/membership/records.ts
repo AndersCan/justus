@@ -23,6 +23,8 @@ export type RegistryFile = {
       addedAt: number;
       /** The person's colour seat, set by the Admin. */
       color?: number;
+      /** The Admin turned Sharing off for the person. Absent: it is on. See `sharing.ts`. */
+      isSharingOff?: true;
     }
   >;
 };
@@ -41,6 +43,8 @@ export type ViewersFile = {
       keptVersion?: number;
       /** The person's colour seat, set by the Admin. */
       color?: number;
+      /** The Admin turned Sharing off for the person. Absent: it is on. See `sharing.ts`. */
+      isSharingOff?: true;
     }
   >;
 };
@@ -148,16 +152,17 @@ export function isEnrolled(registry: RegistryFile, key: string): boolean {
 
 /**
  * The entries that name a drive, under its key in lower case: a list can come from anybody, and a drive must not
- * pass for another one by how its key is written. Keeps a valid `color` and drops an invalid one; the rest is as read.
+ * pass for another one by how its key is written. Keeps a valid `color` and `isSharingOff` and drops an invalid one; the rest is as read.
  */
 function readMembers(members: { [key: string]: unknown }): RegistryFile["members"] {
   const read: RegistryFile["members"] = {};
   for (const entry of Object.values(members)) {
     if (!isTextJSON(entry) || typeof entry.key !== "string" || !isHexKey(entry.key)) continue;
     const key = entry.key.toLowerCase();
-    const { color, ...rest } = entry;
+    const { color, isSharingOff, ...rest } = entry;
     const valid = parseColor(color);
-    const member = { ...rest, key } as RegistryFile["members"][string];
+    const sharing = isSharingOff === true ? { isSharingOff } : {};
+    const member = { ...rest, ...sharing, key } as RegistryFile["members"][string];
     read[key] = valid === undefined ? member : { ...member, color: valid };
   }
   return read;
@@ -204,6 +209,7 @@ export function parseViewers(text: string | null): ViewersFile {
         addedAt: raw.addedAt,
         ...(keptVersion === undefined ? {} : { keptVersion }),
         ...(color === undefined ? {} : { color }),
+        ...(raw.isSharingOff === true && { isSharingOff: true }),
       };
     }
     return { version: 1, viewers };

@@ -142,7 +142,7 @@ function exitOnError(result: { ok: true } | { ok: false; error: string }): void 
 
 /** Everything the xcodeproj needs, freshly resolved so addon version bumps in
  * apps/backend's dependency graph cannot silently break the app build.
- * `app/Logic`, `app/Video`, `app/Convert` and the staging files need neither UIKit nor BareHost,
+ * `app/Logic`, `app/Video`, `app/Convert`, the staging files and `ScreenshotBlock` do not need BareHost,
  * so they are compiled into the JustusTests bundle too. */
 function generateProjectYml(): string {
   const addons = readdirSync(addonsDir)
@@ -220,6 +220,7 @@ ${addonsBlock}
       - path: app/SharedCopies.swift
       - path: app/PhotoStaging.swift
       - path: app/OriginalStaging.swift
+      - path: app/ScreenshotBlock.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.tests

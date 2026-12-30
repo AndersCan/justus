@@ -29,8 +29,19 @@ const putAway: PeopleChange = {
   askedAt: 2,
   name: "Ben",
 };
+const sharingOff: PeopleChange = {
+  kind: "setSharing",
+  folderId: "f1",
+  memberKey: "k1",
+  isOn: false,
+};
 const every = [
   { change: remove, call: "removeMember", args: ["f1", "k1"] },
+  {
+    change: sharingOff,
+    call: "setSharing",
+    args: [{ folderId: "f1", memberKey: "k1", isOn: false }],
+  },
   { change: makeViewer, call: "makeViewer", args: ["f1", "k1"] },
   { change: letAdd, call: "makeMember", args: ["f1", "k1"] },
   { change: takeBack, call: "takeBackOffer", args: ["f1", "i1"] },

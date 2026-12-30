@@ -67,13 +67,15 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 On a phone, "Share your photos" in an album's menu lets you pick several of the photos and videos you added there, and an open photo has a Share button. The phone's share sheet opens once with all of them. Other people's photos cannot be picked. What leaves is the copy Justus shares, without the place it was taken; a photo without a small copy could still have that in it, so it is left out.
 
-An Originals album is different. Everybody in it, also who can only look, can share and save every photo there; of videos, only the ones they added. What leaves is the original, exactly as it was picked, which can include where it was taken and with which camera.
+An Originals album is different. Everybody in it, also who can only look, can share and save every photo there, unless the Admin has turned that off for them; of videos, only the ones they added. What leaves is the original, exactly as it was picked, which can include where it was taken and with which camera.
 
 - On a phone, the album's menu says "Share or save photos", and the ••• menu of an open photo has "Save to Photos". An Android phone puts a file that Photos does not take in Downloads. An iPhone leaves it out and says so.
 - On a computer, they say "Save photos" and "Save to Downloads". A computer has no Share.
 - A photo that is not on the phone is fetched from a phone that has it. When none is connected, that photo is left out, and the others still go. A left-out photo stays picked, so it can be sent later.
 - While an open photo is fetched, "Getting it ready…" and Cancel stand in place of its buttons. Closing the photo cancels too; going to the next photo does not.
 - An iPhone asks whether Justus may add to Photos the first time somebody saves. After a no, that is changed in Settings › Justus › Photos.
+
+When the Admin turns it off for someone, that person can't save or share other people's photos on any of their phones or computers. Their own photos can still be shared. On a phone, screenshots and recordings are blocked while the album or its photos are open; a computer doesn't block screenshots. In an album of smaller copies the switch is about screenshots alone, as nobody saves others' photos there. This is best effort: another phone can still take a photo of the screen.
 
 | What the person sees                                  | What they do                    | State                        |
 | ----------------------------------------------------- | ------------------------------- | ---------------------------- |

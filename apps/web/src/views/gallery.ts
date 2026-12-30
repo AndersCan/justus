@@ -114,6 +114,7 @@ import "./joined-toast";
 import "./new-photos";
 import { isNewPhoto, newCount, seenActor, type SeenContext } from "../machines/seen-machine";
 import { sharedPhotos } from "../machines/shared-photos-machine";
+import { hasLeft } from "../machines/share-photos/share-photos";
 import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { comingBackOr } from "./own-computers/phone-place";
 import { batchEnded, photoAdd, photoAddActor } from "../machines/photo-add-machine";
@@ -718,7 +719,7 @@ function cameraButton(page: PhotosPage, album: FolderSummary) {
   // The camera in the app makes the smaller copy only.
   if (!inNativeShell() || album.kind === "originals") return null;
   return html`<button
-    class="ui-btn-ghost inline-flex shrink-0 items-center"
+    class="ui-icon-btn"
     aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
     title=${copy("gallery.take_a_photo_for", { name: album.name })}
     ?disabled=${!page.canAdd}
@@ -1273,20 +1274,23 @@ function albumStatusBlock(input: AlbumStatusInput) {
   const { seen, page, album, status, speed } = input;
   const photos = photosInScope(page.photos, { kind: "album", id: album.id });
   const saved = album.keepAll ? countSaved(photos, album.keepAll) : undefined;
-  const wait =
+  const arrival =
     album.notice === undefined && status
-      ? arrivalRow(
-          arrivalLine(photoWait(photos, status.members), {
-            speed,
-            albumId: album.id,
-            ...(saved ? { saved } : {}),
-          }),
-        )
+      ? arrivalLine(photoWait(photos, status.members), {
+          speed,
+          albumId: album.id,
+          ...(saved ? { saved } : {}),
+        })
       : undefined;
+  const newLine = newPhotosLine({ seen, photos: page.photos, albumId: album.id });
+  const row = arrival === undefined ? undefined : arrivalRow(arrival);
+  // While photos arrive, the speed row takes the new-photos line's place, so no gap shows above it.
+  const speedTakesLine =
+    arrival?.kind === "speed" && speed?.isDone === false && newLine !== undefined;
   return photoStatus({
     albumId: album.id,
-    line: newPhotosLine({ seen, photos: page.photos, albumId: album.id }),
-    wait,
+    line: speedTakesLine ? row : newLine,
+    wait: speedTakesLine ? undefined : row,
   });
 }
 
@@ -1294,8 +1298,6 @@ function speedLeadText(lead: SpeedLead) {
   switch (lead.kind) {
     case "saved":
       return t("gallery.saved_count", { here: lead.saved.here, total: lead.saved.total });
-    case "allSaved":
-      return t("keep_all.all_saved");
     case "coming":
       return t("gallery.photos_coming", { count: lead.count });
     case "downloading":
@@ -1417,8 +1419,8 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${header}
+      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageNotices(page, { scope: scope.kind })}
       ${
         scope.kind === "album"
@@ -1455,11 +1457,12 @@ interface AlbumCardFacts {
   hasList: boolean;
 }
 
-/** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. */
+/** On a new phone: an album of the lost one that has nothing to show. It may be on its way, so "0 photos" would read as a loss. An album with an end time is one the person's phone let go, so it is not coming back. */
 function isComingBack(card: AlbumCard): boolean {
   const { folder, count } = card;
   const isEmpty = count.photos + count.videos === 0;
-  return isEmpty && folder.keptForPerson !== undefined;
+  const kept = folder.keptForPerson;
+  return isEmpty && kept !== undefined && kept.endsAt === undefined;
 }
 
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
@@ -1469,8 +1472,8 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const cover = coverUrl === undefined ? undefined : card.cover;
   const isComing = isComingBack(card);
   const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
-  // Nobody can add to an album that is only looked at, or that is still coming back.
-  const isKnownEmpty = hasList && !isComing && !isOnlyLookedAt(folder);
+  // Nobody can add to an album that is only looked at, still coming back, or that the person is out of.
+  const isKnownEmpty = hasList && !isComing && !hasLeft(folder) && !isOnlyLookedAt(folder);
   const plus = isKnownEmpty ? html`<span aria-hidden="true">＋</span>` : nothing;
   const label = hasList
     ? copy("gallery.photo_2", { name: folder.name, items: albumItems })
@@ -1562,8 +1565,8 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
+      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageNotices(page, { scope: "all", goneAlbums: options.notices })}
       ${answers}
       ${page.foldersError === null ? null : loadErrorBanner(page)}

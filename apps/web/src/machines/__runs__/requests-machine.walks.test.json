@@ -1,6 +1,58 @@
 {
   "requests": [
     {
+      "name": "Ada lets Ben in with Sharing off",
+      "end": "showingRequests",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "REFRESH",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REQUESTS_LOADED",
+          "payload": {
+            "requests": [
+              {
+                "requesterKey": "k1",
+                "requesterName": "Ben",
+                "folderId": "f1",
+                "folderName": "Trip",
+                "shareKey": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+                "requestedAt": 0,
+                "viaInvite": true
+              }
+            ],
+            "declined": []
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SET_SHARING",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1",
+            "isOn": false
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RESPOND",
+          "payload": {
+            "folderId": "f1",
+            "requesterKey": "k1",
+            "role": "member"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "RESPONDED",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Ana asks while Nils looks at his photos, and Nils hears she wants to join",
       "end": "showingRequests",
       "steps": [

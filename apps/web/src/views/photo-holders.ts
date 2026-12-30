@@ -14,24 +14,22 @@ import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
 import { formatDay, formatFullDate } from "../utils/time";
-import { isHeldHere, videoSize } from "../utils/video-words";
+import { isHeldHere, isHolderConnected, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
 import { originalLine } from "./original-line";
 
 import { copy, t } from "../copy/copy";
-/** The details button of the open photo or video, and the sheet it opens: its date, its size and who has it. */
+/** The details sheet of the open photo or video: its date, its size and who has it. */
 
-const detailsModal = modalDialog(
-  () => document.querySelector("[data-details-button]") ?? undefined,
-);
+const detailsModal = modalDialog(() => document.querySelector("[data-viewer-menu]") ?? undefined);
 
 export function openDetails(): void {
   lightboxActor.send(lightboxEvents.detailsOpened.create());
 }
 
-/** Close the sheet; focus goes back to the button that opened it. */
+/** Close the sheet; focus goes back to the menu that opened it. */
 export function closeDetails(): void {
   lightboxActor.send(lightboxEvents.detailsClosed.create());
 }
@@ -50,30 +48,6 @@ export function notHereYet(photo: Photo, now: number) {
   }
   const where = videoElsewhere(photo.holders, { now });
   return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${where}</p>`;
-}
-
-export function detailsButton(): TemplateResult {
-  return html`<button
-    class="ui-icon-btn"
-    data-details-button
-    aria-label=${copy("lightbox.details")}
-    @click=${openDetails}
-  >
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5" />
-      <path d="M12 8h.01" />
-    </svg>
-  </button>`;
 }
 
 function personRow(name: string, badge: TemplateResult, detail?: string) {
@@ -122,8 +96,11 @@ function sheetWords(photo: Photo) {
     lacks: t("full_photo.lacks"),
     stillOnly: t("full_photo.only_preview"),
     // Nothing arrives in an album that is only looked at, nor one that this phone cannot show, once its space was cleared.
+    // Nor while no phone that has it is connected: "Arriving…" beside You would read as this phone getting it.
     yours:
-      photo.holders?.kind === "removed" || photo.originalState === "cannotShow"
+      photo.holders?.kind === "removed" ||
+      photo.originalState === "cannotShow" ||
+      !isHolderConnected(photo)
         ? ""
         : copy("photo_holders.arriving"),
     lastHad: t("photo_holders.last_had_full_photo"),

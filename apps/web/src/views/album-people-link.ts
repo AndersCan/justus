@@ -19,11 +19,14 @@ function faces(members: readonly SyncMember[], options: FacesOptions) {
     const isYou = options.hasYou && index === 0;
     const name = isYou ? member.name : shownName(member, options.friends);
     const { key: memberKey, color, identity } = member;
-    return personBadge({ name, memberKey, color, identity, isYou, size: "ui-avatar-sm" });
+    const badge = personBadge({ name, memberKey, color, identity, isYou, size: "ui-avatar-sm" });
+    return html`<span class="flex rounded-full ring-2 ring-canvas">${badge}</span>`;
   });
   const rest = members.length - shown.length;
-  const more = rest > 0 ? html`<span class="text-xs text-muted">+${rest}</span>` : nothing;
-  return html`<span class="flex items-center gap-1" aria-hidden="true">${shown}${more}</span>`;
+  const more = rest > 0 ? html`<span class="text-xs">+${rest}</span>` : nothing;
+  return html`<span class="flex items-center gap-1" aria-hidden="true"
+    ><span class="flex -space-x-1.5">${shown}</span>${more}</span
+  >`;
 }
 
 interface PeopleLinkOptions {
@@ -38,7 +41,7 @@ export function peopleLink(album: FolderSummary, options: PeopleLinkOptions) {
   const members = album.keptForPerson ? all.slice(1) : all;
   const hasYou = album.keptForPerson === undefined;
   return html`<a
-    class="ui-btn-ghost inline-flex shrink-0 items-center gap-2"
+    class="ui-focus inline-flex min-h-11 shrink-0 items-center gap-2 text-sm text-muted hover:text-fg"
     href="/sharing/${encodeURIComponent(album.id)}"
     data-people-link
   >

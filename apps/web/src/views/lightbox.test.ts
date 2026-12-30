@@ -308,6 +308,43 @@ describe("Delete", () => {
     await vi.waitFor(() => expect(hoisted.gateway.remove.mock.calls).toEqual([["b", undefined]]));
   });
 
+  it("while a photo is being removed, the ⋮ menu's Delete reads Deleting and is disabled; after, Delete again", async () => {
+    const [x, y] = [a, b].map((p) => ({ ...p, folderId: "f1", mine: true }));
+    hoisted.gateway.folders.mockResolvedValueOnce([
+      null,
+      { folders: [{ id: "f1", name: "Album", role: "creator" }], asks: [], offers: [] },
+    ]);
+    folders.refresh();
+    await foldersActor.settled();
+    await reload([x, y]);
+    let finish: (answer: unknown) => void = () => {};
+    hoisted.gateway.remove.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await deleteFromLightbox(x);
+    vi.mocked(toast).mock.lastCall?.[1]?.onClose?.();
+    await vi.waitFor(() => expect(gallery.state()).toBe("removingPhoto"));
+    openLightbox(y, [y]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(lightboxView(), host);
+    function deleteEntry() {
+      return host.querySelector<HTMLElement>("wa-dropdown-item[value=delete]");
+    }
+    expect([deleteEntry()?.textContent?.trim(), deleteEntry()?.hasAttribute("disabled")]).toEqual([
+      "Deleting…",
+      true,
+    ]);
+    finish([null, undefined]);
+    await vi.waitFor(() => expect(gallery.state()).not.toBe("removingPhoto"));
+    await vi.waitFor(() =>
+      expect([deleteEntry()?.textContent?.trim(), deleteEntry()?.hasAttribute("disabled")]).toEqual(
+        ["Delete", false],
+      ),
+    );
+    closeLightbox();
+    render(null, host);
+    host.remove();
+  });
+
   describe("a deleted photo picked again", () => {
     const pickAgain = (id: string) => {
       hoisted.gateway.add.mockResolvedValueOnce([null, photo(id)]);
@@ -1115,5 +1152,47 @@ describe("the viewer is a dialog", () => {
     await Promise.resolve();
     expect(host.querySelector("[data-lightbox]")?.getAttribute("aria-label")).toBe("b");
     expect(document.activeElement).toBe(next);
+  });
+});
+
+describe("the viewer while the Admin has Sharing off for a person", () => {
+  afterEach(() => {
+    closeLightbox();
+    Reflect.deleteProperty(window, "BareShell");
+    document.body.innerHTML = "";
+  });
+
+  async function albumWith(isSharingOff: boolean) {
+    hoisted.gateway.folders.mockResolvedValue([
+      null,
+      {
+        folders: [{ id: "f", name: "F", role: "creator", kind: "originals", isSharingOff }],
+        activeFolderId: null,
+      },
+    ]);
+    folders.refresh();
+    await vi.waitFor(() => expect(folders.state()).toBe("showingAlbums"));
+  }
+
+  function mountViewer(p: Photo) {
+    openLightbox(p);
+    const host = document.createElement("div");
+    document.body.append(host);
+    render(lightboxView(), host);
+    return host;
+  }
+
+  it("another person's photo has no Share and no Save, and both come back when it is on again", async () => {
+    Object.assign(window, { BareShell: true });
+    const theirs = { ...photo("a"), folderId: "f", mine: false };
+    await albumWith(true);
+    const host = mountViewer(theirs);
+    expect(host.querySelector("button[aria-label='Share']")).toBeNull();
+    expect(host.querySelector("wa-dropdown-item[value='save']")).toBeNull();
+    await albumWith(false);
+    await vi.waitFor(() => expect(host.querySelector("button[aria-label='Share']")).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(host.querySelector("wa-dropdown-item[value='save']")).not.toBeNull(),
+    );
   });
 });

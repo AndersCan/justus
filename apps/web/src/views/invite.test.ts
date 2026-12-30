@@ -511,7 +511,7 @@ describe("joinSheet update screen", () => {
     expect(text).not.toContain(copy("invite.keep_justus_open_until", { owner: "Anna" }));
     expect(text).toContain("Update Justus to join “Lisbon”");
     expect(host.querySelector("#join-sheet-waiting-line")?.textContent?.trim()).toBe(
-      "Your request isn't sent yet. It's saved on this phone and goes to Anna after you update Justus and open it.",
+      "Your request isn't sent yet. It's saved here and goes to Anna once you update and open Justus.",
     );
     expect(text).toContain("Cancel request");
     expect(text).toContain("OK");

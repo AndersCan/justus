@@ -247,11 +247,22 @@ describe("renderJoinSheet", () => {
         const div = drawWith("waiting:adminToAccept", inv);
         expect(div.querySelector("[data-link-named-other]")).toBeNull();
         expect(buttons(div)).toEqual([
-          ["Cancel request", "ui-btn-ghost"],
+          ["Cancel request", "ui-btn-ghost mr-auto"],
           ["OK", "ui-btn-primary"],
         ]);
         expect(div.querySelector("[autofocus]")?.textContent?.trim()).toBe("OK");
       }
+    });
+
+    test("Cancel request sits at the start of the row unless it is the main button", () => {
+      function atStart(div: HTMLElement) {
+        return div.querySelector("button")?.classList.contains("mr-auto");
+      }
+      expect(atStart(drawWith("waiting:adminToAccept", mismatch))).toBe(false);
+      expect(atStart(drawWith("waiting:adminToAccept", invite))).toBe(true);
+      expect(atStart(drawWith("waiting:youToUpdate", invite))).toBe(true);
+      expect(atStart(drawWith("waiting:cannotOpen", invite))).toBe(false);
+      expect(atStart(drawWith("waiting:gettingAlbum", invite))).toBe(true);
     });
 
     test("the other screens show no warning", () => {
@@ -377,7 +388,7 @@ describe("renderJoinSheet picks the start or mid form for every owner line", () 
     ["declinedByAdmin", `${C} didn't accept.`, ""],
     ["sendingRequestAgain", `${C} didn't accept.`, ""],
     ["waiting:adminToAccept", `Keep Justus open until ${P} accepts.`, ""],
-    ["waiting:youToUpdate", `goes to ${P} after you update Justus`, ""],
+    ["waiting:youToUpdate", `goes to ${P} once you update and open Justus`, ""],
     ["waiting:gettingAlbum", `${C} accepted.`, "until “Spain 2026” is here."],
     ["waiting:cannotOpen", "Couldn't join", `Ask ${P} to remove you from the album`],
     ["stopped:expired", `Ask ${P} for a new one.`, ""],
@@ -525,6 +536,8 @@ describe("after the Admin accepted", () => {
       const wayOut = state === "waiting:gettingAlbum" ? copy("invite.ok") : copy("invite.close");
       expect(buttons).toEqual([copy("invite.cancel_request"), wayOut]);
       expect(div.querySelector(".ui-btn-primary")?.textContent?.trim()).toBe(main);
+      const cancel = [...div.querySelectorAll("button")][0];
+      expect(cancel?.classList.contains("mr-auto")).toBe(state === "waiting:gettingAlbum");
       expect(div.textContent).not.toContain("six words");
     },
   );

@@ -39,7 +39,7 @@ describe("arrivalRow speed line", () => {
     ["Downloading · 32 MB/s", { lead: { kind: "downloading" } }],
     ["Downloaded · 32 MB/s", { lead: { kind: "downloaded" } }],
     ["3 of 12 saved · 32 MB/s", { lead: { kind: "saved", saved: { here: 3, total: 12 } } }],
-    ["All saved · 32 MB/s", { lead: { kind: "allSaved" } }],
+    ["12 of 12 saved · 32 MB/s", { lead: { kind: "saved", saved: { here: 12, total: 12 } } }],
     ["12 photos coming · 1.2 MB/s", { megabytes: "1.2" }],
   ])("reads %s", (reads, over) => {
     expect(row(speedLine(over))).toBe(reads);

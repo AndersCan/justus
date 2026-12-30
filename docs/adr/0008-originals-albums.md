@@ -21,7 +21,8 @@ large, not every phone can open every format, and there is no server to hold the
    or out of such an album, and it never moves to new drives.
    _Changed 2026-12-29: everybody in the album, also who can only look, can share and save every photo there
    outside Justus: the picked file, with its place and camera details. Of videos, each person only their own.
-   A photo that is not on the phone is fetched first. Copying between albums stays off._
+   A photo that is not on the phone is fetched first. Copying between albums stays off.
+   The Admin can turn this off for one person: [ADR 0012](0012-sharing-per-person.md)._
 3. **Videos stay the smaller copy.** They go the same way as in a Copies album: no `original` record
    and no clearing. Full-size videos are looked at separately later.
 4. **Headers are read before a photo is opened.** Only headers, with limits on size, sides and parts.

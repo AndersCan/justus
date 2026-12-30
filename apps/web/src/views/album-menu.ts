@@ -8,12 +8,13 @@ import {
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
-import { copy } from "../copy/copy";
+import { copy, t } from "../copy/copy";
+import { isStoreApp } from "../utils/is-store-app";
 import { blocksActor } from "../machines/blocks-machine";
 import {
   canSaveOut,
   canShareOut,
-  hasLeft,
+  albumOptionsOf,
   sharePhotos,
 } from "../machines/share-photos/share-photos";
 import { copyPhotos } from "../machines/copy-photos/copy-photos";
@@ -25,6 +26,7 @@ import { prefs } from "../machines/prefs-machine";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { albumFromAlbum } from "../machines/sharing/album-from-album";
 import type { syncViewModel } from "../machines/sync-machine";
+import { countToShow } from "../utils/arrival-line";
 import { leaverHolders, onNoOtherPhone } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
@@ -32,11 +34,13 @@ import { photosInScope, type PhotoSort } from "../utils/photo-scope";
 import { isHeldHere } from "../utils/video-words";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
+import { toast } from "./toast";
 import { ownPhotosToCopy } from "./copy-photos-sheet";
 import { adminName } from "./invite";
 import { inNativeShell } from "./photo-picker";
 import { steadyEntries } from "./steady-menu";
 import { isOnlyLookedAt } from "../utils/only-looked-at";
+import { leaveHeld } from "../utils/leave-held";
 
 type Status = NonNullable<ReturnType<typeof syncViewModel>["status"]>;
 
@@ -191,6 +195,8 @@ interface MenuItem {
   heading?: string;
   /** The first after a group, below a line. */
   isApart?: boolean;
+  /** Grey: a tap only says why it cannot be done yet. */
+  isHeld?: boolean;
 }
 
 interface MenuEntryOptions {
@@ -210,8 +216,12 @@ function menuEntry(item: MenuItem, options: MenuEntryOptions) {
     variant=${variant}
     ?disabled=${options.busy}
     .checked=${isTicked}
-    >${item.label}${hintBelow(item)}</wa-dropdown-item
+    >${labelOf(item)}${hintBelow(item)}</wa-dropdown-item
   >`;
+}
+
+function labelOf(item: MenuItem) {
+  return item.isHeld ? html`<span class="text-muted">${item.label}</span>` : item.label;
 }
 
 function lineAbove(item: MenuItem) {
@@ -326,8 +336,8 @@ export function countSaved(photos: readonly CountedPhoto[], keepAll?: KeepAll): 
 /** What the line under "Download all" says while it is on. */
 export function savedText(keepAll: KeepAll, saved: SavedCount): string | undefined {
   const { here, total } = saved;
-  if (total === 0) return undefined;
-  if (here === total) return copy("keep_all.all_saved");
+  if (!countToShow(saved)) return undefined;
+  if (here === total) return copy("gallery.saved_count", { here, total });
   if (keepAll.paused === "mobileData") return copy("keep_all.saved_wifi", { here, total });
   if (keepAll.paused === "noSpace") return copy("keep_all.saved_no_space", { here, total });
   return copy("keep_all.saved", { here, total });
@@ -474,6 +484,11 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     albumFromAlbum.start({ name, people: peopleToAsk(people, { blocked }) });
     return;
   }
+  // The lost phone can still say no: nothing is left here yet, so no sheet promises it is.
+  if (value === "leave" && leaveHeld(status.folder)) {
+    toast(copy("new_phone.cannot_yet", { name }));
+    return;
+  }
   if (value === "leave" && isOnlyLookedAt(status.folder)) {
     const sheet =
       status.folder.notice?.kind === "removed"
@@ -555,8 +570,33 @@ interface AlbumMenuOptions {
   saved: SavedCount | undefined;
 }
 
+/** Nothing in an album of smaller copies on a computer: nobody saves there, and a computer blocks no screenshots. */
+function sharingOffText(status: Status) {
+  const { isSharingOff, notice, kind } = status.folder;
+  if (!isSharingOff || notice) return undefined;
+  const name = adminName(status);
+  if (kind === undefined) {
+    return isStoreApp() ? t("sharing.no_screenshots", { name }) : undefined;
+  }
+  return isStoreApp()
+    ? t("sharing.off_on_phone", { name })
+    : t("sharing.off_on_computer", { name });
+}
+
+/** Why saving and sharing are missing here. Only the person themselves sees it. */
+function sharingOffLine(status: Status) {
+  const text = sharingOffText(status);
+  if (text === undefined) return nothing;
+  return html`<p class="max-w-64 px-3 py-2 text-xs text-muted" data-sharing-off-line>${text}</p>`;
+}
+
 function menuButton(status: Status, options: AlbumMenuOptions) {
   const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  const isLeaveHeld = leaveHeld(status.folder);
+  function heldBack(item: MenuItem): MenuItem {
+    if (item.value !== "leave" || !isLeaveHeld) return item;
+    return { ...item, danger: false, isApart: true, isHeld: true };
+  }
   // Nothing is copied from an Originals album to another album.
   const canCopy = own.ids.length > 0 && !status.folder.pending && !status.folder.kind;
   const copyItem = {
@@ -576,7 +616,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     status.folder.notice?.kind === "removed" ? 0 : peopleToAsk(people, { blocked }).length,
   );
   // The person archives, leaves and starts albums on their phone; a computer only has them.
-  const others = status.folder.keptForPerson ? [] : all;
+  const others = status.folder.keptForPerson ? [] : all.map(heldBack);
   const canPick = pickLabel !== undefined && !status.folder.pending;
   const pickItems: MenuItem[] = canPick
     ? [{ value: "sharePhotos", label: pickLabel, hint: undefined, danger: false }]
@@ -602,7 +642,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   >
     <button
       slot="trigger"
-      class="ui-icon-btn"
+      class="ui-icon-btn ml-1"
       data-album-menu
       aria-label=${copy("album.more_options")}
     >
@@ -618,20 +658,24 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
         <circle cx="12" cy="19" r="2" />
       </svg>
     </button>
-    ${steadyEntries(entries, (entry) => menuEntry(entry, { busy }))}
+    ${sharingOffLine(status)} ${steadyEntries(entries, (entry) => menuEntry(entry, { busy }))}
   </wa-dropdown>`;
 }
 
 /** Says what can be done with the photos of an album once they are picked. */
 function pickLabelOf(
   photos: readonly Photo[],
-  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson">,
+  folder: Pick<FolderSummary, "kind" | "notice" | "keptForPerson" | "isSharingOff">,
 ): string | undefined {
-  const album = { kind: folder.kind, isLeft: hasLeft(folder) };
+  const album = albumOptionsOf(folder);
   const canShare = photos.some((photo) => canShareOut(photo, album));
   const canSave = photos.some((photo) => canSaveOut(photo, album));
-  if (canShare && canSave) return copy("share_photos.pick_both");
-  if (canSave) return copy("share_photos.pick_save");
+  if (canShare && canSave) {
+    return album.isSharingOff ? copy("share_photos.pick") : copy("share_photos.pick_both");
+  }
+  if (canSave) {
+    return album.isSharingOff ? copy("share_photos.pick_save_own") : copy("share_photos.pick_save");
+  }
   return canShare ? copy("share_photos.pick") : undefined;
 }
 

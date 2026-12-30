@@ -13,8 +13,12 @@ A photo that plays: its record has a `video` field with codec, quality, length a
 _Avoid_: clip, movie, media
 
 **Share out**:
-A file of a photo or video this phone added, handed to other apps through the share sheet. Other people's photos can't go out. The file has no location in it, and it is cleared at the next share or app start.
+A file of a photo or video, handed to other apps through the share sheet. Other people's photos go out only of an Originals album, and only while Sharing is on for the person. The file has no location in it, and it is cleared at the next share or app start.
 _Avoid_: export, send file
+
+**Sharing**:
+Whether a person may save and share what others added to an album. On unless the Admin turns it off for them. See `docs/adr/0012-sharing-per-person.md`.
+_Avoid_: permission, download right, export
 
 **Poster**:
 The still image that stands for a video in the gallery and before it plays. It is made from the shrunk video and stored where a photo's thumbnail is, so it reaches every phone by itself.

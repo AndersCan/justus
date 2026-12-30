@@ -629,6 +629,8 @@ export async function acceptJoinRequest(
     addedAt?: number;
     /** Keeps the name they joined with, for another drive of the same person. */
     joinedAs?: string;
+    /** The Admin let them in with Sharing off. */
+    isSharingOff?: boolean;
   },
 ): Promise<JoinResult<{ registry: RegistryFile; member: RegistryFile["members"][string] }>> {
   const {
@@ -639,6 +641,7 @@ export async function acceptJoinRequest(
     color,
     addedAt,
     joinedAs,
+    isSharingOff = false,
   } = options;
   if (registry.members[requesterKey]) {
     return [{ kind: "already-enrolled", message: "Member already enrolled" }, null];
@@ -649,7 +652,13 @@ export async function acceptJoinRequest(
     ...registry,
     members: {
       ...registry.members,
-      [requesterKey]: { key: requesterKey, name, addedAt: addedAt ?? Date.now(), color },
+      [requesterKey]: {
+        key: requesterKey,
+        name,
+        addedAt: addedAt ?? Date.now(),
+        color,
+        ...(isSharingOff && { isSharingOff }),
+      },
     },
   };
   try {

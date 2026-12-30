@@ -202,8 +202,8 @@ photos) carries the color; chrome stays quiet.
   No top bar on mobile; a canvas-colored strip covers the status-bar inset. Primary routes: Photos
   (Albums, All, Added by me), Sharing, Settings; Help is a row in Settings.
 - **Grid:** tight 2px gutters, month headers, captions and remove only on
-  hover for pointer devices. Share, Details and Delete are buttons
-  in the photo's full view; the rest is under More options.
+  hover for pointer devices. Share is a button in the photo's full view; Details, and Delete last,
+  are under More options, with Save, Copy and Report.
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
   play button with the length and size; nothing is fetched before play. A video already on this phone
   starts by itself without sound, unless the phone asks for less motion; a press on play has sound, and so has

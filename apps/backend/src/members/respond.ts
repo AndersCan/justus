@@ -50,6 +50,8 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
+  /** The Admin lets them in with Sharing off. */
+  isSharingOff?: boolean;
   /** They ask with a drive that is still listed, though their accept ended: the ask is answered as if it was not. */
   ownPlace?: OwnPlace;
 }
@@ -192,6 +194,7 @@ export async function respond(
       learned: identity,
       registry: options.ownPlace ? await ports.readRegistry() : registry,
       found,
+      isSharingOff: options.isSharingOff,
     };
     return role === "reader" ? acceptAsViewer(ports, answer) : acceptAsCollaborator(ports, answer);
   }
@@ -209,7 +212,7 @@ export async function finishAccept(
   options: FinishAcceptOptions,
 ): Promise<WriteResult> {
   const { identity, seat } = options;
-  const { key, role, name: savedName } = seat;
+  const { key, role, name: savedName, isSharingOff } = seat;
   if (ports.isInAnotherAlbum(key)) return notTheirDrive();
   const registry = await ports.readRegistry();
   if (key in registry.members || key in ports.viewers()) {
@@ -219,7 +222,15 @@ export async function finishAccept(
     return ok({ ok: true });
   }
   const found = await ports.readRequests();
-  const answer = { requesterKey: key, identity, learned: identity, registry, found, savedName };
+  const answer = {
+    requesterKey: key,
+    identity,
+    learned: identity,
+    registry,
+    found,
+    savedName,
+    isSharingOff,
+  };
   return letBackIn(ports, {
     key,
     identity,

@@ -47,35 +47,59 @@ function pickPictureFile(e: Event) {
 }
 
 async function removePicture() {
+  const ok = await confirmAction({
+    title: copy("settings.remove"),
+    confirmLabel: copy("settings_friends.remove"),
+    tone: "danger",
+  });
+  if (!ok) return;
   if (!(await pictures.setOwn())) toast(copy("settings.couldn_t_remove_the_picture"));
 }
 
+function removeFromMenu() {
+  void removePicture();
+}
+
 function pictureRow(name: string) {
-  return watch(
-    picturesActor,
-    ({ context: { own: picture } }) => html`<div class="mb-4 flex items-center gap-4">
-      ${avatarBadge(name || "?", picture, "ui-avatar-lg")}
-      <div class="flex flex-wrap gap-2">
-        ${
-          inNativeShell()
-            ? html`<button class="ui-btn-ghost" type="button" @click=${pickProfilePicture}>
-                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
-              </button>`
-            : html`<label class="ui-btn-ghost cursor-pointer">
-                ${picture ? copy("settings.change_picture") : copy("settings.add_picture")}
-                <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
-              </label>`
-        }
-        ${
-          picture
-            ? html`<button class="ui-btn-ghost" type="button" @click=${removePicture}>
-                ${t("settings.remove")}
-              </button>`
-            : null
-        }
-      </div>
-    </div>`,
-  );
+  return watch(picturesActor, ({ context: { own: picture } }) => {
+    const avatar = avatarBadge(name || "?", picture, "ui-avatar-lg");
+    const changeLabel = picture ? copy("settings.change_picture") : copy("settings.add_picture");
+    const change = inNativeShell()
+      ? html`<button class="ui-btn-ghost" type="button" @click=${pickProfilePicture}>
+          ${changeLabel}
+        </button>`
+      : html`<label class="ui-btn-ghost cursor-pointer">
+          ${changeLabel}
+          <input class="sr-only" type="file" accept="image/*" @change=${pickPictureFile} />
+        </label>`;
+    const remove = picture
+      ? html`<wa-dropdown placement="bottom-start" @wa-select=${removeFromMenu}>
+          <button
+            class="ui-icon-btn"
+            slot="trigger"
+            type="button"
+            aria-label=${copy("lightbox.more_options")}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="5" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="12" cy="19" r="2" />
+            </svg>
+          </button>
+          <wa-dropdown-item variant="danger">${t("settings.remove")}</wa-dropdown-item>
+        </wa-dropdown>`
+      : nothing;
+    return html`<div class="mb-4 flex items-center gap-4">
+      ${avatar}
+      <div class="flex flex-wrap items-center gap-2">${change}${remove}</div>
+    </div>`;
+  });
 }
 
 /** Reads this phone's ID once; without an answer the Profile card stays without it until Settings opens again. */
@@ -227,6 +251,18 @@ async function removeFriend(options: RemoveFriendOptions) {
     ].join(" "),
   });
   if (answer.ok) remove(identity, answer.checked ? albums : undefined);
+}
+
+/** A failed album load hides its banner once the name is known; a rename failure and a fatal error never hide. */
+interface LoadFailureInput {
+  loadFailed: boolean;
+  userName: string;
+  fatal: boolean;
+  renameFailed: boolean;
+}
+
+export function hidesLoadFailure(input: LoadFailureInput): boolean {
+  return input.loadFailed && input.userName !== "" && !input.fatal && !input.renameFailed;
 }
 
 /** People this phone has blocked, each with Unblock; hidden when nobody is blocked. */
@@ -399,23 +435,31 @@ function heading() {
 function bindingsBody(options: SettingsBody) {
   const { foldersVm, syncVm, kidModeSwitch } = options;
   const { state, error, fatal } = syncVm;
-  return html`
-    <div class="max-w-2xl space-y-5">
-      ${heading()}
-
-      ${errorBanner(error || foldersVm.error, {
+  /** A failed album load is not shown once the name is known: the page still works without the list. */
+  const loadFailed = state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums";
+  const banner = hidesLoadFailure({
+    loadFailed,
+    userName: foldersVm.userName,
+    fatal: fatal || foldersVm.fatal,
+    renameFailed: foldersVm.state === "couldNotSaveName",
+  })
+    ? nothing
+    : errorBanner(error || foldersVm.error, {
         whatFailed: copy("error.couldn_t_load_your_albums"),
         onRetry:
-          (state === "couldNotCheckAlbum" || foldersVm.state === "couldNotLoadAlbums") &&
-          !fatal &&
-          !foldersVm.fatal
+          loadFailed && !fatal && !foldersVm.fatal
             ? () => {
                 if (sync.state() === "couldNotCheckAlbum") sync.refresh();
                 folders.retry();
               }
             : undefined,
         onReload: fatal || foldersVm.fatal ? () => window.location.reload() : undefined,
-      })}
+      });
+  return html`
+    <div class="max-w-2xl space-y-5">
+      ${heading()}
+
+      ${banner}
       ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>

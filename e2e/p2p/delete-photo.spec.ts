@@ -16,7 +16,7 @@
  *
  *   pnpm test:e2e-p2p e2e/p2p/delete-photo.spec.ts -g "while Ada's phone is off"
  */
-import { openAlbum } from "../album-pages.ts";
+import { openAlbum, openViewerMenu, pickViewerItem, viewerItem } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
@@ -263,11 +263,9 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   // A member can report Ana's photo, never delete it.
   const benMore = b.getByRole("button", { name: copyText("lightbox.more_options") });
   await expect(benMore).toHaveCount(1, { timeout: 20_000 });
-  await benMore.click();
+  await openViewerMenu(b);
   await expect(b.getByRole("menuitem", { name: copyText("lightbox.report") })).toBeVisible();
-  await expect(
-    b.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }),
-  ).toHaveCount(0);
+  await expect(viewerItem(b, { id: "lightbox.delete_2" })).toHaveCount(0);
   await b.keyboard.press("Escape");
 
   const aToasts = await recordToasts(a);
@@ -278,7 +276,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // The Admin deletes Ana's photo: Ben's open view closes by itself.
   await a.getByRole("button", { name: copyText("gallery.view", { name: ANA }) }).click();
-  await a.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(a, { id: "lightbox.delete_2" });
   const dialog = a.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: ANA }),
   });
@@ -333,7 +331,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
   await closeDetails(b);
 
   // Ben deletes his own photo through the menu; it leaves both phones.
-  await b.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(b, { id: "lightbox.delete_2" });
   const benDialog = b.locator("wa-dialog[open]", {
     hasText: copyText("lightbox.delete", { name: BEN }),
   });
@@ -360,7 +358,7 @@ test("a member deletes only their own photo, the Admin's delete closes Ben's ope
 
   // The Admin deletes another member's photo; it leaves both phones.
   await a.getByRole("button", { name: copyText("gallery.view", { name: BEN2 }) }).click();
-  await a.getByRole("button", { name: copyText("lightbox.delete_2"), exact: true }).click();
+  await pickViewerItem(a, { id: "lightbox.delete_2" });
   await a
     .locator("wa-dialog[open]", { hasText: copyText("lightbox.delete", { name: BEN2 }) })
     .getByRole("button", { name: copyText("lightbox.delete_2") })
@@ -521,7 +519,7 @@ test("a photo the Admin deletes while Ben's phone is off leaves his phone when i
     const toastsBefore = await recordToasts(a);
 
     await view(GONE).click();
-    await a.getByRole("button", { name: words("lightbox.delete_2"), exact: true }).click();
+    await pickViewerItem(a, { id: "lightbox.delete_2" });
     const dialog = a.locator("wa-dialog[open]", {
       hasText: words("lightbox.delete", { name: GONE }),
     });
@@ -770,7 +768,7 @@ test("a photo Ben deletes while Ada's phone is off leaves her phone when it come
     ).toHaveCount(0, { timeout: 120_000 });
 
     await viewB(GONE).click();
-    await b.getByRole("button", { name: words("lightbox.delete_2"), exact: true }).click();
+    await pickViewerItem(b, { id: "lightbox.delete_2" });
     const dialog = b.locator("wa-dialog[open]", {
       hasText: words("lightbox.delete", { name: GONE }),
     });

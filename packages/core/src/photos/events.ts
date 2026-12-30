@@ -110,6 +110,9 @@ export type ListOptions = { from?: number; listId?: string };
 /** `all`: every album's photos instead of the active album's. */
 export type ListArgs = ListOptions & { all?: boolean };
 
+/** `isOn` false: the person saves and shares only their own photos of the album, and their phone blocks screenshots there. */
+export type SetSharingArgs = { folderId: string; memberKey: string; isOn: boolean };
+
 /** One page of photos. `next` is where the next page starts and `listId` the list it comes from; both unset on the last page. */
 export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 
@@ -311,6 +314,12 @@ export const photoSpecs = {
     args: {} as { folderId: string; memberKey: string },
     result: {} as { ok: boolean },
   },
+  setSharing: {
+    pluginId: "justus.photos",
+    name: "photos.setSharing",
+    args: {} as SetSharingArgs,
+    result: {} as { ok: boolean },
+  },
   removeMember: {
     pluginId: "justus.photos",
     name: "photos.removeMember",
@@ -349,6 +358,7 @@ export const photoSpecs = {
       approve: boolean;
       role?: Role;
       askedBy?: string;
+      isSharingOff?: boolean;
     },
     result: {} as { ok: boolean },
   },
@@ -719,6 +729,11 @@ export const photoEvents = {
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,
       );
     },
+    setSharing(
+      args: SetSharingArgs,
+    ): InvokeEnvelope<"photos.setSharing", SetSharingArgs, { ok: boolean }> {
+      return invokeEvent(photoSpecs.setSharing, args, null, PHOTOS_BEHIND_VIDEO_TIMEOUT_MS);
+    },
     removeMember(
       folderId: string,
       memberKey: string,
@@ -773,9 +788,17 @@ export const photoEvents = {
       approve: boolean,
       role?: Role,
       askedBy?: string,
+      isSharingOff?: boolean,
     ): InvokeEnvelope<
       "photos.respond",
-      { folderId: string; requesterKey: string; approve: boolean; role?: Role; askedBy?: string },
+      {
+        folderId: string;
+        requesterKey: string;
+        approve: boolean;
+        role?: Role;
+        askedBy?: string;
+        isSharingOff?: boolean;
+      },
       { ok: boolean }
     > {
       return invokeEvent(
@@ -786,6 +809,7 @@ export const photoEvents = {
           approve,
           ...(role === undefined ? {} : { role }),
           ...(askedBy === undefined ? {} : { askedBy }),
+          ...(isSharingOff === undefined ? {} : { isSharingOff }),
         },
         null,
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,

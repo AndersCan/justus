@@ -16,7 +16,7 @@ import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
 import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
-import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
+import { peersBehindLines, updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
 import {
   currentPage,
@@ -95,6 +95,7 @@ import { inNativeShell } from "./views/photo-picker";
 import { followVideoRows } from "./views/video-add-changes";
 import { readShownFormats } from "./utils/shown-formats";
 import { startTellingNetwork } from "./network/tell-network";
+import { startKeepingPhotosIn } from "./sharing-off/keep-photos-in";
 import { landOnLastAlbum } from "./views/landing";
 
 import { copy, t } from "./copy/copy";
@@ -325,6 +326,7 @@ const addVideo = startAddVideo({
 });
 useAddVideo(addVideo);
 if (addVideo) followVideoRows(addVideo);
+startKeepingPhotosIn();
 startTellingNetwork({
   shell: inNativeShell() ? "phone" : "browser",
   read: gateway.network.read,
@@ -352,17 +354,19 @@ render(
       >
         ${pullSpinner()}
         ${exceptInKidMode(
-          () => html`${watch(syncActor, (s) =>
-            updateBanner(
-              updateLines(s.context.status),
-              updateStoreUrl(
-                s.context.status,
-                storeUrlFor({
-                  userAgent: navigator.userAgent,
-                  maxTouchPoints: navigator.maxTouchPoints,
-                }),
-              ),
-            ),
+          () => html`${watch(
+            syncActor,
+            (s) =>
+              html`${updateBanner(
+                updateLines(s.context.status),
+                updateStoreUrl(
+                  s.context.status,
+                  storeUrlFor({
+                    userAgent: navigator.userAgent,
+                    maxTouchPoints: navigator.maxTouchPoints,
+                  }),
+                ),
+              )}${peersBehindLines(s.context.status)}`,
           )}
         ${watch(presenceClockActor, ({ context }) => {
           const hint = reachHintOf(context);

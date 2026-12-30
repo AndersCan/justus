@@ -10,6 +10,7 @@ import { gallery, galleryActor } from "../machines/gallery-machine";
 import { open as openPage } from "../machines/router-machine";
 import { photoTile } from "./gallery";
 import { albumToolsClass, sharePhotosBar, tapTile } from "./share-photos-view";
+import { chooseInViewerMenu, viewerMenuItems } from "./viewer-menu.test-helper";
 import { NOT_HERE } from "./share-photos-bar";
 import { LONG_AFTER_MS } from "../machines/share-photos/share-photos-machine";
 import { closeLightbox, lightboxView, openLightbox, step as stepPhoto } from "./lightbox";
@@ -62,11 +63,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** The album `f1` holds originals, or smaller copies. */
-function albumHolds(
-  kind: FolderSummary["kind"],
-  options: Pick<FolderSummary, "notice"> = {},
-): void {
+interface AlbumHoldsOptions extends Pick<FolderSummary, "notice" | "isSharingOff"> {
+  role?: FolderSummary["role"];
+}
+
+interface OpenInOptions extends AlbumHoldsOptions {
+  photo: Photo;
+}
+
+/** The album `f1` holds originals, or smaller copies; you are its creator unless a role says otherwise. */
+function albumHolds(kind: FolderSummary["kind"], options: AlbumHoldsOptions = {}): void {
   const { context, ...rest } = foldersActor.snapshot();
   const folders = [{ id: "f1", role: "creator", kind, ...options }];
   vi.spyOn(foldersActor, "snapshot").mockReturnValue({
@@ -376,72 +382,130 @@ describe("the open photo shows Share", () => {
     expect(host.querySelector("button[aria-label='Share']")).toBeNull();
   });
 
-  function openIn(
-    kind: FolderSummary["kind"],
-    p: Photo,
-    options: Pick<FolderSummary, "notice"> = {},
-  ) {
-    albumHolds(kind, options);
-    const info = mountWith(p).querySelector("[data-part=info]");
-    const items = [...(info?.querySelectorAll("wa-dropdown-item") ?? [])];
+  function openIn(kind: FolderSummary["kind"], options: OpenInOptions) {
+    const { photo: shown, ...album } = options;
+    albumHolds(kind, album);
+    const info = mountWith(shown).querySelector("[data-part=info]");
     return {
       info,
       hasShare: info?.querySelector("button[aria-label='Share']") !== null,
-      menu: items.map((item) => item.textContent?.trim()),
+      menu: info ? viewerMenuItems(info) : [],
     };
   }
 
   test("in an Originals album a phone shares and saves everybody's photos, and copies none", () => {
     Object.assign(window, { BareShell: true });
-    const { hasShare, menu, info } = openIn("originals", own);
-    expect({ hasShare, menu }).toEqual({ hasShare: true, menu: ["Save to Photos"] });
-    expect(info?.querySelector("button[aria-label='Delete']")).not.toBeNull();
+    const { hasShare, menu } = openIn("originals", { photo: own });
+    expect({ hasShare, menu }).toEqual({
+      hasShare: true,
+      menu: ["Details", "Save to Photos", "Delete"],
+    });
     closeLightbox();
-    const theirs = openIn("originals", others);
-    expect(theirs).toMatchObject({ hasShare: true, menu: ["Save to Photos", "Report"] });
+    const theirs = openIn("originals", { photo: others });
+    expect(theirs).toMatchObject({
+      hasShare: true,
+      menu: ["Details", "Save to Photos", "Report", "Delete"],
+    });
   });
 
   test("in an Originals album the person was removed from, only their own go out", () => {
     Object.assign(window, { BareShell: true });
     const removed = { notice: { kind: "removed" as const } };
-    const mine = openIn("originals", own, removed);
-    expect(mine).toMatchObject({ hasShare: true, menu: ["Save to Photos"] });
+    const mine = openIn("originals", { photo: own, ...removed });
+    expect(mine).toMatchObject({ hasShare: true, menu: ["Details", "Save to Photos", "Delete"] });
     closeLightbox();
-    const theirs = openIn("originals", others, removed);
-    expect(theirs).toMatchObject({ hasShare: false, menu: ["Report"] });
+    const theirs = openIn("originals", { photo: others, ...removed });
+    expect(theirs).toMatchObject({ hasShare: false, menu: ["Details", "Report", "Delete"] });
+  });
+
+  test("with Sharing off for you, others' photos have no Share and no Save, and yours have both", () => {
+    Object.assign(window, { BareShell: true });
+    const limited = { role: "member" as const, isSharingOff: true as const };
+    const theirs = openIn("originals", { photo: others, ...limited });
+    expect(theirs).toMatchObject({ hasShare: false, menu: ["Details", "Report"] });
+    closeLightbox();
+    const mine = openIn("originals", { photo: own, ...limited });
+    expect(mine).toMatchObject({ hasShare: true, menu: ["Details", "Save to Photos", "Delete"] });
   });
 
   test("in an Originals album a computer saves to Downloads and does not share", () => {
     Object.assign(window, { __ekrooh: { bootstrap: "key" } });
-    const own1 = openIn("originals", own);
-    expect(own1).toMatchObject({ hasShare: false, menu: ["Save to Downloads"] });
+    const own1 = openIn("originals", { photo: own });
+    expect(own1).toMatchObject({
+      hasShare: false,
+      menu: ["Details", "Save to Downloads", "Delete"],
+    });
   });
 
-  test("in an Originals album a page in a browser has neither, and no empty menu", () => {
-    const { hasShare, info } = openIn("originals", own);
-    expect(hasShare).toBe(false);
-    expect(info?.querySelector("wa-dropdown")).toBeNull();
+  test("in an Originals album a page in a browser has no Share and no Save, only Details and Delete", () => {
+    const { hasShare, menu } = openIn("originals", { photo: own });
+    expect({ hasShare, menu }).toEqual({ hasShare: false, menu: ["Details", "Delete"] });
   });
 
   test("in an album of smaller copies nothing is saved, and your own is still copied", () => {
     Object.assign(window, { BareShell: true });
-    const { hasShare, menu } = openIn(undefined, own);
-    expect({ hasShare, menu }).toEqual({ hasShare: true, menu: ["Copy to another album"] });
+    const { hasShare, menu } = openIn(undefined, { photo: own });
+    expect({ hasShare, menu }).toEqual({
+      hasShare: true,
+      menu: ["Details", "Copy to another album", "Delete"],
+    });
+  });
+
+  test("in an album of smaller copies someone else's photo gets Details, Report and Delete", () => {
+    const { menu } = openIn(undefined, { photo: others });
+    expect(menu).toEqual(["Details", "Report", "Delete"]);
+  });
+
+  test("as a reader of the album, someone else's photo gets Details and Report, no Delete", () => {
+    const { menu } = openIn("originals", { photo: others, role: "reader" });
+    expect(menu).toEqual(["Details", "Report"]);
+  });
+
+  test("Next pressed by a screen reader with the menu open gives the next photo its own items", () => {
+    albumHolds(undefined, { role: "reader" });
+    const mine = photo({ id: "mine", mine: true, folderId: undefined });
+    const host = mountWith(mine);
+    openLightbox(mine, [mine, others]);
+    render(lightboxView(), host);
+    const menu = host.querySelector("wa-dropdown");
+    menu?.setAttribute("open", "");
+    Object.assign(menu ?? {}, { open: true });
+    host.querySelector<HTMLElement>("button[aria-label='Next']")?.click();
+    render(lightboxView(), host);
+    expect(viewerMenuItems(host)).toEqual(["Details", "Report"]);
+  });
+
+  test("a photo without a folder gets Details only", () => {
+    const { menu } = openIn(undefined, { photo: photo({ id: "c", folderId: undefined }) });
+    expect(menu).toEqual(["Details"]);
+  });
+
+  test("before the album list is there, someone else's photo has no Delete; as creator it comes last", async () => {
+    const host = mountWith(others);
+    const info = host.querySelector("[data-part=info]");
+    expect(info ? viewerMenuItems(info) : []).toEqual(["Details", "Report"]);
+    vi.mocked(gateway.folders).mockResolvedValueOnce([
+      null,
+      { folders: [{ id: "f1", name: "Album", role: "creator" }], asks: [], offers: [] },
+    ] as never);
+    folders.refresh();
+    await foldersActor.settled();
+    const after = host.querySelector("[data-part=info]");
+    expect(after ? viewerMenuItems(after) : []).toEqual(["Details", "Report", "Delete"]);
   });
 
   test("Kid mode has neither", () => {
     Object.assign(window, { BareShell: true });
     vi.spyOn(kidModeActor, "snapshot").mockReturnValue({ path: ["on"], context: {} } as never);
-    expect(openIn("originals", others)).toMatchObject({ hasShare: false, menu: [] });
+    expect(openIn("originals", { photo: others })).toMatchObject({ hasShare: false, menu: [] });
   });
 
   test("Save writes that person's photo as a file and saves it on the phone", async () => {
     Object.assign(window, { BareShell: true });
     vi.spyOn(gateway, "copyOut").mockResolvedValue([null, { name: "b.heic" }] as never);
     vi.spyOn(gateway.share, "saveFiles").mockResolvedValue([null, { saved: 1 }] as never);
-    const { info } = openIn("originals", others);
-    const chosen = new CustomEvent("wa-select", { detail: { item: { value: "save" } } });
-    info?.querySelector("wa-dropdown")?.dispatchEvent(chosen);
+    const { info } = openIn("originals", { photo: others });
+    chooseInViewerMenu(info ?? document, { value: "save" });
     await sharePhotosActor.settled();
     const [[wanted]] = vi.mocked(gateway.copyOut).mock.calls;
     expect(wanted).toMatchObject({ id: "b", memberKey: "drive-key-ben", folderId: "f1" });
@@ -458,5 +522,51 @@ describe("the open photo shows Share", () => {
     await sharePhotosActor.settled();
     expect(gateway.saveOut).toHaveBeenCalledOnce();
     expect(gateway.share.saveFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe("the Admin turns Sharing off for a person while they are shared", () => {
+  test("picks of others are dropped and picks of your own stay", () => {
+    Object.assign(window, { BareShell: true });
+    gallery.photoAdded({ id: "a", folderId: "f1" }, own);
+    gallery.photoAdded({ id: "b", folderId: "f1" }, others);
+    sharePhotos.pick({ id: "f1", kind: "originals" });
+    const open = vi.fn();
+    tapTile(others, { open });
+    tapTile(own, { open });
+    expect(picks()).toEqual(["b", "a"]);
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(picks()).toEqual(["a"]);
+  });
+
+  test("a share of others' photos that is being prepared is cancelled", () => {
+    Object.assign(window, { BareShell: true });
+    openPage("/albums/f1");
+    albumHolds("originals");
+    vi.spyOn(gateway, "copyOut").mockReturnValue(new Promise(() => {}));
+    sharePhotos.now({ folderId: "f1", photos: [pickOf(others)], aim: "share" });
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(sharePhotosActor.snapshot().path[0]).toBe("notSharing");
+    const { batch } = vi.mocked(gateway.copyOut).mock.calls[0][0];
+    expect(gateway.cancelCopyOut).toHaveBeenCalledExactlyOnceWith(batch);
+  });
+
+  test("a share of only your own photos that is being prepared goes on", () => {
+    Object.assign(window, { BareShell: true });
+    openPage("/albums/f1");
+    albumHolds("originals");
+    vi.spyOn(gateway, "copyOut").mockReturnValue(new Promise(() => {}));
+    sharePhotos.now({ folderId: "f1", photos: [pickOf(own)], aim: "share" });
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    albumHolds("originals", { isSharingOff: true });
+    vi.mocked(gateway.folders).mockResolvedValue([new Error("offline"), null] as never);
+    folders.refresh();
+    expect(sharePhotosActor.snapshot().path[0]).toBe("preparingFiles");
+    expect(gateway.cancelCopyOut).not.toHaveBeenCalled();
   });
 });

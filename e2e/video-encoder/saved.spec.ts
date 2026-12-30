@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { pickViewerItem } from "../album-pages.ts";
 import { openAlbum } from "../add-photos.ts";
 import { copyText } from "../copy.ts";
 import { type NamedVideo, rowOf, seenApp, tileOf } from "./app/screen.ts";
@@ -69,7 +70,7 @@ async function playThroughJump(page: Page): Promise<void> {
 /** Plays the video from the album with `play`, then reads the file it played. */
 async function playSaved(page: Page, options: NamedVideo, play: (page: Page) => Promise<void>) {
   await tileOf(page, options).click();
-  await page.getByRole("button", { name: copyText("lightbox.details"), exact: true }).click();
+  await pickViewerItem(page, { id: "lightbox.details" });
   const details = page.getByRole("dialog", { name: copyText("lightbox.details") });
   const shown = await details.getByText(/^Size: \d+(\.\d+)? MB/).textContent();
   await details.getByRole("button", { name: copyText("photo_holders.close") }).click();

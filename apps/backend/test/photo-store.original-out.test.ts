@@ -477,3 +477,33 @@ it("saves nothing on a phone, which has no Downloads folder", async () => {
   expect(error?.code).toBeDefined();
   expect(filesOf(all.ben)).toEqual([file?.name]);
 });
+
+it("with Sharing turned off, a file of others that waits to be saved is gone, and your own is saved", async () => {
+  const all = await scene({ ben: { downloadsDir: DOWNLOADS } });
+  const { folderId, store } = all.ben;
+  const theirs = await put(all);
+  const own = await put(all, { by: "ben", id: "tram" });
+  const [, theirFile] = await store.copyOut(theirs.id, { ...theirs, folderId, batch: "one" });
+  const [, ownFile] = await store.copyOut(own.id, { ...own, folderId, batch: "one" });
+  const names = [theirFile?.name ?? "", ownFile?.name ?? ""];
+  expect(filesOf(all.ben).toSorted()).toEqual(names.toSorted());
+
+  const change = { folderId: all.ada.folderId, memberKey: all.ben.key, isOn: false };
+  expect((await all.ada.store.setSharing(change))[0]).toBeNull();
+  await vi.waitFor(async () => {
+    expect((await store.folders()).folders[0]?.isSharingOff).toBe(true);
+  });
+  // The phone app reads the files itself, so they are gone and not only refused.
+  expect(filesOf(all.ben)).toEqual([ownFile?.name]);
+  for (const asked of [names, [names[0] ?? ""]]) {
+    expect((await store.saveOut({ batch: "one", names: asked }))[0]?.code).toBe(
+      PhotoError.NOT_FOUND,
+    );
+  }
+  const [refused] = await store.copyOut(theirs.id, { ...theirs, folderId, batch: "one" });
+  expect(refused?.code).toBe(PhotoError.NOT_FOUND);
+  expect(await store.saveOut({ batch: "one", names: [ownFile?.name ?? ""] })).toEqual([
+    null,
+    { saved: 1, folder: DOWNLOADS },
+  ]);
+});

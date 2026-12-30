@@ -55,10 +55,9 @@ test("profile picture: Ben sees Ada's picture, and her initials once she removes
   await expect(picture).toHaveJSProperty("naturalWidth", 256);
 
   await ada.goto("/settings");
-  await ada
-    .getByRole("button", { name: copyText("settings.remove"), exact: true })
-    .first()
-    .click();
+  await ada.getByRole("button", { name: copyText("lightbox.more_options"), exact: true }).click();
+  await ada.getByRole("menuitem", { name: copyText("settings.remove"), exact: true }).click();
+  await ada.getByRole("button", { name: copyText("settings_friends.remove"), exact: true }).click();
   await expect(ada.locator("img.ui-avatar-lg")).toHaveCount(0);
   await expect(picture).toHaveCount(0, ARRIVES);
   await expect(row.locator(".ui-avatar")).toHaveText("AD");

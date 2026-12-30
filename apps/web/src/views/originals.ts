@@ -32,17 +32,20 @@ export async function agreeToAddOriginals(folderId: string): Promise<boolean> {
   return hasAgreed;
 }
 
-/** The line under an album's name. Nothing for an album of smaller copies, the usual kind, and no call to update for a Viewer, who cannot add either way. */
+/** The line under an album's name when its kind keeps this phone from adding. No call to update for a Viewer, who cannot add either way. */
 export function albumKindLine(album: Pick<FolderSummary, "kind" | "role">) {
   const { kind, role } = album;
   const isViewerOfNewer = kind === "newer" && role === "reader";
-  if (kind === undefined || isViewerOfNewer) return nothing;
-  const text = {
-    originals: () => t("originals.album_line"),
-    newer: () => t("originals.newer_line"),
-    unread: () => t("originals.unread_line"),
-  }[kind]();
+  const canGoOn = kind === undefined || kind === "originals";
+  if (canGoOn || isViewerOfNewer) return nothing;
+  const text = kind === "newer" ? t("originals.newer_line") : t("originals.unread_line");
   return html`<p class="text-sm text-muted" data-album-kind=${kind}>${text}</p>`;
+}
+
+/** What everybody in an Originals album gets, on its People page. */
+export function originalsLine({ kind }: Pick<FolderSummary, "kind">) {
+  if (kind !== "originals") return nothing;
+  return html`<p class="text-sm text-muted" data-album-kind=${kind}>${t("originals.album_line")}</p>`;
 }
 
 /** Too large here is mostly too many pixels: the picker and the page leave out a file over 100 MB themselves. The same file is refused every time. */

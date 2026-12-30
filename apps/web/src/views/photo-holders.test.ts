@@ -131,12 +131,35 @@ describe("detailsSheet", () => {
   });
   it("shows the unsure and former sections when they have rows", () => {
     const el = draw(
-      detailsSheet(photo(h({ here: false, unsure: [m("Jo")], former: ["Ola"] })), nobody),
+      detailsSheet(
+        photo(h({ here: false, others: [m("Ada")], unsure: [m("Jo")], former: ["Ola"] })),
+        nobody,
+      ),
     );
     expect(el.textContent).toContain("Hasn't said yet");
     expect(el.textContent).toContain("No longer in this album");
     expect(el.textContent).toContain("Arriving…");
     expect(el.querySelector("dialog")?.getAttribute("aria-label")).toBe("Details");
+  });
+});
+
+describe("detailsSheet arriving when holders are off", () => {
+  function arrivingShown(holders: PhotoHolders) {
+    const text = draw(detailsSheet(photo(holders), nobody, 0)).textContent ?? "";
+    return text.includes("Arriving…");
+  }
+  it("does not say Arriving when the only holder is off", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false)] }))).toBe(false);
+  });
+  it("does not say Arriving when the only holder is quiet, off for 3 days or more", () => {
+    const quiet = [{ ...w("Ben", false), lastSeenAt: 0 }];
+    expect(arrivingShown(h({ here: false, quiet }))).toBe(false);
+  });
+  it("still says Arriving when one holder is off and another is on", () => {
+    expect(arrivingShown(h({ here: false, others: [w("Ada", false), m("Ben")] }))).toBe(true);
+  });
+  it("still says Arriving when the holder is on", () => {
+    expect(arrivingShown(h({ here: false, others: [m("Ada")] }))).toBe(true);
   });
 });
 
@@ -206,7 +229,14 @@ describe("detailsSheet waiting", () => {
   it("says neither for a video, which comes when they play it, nor while this phone waits too", () => {
     const waiting = [w("Ben"), w("Cy", false)];
     expect(details({ ...photo(h({ waiting })), video })).toEqual([]);
-    expect(details(photo(h({ here: false, waiting })))).toEqual(["Arriving…"]);
+    expect(details(photo(h({ here: false, waiting })))).toEqual([]);
+  });
+  it("says Arriving… beside You only while a phone that has the photo is connected", () => {
+    expect(details(photo(h({ here: false, others: [m("Ada")] })))).toEqual(["Arriving…"]);
+    expect(details(photo(h({ here: false, others: [{ ...m("Ada"), connected: false }] })))).toEqual(
+      [],
+    );
+    expect(details(photo(h({ here: false, others: [] })))).toEqual([]);
   });
   it("does not say this phone gets a photo it cannot show, only that somebody else's can", () => {
     function smallLines(waiting: ReturnType<typeof w>[]) {
