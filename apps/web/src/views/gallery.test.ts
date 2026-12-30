@@ -289,7 +289,7 @@ describe("an album from an old version", () => {
     const host = document.createElement("div");
     render(albumAddRow(page as never, album as never), host);
     expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
+      "This album is from an old version of Justus, so you can only look at it. To add photos, start a new album.",
     );
     expect(host.querySelector("button")).toBeNull();
     render(albumAddButtons(page as never, album as never), host);
