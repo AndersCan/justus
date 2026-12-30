@@ -31,7 +31,7 @@ internal fun useTheme(context: Context, theme: AppTheme) {
     AppCompatDelegate.setDefaultNightMode(theme.appMode)
 }
 
-/** Android 10 and 11 forget the choice when the app ends. Before `super.onCreate`, which picks the colours. */
+/** Android 10 and 11 forget the choice when the app ends. Before `super.attachBaseContext`, which picks the colours. */
 internal fun startWithChosenTheme(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
     val choice = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHOICE, null)

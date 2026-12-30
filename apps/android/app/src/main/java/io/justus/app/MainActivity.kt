@@ -3,6 +3,7 @@ package io.justus.app
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -146,9 +147,14 @@ class MainActivity : AppCompatActivity() {
     private var promptShownThisLock = false
     private var pendingPrompt: (() -> Unit)? = null
 
+    /** Not in onCreate: loading the web view puts back the colours the activity was attached with. */
+    override fun attachBaseContext(newBase: Context) {
+        startWithChosenTheme(newBase)
+        super.attachBaseContext(newBase)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        startWithChosenTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         keepAboveKeyboard(findViewById(R.id.webview))
