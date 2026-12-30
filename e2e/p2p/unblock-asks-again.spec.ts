@@ -15,11 +15,14 @@ import {
   pattern,
   pausePhone,
   resumeAll,
+  setName,
   skipIntro,
 } from "./steps.ts";
 
-const ALBUM = "Hike trip";
-const ALBUM_2 = "Hike again";
+// --repeat-each reuses the phones, so each run names its albums apart from the last one's.
+const RUN = Math.random().toString(36).slice(2, 8);
+const ALBUM = `Hike trip ${RUN}`;
+const ALBUM_2 = `Hike again ${RUN}`;
 const PHOTO = "hub-unblock.png";
 const PHOTO_2 = "hub-unblock-2.png";
 const BEN = "Ben Unblock";
@@ -38,11 +41,7 @@ test("an unblock does not let B into another album: B must ask again, and a new 
   // 1. Album 1: B joins it, so A's People of album 1 lists B and can block them.
   await createAlbum(a, { name: ALBUM, file: PHOTO, colour: 31 });
   const link1 = await copyInviteLink(a);
-  await b.goto("/settings");
-  const bName = b.getByRole("textbox", { name: copyText("settings.your_name"), exact: true });
-  await bName.fill(BEN);
-  await b.getByRole("button", { name: copyText("friend_sheet.save"), exact: true }).click();
-  await expect(bName).toHaveValue(BEN);
+  await setName(b, { name: BEN });
   await askToJoin(b, { link: link1 });
   // Cause: the join request travels over the hub to A's phone.
   await expect(a.getByText(copyText("album.wants_to_join", { folderName: ALBUM }))).toBeVisible({
