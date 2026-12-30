@@ -21,7 +21,11 @@ export interface ChangePhotosOptions {
  * photo called `name` passes through its `change` on its way to the page. All else is untouched.
  */
 export async function changePhotosInList(page: Page, options: ChangePhotosOptions): Promise<void> {
-  const changes = new Map(options.photos.map(({ name, change }) => [name, change]));
+  // Changes that name the same photo are merged, the later one winning.
+  const changes = new Map<string, Partial<Photo>>();
+  for (const { name, change } of options.photos) {
+    changes.set(name, { ...changes.get(name), ...change });
+  }
 
   function changed(_key: string, value: unknown): unknown {
     const isAPhoto = value instanceof Object && "name" in value && "mime" in value;

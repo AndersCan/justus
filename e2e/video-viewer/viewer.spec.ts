@@ -36,18 +36,17 @@ const onAnotherPhone: Partial<Photo> = {
   },
 };
 
-/** The photos to make videos, and where they are. */
-interface ShowClipsOptions {
+/** A photo to make a video, and where it is. */
+interface ClipOptions {
+  name: string;
   where: Partial<Photo>;
-  names: string[];
 }
 
 /** Makes each named photo in the album a video, and says where it is. */
-async function showClips(page: Page, options: ShowClipsOptions): Promise<void> {
-  const { where, names } = options;
+async function showClips(page: Page, options: { clips: ClipOptions[] }): Promise<void> {
   const { durationMs, width, height, bytes } = clip;
   await changePhotosInList(page, {
-    photos: names.map((name) => ({
+    photos: options.clips.map(({ name, where }) => ({
       name,
       change: {
         ...where,
@@ -63,7 +62,7 @@ async function showClips(page: Page, options: ShowClipsOptions): Promise<void> {
 
 /** Makes the photo in the album a video, and says where it is. */
 function showClip(page: Page, where: Partial<Photo>): Promise<void> {
-  return showClips(page, { where, names: [NAME] });
+  return showClips(page, { clips: [{ name: NAME, where }] });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -260,15 +259,25 @@ test("a press on play plays it with its sound, and it seeks", async ({ page }) =
 test("a sound choice holds for the next video, and a silence kept through a restart holds too", async ({
   page,
 }) => {
-  await showClips(page, { where: onAnotherPhone, names: [NAME, LAKE, SUNSET] });
-  const first = await playIt(page);
+  await showClips(page, {
+    clips: [
+      { name: NAME, where: { mine: true } },
+      { name: LAKE, where: { mine: true } },
+      { name: SUNSET, where: onAnotherPhone },
+    ],
+  });
+  // On this phone a video starts by itself without sound: the speaker turns it on.
+  await tileOf(page).click();
+  const first = await videoOn(page);
+  await expect.poll(() => startOf(first)).toEqual({ isPlaying: true, muted: true });
+  await page.getByRole("button", { name: copyText("lightbox.unmute") }).click();
   await expect.poll(() => startOf(first)).toEqual({ isPlaying: true, muted: false });
   const { middle } = await frameOf(page);
   await swipeLeft(page, middle - 40);
   await expectStopped(first);
 
-  // The next video is not on this phone: a press on play gives it sound, as the first one had.
-  const second = await pressPlay(page);
+  // The next video starts with the sound chosen for the first, not the silence it would start with.
+  const second = await videoOn(page);
   await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: false });
 
   // Muted in its own controls, as the native ones do; the choice is kept across a restart.
