@@ -1,0 +1,16 @@
+/* An iPhone paints nothing of the page past its end, no sheet either: it fills that part with the page's own colour, from
+ * side to side. With the page at its end, that part is what shows around the bar above the keys. So while the keyboard is
+ * open the page has the sheet's colour, and the sheet goes from side to side too, with its content where it was. The page
+ * behind keeps its look: the app shell paints over all of it. From `sm` a sheet does not reach the keyboard. */
+@media (max-width: 639.9px) {
+  html:has(.ui-sheet-dialog[open][data-above-keyboard]),
+  html:has(.ui-sheet-dialog[open][data-above-keyboard]) body {
+    background: rgb(var(--surface));
+  }
+
+  /* `ui-sheet` is 24rem wide with 1.25rem inside; what the screen has more goes to its sides. */
+  .ui-sheet-dialog[data-above-keyboard] > .ui-sheet {
+    max-width: none;
+    padding-inline: max(1.25rem, calc(50% - 10.75rem));
+  }
+}

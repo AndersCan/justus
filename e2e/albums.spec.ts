@@ -195,6 +195,88 @@ for (const { width, offsetTop } of [
   });
 }
 
+/** What an iPhone fills the screen with past the end of the page: the body's colour, or else the root's. */
+function colourPastEnd(page: Page) {
+  return page.evaluate(() => {
+    const [root, body] = [document.documentElement, document.body].map(
+      (part) => getComputedStyle(part).backgroundColor,
+    );
+    return body === "rgba(0, 0, 0, 0)" ? root : body;
+  });
+}
+
+for (const { width, height, isSheetAtKeyboard } of [
+  { width: 440, height: 956, isSheetAtKeyboard: true },
+  { width: 820, height: 1180, isSheetAtKeyboard: false },
+]) {
+  const outcome = isSheetAtKeyboard
+    ? "New album's colour goes on past it"
+    : "nothing past it changes";
+  test(`at ${width} px, with the page at its end, ${outcome}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/albums");
+    const pageColour = await colourPastEnd(page);
+    await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
+    const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
+    await expect(sheet.getByLabel(copyText("start_album.album_name"))).toBeFocused();
+    await sheet.evaluate((dialog) =>
+      Promise.all(dialog.getAnimations({ subtree: true }).map((rise) => rise.finished)),
+    );
+    // Makes the page longer than the screen, as with many albums, and scrolls it to its end.
+    const end = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      if (main === null) throw new Error("no page");
+      main.style.minHeight = "2000px";
+      window.scrollTo(0, 9999);
+      return window.scrollY;
+    });
+    expect(end).toBeGreaterThan(0);
+    /** The page behind, above the sheet. */
+    function aboveSheet() {
+      return page.screenshot({ clip: { x: 0, y: 0, width, height: 100 } });
+    }
+    /** Where the sheet's surface and its field are from side to side. */
+    function sides() {
+      return sheet.evaluate((dialog) => {
+        const [panel, input] = [dialog.firstElementChild, dialog.querySelector("input")].map(
+          (part) => part?.getBoundingClientRect(),
+        );
+        return {
+          panel: [panel?.left, panel?.right],
+          field: [input?.left, input?.right],
+          sideways: dialog.scrollWidth - dialog.clientWidth,
+        };
+      });
+    }
+    const above = await aboveSheet();
+    const closed = await sides();
+    expect(await colourPastEnd(page)).toBe(pageColour);
+
+    const visible = Math.round(height * 0.55);
+    await showVisible(page, { height: visible, offsetTop: height - visible });
+    const sheetColour = await sheet.evaluate((dialog) => {
+      const panel = dialog.firstElementChild;
+      return panel && getComputedStyle(panel).backgroundColor;
+    });
+    expect(sheetColour).not.toBe(pageColour);
+    expect(await colourPastEnd(page)).toBe(isSheetAtKeyboard ? sheetColour : pageColour);
+    expect(await aboveSheet()).toEqual(above);
+    const besideStrip = isSheetAtKeyboard ? [0, width] : closed.panel;
+    expect(await sides()).toEqual({ ...closed, panel: besideStrip });
+    expect(await page.evaluate(() => window.scrollY)).toBe(end);
+
+    await showVisible(page, { height });
+    expect(await colourPastEnd(page)).toBe(pageColour);
+    expect(await sides()).toEqual(closed);
+
+    await showVisible(page, { height: visible });
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await expect(sheet).toBeHidden();
+    expect(await colourPastEnd(page)).toBe(pageColour);
+    expect(await page.evaluate(() => window.scrollY)).toBe(end);
+  });
+}
+
 test("a sheet in the middle of a wide screen ends where it did, keyboard or not", async ({
   page,
 }) => {

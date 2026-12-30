@@ -29,7 +29,10 @@ function openSheet() {
   function underKeyboard() {
     return dialog.style.getPropertyValue("--under-keyboard");
   }
-  return { field, moveTo, placed, resize, stop, underKeyboard };
+  function isMarked() {
+    return dialog.hasAttribute("data-above-keyboard");
+  }
+  return { field, isMarked, moveTo, placed, resize, stop, underKeyboard };
 }
 
 afterEach(() => {
@@ -62,6 +65,20 @@ describe("keepAboveKeyboard", () => {
       whileOpen: "350px",
       whileMoved: "350px",
       afterClose: "",
+    });
+  });
+
+  it("marks the sheet for as long as the keyboard is open", () => {
+    const { isMarked, moveTo, resize } = openSheet();
+    const before = isMarked();
+    resize({ height: 450 });
+    moveTo(350);
+    const whileOpen = isMarked();
+    resize({ height: SCREEN_PX });
+    expect({ before, whileOpen, afterClose: isMarked() }).toEqual({
+      before: false,
+      whileOpen: true,
+      afterClose: false,
     });
   });
 
