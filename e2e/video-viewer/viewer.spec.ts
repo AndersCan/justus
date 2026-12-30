@@ -5,10 +5,13 @@ import type { Photo } from "../../packages/core/src/photos/types.ts";
 import { copyText } from "../copy.ts";
 import { spokenNames, spokenSheet } from "../spoken.ts";
 import { clip, type MediaServer, startMediaServer } from "./media-server.ts";
-import { changePhotoInList } from "./video-in-list.ts";
+import { changePhotosInList } from "./video-in-list.ts";
 
 /** One of the photos the backend adds to a new album; the list says it is a video. */
 const NAME = "peaks.jpg";
+/** The other two photos the backend adds to a new album. */
+const LAKE = "lake.jpg";
+const SUNSET = "sunset.jpg";
 const LENGTH = "0:20";
 const SIZE = copyText("lightbox.video_size", { megabytes: "0.3" });
 
@@ -33,20 +36,33 @@ const onAnotherPhone: Partial<Photo> = {
   },
 };
 
-/** Makes the photo in the album a video, and says where it is. */
-async function showClip(page: Page, where: Partial<Photo>): Promise<void> {
+/** A photo to make a video, and where it is. */
+interface ClipOptions {
+  name: string;
+  where: Partial<Photo>;
+}
+
+/** Makes each named photo in the album a video, and says where it is. */
+async function showClips(page: Page, options: { clips: ClipOptions[] }): Promise<void> {
   const { durationMs, width, height, bytes } = clip;
-  await changePhotoInList(page, {
-    name: NAME,
-    change: {
-      ...where,
-      url: media.url,
-      thumbUrl: media.posterUrl,
-      size: bytes,
-      video: { codec: "h264", durationMs, width, height, quality: "default" },
-    },
+  await changePhotosInList(page, {
+    photos: options.clips.map(({ name, where }) => ({
+      name,
+      change: {
+        ...where,
+        url: media.url,
+        thumbUrl: media.posterUrl,
+        size: bytes,
+        video: { codec: "h264", durationMs, width, height, quality: "default" },
+      },
+    })),
   });
   await page.goto("/");
+}
+
+/** Makes the photo in the album a video, and says where it is. */
+function showClip(page: Page, where: Partial<Photo>): Promise<void> {
+  return showClips(page, { clips: [{ name: NAME, where }] });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -58,8 +74,17 @@ test.afterEach(async () => {
   await media.close();
 });
 
-function tileOf(page: Page): Locator {
-  const label = copyText("gallery.view_my_video", { name: NAME, length: LENGTH, date: "" });
+/** Which photo's tile: the one called `name`, peaks by default. */
+interface TileOfOptions {
+  name?: string;
+}
+
+function tileOf(page: Page, options: TileOfOptions = {}): Locator {
+  const label = copyText("gallery.view_my_video", {
+    name: options.name ?? NAME,
+    length: LENGTH,
+    date: "",
+  });
   return page.getByLabel(label.trim());
 }
 
@@ -80,6 +105,11 @@ function videoOn(page: Page): Promise<JSHandle<HTMLVideoElement>> {
 /** Opens the video and presses play. */
 async function playIt(page: Page): Promise<JSHandle<HTMLVideoElement>> {
   await tileOf(page).click();
+  return pressPlay(page);
+}
+
+/** Presses play on the video open in the viewer, and waits until it runs. */
+async function pressPlay(page: Page): Promise<JSHandle<HTMLVideoElement>> {
   await playButton(page).click();
   const video = await videoOn(page);
   await expect.poll(() => timeOf(video)).toBeGreaterThan(0.5);
@@ -202,6 +232,12 @@ test("a video on this phone starts by itself without sound, the speaker turns it
   await expect.poll(() => startOf(video)).toEqual({ isPlaying: true, muted: false });
   await closeButton(page).click();
   await expectStopped(video);
+  // The choice is for every video: opened again, it starts with sound.
+  await tileOf(page).click();
+  const again = await videoOn(page);
+  await expect.poll(() => startOf(again)).toEqual({ isPlaying: true, muted: false });
+  await closeButton(page).click();
+  await expectStopped(again);
 });
 
 test("a press on play plays it with its sound, and it seeks", async ({ page }) => {
@@ -218,6 +254,45 @@ test("a press on play plays it with its sound, and it seeks", async ({ page }) =
   });
   await expect.poll(() => timeOf(video)).toBeGreaterThan(15.5);
   expect(await isPaused(video)).toBe(false);
+});
+
+test("a sound choice holds for the next video, and a silence kept through a restart holds too", async ({
+  page,
+}) => {
+  await showClips(page, {
+    clips: [
+      { name: NAME, where: { mine: true } },
+      { name: LAKE, where: onAnotherPhone },
+      { name: SUNSET, where: { mine: true } },
+    ],
+  });
+  // On this phone a video starts by itself without sound: the speaker turns it on.
+  await tileOf(page).click();
+  const first = await videoOn(page);
+  await expect.poll(() => startOf(first)).toEqual({ isPlaying: true, muted: true });
+  await page.getByRole("button", { name: copyText("lightbox.unmute") }).click();
+  await expect.poll(() => startOf(first)).toEqual({ isPlaying: true, muted: false });
+  const { middle } = await frameOf(page);
+  await swipeLeft(page, middle - 40);
+  // The sunset, on this phone, starts by itself with the sound chosen for the first.
+  // The sunset's fetch is counted by expectStopped, so only the first's pause is checked here.
+  await expect.poll(() => isPaused(first)).toBe(true);
+  const second = await videoOn(page);
+  await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: false });
+
+  // Muted in its own controls, as the native ones do; the choice is kept across a restart.
+  await second.evaluate((element) => {
+    element.muted = true;
+  });
+  await expect.poll(() => startOf(second)).toEqual({ isPlaying: true, muted: true });
+  await page.reload();
+
+  // The lake is on another phone: it waits for a press, and the press keeps the silence.
+  await tileOf(page, { name: LAKE }).click();
+  await expect(playButton(page)).toBeVisible();
+  const third = await pressPlay(page);
+  await expect(page.getByRole("button", { name: copyText("lightbox.unmute") })).toBeVisible();
+  await expect.poll(() => startOf(third)).toEqual({ isPlaying: true, muted: true });
 });
 
 test("a swipe that starts on the playing video goes to the next photo and stops it", async ({

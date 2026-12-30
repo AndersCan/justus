@@ -103,7 +103,8 @@ origin it advertises. The host deletes `handoff.json` after the one page load
 app/                     Swift host app (mirror of ekrooh examples/ios-app)
   JustusApp.swift          SwiftUI entry + AppDelegate owning BareRuntime
   BareRuntime.swift        worklet/IPC lifecycle, host plugins, loopback handoff
-  ContentView.swift        full-screen WKWebView
+  ContentView.swift        the page, full screen, under the app lock
+  PageView.swift           the WKWebView: counts the keyboard as bottom safe area
   MediaHostPlugins.swift   vendor.media pick/capture (PHPicker/UIImagePicker)
   ConvertHostPlugin.swift  justus.convert: a JPEG of a photo this page can't show
   Info.plist               ATS local networking + camera/mic/local-network/save-to-Photos usage strings

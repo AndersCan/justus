@@ -1,0 +1,7 @@
+<resources>
+    <!-- From Android 15 the page is drawn behind the status bar. The clock and battery start dark, for a light page;
+         MainActivity changes them when the page says it is dark. -->
+    <style name="Theme.Justus" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

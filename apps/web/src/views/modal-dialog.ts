@@ -1,4 +1,3 @@
-import { keepAboveKeyboard } from "./above-keyboard";
 import { sheetDrag } from "./sheet-drag";
 
 /** How long a closed sheet looks after the focus it gave back. */
@@ -61,14 +60,13 @@ function keepFocusInSteps(dialog: HTMLDialogElement): StepCare {
   };
 }
 
-/** A sheet as a native modal dialog, kept above the on-screen keyboard. One per sheet module:
+/** A sheet as a native modal dialog. One per sheet module:
  *   html`<dialog class="ui-sheet-dialog" ${ref(sheetModal)}><div class="justus-sheet ui-sheet">…</div></dialog>`
  * `data-dismiss`: the button that Escape, an outside tap and a swipe press; none or disabled: no dismissal.
  * `autofocus`: focused on open. `returnFocus`: focused on close, else the opener. */
 export function modalDialog(returnFocus?: () => Element | undefined): (el?: Element) => void {
   let current: HTMLDialogElement | undefined;
   let opener: HTMLElement | undefined;
-  let stopKeyboardCare: (() => void) | undefined;
   let stepCare: StepCare | undefined;
   let pressStartedOnDialog = false;
 
@@ -134,17 +132,12 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
     if (el === undefined) {
       const closing = current;
       current = undefined;
-      stopKeyboardCare?.();
       stepCare?.stop();
       if (closing) close(closing);
       return;
     }
     if (!(el instanceof HTMLDialogElement) || el === current) return;
     current = el;
-    stopKeyboardCare = keepAboveKeyboard(el, {
-      area: window.visualViewport ?? undefined,
-      pageHeight: () => document.documentElement.clientHeight,
-    });
     stepCare = keepFocusInSteps(el);
     const active = document.activeElement;
     opener = active instanceof HTMLElement && active !== document.body ? active : undefined;

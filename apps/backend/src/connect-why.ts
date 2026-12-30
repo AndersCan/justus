@@ -84,7 +84,7 @@ const WHY_SENTENCES = new Map<unknown, string>([
   ["no-answer", "The other phone did not answer. Justus may not be open there."],
   [
     "must-wait",
-    "Found the other phone, but one of the two networks makes it hard to connect. Justus must wait about 20 seconds before it tries again.",
+    "Found the other phone, but one of the two networks makes it hard to connect. Justus must wait before it tries again.",
   ],
   [
     "no-direct-link",

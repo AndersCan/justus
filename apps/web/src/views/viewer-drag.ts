@@ -201,14 +201,13 @@ export function viewerDrag(options: ViewerDragOptions): ViewerDrag {
       goesOn({ travel: move.x, speed: speed.x, limit: widthOf(layer) * STEP_PART });
     if (ended.kind === "none") return;
     const { x, y } = offsetOf(ended, move);
-    const letGoSpeed = pictureSpeed(ended, { move, speed });
     if (isStep) {
       step(direction);
-      // The neighbour is the open picture now, so it starts from where the finger left it.
-      settle(layer, { start: { x: x + direction * slideWidth(layer), y }, speed: letGoSpeed });
+      // The neighbour is the open picture now, so it starts at the finger's speed, not the spring's.
+      settle(layer, { start: { x: x + direction * slideWidth(layer), y }, speed });
       return;
     }
-    settle(layer, { start: { x, y }, speed: letGoSpeed });
+    settle(layer, { start: { x, y }, speed: pictureSpeed(ended, { move, speed }) });
   }
 
   function touchCancelled(touchEvent: TouchEvent): void {

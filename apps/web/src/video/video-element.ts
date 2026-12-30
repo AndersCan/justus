@@ -10,11 +10,17 @@ export interface AttachVideoOptions {
   actor: VideoPlayer;
   url: string;
   fetchPart: FetchPart;
+  /** The person muted or unmuted the video in its own controls, once its length is known. */
+  onSoundChosen?: (isOff: boolean) => void;
+  /** The browser refused a start by itself. Returns true when the video was muted, so one more try may play. */
+  onStartRefused?: () => boolean;
 }
 
 export interface AttachedVideo {
   /** Play was pressed. Call it inside the click handler: iOS starts sound only from there. */
   play(): void;
+  /** Mutes or unmutes the video because this code does it. Such a change is never the person's choice. */
+  setMuted(isMuted: boolean): void;
   /** Stops the video and its fetching for good. */
   detach(): void;
 }
@@ -53,6 +59,9 @@ const STEADY_PLAY_MS = 20_000;
 /** From this ready state on, the element has video to play and waits for no data. */
 const HAS_VIDEO_TO_PLAY = 3;
 
+/** From this ready state on, the element knows its length. */
+const HAS_LENGTH = 1;
+
 /** The states that show the poster or a message, which full screen would hide. */
 const WITHOUT_VIDEO = new Set(["poster", "noSpace", "cannotPlay"]);
 
@@ -84,6 +93,8 @@ interface VideoLink extends AttachVideoOptions {
   clockTimer: ReturnType<typeof setTimeout> | undefined;
   /** The clock has not moved since the last jump. */
   isJumpPending: boolean;
+  /** The mute last seen on the element or set by this code. A change to another mute is the person's choice. */
+  lastMuted: boolean;
 }
 
 /** Joins a video element to the player machine. Nothing is fetched before the first play. */
@@ -102,17 +113,29 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
     clockAt: 0,
     clockTimer: undefined,
     isJumpPending: false,
+    lastMuted: options.video.muted,
   };
   const stopWatching = link.actor.on("change", { fn: () => followState(link) });
   listenToVideo(link);
   pauseWhenHidden(link);
   return {
     play: () => pressPlay(link),
+    setMuted: (isMuted) => setMuted(link, { isMuted }),
     detach: () => {
       stopWatching();
       detachVideo(link);
     },
   };
+}
+
+interface SetMutedOptions {
+  isMuted: boolean;
+}
+
+function setMuted(link: VideoLink, options: SetMutedOptions): void {
+  const { isMuted } = options;
+  link.lastMuted = isMuted;
+  link.video.muted = isMuted;
 }
 
 function pressPlay(link: VideoLink): void {
@@ -280,14 +303,32 @@ interface PlayRefusal {
 
 /** The browser wants a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
 function playRefused(link: VideoLink, refusal: PlayRefusal): void {
+  // A refusal that comes after the video was detached or replaced belongs to a player that is gone.
+  if (link.listening.signal.aborted) {
+    return;
+  }
   const { error } = refusal;
   if (error instanceof DOMException && error.name === "NotAllowedError") {
+    if (link.onStartRefused?.()) {
+      link.video.play().catch((again: unknown) => playRefused(link, { error: again }));
+      return;
+    }
     link.actor.send(videoPlayerEvents.pausePressed.create());
   }
 }
 
+/** A volume event that leaves the mute as it was is no choice, so a dropped event cannot hide a later one. */
 function soundSeen(link: VideoLink): void {
-  link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: link.video.muted }));
+  const { muted } = link.video;
+  link.actor.send(videoPlayerEvents.soundChanged.create({ isOff: muted }));
+  if (muted === link.lastMuted) {
+    return;
+  }
+  link.lastMuted = muted;
+  // Before the length is known the browser may change the mute itself while it loads, so that is no choice.
+  if (link.video.readyState >= HAS_LENGTH) {
+    link.onSoundChosen?.(muted);
+  }
 }
 
 /** The device's own controls started the video. */

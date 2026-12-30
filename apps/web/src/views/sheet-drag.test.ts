@@ -24,6 +24,8 @@ interface PhoneOptions {
   isTakenOff?: boolean;
   /** The time of the panel's glide. */
   glide?: string;
+  /** What is below the content, in px, such as an iPhone's keyboard. */
+  below?: number;
 }
 
 const START: Point = { x: 200, y: 400 };
@@ -32,9 +34,14 @@ const AT_REST = { offset: "0px", isDragged: false };
 
 /** A sheet 400 px high with a finger on `[data-finger]`, and a clock the test moves. */
 function phone(options: PhoneOptions = {}) {
-  const { content = "<p data-finger>Ben</p>", isTakenOff = true, glide = "0.3s" } = options;
+  const {
+    content = "<p data-finger>Ben</p>",
+    isTakenOff = true,
+    glide = "0.3s",
+    below = 0,
+  } = options;
   const dialog = document.createElement("dialog");
-  dialog.innerHTML = `<div class="ui-sheet" style="transition-duration: ${glide}">${content}</div>`;
+  dialog.innerHTML = `<div class="ui-sheet" style="transition-duration: ${glide}; padding-bottom: ${below}px">${content}</div>`;
   document.body.append(dialog);
   const panel = dialog.querySelector(".ui-sheet");
   const finger = dialog.querySelector("[data-finger]");
@@ -131,6 +138,18 @@ describe("a finger that pulls a sheet down", () => {
     glideEnds();
     vi.runAllTimers();
     expect(dismissals()).toBe(1);
+  });
+
+  test("goes past a quarter of its content only, not of the keyboard below that", () => {
+    const { press, move, lift, place } = phone({ below: 200 });
+    press(START);
+    move({ x: 200, y: 440 });
+    lift({ x: 200, y: 440 });
+    expect(place()).toEqual({ offset: "0px", isDragged: false });
+    press(START);
+    move({ x: 200, y: 460 });
+    lift({ x: 200, y: 460 });
+    expect(place()).toEqual({ offset: "400px", isDragged: false });
   });
 
   test("dismisses also when the browser never says the glide is over", () => {

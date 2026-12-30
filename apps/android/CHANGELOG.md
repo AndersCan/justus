@@ -1,5 +1,326 @@
 # Changelog
 
+## 2.0.0
+
+<sub>2026-12-30</sub>
+
+- _(major)_
+  [user]: Everyone in your albums needs this update before new photos arrive again.
+  [user]: New albums share the original photos. You can pick Smaller copies instead, without where they were taken.
+  [user]: Save or share photos others added to an Originals album. The Admin can turn this off for a person.
+  [user]: Add friends in Settings, and invite them to your albums.
+  [user]: Add your own computer to keep a copy of your albums. It can give them to a new phone if you lose yours.
+- _(major)_
+  You can make an album that keeps every photo exactly as it is.
+  Settings now has Storage: see what Justus keeps on your phone, and clear originals that another phone has.
+  When a full photo can't load, its small copy stays in view.
+- _(minor)_
+  Share and Delete are now one tap away when you open a photo. A video that is on your phone starts by itself without sound, and a speaker button turns the sound on.
+- _(minor)_
+  Become friends without an album: tap Add a friend in Settings, then let them scan the code or send them your friend link.
+- _(minor)_
+  Add your own computer in Settings › Your computers: scan the code it shows once, and it saves every album you're in.
+- _(minor)_ Start over on a computer: it deletes everything Justus saved there, and you can add it again.
+- _(minor)_ Your computer keeps the photos you delete for 30 days, and can save them to its Downloads folder.
+- _(minor)_
+  Your computer can save your albums without an open window, also one without a screen. You start it from a terminal.
+- _(minor)_ Lost your phone? Your own computer gives your new phone your albums.
+- _(minor)_ A new phone that got your albums back can add photos to them again, also in other people's albums.
+- _(minor)_ A viewer's report now reaches the Admin's list
+- _(minor)_
+  Were you the Admin on a phone you lost? Your new phone shows the album, and makes a new one with the same people. Leaving an album you led on the lost phone says that you can't get it back. The others are told that nobody new can join. They keep the album as it was when your new phone replaced the lost one for them, a day after they heard of it, or sooner if you say yes on the old one. Photos you added on the lost phone that somebody had not heard of by then come to them after that yes.
+- _(minor)_
+  An album made with version 0.5.0 or older, or one that got a new Admin back then, can only be looked at now. All your photos and videos in it stay on your phone. To add more, start a new album with the same people.
+  If your phone was off for so long that an old album went on without it, ask the Admin for a new link. You keep the photos you have.
+- _(minor)_ App lock says it sometimes waits longer while you add photos
+- _(minor)_
+  The Admin can turn off saving and sharing of others' photos for one person, on the card of somebody who asks to join and on that person's page. Off holds on every phone and computer of that person, and their own photos can still be shared.
+  On a phone, screenshots and recordings are blocked while an album or its photos are open, for a person with it off. A computer doesn't block screenshots.
+  The new `isSharingOff` flag on a member or viewer entry in `/members.json` and `/viewers.json` (see docs/adr/0012-sharing-per-person.md): the backend refuses the copy, the page leaves out the buttons, and the phone apps block screenshots with `share.block_screenshots`.
+- _(minor)_
+  Cancel request is now at the start of the row, apart from OK, on the waiting, update and accepted sheets. It stays next to OK as the main button when the link names another album, and when joining failed.
+- _(patch)_ An album you looked into only briefly no longer keeps saying its photos are new.
+- _(patch)_
+  Joining an album is worded more simply: you tap Join, and the Admin accepts you. The invite message asks your friend to tell you when they have tapped Join.
+- _(patch)_
+  Inviting someone is easier to follow: the sheet says what happens after you send the link, how long it is valid, and lists your active links with a button to turn each off.
+- _(patch)_ You can invite people to your albums from Sharing.
+- _(patch)_
+  How long an invite link is valid is picked before it is sent. A sent link has no Change time any more: turn it off and send a new one.
+- _(patch)_ On the invite sheet, how long the link is valid stands above Send invite link.
+- _(patch)_ On newer Android phones, the keyboard no longer covers the field you are typing in.
+- _(patch)_ When you name an album or a friend, the form now stays above the keyboard.
+- _(patch)_ On the invite sheet, a tap on a time for the link goes back to the link; there is no extra Close to tap.
+- _(patch)_ Approve the Originals and Storage texts; 12 of them reworded.
+- _(patch)_ Your answer to "Is the new phone yours?" only counts for the phone you were asked about.
+- _(patch)_
+  A block now also ends what somebody asked for and every album invite you sent them. If you unblock them, they have to ask again, or you invite them again.
+  Blocking someone while your album is changing over to a new Admin no longer takes them out of it.
+- _(patch)_
+  Someone you accepted and then blocked before they got into the album stays out. If you unblock them, you have to accept them again.
+  Someone who left an album no longer gets new photos from a phone that was off when they left.
+  Someone you blocked can't join your albums from a new phone.
+- _(patch)_
+  Someone who is already in your album no longer drops out of it when you block them while their phone is off or slow.
+  Unblocking someone works at once, also while their phone is off.
+  Justus now says so when it can't read your list of blocked people.
+- _(patch)_
+  Somebody you blocked through one of their phones now shows Unblock under their other phone too, and one tap unblocks them everywhere.
+  If the invite link you opened Justus with was cut off, Justus now tells you so after the welcome.
+  When you become the Admin of an album, it no longer says that you turned off a link somebody else turned off.
+- _(patch)_
+  Saving a deleted photo to Downloads again no longer replaces a copy you changed.
+  On a computer, Justus only saves in an empty folder or its own, and leaves your other folders alone.
+  On a Linux computer, saved photos go to the folder your desktop uses for downloads.
+  On a computer without a screen, `justus pair` and `justus status` work when Justus saves to a USB disk.
+
+  - The command socket moves to a private folder in /tmp when the storage folder cannot hold one; `status` tells a running Justus that does not answer from none.
+  - `justus --version`, a wrong option named while Justus is closed, and `help` without a home folder.
+  - `pair` names the folder to delete on a computer without a screen.
+  - A PNG with 16 bits for each colour counts twice in the pixel limit for converting.
+  - A damaged HEIC cannot keep an iPhone busy while its HDR numbers are read.
+  - `promote-android` and `submit-ios` refuse a test build.
+
+- _(patch)_
+  A new phone that waits for a yes from your old one shows your name in your albums, not a computer's.
+  When Justus was closed on the computer whose code you scanned, your phone tells you to show a new code.
+  Deleting a photo you added says when your own computer keeps it for 30 days.
+  A phone that already has albums says at once that it can't get the albums of a lost one.
+  Removing someone from an Originals album also warns about photos that may be only on their phone.
+  On a computer without a screen, `justus status` and `justus pair` say what needs a screen and what to do.
+  With a screen reader or a keyboard, you stay in a sheet when it goes to its next step.
+
+  A computer counts the 30 days of files that are in no list by the days it looked, so a wrong clock ends none at once.
+
+- _(patch)_ Delete also works while another photo is still being deleted.
+- _(patch)_
+  Album invites from someone you blocked no longer show, also when they have a new phone.
+  Settings shows which friends need your friend link before your album invites can reach them, as after a move to a new phone.
+  Blocking someone who used your friend link turns that link off and makes a new one. Justus says so first.
+  A friend's ID shows once both are friends: the one shown before Accept was made from the link and never matched.
+  A friend link takes 100 people and says so when it is full. Accepting a link of somebody you blocked says that you blocked them.
+  The phone leaves the topic of a friend link seven days after it was turned off. `off` in friend-links.json holds `{ secret, at }`; plain secrets are still read.
+  The join page cuts the name in a link to 80 characters and leaves out hidden ones.
+- _(patch)_
+  Adding your own computer asks for your phone's screen lock first.
+  Friends and your own devices: a slow read at the start no longer undoes a change to the friends list, a wait that couldn't be stopped is said, a refused code is said after its sheet was closed, a code goes when its time is over, a second tap no longer answers about the next new phone, a replaced phone shows no sheet or photo over its page, and the bar for clearing space goes when the backend started again.
+- _(patch)_
+  An invite to a new album from somebody in one of your albums is no longer lost when your app has only just started.
+- _(patch)_
+  Joining a friend's album while their phone is off now says whom it waits for, and you can cancel it.
+  The question before you block somebody now says that they stay in the albums you share.
+  Opening the friend link of somebody who is your friend already now says so.
+- _(patch)_
+  Opening an invite link to an album you are already in opens the album.
+  An invite link that was cut off says so, instead of opening Sharing without a word.
+  The row of someone you just accepted no longer jumps.
+  On a phone, a message such as "Invite link copied" no longer covers the sheet it is about.
+  The invite sheet still says that the link is off, or ran out, after Justus was closed.
+- _(patch)_
+  Somebody you removed from an album and invite again now sees the invite, also while the old copy is still on their phone.
+- _(patch)_
+  After you're removed from an album, your albums and photos show at once again.
+  After you're removed from an album, it shows only what your phone has in full, without a reload.
+  Albums no longer show "0 photos" while your photos load.
+  With large text, friends' names and the tabs above your photos are no longer cut.
+  After you delete a photo, the message no longer says who has it. Undo is easier to tap.
+- _(patch)_ After you're removed from an album, the photos your phone has don't go missing when you open Justus again.
+- _(patch)_
+  Adding your computer no longer says it failed when this phone is only slow to answer. The same goes for getting your albums back on a new phone.
+  Blocking someone also says that your friend link stops working when they used it on another of their phones.
+  `friends.linkHolders` names each holder by every identity whose block ends the link.
+- _(patch)_
+  Messages from a phone that has not proved whose it is wait as text on their connection, up to a limit for each connection and for all together. Over it, the connection is closed; the phone connects again and sends what it owes. The same answer sent twice before the proof counts once.
+- _(patch)_
+  After you're removed from an album, or while you're offline, every photo the album shows as saved on your phone now opens.
+
+  A file is read by its newest entry on the phone when the way to it in the drive's index is not all there. A small file whose bytes are not on the phone reads as missing at once when no other phone may be asked. An invite heard once in an album no longer counts for a later one.
+
+- _(patch)_ Deleted photos stay deleted, also in an album where thousands of photos were deleted.
+- _(patch)_
+  On a new phone in place of a lost one, or when the computer that took join requests is gone, Justus tells you to choose a computer for them.
+  Somebody with a lost and a new phone becomes a Viewer on both, or can be tried again. A role read from the Admin's lists is saved.
+- _(patch)_
+  Your own computer can take join requests while your phone is off: turn it on in Settings › Your computers, on the computer.
+- _(patch)_
+  Justus now says at once when it can't read your friends or computers, not only after the next change.
+  Saving a deleted photo on your computer no longer skips it when another file has the same name and size.
+  Start over on a computer leaves your own files alone, also when one has a name that Justus uses.
+  Another user of a computer can no longer keep `justus status` from reaching a Justus whose folder cannot hold a socket.
+- _(patch)_
+  Menus stay on the screen when your phone uses larger text, and small links and tabs are easier to tap.
+  Files that can't be added are no longer left out without a word, and Retry shows only where it can help.
+  An Originals album says before you add that everyone here, now and later, gets the original photos, which can include where they were taken.
+  After a delete, keyboard focus goes to the next photo. Muted text is darker in light mode. A computer names a deleted photo that has no small picture by its file.
+- _(patch)_
+  Photos of an album you just joined now also arrive from its other members when the Admin's phone went off before you had everything.
+
+  An accepted ask no longer decides who gets the drives of the album it brought once that album is saved.
+
+- _(patch)_
+  In albums from the first version of Justus, a screenshot or a very large photo from someone else shows its name in the grid. Tap it to open it.
+  A GIF, AVIF or BMP, or a photo above 64 megapixels, that someone else added with the first version of Justus no longer opens.
+
+  A PNG or WebP that is too large to open is refused when it is added to an Originals album. An invite taken back while the phone reads its albums does not show, and one sender holds at most 10 such invites. The test of the desktop commands stays off the public network.
+
+- _(patch)_
+  A damaged or harmful picture from someone in an album can no longer make Justus run out of memory.
+
+  The size of every profile picture, grid picture, video poster and full copy from another person is read from the picture itself before it is shown, also of those kept by an earlier version. A PNG or WebP original above 64 megapixels, or a PNG above 32 with 16 bits for each colour, is kept and passed on, not opened. XMP with more than 100,000 attributes, end tags or comments is refused.
+
+- _(patch)_
+  Someone you remove from an album no longer gets back in through an invite that was still being sent to them.
+  Adding a removed person by their phone's code now tells you to send them an invite link. It said "Invited" before, and nothing showed on their phone.
+
+  A Remove ends the friend invite that waits for that person's phone, and `photos.enroll` refuses the code of somebody removed from the album.
+
+- _(patch)_
+  You can close Reports while a report is still being handled, and a new report that comes in at that moment shows up right after.
+- _(patch)_
+  You can still add photos to an album right after you open Justus, also when the album's list of people is slow to arrive.
+- _(patch)_
+  Your albums, friends and blocked people stay when the phone runs out of battery or its storage gives an error while Justus saves. If what was saved is damaged, Justus uses its last good copy and tells you.
+
+  Saved JSON files reach the disk before they replace the old one, and each keeps its last good copy as `<name>.last`. A damaged file moves to `<name>.damaged-<time>`. Reading a whole file writes a missing or older copy, and a copy that cannot be replaced is deleted. When `justus.json` stays unreadable its copy is used; without one the store opens nothing and writes nothing.
+
+- _(patch)_
+  Someone who leaves an album stops getting its new photos, also when a slow connection holds up the news that they left.
+- _(patch)_
+  When somebody leaves an old album, nobody else is put out with them, and everybody who stays goes on getting new photos.
+
+  An "out" owed because a drive that went could have been theirs waits after a leave while the lists name a drive nobody is known to hold. Once their own drive is named, their standing in the album comes back too.
+
+- _(patch)_ Someone you block before they opened your album gets nothing of it, also when their phone is slow.
+- _(patch)_
+  With a computer of your own, Details no longer says that a photo is only on your phone.
+  On a computer, Storage says "this computer".
+  Somebody you blocked shows as Blocked under People, and in Settings only under Blocked people.
+  "Is the new phone yours?" says in each button what happens when you tap it.
+  Albums that come back to a new phone say "Photos may still come" until their photos arrive, not "0 photos".
+  "Start over" now says that it deletes the albums, and from which phone or computer.
+  A request whose invite link stopped working is no longer listed under "Waiting to join".
+  Deleting a photo no longer promises that your computer has a copy.
+- _(patch)_
+  Your computer keeps a photo you deleted for 30 days also when it cannot read the photo at once: it clears nothing before the copy is made, and tries again later.
+  A friend link is found also when an invite to an album comes before it in the text you paste, and the invite stays in the box for you to join after.
+- _(patch)_
+  In an Originals album, Details of a photo says that it is the original, with its file type, size and whether it is HDR. The HDR note under each photo is gone.
+- _(patch)_
+  Removes the developers' copy editor (`dev:copy`, `copy:pr`), the video switch that was always on, and exports nobody used. A hold ask is answered in one place. The phones stage an original as `.bin`; the backend tells the format from its bytes.
+- _(patch)_
+  When the phone cannot ask the others while it clears space, the round puts the notes back at once and takes the photos off the cleared list; it used to leave both for the next start. Answering a request, removing a person and clearing photos run as plain functions, and the unused album key machine, the `asked` standing and one of two "phone ready" events are gone.
+- _(patch)_
+  The details of a photo say who has it once, in the list. Under the name of somebody who doesn't have it yet, you see if it is on its way or their phone isn't connected.
+
+  Blocking, handling a report, reading or renewing a friend link, and the answer to one are each one state.
+
+- _(patch)_
+  Photos that arrive while you have an album open stop being marked New when you leave the album, also the ones you did not scroll to.
+- _(patch)_
+  When you are let into an album, a short message says so. It no longer stays under the title for a while.
+
+  The join machine no longer has states for an album that opened.
+
+- _(patch)_
+  When you change the quality of a video while it is being added, it starts again in that quality, after any photos that are being added.
+
+  The step "Starting again" is gone: the video goes back to the front of the queue and is checked again.
+
+- _(patch)_
+  After you accept someone, a short message says they are in, instead of a card that stays on the page.
+
+  The requests machine no longer follows the album's member list.
+
+- _(patch)_
+  When you come back to Justus, an album says it is connecting again before it says nobody is connected or suggests WiFi, unless it already suggested WiFi. Both can come up to 15 seconds later than before.
+
+  The WiFi hint and "Connecting to ..." are read from the presence clock instead of a machine with two timers of its own. Either can come up to 15 seconds later when the clock was running already. Both waits start again when the person comes back to the app or the device wakes. A hint that already shows stays until somebody is reached.
+
+- _(patch)_ After you leave an album, a short message says so and goes away by itself. There is no line to dismiss any more.
+- _(patch)_ Converting a photo without HDR passes over its HDR layer, which Android 16 cannot read in photos from iOS 18 and newer.
+- _(patch)_
+  In an Originals album, a phone that can't open iPhone photos shows them without HDR, or shows the small copy. The original isn't changed.
+  Phones no longer make JPEGs for each other: each fetches the original and converts it for its own screen. The peer messages, `/made` files and the native HDR joining are gone.
+- _(patch)_
+  A phone that was restarted no longer sometimes stays shown as away while it is connected.
+
+  The other phone reads the restarted phone's new connection key again when a peer comes, if it had to read an older version of a small file before.
+
+- _(patch)_
+  New albums keep every photo exactly as it is. Pick "Smaller copies" when you make an album to share smaller photos, without where they were taken.
+  Photos you share to Justus from another app can go into an Originals album, as they are.
+  Sharing or saving a photo that has to come from another phone first shows that it is on its way, and you can cancel it.
+  The switch for Originals albums is gone from Settings, with its saved choice. Albums that exist keep their kind.
+- _(patch)_
+  In an Originals album, everyone can now share and save the photos, exactly as they were taken, unless the Admin turns that off for them. Of videos, only the ones you added.
+  Save puts photos in your phone's Photos, or in Downloads on a computer. A photo that isn't on your phone yet is fetched first.
+  When some photos can't be shared or saved, Justus says how many and why, and they stay picked.
+  Opening a photo that just arrived no longer says for a moment that no phone has it.
+  A picked photo is known by its id and who added it. Cancel stops the photo being fetched and deletes the files made for the share.
+- _(patch)_ The album's Download all line now says what it saves while the setting is off.
+- _(patch)_
+  When you decline somebody and the page reloads while Undo still shows, your No is sent. They show again only if they ask again.
+- _(patch)_
+  Accepting a friend's invite now downloads photos the same way as joining by link: all of them, but not big videos, and not over mobile data.
+- _(patch)_ The live log has its own page under Settings › Advanced, so it fills the screen and you can scroll through it.
+- _(patch)_
+  Someone you block before they opened your album stays without it, also when Justus closes at that moment.
+  When Justus learns that a phone you let into an album belongs to somebody you blocked, that phone gets nothing from then on.
+- _(patch)_ A very large album now fills up bit by bit on a slow connection, instead of staying almost empty.
+- _(patch)_
+  "Delete everything" on a computer that you removed deletes everything the next time you open Justus there, also when a phone connects first.
+- _(patch)_
+  An answer that couldn't be sent keeps its error, a request that wasn't accepted is no longer listed as waiting, and a friend link from somebody you blocked says so when you open it.
+- _(patch)_
+  Leaving an album you led on a lost phone now counts every photo that may be only on your new phone or your computer. That includes ones you haven't opened there yet, and your own are no longer called photos from others.
+- _(patch)_
+  On a new phone you can share photos and videos you added on the lost one, from albums of smaller copies too. The sheet for a new album with the same people no longer sits too low. Somebody who was removed from an album is no longer offered to save or share the photos of others there, which always failed.
+- _(patch)_
+  The live log has one filter, Show technical entries. It changes only what you see: Copy and Download include those entries either way.
+- _(patch)_
+  "Delete everything" on a computer now also holds when your new phone removes that computer before you open Justus there again. Until then nobody can add the computer.
+- _(patch)_
+  A new phone that took the place of a lost one no longer stays "look only" in an album when the other phone is slow to check whose it is. Answers to requests are no longer lost for the same reason.
+- _(patch)_
+  A new phone that takes the place of a lost one no longer waits up to 12 minutes for its place in an album when the Admin's phone starts at the same moment.
+  It looks for the Admin's phone itself, and a computer that serves the album does not end that look. The same goes for a waiting friend invite.
+  When proof of who is connected comes late, everybody who tells news tries again, not only the news of devices. A stranger who never proves who they are is disconnected instead of filling memory. "Delete everything" on a computer also stands when an old phone's no took away who added it.
+- _(patch)_
+  An album that let you in but can't be opened is listed under "Couldn't join" instead of "Waiting to join".
+  A big album on a slow phone shows its photos also when the first look takes a few seconds longer.
+  When Justus couldn't check who has the photos of an album, it checks again by itself after a minute.
+  One deleted photo your computer cannot read no longer keeps the other deleted photos from being kept.
+- _(patch)_
+  When you decline somebody and close Justus while Undo still shows, your No is sent the next time it opens.
+  When originals were cleared on your computer, your phone says how many it doesn't have, not that it has everything.
+  A big album that is slow to read no longer holds up the others: its photos show as soon as they are read.
+- _(patch)_ Adding a photo just after another phone connects no longer fails when the album arrives a moment later.
+- _(patch)_ Stopping a video while it is made smaller no longer closes the app now and then.
+- _(patch)_
+  The top of the page keeps a small gap from the status bar, so the first card no longer touches it on phones with a notch.
+- _(patch)_
+  Clearer wording when you remove someone, when a computer may keep a deleted photo, and on the notices on a new phone.
+- _(patch)_ A finished album shows its count, "27 of 27 saved", instead of "All saved"
+- _(patch)_ A photo opened full screen shows fewer buttons: Details and Delete are now under the three dots.
+- _(patch)_ A new phone says at once when an album cannot be left on it yet.
+- _(patch)_ A photo's Details say Arriving… beside You only while a phone that has it is connected.
+- _(patch)_ Asking again for an album now still says when this phone must update.
+- _(patch)_
+  While photos arrive, the speed shows in place of the new-photos line, and the new-photos line comes back when they are in.
+- _(patch)_ Paste stays grey while someone waits for your answer to a join request.
+- _(patch)_
+  Settings keeps Remove apart from Change picture, and a failed album load no longer shows a banner once your name is known.
+- _(patch)_ Photos in an album that was still loading are no longer marked New after you restart the app.
+- _(patch)_
+  An album's page is calmer: photos start higher, Add is the one filled button, and a notice that another phone needs an update is a quiet line.
+- _(patch)_ Making an album takes less reading: pick Originals or Smaller copies, and one line says what your choice means.
+- _(patch)_
+  Before you add to an Originals album, Justus names what goes along with the photos: metadata such as location and date taken.
+- _(patch)_
+  A long album name gets the full width of the album's page, and the line about somebody's older Justus says what stops until it is updated.
+- _(patch)_ The note about someone's older Justus goes away as soon as they have updated.
+- _(patch)_ On iPhone, the page behind no longer shows between a form and the keyboard.
+
 ## 1.4.0
 
 <sub>2026-12-27</sub>

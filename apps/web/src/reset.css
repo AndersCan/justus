@@ -5,6 +5,16 @@
   box-sizing: border-box;
   border: 0 solid rgb(var(--line));
 }
+html {
+  /* In the iPhone app this is also the on-screen keyboard. */
+  scroll-padding-bottom: env(safe-area-inset-bottom);
+}
+/* A finger on a sheet does not scroll the page behind it. */
+@media (pointer: coarse) {
+  html:has(.ui-sheet-dialog[open]) {
+    overflow: hidden;
+  }
+}
 button,
 input,
 select,

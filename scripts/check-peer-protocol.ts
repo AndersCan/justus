@@ -1,3 +1,4 @@
+// Checks PEER_PROTOCOL and the first BREAKING.md section; reads no drive files.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

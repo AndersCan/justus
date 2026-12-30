@@ -152,6 +152,11 @@ describe("sentenceFor", () => {
     expect(new Set(sentences).size).toBe(codes.length);
   });
 
+  test("the must-wait sentence says to wait without a number", () => {
+    expect(sentenceFor("connect.error", { why: "must-wait" })).toMatch(/must wait before/);
+    expect(sentenceFor("connect.error", { why: "must-wait" })).not.toMatch(/\d/);
+  });
+
   test("a connect.error without a known code gets the generic sentence", () => {
     const generic = sentenceFor("connect.error", { why: "other" });
     expect(sentenceFor("connect.error", {})).toBe(generic);

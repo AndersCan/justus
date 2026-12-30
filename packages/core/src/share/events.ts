@@ -8,6 +8,13 @@ export type SendFilesArgs = { batch: string; names: string[] };
 
 export type BlockScreenshotsArgs = { isBlocked: boolean };
 
+export type StatusBarArgs = {
+  /** What is behind the clock and battery now is dark: a dark page, or the photo viewer. */
+  isDark: boolean;
+  /** The page itself is dark, whatever is open over it. The phone starts with this the next time. */
+  isPageDark: boolean;
+};
+
 /** The code of a failed `share.save_files` when the person does not let Justus add to their Photos. */
 export const SAVE_NOT_ALLOWED = "SAVE_NOT_ALLOWED";
 /** The code of a failed `share.save_files` when the phone is full. */
@@ -61,6 +68,13 @@ export const shareSpecs = {
     args: {} as BlockScreenshotsArgs,
     result: {} as BlockScreenshotsArgs,
   },
+  statusBar: {
+    pluginId: "justus.share",
+    name: "share.status_bar",
+    // Until the next call. Android only: the iPhone app answers `UNSUPPORTED_CAPABILITY`.
+    args: {} as StatusBarArgs,
+    result: {} as StatusBarArgs,
+  },
 } as const satisfies Record<string, EventSpec<any, any>>;
 
 export const justusShareEvents = {
@@ -86,6 +100,12 @@ export const justusShareEvents = {
       args: BlockScreenshotsArgs,
     ): InvokeEnvelope<"share.block_screenshots", BlockScreenshotsArgs, BlockScreenshotsArgs> {
       return invokeEvent(shareSpecs.blockScreenshots, args);
+    },
+    /** The clock and battery get the colour that can be read on the page. */
+    statusBar(
+      args: StatusBarArgs,
+    ): InvokeEnvelope<"share.status_bar", StatusBarArgs, StatusBarArgs> {
+      return invokeEvent(shareSpecs.statusBar, args);
     },
   },
 };
