@@ -16,7 +16,7 @@ import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
 import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
-import { updateBanner, updateLines, updateStoreUrl } from "./views/notices";
+import { peersBehindLines, updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
 import {
   currentPage,
@@ -354,17 +354,19 @@ render(
       >
         ${pullSpinner()}
         ${exceptInKidMode(
-          () => html`${watch(syncActor, (s) =>
-            updateBanner(
-              updateLines(s.context.status),
-              updateStoreUrl(
-                s.context.status,
-                storeUrlFor({
-                  userAgent: navigator.userAgent,
-                  maxTouchPoints: navigator.maxTouchPoints,
-                }),
-              ),
-            ),
+          () => html`${watch(
+            syncActor,
+            (s) =>
+              html`${updateBanner(
+                updateLines(s.context.status),
+                updateStoreUrl(
+                  s.context.status,
+                  storeUrlFor({
+                    userAgent: navigator.userAgent,
+                    maxTouchPoints: navigator.maxTouchPoints,
+                  }),
+                ),
+              )}${peersBehindLines(s.context.status)}`,
           )}
         ${watch(presenceClockActor, ({ context }) => {
           const hint = reachHintOf(context);

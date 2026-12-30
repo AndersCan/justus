@@ -2461,7 +2461,10 @@ describe("album menu items", () => {
     syncActor.send(statusSeen.create({ status }));
     const host = document.createElement("div");
     render(shownMenu(), host);
-    expect(host.querySelector("[aria-label='Album options']")?.className).toBe("ui-icon-btn");
+    const button = host.querySelector("[aria-label='Album options']");
+    // Its look is the shared icon button and nothing else; the space around it is the page's.
+    const look = [...(button?.classList ?? [])].filter((name) => !/^-?m[trblxy]?-/.test(name));
+    expect(look).toEqual(["ui-icon-btn"]);
     const items = [...host.querySelectorAll("wa-dropdown-item")];
     expect(items.map(itemLabel)).toEqual([
       "Date added",
@@ -3372,5 +3375,34 @@ describe("the top of the People page", () => {
     const host = mountWith("creator");
     document.body.append(host);
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector("h1")));
+  });
+});
+
+describe("what an Originals album holds, on its People page", () => {
+  beforeEach(openPeoplePage);
+  const LINE = "Photos are originals. Videos are smaller copies.";
+
+  function peoplePage(over: Partial<SyncStatus["folder"]>) {
+    const folder = { ...status.folder, ...over };
+    syncActor.send(statusSeen.create({ status: { ...status, folder } }));
+    const host = document.createElement("div");
+    render(albumView("f1"), host);
+    expect(host.querySelector("h1")?.textContent?.trim()).toBe(copy("album.people_title"));
+    return flat(host);
+  }
+
+  test("everybody in it reads the line, and an album of smaller copies has none", () => {
+    expect(peoplePage({ kind: "originals" })).toContain(LINE);
+    expect(peoplePage({ kind: "originals", role: "reader" })).toContain(LINE);
+    expect(peoplePage({})).not.toContain(LINE);
+  });
+
+  test("nobody reads it while they wait to be let in", () => {
+    expect(peoplePage({ kind: "originals", role: "reader", pending: true })).not.toContain(LINE);
+  });
+
+  test.each(["removed", "oldVersion"] as const)("nobody reads it once the album is %s", (kind) => {
+    const over = { kind: "originals", role: "reader", notice: { kind } } as const;
+    expect(peoplePage(over)).not.toContain(LINE);
   });
 });

@@ -642,7 +642,7 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   >
     <button
       slot="trigger"
-      class="ui-icon-btn"
+      class="ui-icon-btn ml-1"
       data-album-menu
       aria-label=${copy("album.more_options")}
     >

@@ -719,7 +719,7 @@ function cameraButton(page: PhotosPage, album: FolderSummary) {
   // The camera in the app makes the smaller copy only.
   if (!inNativeShell() || album.kind === "originals") return null;
   return html`<button
-    class="ui-btn-ghost inline-flex shrink-0 items-center"
+    class="ui-icon-btn"
     aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
     title=${copy("gallery.take_a_photo_for", { name: album.name })}
     ?disabled=${!page.canAdd}
@@ -1419,8 +1419,8 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${header}
+      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageNotices(page, { scope: scope.kind })}
       ${
         scope.kind === "album"
@@ -1565,8 +1565,8 @@ export function albumGridBody(page: PhotosPage, options: AlbumGridOptions) {
       @dragleave=${drop.leave}
       @drop=${drop.drop}
     >
-      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageHeader(page, { line: tabsOnceUseful(page, "album") })}
+      ${page.isKidMode ? nothing : dropOverlay(page, scope)}
       ${pageNotices(page, { scope: "all", goneAlbums: options.notices })}
       ${answers}
       ${page.foldersError === null ? null : loadErrorBanner(page)}

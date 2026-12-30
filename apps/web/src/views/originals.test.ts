@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { FolderSummary, InAlbumHolders, Photo } from "@justus/core";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
 const hoisted = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ import type { FullPhotoState } from "../machines/photo/full-photo-machine";
 import { onlyOnPhone } from "../utils/holders";
 import { leaveDetail } from "./album-menu";
 import { photoTile } from "./gallery";
-import { agreeToAddOriginals, albumKindLine, refusalLines } from "./originals";
+import { agreeToAddOriginals, albumKindLine, originalsLine, refusalLines } from "./originals";
 import { addableAlbum, addFiles, startAdd } from "./photo-picker";
 import { addableAlbums } from "./share-to-album";
 import { startAlbum } from "./start-album";
@@ -190,11 +190,14 @@ test("a browser sends the file itself, and leaves out one over the limit", async
   ]);
 });
 
-test("the album page names its kind, and a usual album says nothing", () => {
+test("People says what an Originals album holds, and the album page keeps the room for photos", () => {
   const host = document.createElement("div");
-  render(albumKindLine(trip), host);
+  render(originalsLine(trip), host);
   expect(host.textContent).toContain("Photos are originals. Videos are smaller copies.");
-  render(albumKindLine({ role: "creator" }), host);
+  render(
+    html`${albumKindLine(trip)}${originalsLine({})}${albumKindLine({ role: "creator" })}`,
+    host,
+  );
   expect(host.textContent?.trim()).toBe("");
 });
 

@@ -6449,7 +6449,7 @@
   "originals.album_line": {
     "text": "Photos are originals. Videos are smaller copies.",
     "status": "approved",
-    "where": "Album › line under the name",
+    "where": "Album › People, line under the title",
     "who": "People in an Originals album",
     "screen": ""
   },
