@@ -37,6 +37,8 @@ export interface FakeWorld {
   leaving: Leaving | undefined;
   /** Every ask is one of a removed person who did not ask again. */
   refusesReturns?: boolean;
+  /** Whose link ask has a saved Yes. */
+  accepted: string[];
   /** Every ask names a drive of another album. */
   isOfAnotherAlbum?: boolean;
   /** What `finishRemove` resolves to. */
@@ -86,6 +88,7 @@ function newWorld(): FakeWorld {
     registry: { version: 1, members: {} },
     found: [],
     requesters: {},
+    accepted: [],
     seat: { color: 7 },
     identity: undefined,
     leaving: undefined,
@@ -143,6 +146,7 @@ export async function fakePorts(): Promise<{
     readRegistry: () => answer(world.registry, "readRegistry"),
     requester: (key) => world.requesters[key] ?? { identity: undefined, viaInvite: false },
     isRefusedReturn: () => world.refusesReturns ?? false,
+    isAccepted: (identity) => world.accepted.includes(identity),
     isInAnotherAlbum: () => world.isOfAnotherAlbum ?? false,
     markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),

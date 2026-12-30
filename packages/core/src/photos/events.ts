@@ -19,6 +19,7 @@ import type {
   DeletedAlbum,
   FolderSummary,
   JoinRequest,
+  ShownAsk,
   KeepAllChoice,
   KeepAllSetting,
   OfferSummary,
@@ -359,6 +360,7 @@ export const photoSpecs = {
       role?: Role;
       askedBy?: string;
       isSharingOff?: boolean;
+      asked?: ShownAsk;
     },
     result: {} as { ok: boolean },
   },
@@ -789,6 +791,7 @@ export const photoEvents = {
       role?: Role,
       askedBy?: string,
       isSharingOff?: boolean,
+      asked?: ShownAsk,
     ): InvokeEnvelope<
       "photos.respond",
       {
@@ -798,6 +801,7 @@ export const photoEvents = {
         role?: Role;
         askedBy?: string;
         isSharingOff?: boolean;
+        asked?: ShownAsk;
       },
       { ok: boolean }
     > {
@@ -810,6 +814,7 @@ export const photoEvents = {
           ...(role === undefined ? {} : { role }),
           ...(askedBy === undefined ? {} : { askedBy }),
           ...(isSharingOff === undefined ? {} : { isSharingOff }),
+          ...(asked === undefined ? {} : { asked }),
         },
         null,
         PHOTOS_BEHIND_VIDEO_TIMEOUT_MS,

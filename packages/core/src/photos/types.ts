@@ -393,6 +393,9 @@ export type JoinRequest = {
   link?: InviteLinkSummary;
 };
 
+/** What the row of a request said about the ask. Sent with a No, so it counts while the phone has not read the ask since it started. */
+export type ShownAsk = Pick<JoinRequest, "requesterName" | "requestedAt" | "viaInvite" | "link">;
+
 /** A No this phone's Admin sent in one of its albums in the last 7 days. Only the phone that tapped Decline keeps it; it is never sent to another phone. */
 export type DeclinedAsk = {
   folderId: string;
