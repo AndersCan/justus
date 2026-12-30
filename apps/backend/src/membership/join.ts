@@ -566,6 +566,8 @@ export function pendingJoinRequests(
   options: {
     registry: RegistryFile;
     denied: ReadonlySet<string>;
+    /** Plain requests said No to, by requester key, with the time of the request said No to; the same request is not listed, a different time is (the phone's clock can go back). */
+    deniedAsks?: Readonly<Record<string, number>>;
     answers: Record<string, "accepted" | "declined"> | undefined;
     /** When the ask each declined identity was answered on; a newer request is listed again. */
     declinedAsks?: Readonly<Record<string, number>>;
@@ -594,6 +596,9 @@ export function pendingJoinRequests(
       if (isRefusedReturn(f, options)) return false;
       // The Remove denied their key too; an ask through a newer link is listed all the same.
       if (options.denied.has(key) && removalOf(f) === undefined) return false;
+      const deniedAt = options.deniedAsks?.[key];
+      const sameAsk = deniedAt !== undefined && f.request.requestedAt === deniedAt;
+      if (!f.viaInvite && sameAsk) return false;
       if (f.viaInvite && answerClosesRequest(f, options)) return false;
       return true;
     })

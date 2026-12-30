@@ -784,6 +784,10 @@ interface RemovePlacesOptions {
   isOnlyThisDrive?: true;
 }
 
+interface ForgetDeniedAskOptions {
+  requesterKey: string;
+}
+
 type FolderRecord = {
   id: string;
   name: string;
@@ -810,6 +814,8 @@ type FolderRecord = {
   answers?: Answers;
   /** Creator only: when the newest ask behind each answer was made. A yes that ends closes the asks up to this one too. */
   declinedAsks?: Record<string, number>;
+  /** Creator only: a plain join request (no invite link) that was said No to, by requester drive key, with the time of that request. Unlisted until the asker files a request with a different time. */
+  deniedAsks?: Record<string, number>;
   /** Creator only: who this phone declined, by identity, for the declined lines; never handed over. */
   declines?: Record<string, Decline>;
   /** Creator only: people this album's Admins removed, by phone identity (see Removal). Cleared when they are let back in. */
@@ -1968,6 +1974,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (isHexKey(id) && typeof t === "number" && Number.isFinite(t)) declinedAsks[id] = t;
       }
       out.declinedAsks = declinedAsks;
+    }
+    if (isTextJSON(f.deniedAsks)) {
+      const deniedAsks: Record<string, number> = {};
+      for (const [key, time] of Object.entries(f.deniedAsks)) {
+        const isTime = typeof time === "number" && Number.isFinite(time);
+        if (isHexKey(key) && isTime) deniedAsks[key] = time;
+      }
+      if (Object.keys(deniedAsks).length > 0) out.deniedAsks = deniedAsks;
     }
     const declines = parseDeclines(f.declines);
     if (declines && Object.keys(declines).length > 0) out.declines = declines;
@@ -4899,6 +4913,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         };
       },
       rememberDeclinedAsk: (asked) => rememberDeclinedAsk(rt, asked),
+      rememberDeniedAsk: (denied) => rememberDeniedAsk(rt, denied),
+      forgetDeniedAsk: (requesterKey) => forgetDeniedAsk(rt, { requesterKey }),
       denyForSession: (key) => {
         deniedRequesters.add(key);
       },
@@ -11926,6 +11942,30 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     saveState();
   }
 
+  /** Remembers a No to a plain join request, so a restart does not list it again. */
+  function rememberDeniedAsk(runtime: FolderRuntime, denied: FoundJoinRequest) {
+    const persisted = state.folders.find((f) => f.id === runtime.record.id);
+    for (const record of persisted ? [runtime.record, persisted] : [runtime.record]) {
+      record.deniedAsks = {
+        ...record.deniedAsks,
+        [denied.request.requesterKey]: denied.request.requestedAt,
+      };
+    }
+    saveState();
+  }
+
+  /** Forgets the plain No kept for this requester, once they are let in. */
+  function forgetDeniedAsk(runtime: FolderRuntime, options: ForgetDeniedAskOptions) {
+    const persisted = state.folders.find((f) => f.id === runtime.record.id);
+    for (const record of persisted ? [runtime.record, persisted] : [runtime.record]) {
+      if (!record.deniedAsks || !(options.requesterKey in record.deniedAsks)) continue;
+      const kept = { ...record.deniedAsks };
+      delete kept[options.requesterKey];
+      record.deniedAsks = Object.keys(kept).length > 0 ? kept : undefined;
+    }
+    saveState();
+  }
+
   /** Remembers which ask a "declined" answer closed, so a newer ask is a new request, and who was declined, for the declined line. */
   function rememberDeclinedAsk(runtime: FolderRuntime, asked: FoundJoinRequest) {
     const persisted = state.folders.find((f) => f.id === runtime.record.id);
@@ -15752,6 +15792,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const pending = pendingJoinRequests(visible, {
           registry: { version: 1, members: Object.fromEntries(others) },
           denied: deniedRequesters,
+          deniedAsks: rt.record.deniedAsks,
           answers: rt.record.answers,
           declinedAsks: rt.record.declinedAsks,
           invited: new Set(rt.record.invited ?? []),

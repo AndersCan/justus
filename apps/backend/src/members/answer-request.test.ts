@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import { fakePorts, foundRequest, IDENTITY, KEY, LEARNED } from "../../test/members/fake-ports.ts";
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
-import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../membership/join.ts";
+import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, pendingJoinRequests } from "../membership/join.ts";
 import { PhotoError } from "../photo-error.ts";
 
 describe("declineRequest edges", () => {
@@ -56,6 +56,7 @@ describe("acceptAsCollaborator edges", () => {
     expect(world.calls).toEqual([
       "seatFor:none",
       "loadMemberDrive:" + KEY + ":New member",
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + LEARNED,
       'changed:{"cause":"enroll","memberKey":"' + KEY + '"}',
     ]);
@@ -129,4 +130,34 @@ describe("a yes cut short", () => {
       expect((file.members ?? file.viewers)[KEY].name).toBe(name);
     },
   );
+});
+
+describe("pendingJoinRequests with a saved No to a plain request", () => {
+  const registry = { version: 1 as const, members: {} };
+
+  /** A plain request from KEY filed at `requestedAt`. */
+  function plainAt(requestedAt: number) {
+    const found = foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false });
+    return [{ ...found, request: { ...found.request, requestedAt } }];
+  }
+
+  it("does not list the same request again after a No to it", () => {
+    const out = pendingJoinRequests(plainAt(5), {
+      registry,
+      denied: new Set(),
+      deniedAsks: { [KEY]: 5 },
+      answers: undefined,
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("lists a request with another time, since the phone's clock can go back", () => {
+    const out = pendingJoinRequests(plainAt(3), {
+      registry,
+      denied: new Set(),
+      deniedAsks: { [KEY]: 5 },
+      answers: undefined,
+    });
+    expect(out.map((r) => r.requesterKey)).toEqual([KEY]);
+  });
 });

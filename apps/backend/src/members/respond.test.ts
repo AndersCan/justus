@@ -33,6 +33,7 @@ describe("respond", () => {
       "readRegistry",
       "seatFor:none",
       `loadMemberDrive:${KEY}:Nils`,
+      `forgetDeniedAsk:${KEY}`,
       `forgetFormer:${DRIVE_IDENTITY}`,
       `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
     ]);
@@ -171,14 +172,14 @@ describe("respond", () => {
     expect(world.calls).toEqual([]);
   });
 
-  it("answers a No to a plain request as a session deny, with no identity recorded", async () => {
+  it("answers a No to a plain request that is kept, with no identity recorded", async () => {
     const { world, ports } = await fakePorts();
     world.found = [foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false })];
     expect(await respond(ports, { ...base, approve: false })).toEqual(ok({ ok: true }));
     expect(world.calls).toEqual([
       "readRequests",
       "readRegistry",
-      `denyForSession:${KEY}`,
+      `rememberDeniedAsk:${KEY}`,
       'changed:{"cause":"request"}',
     ]);
   });

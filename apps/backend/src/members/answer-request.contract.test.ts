@@ -71,6 +71,16 @@ describe("declineRequest", () => {
     ]);
   });
 
+  it("keeps a No to a plain request, not for the session only, and tells the web app", async () => {
+    const { world, ports } = await fakePorts();
+    declineRequest(ports, {
+      requesterKey: KEY,
+      askedBy: undefined,
+      found: [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false })],
+    });
+    expect(world.calls).toEqual(["rememberDeniedAsk:" + KEY, CHANGED_REQUEST]);
+  });
+
   it("denies the request for the session and tells the web app when there is no asker", async () => {
     const { world, ports } = await fakePorts();
     const result = declineRequest(ports, {
@@ -117,6 +127,7 @@ describe("acceptAsViewer", () => {
       "recordAnswer:" + IDENTITY + ":accepted",
       "seatFor:" + IDENTITY,
       "keepViewers:" + KEY,
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + IDENTITY,
       changedEnroll(KEY),
       "deliverAnswers:" + IDENTITY,
@@ -138,6 +149,7 @@ describe("acceptAsViewer", () => {
       "recordAnswer:" + IDENTITY + ":accepted",
       "seatFor:" + IDENTITY,
       "keepViewers:" + KEY,
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + IDENTITY,
       changedEnroll(KEY),
       "deliverAnswers:" + IDENTITY,
@@ -200,6 +212,7 @@ describe("acceptAsCollaborator", () => {
       "recordAnswer:" + IDENTITY + ":accepted",
       "seatFor:" + IDENTITY,
       "loadMemberDrive:" + KEY + ":Nils",
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + IDENTITY,
       changedEnroll(KEY),
       "deliverAnswers:" + IDENTITY,
@@ -237,6 +250,7 @@ describe("acceptAsCollaborator", () => {
       "recordAnswer:" + IDENTITY + ":accepted",
       "seatFor:" + IDENTITY,
       "loadMemberDrive:" + KEY + ":Nils",
+      "forgetDeniedAsk:" + KEY,
       "forgetFormer:" + IDENTITY,
       changedEnroll(KEY),
       "deliverAnswers:" + IDENTITY,

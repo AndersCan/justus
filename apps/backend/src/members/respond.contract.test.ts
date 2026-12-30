@@ -153,7 +153,7 @@ describe("respond", () => {
       expect(world.calls).toEqual([
         "readRequests",
         "readRegistry",
-        `denyForSession:${KEY}`,
+        `rememberDeniedAsk:${KEY}`,
         'changed:{"cause":"request"}',
       ]);
     });
@@ -212,7 +212,7 @@ describe("respond", () => {
   });
 
   describe("No", () => {
-    it("answers a No to a plain request with denyForSession, then changed with cause request", async () => {
+    it("answers a No to a plain request that is kept, then changed with cause request", async () => {
       const { world, ports } = await fakePorts();
       world.found = [
         foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
@@ -222,7 +222,7 @@ describe("respond", () => {
       expect(world.calls).toEqual([
         "readRequests",
         "readRegistry",
-        `denyForSession:${KEY}`,
+        `rememberDeniedAsk:${KEY}`,
         'changed:{"cause":"request"}',
       ]);
     });
@@ -306,7 +306,7 @@ describe("respond", () => {
       expect(world.calls).toEqual([
         "readRequests",
         "readRegistry",
-        `denyForSession:${KEY}`,
+        `rememberDeniedAsk:${KEY}`,
         'changed:{"cause":"request"}',
       ]);
     });
@@ -325,6 +325,7 @@ describe("respond", () => {
         `recordAnswer:${IDENTITY}:accepted`,
         `seatFor:${IDENTITY}`,
         `keepViewers:${KEY}`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
         `deliverAnswers:${IDENTITY}`,
@@ -343,6 +344,7 @@ describe("respond", () => {
         `recordAnswer:${IDENTITY}:accepted`,
         `seatFor:${IDENTITY}`,
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
         `deliverAnswers:${IDENTITY}`,
@@ -360,6 +362,7 @@ describe("respond", () => {
         "readRegistry",
         `seatFor:none`,
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${LEARNED}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
       ]);
@@ -380,6 +383,7 @@ describe("respond", () => {
         "readRegistry",
         "seatFor:none",
         `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
         `forgetFormer:${DRIVE_IDENTITY}`,
         `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
       ]);
