@@ -1,4 +1,4 @@
-// Checks PEER_PROTOCOL and the first BREAKING.md section against the last release. It does not read drive files: a drive-file change needs a raise by hand.
+// Checks PEER_PROTOCOL and the first BREAKING.md section; reads no drive files.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
