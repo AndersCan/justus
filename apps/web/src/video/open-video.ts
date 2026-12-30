@@ -1,6 +1,7 @@
 import { canPlayRecord, type Photo } from "@justus/core";
 import { photoKey } from "../machines/gallery-machine";
 import { videoPlayerEvents, videoPlayerMachine } from "../machines/video/player-machine";
+import { readVideoSound, writeVideoSound } from "../utils/video-sound";
 import { isHeldHere, isHolderConnected } from "../utils/video-words";
 import { focusAfterPress, keepFocusInViewer } from "./player-focus";
 import { type AttachedVideo, attachVideo, type FetchPart, type VideoPlayer } from "./video-element";
@@ -91,20 +92,50 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
   let joined: JoinedVideo | undefined;
+  // The silence this code set at a start, which a press on play takes away.
   let isMutedByStart = false;
-  // A video that is still on its way costs data, so it waits for a press.
+  // A start by itself that plays with sound and has not been refused yet.
+  let isStartingWithSound = false;
+  // A video still on its way costs data, so it waits for a press.
   let canStartItself = isHeld && !browser.isMotionReduced();
-  function startMuted(video: HTMLVideoElement): void {
+  function startItself(mine: JoinedVideo): void {
     canStartItself = false;
-    isMutedByStart = true;
-    video.muted = true;
+    const sound = readVideoSound();
+    const isSilent = sound !== "on";
+    // Silence the person chose stays through a press on play; the start's own silence does not.
+    isMutedByStart = sound === undefined;
+    isStartingWithSound = !isSilent;
+    if (isSilent) mine.attached.setMuted(true);
     // The view is still drawing the element, and playing draws the view again.
     queueMicrotask(() => {
-      if (joined === undefined) return;
+      if (joined !== mine) return;
       // Loading the video makes the browser drop its own word on the mute.
-      actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
-      joined.attached.play();
+      if (isSilent) actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
+      mine.attached.play();
     });
+  }
+  /** A saved silence holds for a video that waits for a press too; a press on play does not take it away. */
+  function silenceSaved(mine: JoinedVideo): void {
+    mine.attached.setMuted(true);
+    // The view is still drawing the element, so the actor is told in a microtask.
+    queueMicrotask(() => {
+      if (joined === mine) actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
+    });
+  }
+  /** The browser refused the sound of a start by itself: mute once and try again, saving nothing. */
+  function retryMuted(): boolean {
+    if (!isStartingWithSound || joined === undefined) return false;
+    isStartingWithSound = false;
+    isMutedByStart = true;
+    joined.attached.setMuted(true);
+    actor.send(videoPlayerEvents.soundChanged.create({ isOff: true }));
+    return true;
+  }
+  /** The person changed the mute in the video's own controls. */
+  function soundChosen(isOff: boolean): void {
+    isMutedByStart = false;
+    isStartingWithSound = false;
+    writeVideoSound(isOff ? "off" : "on");
   }
   function letGo(): void {
     joined?.stopFocus();
@@ -115,20 +146,33 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
     letGo();
     if (element instanceof HTMLVideoElement) {
       const { fetchPart } = browser;
-      const attached = attachVideo({ video: element, actor, url: photo.url, fetchPart });
-      joined = {
+      const attached = attachVideo({
+        video: element,
+        actor,
+        url: photo.url,
+        fetchPart,
+        onSoundChosen: soundChosen,
+        onStartRefused: retryMuted,
+      });
+      const mine: JoinedVideo = {
         attached,
         video: element,
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
-      if (canStartItself) startMuted(element);
+      joined = mine;
+      if (canStartItself) {
+        startItself(mine);
+      } else if (readVideoSound() === "off") {
+        silenceSaved(mine);
+      }
     }
   }
   function play(): void {
     if (joined !== undefined) {
       // A press asks for the sound too. Silence the person chose stays.
-      if (isMutedByStart) joined.video.muted = false;
+      if (isMutedByStart) joined.attached.setMuted(false);
       isMutedByStart = false;
+      isStartingWithSound = false;
       joined.attached.play();
       focusAfterPress({ video: joined.video, actor });
     }
@@ -136,7 +180,8 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   function turnSoundOn(): void {
     if (joined !== undefined) {
       isMutedByStart = false;
-      joined.video.muted = false;
+      joined.attached.setMuted(false);
+      writeVideoSound("on");
       // The button leaves with the silence.
       joined.video.focus();
     }

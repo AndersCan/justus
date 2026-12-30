@@ -12,6 +12,8 @@ export const DEVICE_PREF_KEYS = [
   "originals-agreed",
   /** The Nos whose Undo still showed when the app closed: the next start sends them. */
   "held-declines",
+  /** The sound choice for every video: `on` or `off`; absent until the person chooses. */
+  "video-sound",
 ] as const;
 
 export type DevicePrefKey = (typeof DEVICE_PREF_KEYS)[number];
