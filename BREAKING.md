@@ -6,7 +6,9 @@ breaks (`apps/backend/src/versions.ts`). A change to a file on a drive needs a
 peer protocol no release has shipped: when the first section's protocol is
 already in a release tag, raise `PEER_PROTOCOL` and start a new first section
 `## Unreleased · peer protocol N+1`. `node scripts/check-peer-protocol.ts`
-checks this.
+checks only that the first section's protocol matches `PEER_PROTOCOL`, and that
+a section already in a release tag has not changed. It does not read drive
+files, so whoever changes one must raise the protocol by hand.
 
 ## Unreleased · peer protocol 8
 
