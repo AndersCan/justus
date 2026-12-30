@@ -519,6 +519,50 @@ describe("a video that started itself, when the phone goes to mobile data", () =
     });
   });
 
+  test("a video opened behind a hidden page does not start when its element is joined again on mobile data", async () => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    const { device, open } = await watching({ here: false });
+    Reflect.deleteProperty(document, "visibilityState");
+    goToMobileData(device);
+    const next = fakeVideo(document);
+    open.joinElement(next.element);
+    await Promise.resolve();
+    expect(next.calls).toEqual([]);
+  });
+
+  test("a video that waits for its phone in an element joined again is not loaded when that phone is back", async () => {
+    const { device, videos, open } = await watching({ here: false });
+    videos.photoRefreshed(videoPhoto({ here: false, isFriendConnected: false }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    const waiting = open.actor.snapshot().path[0];
+    const next = fakeVideo(document);
+    open.joinElement(next.element);
+    goToMobileData(device);
+    videos.photoRefreshed(videoPhoto({ here: false, isFriendConnected: true }));
+    const state = open.actor.snapshot().path[0];
+    expect({ waiting, state, calls: next.calls }).toEqual({
+      waiting: "holderDropped",
+      state: "poster",
+      calls: [],
+    });
+  });
+
+  test("a start with sound that is refused just after the stop is not tried again, and stays unmuted", async () => {
+    localStorage.setItem(SOUND_KEY, "on");
+    const device: PhoneDevice = { format: "probably", mayFetch: true, networkListeners: [] };
+    const video = fakeVideo(document);
+    video.refusePlayWith("NotAllowedError");
+    const open = viewer(device).openVideoFor(videoPhoto({ here: false }));
+    open.joinElement(video.element);
+    // Ends before the refusal is told.
+    queueMicrotask(() => goToMobileData(device));
+    await vi.advanceTimersByTimeAsync(0);
+    expect({ calls: video.calls, isMuted: video.element.muted }).toEqual({
+      calls: [SRC, "play", "pause", "load"],
+      isMuted: false,
+    });
+  });
+
   test("after a stop, a press on play has sound when no choice is saved", async () => {
     const watched = await watching({ here: false });
     goToMobileData(watched.device);

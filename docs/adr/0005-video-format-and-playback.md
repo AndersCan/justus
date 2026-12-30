@@ -63,8 +63,8 @@ video does not allow.
    until the person has chosen sound. On mobile data, or while the connection is not
    known, a video on another phone waits for a press on play, unless the album may be
    kept on this phone over mobile data (decision 8), this video's size included. Less motion asked for waits too.
-   A video that started by itself drops back to its poster when the phone goes to
-   mobile data, unless someone pressed play or turned its sound on. When the page lets
+   The same rule holds when the phone goes to mobile data later: a video that started
+   by itself drops back to its poster, unless someone pressed play or turned its sound on. When the page lets
    go of a video, the backend may fetch on for up to 5 seconds before it stops. A removal
    moves nothing ([ADR 0006](0006-remove-by-list.md)). The backend
    answers HTTP Range requests straight from the drive, behind the same session

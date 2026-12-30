@@ -101,7 +101,7 @@ A photo shared from another app goes into an Originals album as the file that ap
 
 On Android, videos can also come from another app's share menu, alone or with photos: the same sheet asks for the album. A share holds at most 50 files, and the sheet says when there were more. On an iPhone, Justus is not in the share menu.
 
-A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they open it: it starts by itself, without sound until they turn it on. On mobile data, or with less motion asked for, it waits for a press on play; an album that may use mobile data does not wait for one, unless the video is large and the album leaves large ones out. A video that started by itself goes back to its poster when the phone goes to mobile data. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
+A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they open it: it starts by itself, without sound until they turn it on. On mobile data, or with less motion asked for, it waits for a press on play; an album that may use mobile data does not wait for one, unless the video is large and the album leaves large ones out. The same holds when the phone goes to mobile data while a video from another phone plays by itself: it goes back to its poster, unless the person pressed play or turned its sound on. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
 
 The Linux app can play videos but not add them; add them from a phone. On Ubuntu, playing also needs the package `gstreamer1.0-libav`; on Fedora, `gstreamer1-plugin-libav` and `openh264`.
 

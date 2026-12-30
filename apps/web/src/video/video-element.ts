@@ -166,12 +166,12 @@ function detachVideo(link: VideoLink): void {
 }
 
 function stopFetching(link: VideoLink): void {
+  // Told first, so the pause and the clock's way back to 0 are not taken for the person's.
+  link.actor.send(videoPlayerEvents.pressNeeded.create());
   // Without a source nothing is on its way.
   if (!link.video.hasAttribute("src")) {
     return;
   }
-  // Told first, so the pause and the clock's way back to 0 are not taken for the person's.
-  link.actor.send(videoPlayerEvents.pressNeeded.create());
   // Tries and answers of the load that is dropped here no longer count.
   link.loads += 1;
   link.lastFetchFailed = false;
@@ -298,7 +298,7 @@ function startFetching(link: VideoLink): void {
     loadVideo(link);
   }
   if (link.video.paused) {
-    link.video.play().catch((error: unknown) => playRefused(link, { error }));
+    playLoaded(link);
   }
 }
 
@@ -340,26 +340,23 @@ function resume(link: VideoLink): void {
   link.resumeAt = undefined;
 }
 
-interface PlayRefusal {
-  error: unknown;
-}
-
-/** The browser wants a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
-function playRefused(link: VideoLink, refusal: PlayRefusal): void {
-  // A refusal that comes after the video was detached or replaced belongs to a player that is gone.
-  if (link.listening.signal.aborted) {
-    return;
-  }
-  const { error } = refusal;
-  if (error instanceof DOMException && error.name === "NotAllowedError") {
-    followRefusal(link, link.onStartRefused?.() ?? "pause");
-  }
+/** The browser may want a press first. Other refusals also arrive as an error event, or mean a newer load or pause. */
+function playLoaded(link: VideoLink): void {
+  const { loads, listening } = link;
+  link.video.play().catch((error: unknown) => {
+    // A refusal of a load that was dropped, or of a player that is gone, says nothing about what is there now.
+    const isCurrent = !listening.signal.aborted && loads === link.loads;
+    const isPressWanted = error instanceof DOMException && error.name === "NotAllowedError";
+    if (isCurrent && isPressWanted) {
+      followRefusal(link, link.onStartRefused?.() ?? "pause");
+    }
+  });
 }
 
 function followRefusal(link: VideoLink, answer: StartRefusal): void {
   switch (answer) {
     case "tryAgain":
-      link.video.play().catch((again: unknown) => playRefused(link, { error: again }));
+      playLoaded(link);
       return;
     case "backToStart":
       link.actor.send(videoPlayerEvents.startRefused.create());

@@ -190,8 +190,9 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         stopFocus: keepFocusInViewer({ video: element, actor }),
       };
       joined = mine;
-      const isPageHidden = element.ownerDocument.visibilityState === "hidden";
-      if (canStartItself && !isPageHidden) {
+      const isPageShown = element.ownerDocument.visibilityState !== "hidden";
+      const isStarting = canStartItself && isPageShown && mayFetch();
+      if (isStarting) {
         startItself(mine);
       } else if (readVideoSound() === "off") {
         silenceSaved(mine);
