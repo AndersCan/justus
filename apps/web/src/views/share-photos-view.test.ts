@@ -398,13 +398,13 @@ describe("the open photo shows Share", () => {
     const { hasShare, menu } = openIn("originals", { photo: own });
     expect({ hasShare, menu }).toEqual({
       hasShare: true,
-      menu: ["Details", "Save to Photos", "Delete"],
+      menu: ["Details", "Save to Photos", "Cover photo", "Delete"],
     });
     closeLightbox();
     const theirs = openIn("originals", { photo: others });
     expect(theirs).toMatchObject({
       hasShare: true,
-      menu: ["Details", "Save to Photos", "Report", "Delete"],
+      menu: ["Details", "Save to Photos", "Cover photo", "Report", "Delete"],
     });
   });
 
@@ -433,13 +433,16 @@ describe("the open photo shows Share", () => {
     const own1 = openIn("originals", { photo: own });
     expect(own1).toMatchObject({
       hasShare: false,
-      menu: ["Details", "Save to Downloads", "Delete"],
+      menu: ["Details", "Save to Downloads", "Cover photo", "Delete"],
     });
   });
 
-  test("in an Originals album a page in a browser has no Share and no Save, only Details and Delete", () => {
+  test("in an Originals album a page in a browser has no Share and no Save", () => {
     const { hasShare, menu } = openIn("originals", { photo: own });
-    expect({ hasShare, menu }).toEqual({ hasShare: false, menu: ["Details", "Delete"] });
+    expect({ hasShare, menu }).toEqual({
+      hasShare: false,
+      menu: ["Details", "Cover photo", "Delete"],
+    });
   });
 
   test("in an album of smaller copies nothing is saved, and your own is still copied", () => {
@@ -447,13 +450,13 @@ describe("the open photo shows Share", () => {
     const { hasShare, menu } = openIn(undefined, { photo: own });
     expect({ hasShare, menu }).toEqual({
       hasShare: true,
-      menu: ["Details", "Copy to another album", "Delete"],
+      menu: ["Details", "Copy to another album", "Cover photo", "Delete"],
     });
   });
 
-  test("in an album of smaller copies someone else's photo gets Details, Report and Delete", () => {
+  test("in an album of smaller copies the Admin gets Report and Delete for someone else's photo", () => {
     const { menu } = openIn(undefined, { photo: others });
-    expect(menu).toEqual(["Details", "Report", "Delete"]);
+    expect(menu).toEqual(["Details", "Cover photo", "Report", "Delete"]);
   });
 
   test("as a reader of the album, someone else's photo gets Details and Report, no Delete", () => {
@@ -491,7 +494,12 @@ describe("the open photo shows Share", () => {
     folders.refresh();
     await foldersActor.settled();
     const after = host.querySelector("[data-part=info]");
-    expect(after ? viewerMenuItems(after) : []).toEqual(["Details", "Report", "Delete"]);
+    expect(after ? viewerMenuItems(after) : []).toEqual([
+      "Details",
+      "Cover photo",
+      "Report",
+      "Delete",
+    ]);
   });
 
   test("Kid mode has neither", () => {

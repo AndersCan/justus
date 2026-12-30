@@ -211,6 +211,7 @@ export const photoSchema = s.object({
   original: s.optional(originalFactsSchema),
   originalState: s.optional(originalStateSchema),
   mark: s.optional(s.oneOf("elsewhere", "notSeenLately", "onlyHere")),
+  isOnCard: s.optional(s.true),
 });
 
 export const syncMemberSchema = s.object({
@@ -290,6 +291,7 @@ export const folderSummarySchema = s.object({
   isSharingOff: s.optional(s.true),
   ledByLostPhone: s.optional(s.oneOf("yours", "theirs")),
   leaveHeldUntil: s.optional(s.number),
+  cover: s.optional(s.string),
   identities: s.optional(s.array(s.object({ key: s.string, identity: s.string }))),
 });
 
@@ -532,6 +534,7 @@ export const photoResultSchemas = {
   "photos.archiveAlbum": s.object({ ok: s.boolean }),
   "photos.restoreAlbum": s.object({ ok: s.boolean }),
   "photos.setKeepAll": s.object({ ok: s.boolean }),
+  "photos.setCover": s.object({ ok: s.boolean }),
   "photos.setNetwork": s.object({ ok: s.boolean }),
   "photos.setShownFormats": s.object({ ok: s.boolean }),
   "photos.storage": storageReportSchema,

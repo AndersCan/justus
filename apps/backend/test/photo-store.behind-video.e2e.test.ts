@@ -68,6 +68,12 @@ const changes: Array<[string, "admin" | "joiner", (phone: Phone) => Promise<unkn
   ["add", "admin", addPhoto],
   ["setName", "admin", ({ peer }) => peer.store.setName("Ada Two")],
   [
+    "setCover",
+    "admin",
+    ({ peer, folderId, otherKey }) =>
+      peer.store.setCover({ folderId, cover: `${otherKey}:Pm4rT8xy` }),
+  ],
+  [
     "report",
     "admin",
     ({ peer, folderId, otherKey }) =>

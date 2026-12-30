@@ -103,6 +103,8 @@ export type Photo = {
   originalState?: OriginalState;
   /** Set when the original is on this phone: who else has it. */
   mark?: HolderMark;
+  /** Set on one photo of an album at most: the one its card shows, as its small picture is on this phone. The Cover photo when that is so, else the newest. */
+  isOnCard?: true;
 };
 
 export type SyncMember = {
@@ -227,6 +229,8 @@ export type FolderSummary = {
   hasNoHelper?: true;
   /** The Admin turned Sharing off for this device's person: they save and share only their own photos of the album, and their phone blocks screenshots there. Unset while it is on. */
   isSharingOff?: true;
+  /** The Cover photo the Admin marked, as `<member.key>:<id>` of a photo. Unset when none is marked. The album need not have it any more: then the card goes by the newest photo. */
+  cover?: string;
   /** Everyone else in the album whose identity this phone has read: their key in the album and their identity key, the one friends are saved under. This phone and people not read yet are left out. Unset when none. */
   identities?: { key: string; identity: string }[];
 };

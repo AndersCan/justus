@@ -12,7 +12,8 @@ const KEYS_DIR = "/keys/";
 const FOLDER_PATH = "/folder.json";
 const SEAL_LABEL = "justus-albumkey/v1";
 const MAX_ENTRY_BYTES = 64 * 1024;
-const MAX_FOLDER_BYTES = 16 * 1024;
+/** The most that is read of a `/folder.json`. */
+export const MAX_FOLDER_BYTES = 16 * 1024;
 
 interface EntryDataOptions {
   identity: string;

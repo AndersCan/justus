@@ -9,7 +9,7 @@ import { kidModeActor } from "../kid-mode/kid-mode";
 import { isKidModeOn } from "../machines/kid-mode-machine";
 import { isRefusingChanges } from "../kid-mode/refusing";
 import { onOutput } from "@mantaq/sugar";
-import { FOR_GRID } from "@justus/core";
+import { smallPictureUrl } from "../cover-photo/cover-photo";
 import type {
   DownloadSpeed,
   FolderSummary,
@@ -428,16 +428,6 @@ function tileName(photo: Photo, options: TileNameOptions): string {
   return adder === undefined
     ? copy("gallery.view_my_video", { name, length, date })
     : copy("gallery.view_video", { name, length, date, adder: adder.name });
-}
-
-/**
- * What a grid or a cover loads. An original can be huge, on another phone, or of a kind the page cannot draw, so
- * only its grid picture is asked for. The whole file of somebody else is sent only while it is small enough.
- */
-function smallPictureUrl(photo: Photo): string | undefined {
-  const { thumbUrl, original, mine, url } = photo;
-  if (thumbUrl !== undefined || original !== undefined) return thumbUrl;
-  return mine ? url : `${url}${FOR_GRID}`;
 }
 
 /** The tile's picture. A video shows its poster only: its own address is the whole video. */
@@ -1361,7 +1351,7 @@ function loadErrorBanner(page: PhotosPage) {
 /** The photo on the album's card, so Back can bring it from its place here to there. */
 function coverKey(album: FolderSummary, photos: Photo[]): string {
   const cover = albumCards([album], photos)[0]?.cover;
-  return cover ? photoKey(cover) : "";
+  return cover ? photoKey(cover.photo) : "";
 }
 
 interface PageNoticesOptions {
@@ -1468,8 +1458,7 @@ function isComingBack(card: AlbumCard): boolean {
 function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
   const { folder } = card;
   const { waiting, fresh, hasList } = facts;
-  const coverUrl = card.cover && smallPictureUrl(card.cover);
-  const cover = coverUrl === undefined ? undefined : card.cover;
+  const { cover } = card;
   const isComing = isComingBack(card);
   const albumItems = isComing ? copy("gallery.photos_may_come") : itemsText(card.count);
   // Nobody can add to an album that is only looked at, still coming back, or that the person is out of.
@@ -1490,8 +1479,8 @@ function albumCard(card: AlbumCard, facts: AlbumCardFacts) {
           cover
             ? html`<img
                 class="h-full w-full object-cover transition duration-200 group-hover:brightness-90"
-                data-album-cover=${photoKey(cover)}
-                src=${coverUrl}
+                data-album-cover=${photoKey(cover.photo)}
+                src=${cover.pictureUrl}
                 alt=""
                 referrerpolicy="no-referrer"
                 loading="lazy"

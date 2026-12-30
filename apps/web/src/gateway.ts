@@ -37,6 +37,7 @@ import {
   type BlockScreenshotsArgs,
   type StatusBarArgs,
   type SendFilesArgs,
+  type SetCoverArgs,
   type SetSharingArgs,
   type KeepAllChange,
   type NetworkStatus,
@@ -271,6 +272,7 @@ export const gateway = {
   restoreAlbum: (folderId: string) => invoke(photoEvents.photos.restoreAlbum(folderId)),
   /** Turns "keep everything on this phone" on or off for one album; `mobileData` also allows mobile data. */
   setKeepAll: (change: KeepAllChange) => invoke(photoEvents.photos.setKeepAll(change)),
+  setCover: (args: SetCoverArgs) => invoke(photoEvents.photos.setCover(args)),
   /** Tells the backend whether this phone is on mobile data right now. */
   setNetwork: (status: NetworkStatus) => invoke(photoEvents.photos.setNetwork(status)),
   /** Tells the backend which formats this page can draw; it asks for a JPEG of any other. */

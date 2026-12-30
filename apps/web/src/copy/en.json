@@ -1928,7 +1928,7 @@
     "text": "change the setting for",
     "status": "approved",
     "where": "Your albums › toast",
-    "who": "People whose choice to keep everything in an album could not be saved; Admins whose choice of a computer could not be saved",
+    "who": "People whose choice to keep everything in an album could not be saved; Admins whose choice of a computer or a Cover photo could not be saved",
     "screen": ""
   },
   "albums.couldn_t_try_again": {
@@ -4246,6 +4246,13 @@
     "status": "approved",
     "where": "Photo viewer › More options menu and the title of its sheet",
     "who": "Everyone who opens a photo or video",
+    "screen": "lightbox"
+  },
+  "lightbox.cover_photo": {
+    "text": "Cover photo",
+    "status": "approved",
+    "where": "Photo viewer › More options menu, ticked on the photo or video the Admin marked",
+    "who": "The Admin, on a photo or video in their album",
     "screen": "lightbox"
   },
   "lightbox.size": {

@@ -108,18 +108,21 @@ describe("takenTime", () => {
 });
 
 describe("albumCards", () => {
-  test("covers each album with its newest photo and counts its photos", () => {
+  test("covers each album with the photo that is on its card, else the newest, and counts its photos", () => {
     const cards = albumCards(
-      [folder("wedding"), folder("empty")],
+      [folder("wedding"), folder("empty"), folder("chosen")],
       [
         photo("w2", { folderId: "wedding" }),
         photo("t1", { folderId: "trip" }),
         photo("w1", { folderId: "wedding" }),
+        photo("c2", { folderId: "chosen" }),
+        photo("c1", { folderId: "chosen", isOnCard: true }),
       ],
     );
-    expect(cards.map((c) => [c.folder.id, c.cover?.id ?? null, c.count])).toEqual([
+    expect(cards.map((c) => [c.folder.id, c.cover?.photo.id, c.count])).toEqual([
       ["wedding", "w2", { photos: 2, videos: 0 }],
-      ["empty", null, { photos: 0, videos: 0 }],
+      ["empty", undefined, { photos: 0, videos: 0 }],
+      ["chosen", "c1", { photos: 2, videos: 0 }],
     ]);
   });
 });

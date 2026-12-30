@@ -135,6 +135,8 @@ describe("backend -> web contract, from real backend output", () => {
     });
     await a("photos.readStaged", { path: picture });
     await a("photos.discardStaged", { paths: [picture, thumb] });
+    const cover = `${photo.member.key}:${photo.id}`;
+    await a("photos.setCover", { folderId: folder.id, cover });
     await a("photos.list", { all: true });
     await a("photos.status");
     await a("photos.folders");

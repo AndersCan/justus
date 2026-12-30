@@ -70,8 +70,8 @@ export type WholeHere =
   | "unknown";
 
 export interface WholeHereOptions {
-  /** The size of the file, as its record or the list says it. */
-  bytes: number;
+  /** The size of the file, as its record or the list says it. Left out for a small picture: no record says its size. */
+  bytes?: number;
 }
 
 /** What `Drive.heldByPeer` found. */

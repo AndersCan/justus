@@ -697,7 +697,8 @@ async function waitReady(options: { hub: FakeHub; key: string }): Promise<void> 
 
 function wholeHereOf(file: StoredFile | undefined, options: WholeHereOptions): WholeHere {
   if (file === undefined || file.clearedSize !== undefined) return "notHere";
-  return file.bytes.byteLength === options.bytes ? "here" : "unknown";
+  const { byteLength } = file.bytes;
+  return byteLength === (options.bytes ?? byteLength) ? "here" : "unknown";
 }
 
 /** A read-only view of a replica's files at a version; reads follow the live drive's closing. */

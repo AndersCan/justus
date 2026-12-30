@@ -57,6 +57,7 @@ import {
   type CopyOutArgs,
   type SavedOut,
   type SaveOutArgs,
+  type SetCoverArgs,
   type SetSharingArgs,
   SHARED_IN_DIR,
   SHARED_OUT_DIR,
@@ -354,6 +355,9 @@ import { copyOwnPhoto, type CopyStop, type OwnPhotoCopy } from "./photos/copy-ow
 import { dropDeleted } from "./photos/drop";
 import { freeBytesIn, SPARE_BYTES } from "./albums/move-space";
 import { type AddOriginalResult, isStagedOriginal } from "./originals/add-original";
+import { coverUpdate, readCoverKey } from "./cover-photo/cover-photo";
+import { pickCardPhoto } from "./cover-photo/pick-card-photo";
+import { writeCover } from "./cover-photo/write-cover";
 import { isAlbumKind, parseAlbumKind } from "./originals/album-kind";
 import { bringAlong, bringBack, type LeftOutPhoto, parseLeftOut } from "./originals/bring-along";
 import { createReturnRuns } from "./originals/return-runs";
@@ -880,6 +884,8 @@ type FolderRecord = {
   askedToAdd?: number;
   /** Not creator: the Admin turned Sharing off for this device's person, as the lists said last. */
   isSharingOff?: true;
+  /** The Cover photo, as the Admin's `/folder.json` said last, see `readCoverKey`. */
+  cover?: string;
   /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
   keepAll?: KeepAllSetting;
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
@@ -1198,6 +1204,8 @@ export interface PhotoStore {
   restoreAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Whether this phone fetches everything in the album by itself. Turned off, it keeps what it has. */
   setKeepAll(change: KeepAllChange): Promise<EitherResult<{ ok: boolean }>>;
+  /** Admin: marks the album's Cover photo, for everybody in it, or takes the mark off. */
+  setCover(args: SetCoverArgs): Promise<EitherResult<{ ok: boolean }>>;
   /** Whether this phone is on mobile data now. Until the first call no album is fetched in full. */
   setNetwork(status: NetworkStatus): Promise<EitherResult<{ ok: boolean }>>;
   /** The album (any state) whose folder, self, member or past-admin drive is this drive key; undefined when no album holds it. */
@@ -1381,6 +1389,8 @@ type FolderRuntime = {
   servingLists?: ServingLists;
   /** The one look at the album's kind that an add waits for, see `readKindToAdd`. */
   kindLook?: Promise<boolean>;
+  /** Counts the reads of the Cover photo as they start; only the newest one is kept. */
+  coverReads?: number;
   /** The `peersGreeted` at which an add began to wait for the kind in vain, see `awaitKind`. */
   kindAwaitedAt?: number;
   servingReads?: number;
@@ -1478,6 +1488,8 @@ const LISTS_AGAIN_MS = 5_000;
 /** How long after a round of looks at whose a connection is, without a proof, the next one starts. Twice as long after each. */
 const PROVE_AGAIN_MS = 5_000;
 const PROVE_AGAIN_AT_MOST_MS = 60_000;
+/** How long a look for the album's Cover photo waits for the Admin's file. */
+const COVER_READ_MS = 30_000;
 /** So long a stranger gets. A round that runs by then still ends. */
 const MOST_UNPROVEN_MS = 3 * 60_000;
 /** A proof that took longer can be too late for who sent something at the greeting: they wait two seconds, and began a little later. */
@@ -1920,6 +1932,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (typeof f.askedToAdd === "number" && Number.isFinite(f.askedToAdd))
       out.askedToAdd = f.askedToAdd;
     if (f.isSharingOff === true) out.isSharingOff = true;
+    const cover = readCoverKey(f.cover);
+    if (cover !== undefined) out.cover = cover;
     const keepAll = readKeepAll(f.keepAll);
     if (keepAll) out.keepAll = keepAll;
     const putAwayAt = f.askPutAway;
@@ -3784,7 +3798,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Keeps the Cover photo that the Admin's drive names. The Admin's phone reads it too: it can have stopped between writing it and saving it. */
+  async function refreshCover(runtime: FolderRuntime): Promise<void> {
+    const read = (runtime.coverReads ?? 0) + 1;
+    runtime.coverReads = read;
+    const change = await coverUpdate(runtime.folderDrive, {
+      current: runtime.record.cover,
+      timeoutMs: COVER_READ_MS,
+      log,
+    });
+    // A read that began before the newest one can hold what the file said before.
+    const isStale = runtime.coverReads !== read || runtimes.get(runtime.record.id) !== runtime;
+    if (!change || isStale) return;
+    patchRecord(runtime, { cover: change.cover });
+    deps.onChanged({ cause: "enroll", folderId: runtime.record.id });
+  }
+
   async function refreshAlbumName(rt: FolderRuntime) {
+    void refreshCover(rt).catch(nameErr(rt));
     await refreshKind(rt);
     if (rt.record.role === "creator") return;
     const name = await albumNameUpdate(rt.folderDrive, {
@@ -6815,6 +6846,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(original && holders?.here ? { mark: markOf(holders, { now }) } : {}),
       });
     }
+    if (isForScreen) {
+      const card = await pickCardPhoto(photos, {
+        marked: rt.record.cover,
+        async isPictureHere({ id, member }) {
+          const spoolName = spoolNameFor(member.key, id, `thumb${RENDITION_EXT}`);
+          if (refusedPictures.has(path.join(spoolDirFor(rt.record.id), spoolName))) return false;
+          const drive = driveByKey.get(member.key);
+          if (drive === undefined) return false;
+          const file = `${DRIVE_PATH_THUMBS}/${id}${RENDITION_EXT}`;
+          return (await shownNow(drive).wholeHere(file, {})) === "here";
+        },
+      });
+      if (card) card.isOnCard = true;
+    }
     rt.originals = originalRefs;
     if (rt.record.kind === "originals") {
       holding.listed({ folderId: rt.record.id, photos: [...originalRefs.values()] });
@@ -8721,6 +8766,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { endsAt } = rt.record;
     const isKept = isKeptForPerson(rt.record) || mayOnlyLook(rt.record) || endsAt !== undefined;
     if (rt.record.isSharingOff) summary.isSharingOff = true;
+    if (rt.record.cover !== undefined) summary.cover = rt.record.cover;
     const ledBy = lostAdminOf(rt.record);
     if (ledBy !== undefined) summary.ledByLostPhone = ledBy;
     const heldUntil = leaveHeldUntil(rt.record);
@@ -10184,8 +10230,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         );
       }
       // The Admin's own drive answers at once, and the moves below need it: an album of originals keeps its drives.
-      if (isCreator) await refreshKind(rt);
-      else {
+      if (isCreator) {
+        void refreshCover(rt).catch(nameErr(rt));
+        await refreshKind(rt);
+      } else {
         // Its 2 seconds start now, so that an add later on does not wait at all.
         if (!isKindUnknown(rt.record)) void readKindToAdd(rt).catch(nameErr(rt));
         void refreshAlbumName(rt).catch(nameErr(rt));
@@ -10377,7 +10425,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     serveInvite(rt.record.invite!.code);
     watchDrive(newDrive, folderId, newDrive.key, "enroll");
     // The album's /folder.json names this phone's keyring, which members read their key from.
-    await publishOwnKeyring(rt.record, newDrive);
+    await oneChangePerAlbum(folderId, () => publishOwnKeyring(rt.record, newDrive));
     if (deps.seedOnEmpty && !kind) await seedSamplePhotos(newDrive);
     return rt;
   }
@@ -16569,6 +16617,35 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ok({ ok: true });
     },
 
+    async setCover({ folderId, cover }) {
+      await readyPromise;
+      const runtime = runtimes.get(folderId);
+      if (!runtime) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (runtime.locked) return lockedRefusal(runtime);
+      if (runtime.record.role !== "creator") {
+        return err(PhotoError.NOT_CREATOR, "Only the Admin can choose the Cover photo");
+      }
+      if (runtime.isOld || isReplaced()) {
+        return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
+      }
+      const chosen = readCoverKey(cover);
+      if (cover !== undefined && chosen === undefined) {
+        return err(PhotoError.INVALID_KEY, "This does not name a photo");
+      }
+      return oneChangePerAlbum(folderId, async () => {
+        // The album can have been deleted while this waited for its turn.
+        if (runtimes.get(folderId) !== runtime || runtime.record.lifecycle === "deleting") {
+          return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+        }
+        const [error] = await writeCover(runtime.folderDrive, { cover: chosen });
+        if (error) {
+          return err(ErrorCode.HOST_ERROR, `Cannot save the Cover photo: ${error.message}`);
+        }
+        await refreshCover(runtime);
+        return ok({ ok: true });
+      });
+    },
+
     async setNetwork({ mobileData }) {
       await readyPromise;
       if (onMobileData === mobileData) return ok({ ok: true });
@@ -16987,6 +17064,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     archiveAlbum: refuse,
     restoreAlbum: refuse,
     setKeepAll: refuse,
+    setCover: refuse,
     setNetwork: refuse,
     albumOfDrive: () => undefined,
     deleteAlbum: refuse,

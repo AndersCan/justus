@@ -7,6 +7,7 @@ import type {
   OfferSummary,
   SyncStatus,
   LastCopiesShown,
+  SetCoverArgs,
 } from "@justus/core";
 import { gateway } from "../gateway";
 import { askBackend, fatalErrorOf, type Reply, stateNameOf, type Why } from "./actor-utils";
@@ -171,6 +172,7 @@ type AlbumChange =
   | (AlbumTarget & { kind: keyof typeof PLAIN_CALLS })
   | (LeaveTarget & { kind: "leave" })
   | (AlbumTarget & KeepAllChange & { kind: "keepAll" })
+  | (AlbumTarget & SetCoverArgs & { kind: "cover" })
   | (ComputerTarget & { kind: "computer" });
 
 type FoldersContext = {
@@ -210,6 +212,7 @@ type FoldersPort = Pick<
   | "askToAddPhotos"
   | "setKeepAll"
   | "setHelper"
+  | "setCover"
 >;
 
 /** The states where the album list is shown and the person can act on it. */
@@ -242,6 +245,10 @@ function callFor(port: FoldersPort, change: AlbumChange): Promise<Reply<object>>
   if (change.kind === "keepAll") {
     const { folderId, isOn, mobileData, skipsBigVideos } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
+  }
+  if (change.kind === "cover") {
+    const { folderId, cover } = change;
+    return port.setCover({ folderId, cover });
   }
   if (change.kind === "computer") return port.setHelper(change.identity);
   return port[PLAIN_CALLS[change.kind]](change.folderId);
@@ -700,5 +707,7 @@ export const folders = {
     startChange({ kind: "askToAdd", folderId, name }),
   setKeepAll: (setting: KeepAllChange, name: string) =>
     startChange({ kind: "keepAll", ...setting, name }),
+  /** Without `cover` the photo marked now is the Cover photo no more. */
+  setCover: (change: AlbumTarget & SetCoverArgs) => startChange({ kind: "cover", ...change }),
   chooseComputer: (choice: ComputerTarget) => startChange({ kind: "computer", ...choice }),
 };

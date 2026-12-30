@@ -171,6 +171,7 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       archiveAlbum: async (args) => deps.store.archiveAlbum(args.folderId),
       restoreAlbum: async (args) => deps.store.restoreAlbum(args.folderId),
       setKeepAll: async (args) => deps.store.setKeepAll(args),
+      setCover: (args) => deps.store.setCover(args),
       setNetwork: async (args) => deps.store.setNetwork(args),
       setShownFormats: async (args) => {
         const sent: readonly unknown[] = Array.isArray(args.formats) ? args.formats : [];

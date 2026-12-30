@@ -53,6 +53,7 @@ describe("calls that wait while a video is written", () => {
     photos.makeMember("f1", "k1"),
     photos.makeViewer("f1", "k1"),
     photos.setSharing({ folderId: "f1", memberKey: "k1", isOn: false }),
+    photos.setCover({ folderId: "f1", cover: "k1:p1" }),
     photos.putAskAway("f1", "k1", 1),
     photos.setName("Ada"),
     photos.setPicture("data:image/jpeg;base64,/9j/"),
