@@ -50,6 +50,8 @@ export interface RespondOptions {
   askedBy?: string;
   /** The caller chose the key itself, with no row shown to a person: `askedBy` is not compared. Never set for an answer tapped in the app. */
   isUnseen?: boolean;
+  /** The ask as the tapped row showed it. A No counts by it while this phone has not read the ask since it started: the asker may connect later. */
+  asked?: FoundJoinRequest;
   /** The Admin lets them in with Sharing off. */
   isSharingOff?: boolean;
   /** They ask with a drive that is still listed, though their accept ended: the ask is answered as if it was not. */
@@ -150,14 +152,18 @@ export async function respond(
   const filed = found.some((request) => request.request.requesterKey === key);
   const isListed = !options.ownPlace && (key in registry.members || key in ports.viewers());
   const isWaiting = filed || who.identity === undefined;
-  const askedBy = options.hasInvite && who.viaInvite ? who.identity : undefined;
+  // Not read since the start: a Yes needs the asker's phone, a No does not.
+  const isUnread = !options.approve && !filed && who.identity === undefined;
+  const unread = isUnread ? options.asked : undefined;
+  const asker = unread ?? who;
+  const askedBy = options.hasInvite && asker.viaInvite ? asker.identity : undefined;
   const isRemoved = removedKeys.includes(key);
   // Filed before the Remove, or through a link from before it: a Yes must not let them back in.
   const isRefused = found.some(
     (request) => request.request.requesterKey === key && ports.isRefusedReturn(request),
   );
   // Someone removed is answered, Yes or No, only when they asked again through the invite link.
-  const asksAgain = filed && askedBy !== undefined;
+  const asksAgain = (filed || unread !== undefined) && askedBy !== undefined;
   const refusal = refusalFor({
     isListed,
     isRemoved: isRefused || (isRemoved && !asksAgain),
@@ -166,7 +172,7 @@ export async function respond(
   if (refusal) return refusal;
   // The row the Admin tapped must still be the ask held here: same identity, or no ask held and none shown.
   const heldIdentities = [
-    who.identity,
+    asker.identity,
     found.find((r) => r.request.requesterKey === key)?.identity,
   ].filter((id): id is string => id !== undefined);
   const isShownAsker =
@@ -179,7 +185,8 @@ export async function respond(
   if (!options.approve) {
     await options.ownPlace?.takeOff();
     const declinedAsk = reply.kind === "decline-ask" ? reply.identity : undefined;
-    declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found });
+    const asks = unread ? [unread] : found;
+    declineRequest(ports, { requesterKey: key, askedBy: declinedAsk, found: asks });
     return ok({ ok: true });
   }
   const identity = heldIdentities[0];

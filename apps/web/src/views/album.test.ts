@@ -1092,6 +1092,18 @@ describe("album join requests", () => {
     return call[1] as { action: { label: string; run: () => void }; onClose: () => void };
   };
 
+  /** What the row said goes with the No, for a phone that has not read the ask since it started. */
+  const shownAsk = { requesterName: "nils", requestedAt: expect.any(Number), viaInvite: true };
+  const NO_TO_NILS: Parameters<typeof gateway.respond> = [
+    "f1",
+    "nils",
+    false,
+    undefined,
+    "id-nils",
+    undefined,
+    expect.objectContaining(shownAsk),
+  ];
+
   test("Decline takes the card away, names who, and sends nothing until the toast closes", async () => {
     vi.mocked(toast).mockClear();
     vi.mocked(gateway.respond).mockClear();
@@ -1104,9 +1116,7 @@ describe("album join requests", () => {
     expect(gateway.respond).not.toHaveBeenCalled();
     storeKeeps([], [ask("ola", true)]);
     declineToast().onClose();
-    await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
-    );
+    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith(...NO_TO_NILS));
     await requestsActor.settled();
     expect(flat(host)).not.toContain("nils wants");
   });
@@ -1162,9 +1172,7 @@ describe("album join requests", () => {
     requests.refresh();
     storeKeeps([kept("nils")]);
     declineToast().onClose();
-    await vi.waitFor(() =>
-      expect(gateway.respond).toHaveBeenCalledWith("f1", "nils", false, undefined, "id-nils"),
-    );
+    await vi.waitFor(() => expect(gateway.respond).toHaveBeenCalledWith(...NO_TO_NILS));
     await new Promise((r) => setTimeout(r, 50));
     staleLoad([null, { requests: [], declined: [] }]);
     await requestsActor.settled();

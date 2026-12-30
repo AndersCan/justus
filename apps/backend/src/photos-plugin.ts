@@ -151,12 +151,13 @@ export function createPhotosPlugin(deps: { store: PhotoStore; checkContract?: bo
       report: async (args) => deps.store.report(args),
       flags: async (args) => deps.store.flags(args),
       dismissFlag: async (args) => deps.store.dismissFlag(args),
-      respond: async ({ folderId, requesterKey, approve, role, askedBy, isSharingOff }) => {
+      respond: async ({ folderId, requesterKey, approve, role, askedBy, isSharingOff, asked }) => {
         if (isSharingOff !== undefined && typeof isSharingOff !== "boolean") {
           return refusedSetting("isSharingOff");
         }
         // `shown` is always passed: an answer from the app without an identity is checked, not trusted.
-        return deps.store.respond(folderId, requesterKey, approve, role, { askedBy, isSharingOff });
+        const shown = { askedBy, isSharingOff, asked };
+        return deps.store.respond(folderId, requesterKey, approve, role, shown);
       },
       turnOffInvite: async (args) => deps.store.turnOffInvite(args.folderId),
       setHelper: (args) => deps.store.setHelper({ identity: args.identity }),

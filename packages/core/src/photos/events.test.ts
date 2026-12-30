@@ -32,6 +32,12 @@ describe("Sharing of one person", () => {
   });
 });
 
+test("a No says what the row showed of the ask", () => {
+  const asked = { requesterName: "Ben", requestedAt: 5, viaInvite: true };
+  const { args } = photoEvents.photos.respond("f1", "k1", false, undefined, "i", undefined, asked);
+  expect(args).toEqual({ folderId: "f1", requesterKey: "k1", approve: false, askedBy: "i", asked });
+});
+
 describe("calls that wait while a video is written", () => {
   const { photos } = photoEvents;
   const addVideoLimit = photos.addVideo({ path: "v.mp4" } as never).timeoutMs;

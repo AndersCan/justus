@@ -169,6 +169,39 @@ describe("respond", () => {
     });
   });
 
+  describe("an ask not read since the start", () => {
+    const unread = foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true });
+    const row = { ...base, askedBy: IDENTITY, asked: unread };
+
+    it("records a No by what the row showed", async () => {
+      const { world, ports } = await fakePorts();
+      const result = await respond(ports, { ...row, approve: false });
+      expect(result).toEqual(ok({ ok: true }));
+      expect(world.calls).toEqual([
+        "readRequests",
+        "readRegistry",
+        `recordAnswer:${IDENTITY}:declined`,
+        `rememberDeclinedAsk:${IDENTITY}`,
+        'changed:{"cause":"request"}',
+        `deliverAnswers:${IDENTITY}`,
+      ]);
+    });
+
+    it("refuses a Yes, which needs the ask itself", async () => {
+      const { world, ports } = await fakePorts();
+      const result = await respond(ports, row);
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+      expect(world.calls).toEqual(["readRequests", "readRegistry"]);
+    });
+
+    it("refuses a No to an ask that was read, and then cancelled", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+      const result = await respond(ports, { ...row, approve: false });
+      expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "The request was cancelled"));
+    });
+  });
+
   describe("cancelled requests", () => {
     it("refuses an answer that names no identity for an ask which has one, writing nothing", async () => {
       const { world, ports } = await fakePorts();
