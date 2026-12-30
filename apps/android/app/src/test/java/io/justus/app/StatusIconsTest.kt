@@ -4,27 +4,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StatusIconsTest {
-    private fun areDark(behind: BehindBar, phoneDark: Boolean, pageDark: Boolean) =
-        statusIconsAreDark(behind, isPhoneDark = phoneDark, isPageDark = pageDark)
+    private fun areDark(behind: BehindBar, appDark: Boolean, pageDark: Boolean) =
+        statusIconsAreDark(behind, isAppDark = appDark, isPageDark = pageDark)
 
-    @Test fun thePageDecidesWhateverThePhoneIsSetTo() {
-        for (phoneDark in listOf(false, true)) {
-            assertEquals(true, areDark(BehindBar.PAGE, phoneDark, pageDark = false))
-            assertEquals(false, areDark(BehindBar.PAGE, phoneDark, pageDark = true))
+    @Test fun thePageDecidesWhateverTheAppIsSetTo() {
+        for (appDark in listOf(false, true)) {
+            assertEquals(true, areDark(BehindBar.PAGE, appDark, pageDark = false))
+            assertEquals(false, areDark(BehindBar.PAGE, appDark, pageDark = true))
         }
     }
 
-    @Test fun lockScreenFollowsThePhoneWhateverThePageSaid() {
+    @Test fun lockScreenFollowsTheAppWhateverThePageSaid() {
         for (pageDark in listOf(false, true)) {
-            assertEquals(true, areDark(BehindBar.LOCK_SCREEN, phoneDark = false, pageDark))
-            assertEquals(false, areDark(BehindBar.LOCK_SCREEN, phoneDark = true, pageDark))
+            assertEquals(true, areDark(BehindBar.LOCK_SCREEN, appDark = false, pageDark))
+            assertEquals(false, areDark(BehindBar.LOCK_SCREEN, appDark = true, pageDark))
         }
     }
 
     @Test fun fullscreenVideoIsAlwaysBlack() {
-        for (phoneDark in listOf(false, true)) {
+        for (appDark in listOf(false, true)) {
             for (pageDark in listOf(false, true)) {
-                assertEquals(false, areDark(BehindBar.FULLSCREEN_VIDEO, phoneDark, pageDark))
+                assertEquals(false, areDark(BehindBar.FULLSCREEN_VIDEO, appDark, pageDark))
             }
         }
     }

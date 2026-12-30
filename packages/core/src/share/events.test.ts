@@ -42,8 +42,8 @@ describe("justusShareEvents.share.blockScreenshots", () => {
 });
 
 describe("justusShareEvents.share.statusBar", () => {
-  it("targets justus.share with what is behind the bar and the page's own look", () => {
-    const args = { isDark: true, isPageDark: false };
+  it("targets justus.share with what is behind the bar and the chosen theme", () => {
+    const args = { isDark: true, theme: "light" } as const;
     const envelope = justusShareEvents.share.statusBar(args);
     expect(envelope).toMatchObject({ pluginId: "justus.share", event: "share.status_bar" });
     expect(envelope.args).toEqual(args);

@@ -28,6 +28,12 @@ export function writeTheme(theme: Theme): void {
   applyTheme(theme);
 }
 
+/** The theme on `<html data-theme>`, where Auto has none. */
+export function shownTheme(): Theme {
+  const { theme } = document.documentElement.dataset;
+  return theme === "light" || theme === "dark" ? theme : "system";
+}
+
 /** Shows the theme on <html data-theme> without saving it. */
 export function applyTheme(theme: Theme): void {
   if (typeof document === "undefined") return;

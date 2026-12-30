@@ -22,9 +22,13 @@ function holdInvite(event: Event) {
   }
 }
 
-/** A slow start must not open the whole app to a child: Kid mode goes on as soon as it is known. */
+/**
+ * A slow start must not open the whole app to a child: Kid mode goes on as soon as it is known. The theme too: the
+ * page has told the Android app Auto by then, which would stay for the next start screen.
+ */
 function choicesCameLate(saved: DevicePrefValues) {
   heldCameLate(saved, { storage: localStorage });
+  void import("./machines/prefs-machine").then(({ prefs }) => prefs.themeCameLate(saved.theme));
   if (saved["kid-mode"] !== "on") return;
   writeKidModeInPage("on");
   void import("./kid-mode/kid-mode").then(({ kidMode }) => kidMode.foundOn());

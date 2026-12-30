@@ -20,9 +20,11 @@ import { lightboxActor, lightboxEvents } from "../machines/lightbox-machine";
 import { applyTheme } from "../utils/theme";
 import { createStatusBarTeller, startTellingStatusBar, statusBarFor } from "./tell-status-bar";
 
-const LIGHT: StatusBarArgs = { isDark: false, isPageDark: false };
-const DARK: StatusBarArgs = { isDark: true, isPageDark: true };
-const VIEWER_ON_LIGHT: StatusBarArgs = { isDark: true, isPageDark: false };
+const LIGHT: StatusBarArgs = { isDark: false, theme: "light" };
+const DARK: StatusBarArgs = { isDark: true, theme: "dark" };
+const VIEWER_ON_LIGHT: StatusBarArgs = { isDark: true, theme: "light" };
+const AUTO_LIGHT: StatusBarArgs = { isDark: false, theme: "system" };
+const AUTO_DARK: StatusBarArgs = { isDark: true, theme: "system" };
 
 const photo: Photo = {
   id: "beach",
@@ -80,13 +82,13 @@ afterAll(() => {
 });
 
 test.each([
-  { theme: undefined, isDarkPreferred: false, page: LIGHT, viewer: VIEWER_ON_LIGHT },
-  { theme: undefined, isDarkPreferred: true, page: DARK, viewer: DARK },
+  { theme: "system", isDarkPreferred: false, page: AUTO_LIGHT, viewer: AUTO_DARK },
+  { theme: "system", isDarkPreferred: true, page: AUTO_DARK, viewer: AUTO_DARK },
   { theme: "light", isDarkPreferred: false, page: LIGHT, viewer: VIEWER_ON_LIGHT },
   { theme: "light", isDarkPreferred: true, page: LIGHT, viewer: VIEWER_ON_LIGHT },
   { theme: "dark", isDarkPreferred: false, page: DARK, viewer: DARK },
   { theme: "dark", isDarkPreferred: true, page: DARK, viewer: DARK },
-])(
+] as const)(
   "statusBarFor: theme $theme, dark preferred $isDarkPreferred",
   ({ theme, isDarkPreferred, page, viewer }) => {
     expect(statusBarFor({ theme, isDarkPreferred, isViewerOpen: false })).toEqual(page);
@@ -171,7 +173,18 @@ test("startTellingStatusBar: the phone turns dark, which only Auto follows", asy
   await settle();
   preferDark(false);
   await settle();
-  expect(phone.told).toEqual([DARK, LIGHT]);
+  expect(phone.told).toEqual([AUTO_DARK, AUTO_LIGHT]);
+});
+
+// The phone would otherwise go on with the old choice, as the page looks the same.
+test("startTellingStatusBar: a choice that changes nothing on the page is told too", async () => {
+  applyTheme("system");
+  await settle();
+  preferDark(true);
+  await settle();
+  applyTheme("dark");
+  await settle();
+  expect(phone.told).toEqual([AUTO_LIGHT, AUTO_DARK, DARK]);
 });
 
 test("createStatusBarTeller: a failed or rejected call is sent again when the same value comes, and a rejection does not stop the next", async () => {
