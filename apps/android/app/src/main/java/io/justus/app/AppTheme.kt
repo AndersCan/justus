@@ -2,6 +2,8 @@ package io.justus.app
 
 import android.app.UiModeManager
 import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 
@@ -27,13 +29,23 @@ internal fun useTheme(context: Context, theme: AppTheme) {
         context.getSystemService(UiModeManager::class.java).setApplicationNightMode(theme.phoneMode)
         return
     }
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CHOICE, theme.pageName).apply()
+    keepTheme(themePrefs(context), theme)
     AppCompatDelegate.setDefaultNightMode(theme.appMode)
 }
 
-/** Android 10 and 11 forget the choice when the app ends. Before `super.attachBaseContext`, which picks the colours. */
-internal fun startWithChosenTheme(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
-    val choice = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CHOICE, null)
-    AppCompatDelegate.setDefaultNightMode(appThemeFor(choice).appMode)
+internal fun themePrefs(context: Context): SharedPreferences =
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+internal fun keepTheme(prefs: SharedPreferences, theme: AppTheme) {
+    prefs.edit().putString(KEY_CHOICE, theme.pageName).apply()
 }
+
+/** Android 10 and 11 forget the choice when the app ends. Before `super.attachBaseContext`, which picks the colours. */
+internal fun startWithKeptTheme(prefs: SharedPreferences) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+    AppCompatDelegate.setDefaultNightMode(appThemeFor(prefs.getString(KEY_CHOICE, null)).appMode)
+}
+
+/** `Configuration.isNightModeActive`, which Android 10 does not have. */
+internal fun Configuration.isDark(): Boolean =
+    uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

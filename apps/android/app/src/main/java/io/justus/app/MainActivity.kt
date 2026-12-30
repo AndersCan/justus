@@ -115,6 +115,8 @@ class MainActivity : AppCompatActivity() {
     private var screenshotsBlocked = false
     /** What the page said is behind the status bar. Until it speaks, the light or dark the app starts in. */
     private var isDarkBehindBar = false
+    /** Whether the app's own screens were last drawn dark. */
+    private var isDrawnDark = false
     @Volatile
     private var pendingMedia: ((HostPluginRegistry.HostInvokeOutcome) -> Unit)? = null
     @Volatile
@@ -149,7 +151,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Not in onCreate: loading the web view puts back the colours the activity was attached with. */
     override fun attachBaseContext(newBase: Context) {
-        startWithChosenTheme(newBase)
+        startWithKeptTheme(themePrefs(newBase))
         super.attachBaseContext(newBase)
     }
 
@@ -316,7 +318,7 @@ class MainActivity : AppCompatActivity() {
     /** The phone turned light or dark, or the choice in Settings did: the page stays as it is, only colours change. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!::webView.isInitialized) return
+        if (!::webView.isInitialized || isDrawnDark == resources.configuration.isDark()) return
         // Before Android 12 a choice in Settings reaches the activity only, so the page would keep its old colours.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) webView.dispatchConfigurationChanged(newConfig)
         showAppBackground()
@@ -374,18 +376,19 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val behind = behindBarFor(isLocked = locked, isCovered = covered, isFullscreen = fullscreen.showing)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-            statusIconsAreDark(behind, resources.configuration.isNightModeActive, isDarkBehindBar)
+            statusIconsAreDark(behind, resources.configuration.isDark(), isDarkBehindBar)
     }
 
     /** For a page that has not said how it looks: the app is light or dark as the page will be. */
     private fun startWithPageLook() {
-        isDarkBehindBar = resources.configuration.isNightModeActive
+        isDarkBehindBar = resources.configuration.isDark()
         showAppBackground()
         applyStatusIcons()
     }
 
     /** Seen where the page has not drawn yet. */
     private fun showAppBackground() {
+        isDrawnDark = resources.configuration.isDark()
         val color = getColor(R.color.app_background)
         window.setBackgroundDrawable(ColorDrawable(color))
         webView.setBackgroundColor(color)

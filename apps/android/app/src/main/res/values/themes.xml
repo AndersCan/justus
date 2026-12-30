@@ -2,5 +2,8 @@
     <!-- Light or dark as the phone is, or as chosen in Settings (AppTheme.kt). The web view tells the page which. -->
     <style name="Theme.Justus" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
+        <!-- The status bar before Android 15. It keeps the colour it started with when the phone turns dark, so it has
+             one that white icons can be read on in both. -->
+        <item name="colorPrimaryDark">#757575</item>
     </style>
 </resources>
