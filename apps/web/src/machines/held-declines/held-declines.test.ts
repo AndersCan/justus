@@ -103,6 +103,32 @@ describe("a No held when the page reloads", () => {
     expect(items.has("justus:held-declines")).toBe(false);
   });
 
+  test("a plain ask made again on a clock that went back: the new card shows and the old No is dropped", async () => {
+    const { store } = tabStore();
+    function plain(at: number) {
+      return { ...request("f1", "k1", at), viaInvite: false };
+    }
+    const before = pageLoad([plain(200)], store);
+    await before.open();
+    before.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
+
+    const after = pageLoad([plain(100)], store);
+    await after.open();
+    expect(after.respond).not.toHaveBeenCalled();
+    expect(shownKeys(after.actor)).toEqual(["k1"]);
+  });
+
+  test("an older copy of an invite ask is not a new ask: the No is sent", async () => {
+    const { store } = tabStore();
+    const before = pageLoad([request("f1", "k1", 200)], store);
+    await before.open();
+    before.actor.send(ev("HOLD_DECLINE", { folderId: "f1", requesterKey: "k1" }));
+
+    const after = pageLoad([request("f1", "k1", 100)], store);
+    await after.open();
+    expect(after.respond).toHaveBeenCalledOnce();
+  });
+
   test("a newer ask after a reload: declining it waits for Undo, and Undo brings the card back", async () => {
     const { store } = tabStore();
     const before = pageLoad([request("f1", "k1", 100)], store);

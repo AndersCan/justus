@@ -208,6 +208,18 @@ function sameKey(request: RequestKey, key: RequestKey): boolean {
   return request.folderId === key.folderId && request.requesterKey === key.requesterKey;
 }
 
+interface IsAskedAgainOptions {
+  held: JoinRequest;
+}
+
+/** Whether a listed request is a new ask from the person whose No is held, by the rule the phone lists it with: a plain ask with any other time, since their clock can go back; an invite ask only with a later one. */
+function isAskedAgain(listed: JoinRequest, options: IsAskedAgainOptions): boolean {
+  const { held } = options;
+  return listed.viaInvite
+    ? listed.requestedAt > held.requestedAt
+    : listed.requestedAt !== held.requestedAt;
+}
+
 function restoreHeld(context: ContextStore, key: { folderId: string; requesterKey: string }) {
   const ctx = context.get();
   const held = ctx.heldDeclines.find((h) => sameKey(h.request, key));
@@ -671,7 +683,7 @@ export const requestsMachine = machine("requests", {
               const heldNow = ctx.heldDeclines.filter(
                 (h) =>
                   !e.payload.requests.some(
-                    (r) => sameKey(h.request, r) && r.requestedAt > h.request.requestedAt,
+                    (r) => sameKey(h.request, r) && isAskedAgain(r, { held: h.request }),
                   ),
               );
               const listed = e.payload.requests.filter(
