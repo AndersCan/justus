@@ -130,11 +130,15 @@ test("New album stays above the on-screen keyboard and goes back down when it cl
   expect(await bottomOf(create)).toBeGreaterThan(700);
 });
 
-for (const offsetTop of [0, 120]) {
-  test(`New album's surface goes on behind the on-screen keyboard, page moved ${offsetTop} px`, async ({
+for (const { width, offsetTop } of [
+  { width: 393, offsetTop: 0 },
+  // The sheet is as wide as this phone.
+  { width: 375, offsetTop: 120 },
+]) {
+  test(`at ${width} px, New album's surface goes on behind the on-screen keyboard, page moved ${offsetTop} px`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 393, height: 852 });
+    await page.setViewportSize({ width, height: 852 });
     await page.goto("/albums");
     await page.getByRole("button", { name: copyText("gallery.new_album") }).click();
     const sheet = page.getByRole("dialog", { name: copyText("gallery.start_an_album") });
@@ -161,6 +165,7 @@ for (const offsetTop of [0, 120]) {
     function scrollRoom() {
       return sheet.evaluate((dialog) => ({
         sheet: dialog.scrollHeight - dialog.clientHeight,
+        sideways: dialog.scrollWidth - dialog.clientWidth,
         page: document.documentElement.scrollHeight,
       }));
     }
@@ -169,6 +174,7 @@ for (const offsetTop of [0, 120]) {
     }
     const closed = await panelPlace();
     const room = await scrollRoom();
+    expect(room).toMatchObject({ sheet: 0, sideways: 0 });
 
     await showVisible(page, { height: 456, offsetTop });
     expect(await behindKeyboard(offsetTop + 456)).toBe("sheet");
