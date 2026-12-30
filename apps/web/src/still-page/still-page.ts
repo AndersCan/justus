@@ -96,8 +96,18 @@ export function letPageMove(sheet: object): void {
   });
 }
 
-/** Gives the page back its place at once. Another page is about to come, and the browser notes where this one was. */
+/** Gives the page back its place at once, and scrolls it to where it was held. A sheet closes this way. */
 export function letPageGo(): void {
+  releasePage(true);
+}
+
+/** Gives the page back its place at once for a page change. The page that comes starts at the top of the screen, not
+ * at the offset the old page was held at. */
+export function letPageGoForNewPage(): void {
+  releasePage(false);
+}
+
+function releasePage(restoreScroll: boolean): void {
   sheets.clear();
   if (still === undefined) return;
   place(still);
@@ -105,5 +115,5 @@ export function letPageGo(): void {
   still = undefined;
   sizes.disconnect();
   Object.assign(shell.style, { position: "", top: "", left: "", right: "" });
-  window.scrollTo({ top, behavior: "instant" });
+  if (restoreScroll) window.scrollTo({ top, behavior: "instant" });
 }

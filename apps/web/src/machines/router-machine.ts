@@ -2,7 +2,7 @@ import { Actor, event, state, machine } from "@mantaq/core";
 import { albumSwap } from "../views/album-transition";
 import { tabSlide } from "../views/tab-slide";
 import { createPageHold } from "./page-hold";
-import { letPageGo } from "../still-page/still-page";
+import { letPageGoForNewPage } from "../still-page/still-page";
 
 /**
  * Which page is on screen. The URL is the source of truth; the machine holds
@@ -152,7 +152,7 @@ export function open(path: string, options?: OpenOptions): void {
 
 function openNow(path: string, options?: OpenOptions): void {
   if (new URL(path, location.href).href === location.href) return;
-  letPageGo();
+  letPageGoForNewPage();
   if (options?.replace) history.replaceState(null, "", path);
   else history.pushState({ from: normalize(location.pathname) }, "", path);
   sync();
@@ -197,7 +197,7 @@ export function ownLink(e: MouseEvent): HTMLAnchorElement | undefined {
 }
 
 function historyMoved(): void {
-  letPageGo();
+  letPageGoForNewPage();
   sync();
 }
 

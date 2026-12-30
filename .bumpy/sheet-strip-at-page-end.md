@@ -1,5 +1,6 @@
 ---
 "@justus/android": patch
+"@justus/web": patch
 ---
 
 [user]: On iPhone, a form now reaches down to the keyboard, with no bar of another colour between them.

@@ -4,6 +4,7 @@ import {
   aboveScreen,
   keepPageStill,
   letPageGo,
+  letPageGoForNewPage,
   letPageMove,
   movePage,
   pageScroll,
@@ -157,6 +158,46 @@ describe("still page", () => {
     letPageMove(sheet);
     await nextStep();
     expect({ atOnce, scrollY }).toEqual({ atOnce: { place: "free", scrollY: 1200 }, scrollY: 40 });
+  });
+
+  it("starts at the top when the page changes, instead of where the old page was held", () => {
+    keepPageStill({});
+    scrollY = 0;
+    scrollPageTo(800);
+    letPageGoForNewPage();
+    expect({ place: heldAt(), scrollY }).toEqual({ place: "free", scrollY: 0 });
+  });
+
+  it("holds from the top when the page was scrolled above it", () => {
+    scrollY = -30;
+    keepPageStill({});
+    expect({ place: heldAt(), scroll: pageScroll(), above: aboveScreen() }).toEqual({
+      place: "0px",
+      scroll: 0,
+      above: 0,
+    });
+  });
+
+  it("does not move the page above its top when it is scrolled up past the start", () => {
+    keepPageStill({});
+    scrollY = 0;
+    scrollPageTo(1200);
+    movePage(-5000);
+    expect({ place: heldAt(), scroll: pageScroll(), above: aboveScreen() }).toEqual({
+      place: "0px",
+      scroll: 0,
+      above: 0,
+    });
+  });
+
+  it("does nothing without the app shell to hold", () => {
+    shell.remove();
+    keepPageStill({});
+    expect({ scrollY, above: aboveScreen(), scroll: pageScroll() }).toEqual({
+      scrollY: 1200,
+      above: 0,
+      scroll: 1200,
+    });
   });
 
   it("is left alone on a wide screen or a computer", () => {
