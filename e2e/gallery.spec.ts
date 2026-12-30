@@ -1,5 +1,5 @@
 import { openPeople, pickViewerItem, viewerItem } from "./album-pages.ts";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { openAlbum, pickPhotos, pngOf, runColour } from "./add-photos.js";
@@ -577,20 +577,31 @@ test.describe("dark", () => {
   });
 });
 
-test("Albums shows loading tiles, not New album, until the album list arrives", async ({
-  page,
-}) => {
+interface HoldCallsOptions {
+  /** The call to hold, as "photos.list". */
+  name: string;
+}
+
+/** Holds back each call of that name until the returned function is called. */
+async function holdCalls(page: Page, options: HoldCallsOptions) {
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
   await page.routeWebSocket(/.*/, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((message) => {
       const text = typeof message === "string" ? message : message.toString("latin1");
-      if (text.includes("photos.folders")) void released.then(() => server.send(message));
+      if (text.includes(options.name)) void released.then(() => server.send(message));
       else server.send(message);
     });
     server.onMessage((message) => ws.send(message));
   });
+  return () => release();
+}
+
+test("Albums shows loading tiles, not New album, until the album list arrives", async ({
+  page,
+}) => {
+  const release = await holdCalls(page, { name: "photos.folders" });
   await page.goto("/albums");
   const tiles = page.locator("[data-loading-tiles]");
   await expect(tiles).toHaveCount(1);
@@ -602,3 +613,29 @@ test("Albums shows loading tiles, not New album, until the album list arrives", 
   await expect(page.locator("[data-album-card]").first()).toBeVisible();
   await expect(tiles).toHaveCount(0);
 });
+
+function topOf(target: Locator) {
+  return target.evaluate((el) => el.getBoundingClientRect().top);
+}
+
+const loadingPages = [
+  { name: "Albums", path: "/albums", held: "photos.folders", shown: "[data-album-card]" },
+  { name: "Photos", path: "/", held: "photos.list", shown: "figure" },
+];
+
+for (const { name, path, held, shown } of loadingPages) {
+  test(`${name}: what comes stands where the loading tiles stood`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const release = await holdCalls(page, { name: held });
+    await page.goto(path);
+    const tiles = page.locator("[data-loading-tiles]");
+    const first = page.locator(shown).first();
+    await expect(tiles).toBeVisible();
+    // The other answers are in: nothing but the held one can move the page.
+    await page.waitForLoadState("networkidle");
+    const tilesTop = await topOf(tiles);
+    release();
+    await expect(first).toBeVisible();
+    await expect.poll(() => topOf(first)).toBe(tilesTop);
+  });
+}

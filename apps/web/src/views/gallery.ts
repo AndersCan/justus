@@ -945,7 +945,7 @@ export function scopeEmptyState(page: PhotosPage, scope: PhotoScope, album: Fold
     });
   }
   if (page.folders.length === 0) {
-    if (page.foldersLoading) return loadingPhotos(page.density);
+    if (page.foldersLoading) return loadingPhotos(page, { scope: scope.kind });
     if (page.foldersError !== null) return null;
     if (page.isKidMode) {
       return emptyState(copy("gallery.no_photos_yet"), { body: nothing, actions: nothing });
@@ -998,7 +998,9 @@ function pageHeader(page: PhotosPage, options: PageHeaderOptions) {
   // The album's own title follows close under its way back.
   // With larger text the buttons go below the way back.
   const space = tools === undefined ? "" : "-mb-3 flex-wrap";
-  return html`<div class="relative flex items-center justify-between gap-3 ${space}">
+  // As tall as the tabs, so the page stays still when they take the title's place.
+  const height = line ? "" : "min-h-13";
+  return html`<div class="relative flex items-center justify-between gap-3 ${space} ${height}">
     <h1 class=${title}>${t("gallery.photos")}</h1>
     ${line}
     <div class=${toolsClass} data-page-tools>
@@ -1318,16 +1320,29 @@ function statusRow(input: StatusRowInput) {
     : nothing;
 }
 
-const LOADING_TILE = "aspect-square animate-pulse bg-subtle motion-reduce:animate-none";
+const LOADING_TILE = "aspect-square animate-pulse bg-line motion-reduce:animate-none";
+
+/** The height of the first heading, kept empty while the photos load. In an album "Recently added" takes none. */
+function headingRoom(scope: PhotoScope["kind"], sort: PhotoSort) {
+  if (scope !== "album") return html`<div class="mb-2 h-12"></div>`;
+  return sort === "taken" ? html`<div class="mb-2 h-5"></div>` : nothing;
+}
+
+interface LoadingPhotosOptions {
+  scope: PhotoScope["kind"];
+}
 
 /** Grey tiles where the photos will be, laid out as `photoTimeline` lays them out. */
-function loadingPhotos(density: Density) {
+function loadingPhotos(page: PhotosPage, options: LoadingPhotosOptions) {
   const tile = html`<div class=${LOADING_TILE}></div>`;
-  return html`<div
-    class="grid ${gridColsFor(density)} gap-0.5 overflow-hidden rounded-xl"
-    data-loading-tiles
-  >
-    ${Array.from({ length: 12 }, () => tile)}
+  return html`<div>
+    ${headingRoom(options.scope, page.sort)}
+    <div
+      class="grid ${gridColsFor(page.density)} gap-0.5 overflow-hidden rounded-xl"
+      data-loading-tiles
+    >
+      ${Array.from({ length: 18 }, () => tile)}
+    </div>
   </div>`;
 }
 
@@ -1338,7 +1353,7 @@ function loadingAlbums() {
     <div class="mt-2 h-9"></div>
   </div>`;
   return html`<div class="${ALBUM_CARDS}" data-loading-tiles>
-    ${Array.from({ length: 6 }, () => card)}
+    ${Array.from({ length: 8 }, () => card)}
   </div>`;
 }
 
@@ -1391,7 +1406,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
     (state === "loadingPhotos" || state === "photosNotLoaded") && page.photos.length === 0;
   const drop = dropHandlers(scope);
   const photos = loading
-    ? loadingPhotos(page.density)
+    ? loadingPhotos(page, { scope: scope.kind })
     : scope.kind === "album" && !album
       ? null
       : scopePhotos(galleryActor, {

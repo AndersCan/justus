@@ -105,6 +105,11 @@ test("compact density lays the loading photos out in its columns", async () => {
   prefs.setDensity("comfortable");
 });
 
+test("the tiles fill a phone also with three photos in a row, and the album cards' last row of four", () => {
+  const counts = lists.map((host) => host.querySelectorAll(".animate-pulse").length);
+  expect(counts).toEqual([18, 18, 8]);
+});
+
 test("a failed list says so and Retry reads it again", async () => {
   answer(failed);
   await foldersAt("couldNotLoadAlbums");
