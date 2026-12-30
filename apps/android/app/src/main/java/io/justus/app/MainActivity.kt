@@ -351,11 +351,7 @@ class MainActivity : AppCompatActivity() {
     /** Before Android 15 the status bar has its own colour. */
     private fun applyStatusIcons() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        val behind = when {
-            locked || covered -> BehindBar.LOCK_SCREEN
-            fullscreen.showing -> BehindBar.FULLSCREEN_VIDEO
-            else -> BehindBar.PAGE
-        }
+        val behind = behindBarFor(isLocked = locked, isCovered = covered, isFullscreen = fullscreen.showing)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
             statusIconsAreDark(behind, resources.configuration.isNightModeActive, isDarkBehindBar)
     }

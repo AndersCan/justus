@@ -169,3 +169,24 @@ test("startTellingStatusBar: the phone turns dark, which only Auto follows", asy
   await settle();
   expect(phone.told).toEqual([DARK, LIGHT]);
 });
+
+test("createStatusBarTeller: a failed or rejected call is sent again when the same value comes, and a rejection does not stop the next", async () => {
+  const told: StatusBarArgs[] = [];
+  let answer: () => Promise<CoreError | undefined> = () => Promise.reject(new Error("bridge"));
+  const tell = createStatusBarTeller((args) => {
+    told.push(args);
+    return answer();
+  });
+  tell(DARK);
+  await settle();
+  tell(LIGHT);
+  await settle();
+  expect(told).toEqual([DARK, LIGHT]);
+  answer = () => Promise.resolve(new CoreError(ErrorCode.TIMEOUT, "slow"));
+  tell(DARK);
+  await settle();
+  answer = () => Promise.resolve(undefined);
+  tell(DARK);
+  await settle();
+  expect(told).toEqual([DARK, LIGHT, DARK, DARK]);
+});

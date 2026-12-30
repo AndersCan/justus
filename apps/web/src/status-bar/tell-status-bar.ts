@@ -42,8 +42,14 @@ export function createStatusBarTeller(tellPhone: TellPhone): (args: StatusBarArg
   let calls = Promise.resolve();
   async function tell(args: StatusBarArgs): Promise<void> {
     if (!isKnown) return;
-    const error = await tellPhone(args);
-    if (error?.code === ErrorCode.UNSUPPORTED_CAPABILITY) isKnown = false;
+    // a call that rejects is not sent; the chain goes on with the next value
+    const answer = await tellPhone(args).then(
+      (error) => ({ isSent: error === undefined, error }),
+      () => ({ isSent: false, error: undefined }),
+    );
+    if (answer.error?.code === ErrorCode.UNSUPPORTED_CAPABILITY) isKnown = false;
+    // a value that did not arrive is sent again when it comes again
+    if (!answer.isSent && told === args) told = undefined;
   }
   return (args) => {
     if (told?.isDark === args.isDark && told.isPageDark === args.isPageDark) return;
