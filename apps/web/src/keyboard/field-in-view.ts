@@ -19,7 +19,8 @@ export function keepFieldInView(): void {
   }
 
   /** An iPhone would scroll the page to put the field in the middle of the screen, as if nothing were covered. WebKit
-   * reports the focus itself after this event. iOS 26 goes by its first report, iOS 27 by the last one of a frame. */
+   * reports a focus by itself after `focus` and before `focusin`. iOS 26 goes by the first report, iOS 27 by the last one
+   * before it draws. When the app comes back with its keyboard open there is no `focusin`, only the next frame. */
   function onFocus(event: FocusEvent): void {
     const { target } = event;
     if (!(target instanceof HTMLElement) || !target.matches(FIELDS)) return;
@@ -31,6 +32,6 @@ export function keepFieldInView(): void {
   }
 
   new ResizeObserver(showField).observe(covered);
-  // Not focusin: that is not sent when the app comes back with its keyboard open.
   document.addEventListener("focus", onFocus, { capture: true });
+  document.addEventListener("focusin", onFocus);
 }
