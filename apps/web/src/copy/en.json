@@ -3409,7 +3409,7 @@
     "screen": ""
   },
   "help.to_check_open_the_album": {
-    "text": "To check, open the album and tap People. A green dot means they're connected, an empty ring that they're not.",
+    "text": "To check, tap People in the album. A green dot means connected, an empty ring not connected.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -3430,7 +3430,7 @@
     "screen": ""
   },
   "help.justus_suggests_this_after_about": {
-    "text": "Justus suggests this if the phones are still not connected after 30 seconds.",
+    "text": "Justus suggests this if the phones still aren't connected after 30 seconds.",
     "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
@@ -4207,7 +4207,7 @@
     "screen": ""
   },
   "invite.needs_to_open_justus_to": {
-    "text": "{admin} needs to open Justus to accept you. You may want to remind them.",
+    "text": "{admin} needs to open Justus to accept you. You can remind them.",
     "status": "approved",
     "where": "Invite & join › text",
     "who": "Admins sending invites; people joining by a link",
@@ -5691,7 +5691,7 @@
     "screen": ""
   },
   "album.accept_all_sheet_body_collaborators": {
-    "text": "They'll see everything in “{folderName}”, including what's already there. Anyone you don't know: cancel, then decline them.",
+    "text": "They'll see everything in “{folderName}”, including what's already there. They can add photos and videos. Anyone you don't know: cancel, then decline them.",
     "status": "approved",
     "where": "Album › Join requests › Accept all sheet",
     "who": "Admins answering requests",
