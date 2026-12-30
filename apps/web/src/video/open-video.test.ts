@@ -246,6 +246,19 @@ describe("the sound choice for every video", () => {
     expect(savedChoice()).toBe("on");
   });
 
+  test("a change before the length is known saves nothing", async () => {
+    const video = fakeVideo(document);
+    const open = viewer().openVideoFor(videoPhoto({ id: "a", here: true }));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    video.element.muted = true;
+    video.emit("volumechange");
+    expect({ saved: savedChoice(), isMuted: video.element.muted }).toEqual({
+      saved: undefined,
+      isMuted: true,
+    });
+  });
+
   test("a start by itself and a press on play save nothing", async () => {
     const { element, emit, open } = await joinedHere();
     emit("volumechange");

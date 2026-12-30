@@ -206,7 +206,7 @@ photos) carries the color; chrome stays quiet.
   are under More options, with Save, Copy and Report.
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
   play button with the length and size; nothing is fetched before play. A video already on this phone
-  starts by itself without sound, unless the phone asks for less motion; a press on play has sound, and so has
+  starts by itself without sound unless the person chose sound, unless the phone asks for less motion; a press on play has sound, and so has
   the speaker button that a muted video shows. One button adds both. The sound choice is one setting for every
   video: the speaker button, or muting or unmuting in the video's own controls, is kept for the next video and
   the next launch. Until the person chooses, a video starts muted. A choice of sound starts videos with sound,
