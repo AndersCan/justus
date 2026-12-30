@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import { fakePorts, foundRequest, IDENTITY, KEY, LEARNED } from "../../test/members/fake-ports.ts";
 import { err, ErrorCode, ok } from "@ekrooh/bare/core";
-import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS } from "../membership/join.ts";
+import { DRIVE_PATH_MEMBERS, DRIVE_PATH_VIEWERS, pendingJoinRequests } from "../membership/join.ts";
 import { PhotoError } from "../photo-error.ts";
 
 describe("declineRequest edges", () => {
@@ -129,4 +129,53 @@ describe("a yes cut short", () => {
       expect((file.members ?? file.viewers)[KEY].name).toBe(name);
     },
   );
+});
+
+describe("pendingJoinRequests with a saved No to a plain request", () => {
+  const registry = { version: 1 as const, members: {} };
+
+  /** A plain request from KEY filed at `requestedAt`. */
+  function plainAt(requestedAt: number) {
+    const found = foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: false });
+    return [{ ...found, request: { ...found.request, requestedAt } }];
+  }
+
+  it("does not list a plain request that is not newer than the one said No to", () => {
+    const out = pendingJoinRequests(plainAt(5), {
+      registry,
+      denied: new Set(),
+      deniedAsks: { [KEY]: 5 },
+      answers: undefined,
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("an older request than the one said No to stays unlisted", () => {
+    const out = pendingJoinRequests(plainAt(3), {
+      registry,
+      denied: new Set(),
+      deniedAsks: { [KEY]: 5 },
+      answers: undefined,
+    });
+    expect(out).toEqual([]);
+  });
+
+  it("lists the request again once the asker asks with a newer time", () => {
+    const out = pendingJoinRequests(plainAt(9), {
+      registry,
+      denied: new Set(),
+      deniedAsks: { [KEY]: 5 },
+      answers: undefined,
+    });
+    expect(out.map((r) => r.requesterKey)).toEqual([KEY]);
+  });
+
+  it("lists the request when no No is saved", () => {
+    const out = pendingJoinRequests(plainAt(5), {
+      registry,
+      denied: new Set(),
+      answers: undefined,
+    });
+    expect(out.map((r) => r.requesterKey)).toEqual([KEY]);
+  });
 });

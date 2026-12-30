@@ -49,6 +49,8 @@ export interface AnswerPorts {
   recordAnswer(identity: string, options: RecordAnswerOptions): () => void;
   /** Remembers which ask a No closed, so a newer ask is a new request, and who was turned down, for the declined line. */
   rememberDeclinedAsk(asked: FoundJoinRequest): void;
+  /** Keeps a No to a plain request, so it stays unlisted across restarts until the asker asks again. */
+  rememberDeniedAsk(denied: FoundJoinRequest): void;
   /** For the rest of this session a request from `requesterKey` is not listed. */
   denyForSession(requesterKey: string): void;
   /** The colour of a new seat. */
@@ -77,7 +79,9 @@ export interface DeclineOptions {
 export function declineRequest(ports: AnswerPorts, options: DeclineOptions): void {
   const { requesterKey, askedBy, found } = options;
   if (askedBy === undefined) {
-    ports.denyForSession(requesterKey);
+    const plain = found.find((f) => f.request.requesterKey === requesterKey && !f.viaInvite);
+    if (plain) ports.rememberDeniedAsk(plain);
+    else ports.denyForSession(requesterKey);
     ports.changed({ cause: "request" });
     return;
   }
