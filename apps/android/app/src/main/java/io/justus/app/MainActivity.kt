@@ -36,6 +36,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import androidx.webkit.ProxyConfig
@@ -338,6 +339,14 @@ class MainActivity : AppCompatActivity() {
         if (hidden) fullscreen.exit()
         findViewById<View>(R.id.lock_screen).visibility = if (hidden) View.VISIBLE else View.GONE
         webView.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        applyStatusIcons(lockShown = hidden)
+    }
+
+    /** Before Android 15 the status bar has its own colour. A fullscreen video sets its own icons. */
+    private fun applyStatusIcons(lockShown: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM || fullscreen.showing) return
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
+            statusIconsAreDark(lockShown, resources.configuration.isNightModeActive)
     }
 
     private fun applyRecentsScreenshot() {

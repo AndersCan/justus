@@ -1,0 +1,7 @@
+<resources>
+    <!-- From Android 15 the page is drawn behind the status bar, so the clock and battery are dark on it.
+         LIMITATION(#2074): the app is not told when the page is dark (Dark in Settings, the photo viewer), so they are dark there too. -->
+    <style name="Theme.Justus" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

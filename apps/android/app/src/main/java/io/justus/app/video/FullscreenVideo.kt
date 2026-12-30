@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class FullscreenVideo(private val activity: Activity) : WebChromeClient() {
     private var view: View? = null
     private var callback: CustomViewCallback? = null
+    private var hadDarkIcons = false
 
     /** False while the app is locked or covered: a video must never show then. */
     var canShow: () -> Boolean = { true }
@@ -69,8 +70,12 @@ class FullscreenVideo(private val activity: Activity) : WebChromeClient() {
         val window = activity.window
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         if (shown) {
+            controller.isAppearanceLightStatusBars = hadDarkIcons
             controller.show(WindowInsetsCompat.Type.systemBars())
         } else {
+            // A swipe shows the bars over the black.
+            hadDarkIcons = controller.isAppearanceLightStatusBars
+            controller.isAppearanceLightStatusBars = false
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
