@@ -2,6 +2,7 @@ import { directive, type ElementPart, type PartInfo, PartType } from "lit-html/d
 import { AsyncDirective } from "lit-html/async-directive.js";
 import { lightboxActor } from "../machines/lightbox-machine";
 import { noChange } from "lit-html";
+import { aboveScreen, movePage, pageScroll, scrollEnd } from "../still-page/still-page";
 import { photoKey } from "../machines/gallery-machine";
 
 /** A photo tile's box on screen: `top` in px from the top of the screen. */
@@ -38,9 +39,10 @@ export function pickAnchor(view: AnchorView): string | undefined {
   return tiles.find(onScreen)?.key;
 }
 
-/** Where the element sits in the page, ignoring transforms (so a sliding tile counts as home). */
+/** Where the element sits in the page, ignoring transforms (so a sliding tile counts as home). A page held still behind a
+ * sheet stands as far above the screen as it is scrolled. */
 function documentTop(tile: HTMLElement): number {
-  let top = 0;
+  let top = aboveScreen();
   for (let at: Element | undefined = tile; at instanceof HTMLElement;) {
     top += at.offsetTop;
     at = at.offsetParent ?? undefined;
@@ -51,7 +53,7 @@ function documentTop(tile: HTMLElement): number {
 function measureTile(tile: HTMLElement): TileBox {
   return {
     key: tile.dataset.photoTile ?? "",
-    top: documentTop(tile) - window.scrollY,
+    top: documentTop(tile) - pageScroll(),
     height: tile.offsetHeight,
   };
 }
@@ -72,8 +74,8 @@ interface HeldMove {
 /** How far the page must scroll for the held tile to keep its place; a scroll the person made since is kept. */
 function scrollNeeded(change: HeldMove): number {
   const { held, moved } = change;
-  const now = window.scrollY;
-  const bottom = document.documentElement.scrollHeight - window.innerHeight;
+  const now = pageScroll();
+  const bottom = scrollEnd();
   // A page that got shorter under someone at its end was already scrolled up by the browser.
   const from = now < held.scrollY && now >= bottom - 1 ? held.scrollY : now;
   return from + moved - now;
@@ -150,7 +152,7 @@ class PhotoAnchor extends AsyncDirective {
     let high = all.length;
     while (low < high) {
       const mid = (low + high) >> 1;
-      if (documentTop(all[mid]) + all[mid].offsetHeight <= window.scrollY) low = mid + 1;
+      if (documentTop(all[mid]) + all[mid].offsetHeight <= pageScroll()) low = mid + 1;
       else high = mid;
     }
     for (let index = low; index < all.length; index++) {
@@ -168,7 +170,7 @@ class PhotoAnchor extends AsyncDirective {
     const key = pickAnchor({
       tiles,
       screenHeight: window.innerHeight,
-      scrollY: window.scrollY,
+      scrollY: pageScroll(),
       openKey: this.#openKey,
       held: this.#held && {
         key: this.#held.key,
@@ -179,7 +181,7 @@ class PhotoAnchor extends AsyncDirective {
     this.#held =
       key === undefined || !tile
         ? undefined
-        : { key, top: documentTop(tile), scrollY: window.scrollY };
+        : { key, top: documentTop(tile), scrollY: pageScroll() };
   }
 
   restore() {
@@ -194,7 +196,7 @@ class PhotoAnchor extends AsyncDirective {
     );
     if (tile) {
       const delta = scrollNeeded({ held, moved: documentTop(tile) - held.top });
-      if (delta !== 0) window.scrollBy({ top: delta, behavior: "instant" });
+      if (delta !== 0) movePage(delta);
     }
     this.capture();
   }

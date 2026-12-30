@@ -1,4 +1,5 @@
 import { keepAboveKeyboard } from "./above-keyboard";
+import { keepPageStill, letPageMove } from "../still-page/still-page";
 import { sheetDrag } from "./sheet-drag";
 
 /** How long a closed sheet looks after the focus it gave back. */
@@ -136,11 +137,15 @@ export function modalDialog(returnFocus?: () => Element | undefined): (el?: Elem
       current = undefined;
       stopKeyboardCare?.();
       stepCare?.stop();
-      if (closing) close(closing);
+      if (closing) {
+        letPageMove(closing);
+        close(closing);
+      }
       return;
     }
     if (!(el instanceof HTMLDialogElement) || el === current) return;
     current = el;
+    keepPageStill(el);
     stopKeyboardCare = keepAboveKeyboard(el, {
       area: window.visualViewport ?? undefined,
       pageHeight: () => document.documentElement.clientHeight,

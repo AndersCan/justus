@@ -3,6 +3,7 @@
  * Android. The iPhone's web view bounces at the top by itself and Android's does not, so the first
  * move of a pull is taken from the browser on both and the page follows the finger from there.
  */
+import { pageScroll } from "../still-page/still-page";
 
 /** The page has moved this far (px) when letting go refreshes: about 125 px of finger on a phone. */
 export const REFRESH_AT_PX = 64;
@@ -46,7 +47,9 @@ interface Finger {
 }
 
 /** At its top and at rest. Below 0 is the iPhone's own bounce, and that touch stays with the browser. */
-const isAtTop = () => window.scrollY === 0;
+function isAtTop(): boolean {
+  return pageScroll() === 0;
+}
 
 /**
  * Follows a finger that pulls `page` down. The page's `data-pull` is `pulling` while it follows the

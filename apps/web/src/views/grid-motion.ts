@@ -1,6 +1,7 @@
 import { noChange } from "lit-html";
 import { AsyncDirective } from "lit-html/async-directive.js";
 import { directive, PartType, type ElementPart, type PartInfo } from "lit-html/directive.js";
+import { pageScroll } from "../still-page/still-page";
 
 export const ENTER_MS = 200;
 export const EXIT_MS = 150;
@@ -130,7 +131,7 @@ class GridMotion extends AsyncDirective {
     this.#hold?.();
     this.#frame = frameOf(root);
     this.#first = measure(root);
-    this.#scrollY = window.scrollY;
+    this.#scrollY = pageScroll();
     this.#pending = true;
     queueMicrotask(() => this.#play());
     return noChange;
@@ -143,7 +144,7 @@ class GridMotion extends AsyncDirective {
     this.#first = new Map();
     if (!root) return;
     this.#hold?.();
-    const held = this.#hold ? window.scrollY - this.#scrollY : 0;
+    const held = this.#hold ? pageScroll() - this.#scrollY : 0;
     const last = measure(root);
     const now = frameOf(root);
     const dx = now.left - this.#frame.left;

@@ -270,7 +270,7 @@ for (const { width, height, isSheetAtKeyboard } of [
     expect(await sides()).toEqual(closed);
 
     await showVisible(page, { height: visible });
-    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await sheet.getByRole("button", { name: copyText("invite.cancel") }).click();
     await expect(sheet).toBeHidden();
     expect(await colourPastEnd(page)).toBe(pageColour);
     expect(await page.evaluate(() => window.scrollY)).toBe(end);
