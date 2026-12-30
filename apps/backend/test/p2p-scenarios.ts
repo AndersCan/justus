@@ -1100,6 +1100,20 @@ export const scenarios: Scenario[] = [
         current.changes.some((c) => c.cause === "version"),
         "the current peer was pushed a version change",
       );
+      await behind.stop();
+      const before = current.changes.length;
+      await net.peer("Behind", behind.storageDir);
+      await eventually(
+        () => current.store.status(),
+        (st) => st.peersBehind.length === 0,
+        "the updated peer leaves the list",
+        40_000,
+      );
+      const later = current.changes.slice(before);
+      t.ok(
+        later.some((c) => c.cause === "version"),
+        "the current peer was pushed that too",
+      );
     },
   },
   {
