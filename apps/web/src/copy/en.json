@@ -5355,14 +5355,14 @@
     "screen": ""
   },
   "store.short_description": {
-    "text": "For family and friends. No account, no cloud, just the people you want.",
+    "text": "Share unlimited photos with family and friends. No account, no cloud.",
     "status": "approved",
     "where": "Play Store listing › Short description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""
   },
   "store.full_description": {
-    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.\n\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Only you can let people in.\n• You choose who can add, or only look.\n• Remove someone any time.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Connections are encrypted. No server receives your photos or videos.\n• They stay on the phones and computers in your album, not in a cloud.\n• Only what you add is shared, not your gallery.\n• You pick Originals (up to 100 MB each) or Smaller copies per album. Originals include their metadata, such as location, date taken, and other fields your camera adds.\n• You choose who can save or share photos.\n• Lock Justus as you lock your phone.\n• In Kid mode, children can only look.\n• No tracking, no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. A phone that's off gets them once it's on.\n• Videos are made smaller. Your original stays as is.\n• On joining, choose “Download all” for everything on your phone, or “Data saver” for small copies. It downloads while Justus is open, over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.",
+    "text": "The birthday cake, the first steps, the trip to the coast. Share them with the people who love them, and nobody else.\n\nJustus is private photo sharing for family and friends. Photos and videos go straight from your phone to theirs.\n\n1. Make an album. Add photos and videos, or take new photos.\n2. Show a QR code, or send a link to your daughter, sister or grandparents. They install Justus and tap Join.\n3. You say yes, and they see the whole album, older photos too.\n\nYou stay in charge\n• Only you can let people in.\n• You choose who can add, or only look.\n• Remove someone any time.\n• Nobody needs an account.\n\nWhat you share stays yours\n• Connections are encrypted. No server receives your photos or videos.\n• Unlimited photos and videos. They use space on the phones and computers in your album, not in a cloud.\n• Only what you add is shared, not your gallery.\n• You pick Originals (up to 100 MB each) or Smaller copies per album. Originals include their metadata, such as location, date taken, and other fields your camera adds.\n• You choose who can save or share photos.\n• Lock Justus as you lock your phone.\n• In Kid mode, children can only look.\n• No tracking, no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If one is off, they arrive later.\n• Videos are always made smaller. Your original stays as is.\n• On joining, choose “Download all” for the whole album on your phone, or “Data saver” for small copies. It downloads over WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.",
     "status": "approved",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",
@@ -5376,7 +5376,7 @@
     "screen": ""
   },
   "store.app_store_promotional_text": {
-    "text": "Photos and videos go straight from your phone to family and friends. No account, no cloud. Nobody sees a photo until you say yes.",
+    "text": "Unlimited photos and videos, straight from your phone to family and friends. No account, no cloud. Nobody sees a photo until you say yes.",
     "status": "approved",
     "where": "App Store listing › Promotional text",
     "who": "Everyone who finds Justus on the App Store",
