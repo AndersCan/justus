@@ -25,19 +25,19 @@ async function olderPhonesTurnUp(page: Page) {
   });
 }
 
-test("who must update Justus stands above an album and above Settings, one line each", async ({
+test("who must update Justus stands above an album and above Settings, in one line", async ({
   page,
 }) => {
   await olderPhonesTurnUp(page);
   await startAlbum(page, { name: "Older phones" });
-  const lines = page.getByRole("status").filter({ hasText: NAMES[0] }).locator("p");
-  const expected = NAMES.map((name) => copyText("notices.needs_to_update_justus", { name }));
-  await expect(lines).toHaveText(expected);
-  const noticeBox = await lines.last().boundingBox();
+  const line = page.getByRole("status").filter({ hasText: NAMES[0] });
+  const says = copyText("notices.needs_to_update_justus", { list: NAMES.join(" and ") });
+  await expect(line).toHaveText(says);
+  const noticeBox = await line.boundingBox();
   const backBox = await page.locator("[data-back-link]").boundingBox();
   expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(backBox!.y);
 
   await page.getByRole("link", { name: copyText("app.settings") }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(lines).toHaveText(expected);
+  await expect(line).toHaveText(says);
 });

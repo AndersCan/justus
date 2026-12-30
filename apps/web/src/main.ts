@@ -16,7 +16,7 @@ import { readPhotosWhenAddEnds } from "./machines/paced-reload";
 import { photoAddActor, wirePhotoAddToGallery } from "./machines/photo-add-machine";
 import { requests, requestsActor } from "./machines/requests-machine";
 import { syncActor, sync } from "./machines/sync-machine";
-import { peersBehindLines, updateBanner, updateLines, updateStoreUrl } from "./views/notices";
+import { peersBehindLine, updateBanner, updateLines, updateStoreUrl } from "./views/notices";
 import { storeUrlFor } from "./utils/store-link";
 import {
   currentPage,
@@ -366,7 +366,7 @@ render(
                     maxTouchPoints: navigator.maxTouchPoints,
                   }),
                 ),
-              )}${peersBehindLines(s.context.status)}`,
+              )}${peersBehindLine(s.context.status)}`,
           )}
         ${watch(presenceClockActor, ({ context }) => {
           const hint = reachHintOf(context);

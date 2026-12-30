@@ -81,24 +81,23 @@ export function updateBanner(lines: string[], storeUrl?: string) {
   </div>`;
 }
 
-/** Who else must update Justus: quiet lines, since nothing is to be done on this phone. */
-export function peersBehindLines(status: Pick<SyncStatus, "peersBehind"> | null) {
+/** Who must update Justus elsewhere, and what waits for it: one quiet line, since nothing is to be done here. */
+export function peersBehindLine(status: Pick<SyncStatus, "peersBehind"> | null) {
   const names = status?.peersBehind ?? [];
   if (names.length === 0) return null;
-  return html`<div class="mb-2 space-y-1 text-sm text-muted" role="status" data-peers-behind>
-    ${names.map(
-      (name) =>
-        html`<p class="flex items-baseline gap-2">
-          <span
-            class="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-trust-amber"
-            aria-hidden="true"
-          ></span>
-          <span class="min-w-0 [overflow-wrap:anywhere]"
-            >${t("notices.needs_to_update_justus", { name })}</span
-          >
-        </p>`,
-    )}
-  </div>`;
+  return html`<p
+    class="mb-2 flex items-baseline gap-2 text-sm text-muted"
+    role="status"
+    data-peers-behind
+  >
+    <span
+      class="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-trust-amber"
+      aria-hidden="true"
+    ></span>
+    <span class="min-w-0 [overflow-wrap:anywhere]"
+      >${t("notices.needs_to_update_justus", { list: nameList(names) })}</span
+    >
+  </p>`;
 }
 
 /** One notice line with a Dismiss button, in the look of the album notices. */

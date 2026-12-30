@@ -1148,10 +1148,10 @@ function answersFor(albums: readonly FolderSummary[]) {
   return watch(friendsActor, (saved) => answersLine(albums, { friends: saved.context.friends }));
 }
 
-/** The album's name, and all Kid mode shows above its photos. */
+/** The album's name, and all Kid mode shows above its photos. An extreme name stops at three lines, so photos stay in sight. */
 function albumTitle(album: FolderSummary) {
   return html`<h2
-    class="line-clamp-2 min-w-0 text-2xl font-semibold [overflow-wrap:anywhere] tracking-tight text-fg outline-none"
+    class="line-clamp-3 min-w-0 text-2xl font-semibold [overflow-wrap:anywhere] tracking-tight text-fg outline-none"
     tabindex="-1"
     ${arrivalFocus(album.id)}
   >
@@ -1185,7 +1185,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
         : null;
   return html`
     <div class="space-y-2" data-motion-key="section:album">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-3">
         ${albumTitle(album)}
         ${peopleLink(album, { status })}
       </div>

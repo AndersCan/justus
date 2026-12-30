@@ -37,6 +37,35 @@ test("at 320 px the heading names the album in full, the add button fits, and th
   expect(await isCut(countLine)).toBe(false);
 });
 
+test("a short album name shares its row with People, a long one has the full width above it, and an extreme one stops at three lines", async ({
+  page,
+}) => {
+  const people = page.locator("[data-people-link]");
+  async function header(name: string) {
+    await startAlbum(page, { name });
+    const title = page.getByRole("heading", { name });
+    await expect(people).toBeVisible();
+    const box = (await title.boundingBox())!;
+    return {
+      title,
+      height: box.height,
+      bottom: box.y + box.height,
+      link: await people.boundingBox(),
+    };
+  }
+  const short = await header("Lake");
+  expect(short.link!.y).toBeLessThan(short.bottom);
+
+  const long = await header("Grandma's seventieth birthday at the lake");
+  expect(await isCut(long.title)).toBe(false);
+  expect(long.height).toBeGreaterThan(short.height);
+  expect(long.link!.y).toBeGreaterThanOrEqual(long.bottom);
+
+  const extreme = await header("W".repeat(60));
+  expect(extreme.height).toBeCloseTo(3 * short.height, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 for (const width of [320, 390]) {
   test(`at ${width} px with text twice as large, the album menu opens, stays on the screen and scrolls`, async ({
     page,

@@ -4648,7 +4648,7 @@
     "screen": ""
   },
   "notices.old_version": {
-    "text": "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
+    "text": "This album is from an old version of Justus, so you can only look at it. To add photos, start a new album.",
     "status": "approved",
     "where": "Album › text; Album › People › text",
     "who": "People with an album from version 0.5.0 or older, or one that was handed over",
@@ -4683,17 +4683,17 @@
     "screen": ""
   },
   "notices.update_justus_to_keep_syncing": {
-    "text": "Update Justus to see new photos and videos",
+    "text": "Update Justus to see new photos",
     "status": "approved",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",
     "screen": ""
   },
   "notices.needs_to_update_justus": {
-    "text": "{name} needs to update Justus",
+    "text": "No new photos to or from {list} until Justus is updated there.",
     "status": "approved",
-    "where": "Banners › text",
-    "who": "Everyone, when an album changes or Justus needs an update",
+    "where": "Banners › one quiet line on every page",
+    "who": "Everyone, when a phone or computer that connected has an older Justus",
     "screen": ""
   },
   "notices.still_to_drop": {
@@ -4704,7 +4704,7 @@
     "screen": ""
   },
   "notices.deleted_the_album_and_its": {
-    "text": "{admin} deleted “{name}”. The album and its photos and videos were removed from this phone.",
+    "text": "{admin} deleted “{name}”. Its photos and videos were removed from this phone.",
     "status": "approved",
     "where": "Banners › text",
     "who": "Everyone, when an album changes or Justus needs an update",

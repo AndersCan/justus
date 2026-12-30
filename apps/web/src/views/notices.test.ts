@@ -10,7 +10,7 @@ import {
   joinedText,
   noHelperNotice,
   photosLeftOutText,
-  peersBehindLines,
+  peersBehindLine,
   updateBanner,
   updateLines,
   updateStoreUrl,
@@ -18,7 +18,7 @@ import {
 
 describe("updateBanner", () => {
   const url = "https://play.google.com/store/apps/details?id=no.cankode.justus";
-  const lines = ["Update Justus to see new photos and videos"];
+  const lines = ["Update Justus to see new photos"];
 
   it("shows an Update Justus link to the store when given a URL", () => {
     const div = document.createElement("div");
@@ -34,7 +34,7 @@ describe("updateBanner", () => {
     const div = document.createElement("div");
     render(updateBanner(lines), div);
     expect(div.querySelectorAll("a")).toHaveLength(0);
-    expect(div.textContent).toContain("Update Justus to see new photos and videos");
+    expect(div.textContent).toContain("Update Justus to see new photos");
   });
 });
 
@@ -74,13 +74,13 @@ describe("updateStoreUrl", () => {
 describe("deletedNoticeText", () => {
   it("names the Admin and the album", () => {
     expect(deletedNoticeText({ id: "f", name: "Hytta 2025", adminName: "Nils" })).toBe(
-      "Nils deleted “Hytta 2025”. The album and its photos and videos were removed from this phone.",
+      "Nils deleted “Hytta 2025”. Its photos and videos were removed from this phone.",
     );
   });
 
   it("falls back to the Admin when the name is unknown", () => {
     expect(deletedNoticeText({ id: "f", name: "Hytta", adminName: "" })).toBe(
-      "The Admin deleted “Hytta”. The album and its photos and videos were removed from this phone.",
+      "The Admin deleted “Hytta”. Its photos and videos were removed from this phone.",
     );
   });
 });
@@ -116,32 +116,33 @@ describe("updateLines", () => {
   });
 
   it("says when this phone must update", () => {
-    expect(updateLines({ updateNeeded: true })).toEqual([
-      "Update Justus to see new photos and videos",
-    ]);
+    expect(updateLines({ updateNeeded: true })).toEqual(["Update Justus to see new photos"]);
   });
 });
 
-describe("peersBehindLines", () => {
+describe("peersBehindLine", () => {
   it("is nothing when nobody is behind", () => {
-    expect(peersBehindLines(null)).toBeNull();
-    expect(peersBehindLines({ peersBehind: [] })).toBeNull();
+    expect(peersBehindLine(null)).toBeNull();
+    expect(peersBehindLine({ peersBehind: [] })).toBeNull();
   });
 
-  it("says who must update, one line each, in a status region", () => {
+  it.each([
+    [["Nils"], "No new photos to or from Nils until Justus is updated there."],
+    [["Nils", "Ida"], "No new photos to or from Nils and Ida until Justus is updated there."],
+  ])("says what stops and what to do, in one line for %j", (peersBehind, says) => {
     const div = document.createElement("div");
-    render(peersBehindLines({ peersBehind: ["Nils", "Ida"] }), div);
-    const lines = [...div.querySelectorAll('[role="status"] p')].map((line) =>
+    render(peersBehindLine({ peersBehind }), div);
+    const lines = [...div.querySelectorAll('[role="status"]')].map((line) =>
       line.textContent?.trim(),
     );
-    expect(lines).toEqual(["Nils needs to update Justus", "Ida needs to update Justus"]);
+    expect(lines).toEqual([says]);
   });
 });
 
 describe("albumNoticeText old version", () => {
   it("says it can only be looked at, and what to do", () => {
     expect(albumNoticeText({ kind: "oldVersion" }, "Trip")).toBe(
-      "This album is from an old version of Justus, so you can only look at it. To add photos and videos, start a new album.",
+      "This album is from an old version of Justus, so you can only look at it. To add photos, start a new album.",
     );
   });
 });
