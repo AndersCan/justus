@@ -31,6 +31,9 @@ class FullscreenVideo(private val activity: Activity) : WebChromeClient() {
     /** False while the app is locked or covered: a video must never show then. */
     var canShow: () -> Boolean = { true }
 
+    /** Runs after [showing] changed. A swipe shows the status bar over the black, so its icons change too. */
+    var onShowingChanged: () -> Unit = {}
+
     val showing: Boolean get() = view != null
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -74,6 +77,7 @@ class FullscreenVideo(private val activity: Activity) : WebChromeClient() {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
         }
+        onShowingChanged()
     }
 
     private fun content(): ViewGroup = activity.findViewById(android.R.id.content)

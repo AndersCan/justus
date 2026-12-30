@@ -35,6 +35,7 @@ import {
   type SaveOutArgs,
   type CopyToArgs,
   type BlockScreenshotsArgs,
+  type StatusBarArgs,
   type SendFilesArgs,
   type SetSharingArgs,
   type KeepAllChange,
@@ -314,6 +315,8 @@ export const gateway = {
     /** The phone apps only. */
     blockScreenshots: (args: BlockScreenshotsArgs) =>
       invoke(justusShareEvents.share.blockScreenshots(args)),
+    /** The Android app only. */
+    statusBar: (args: StatusBarArgs) => invoke(justusShareEvents.share.statusBar(args)),
   },
   lock: {
     status: () => invoke(justusLockEvents.lock.status()),

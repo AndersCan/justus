@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +37,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import androidx.webkit.ProxyConfig
@@ -64,11 +66,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private val fullscreen = FullscreenVideo(this).apply {
         canShow = { !(locked || covered) }
+        onShowingChanged = { applyStatusIcons() }
     }
     private val webViewClient = object : BareWebViewClient() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             super.onPageStarted(view, url, favicon)
             videoHost?.pageRestarted()
+            startWithPageLook()
         }
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -106,6 +110,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var videoCaptureLauncher: ActivityResultLauncher<Uri>
     /** The page shows an album in which Sharing is off for this person. The page says so again when it loads. */
     private var screenshotsBlocked = false
+    /** What the page said is behind the status bar. Until it speaks, its own look from the last time. */
+    private var isDarkBehindBar = false
     @Volatile
     private var pendingMedia: ((HostPluginRegistry.HostInvokeOutcome) -> Unit)? = null
     @Volatile
@@ -202,6 +208,7 @@ class MainActivity : AppCompatActivity() {
             lockDue(lockEnabled(this), stoppedAt, SystemClock.elapsedRealtime())
         findViewById<View>(R.id.lock_unlock).setOnClickListener { requestUnlock() }
         Log.i("JUSTUS_ANDROID", "lock create locked=$locked pref=${readLockPref(this)} secure=${isDeviceSecure(this)} stoppedAt=$stoppedAt")
+        startWithPageLook()
         renderLock()
         applyRecentsScreenshot()
         webView.settings.javaScriptEnabled = true
@@ -338,6 +345,26 @@ class MainActivity : AppCompatActivity() {
         if (hidden) fullscreen.exit()
         findViewById<View>(R.id.lock_screen).visibility = if (hidden) View.VISIBLE else View.GONE
         webView.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        applyStatusIcons()
+    }
+
+    /** Before Android 15 the status bar has its own colour. */
+    private fun applyStatusIcons() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val behind = when {
+            locked || covered -> BehindBar.LOCK_SCREEN
+            fullscreen.showing -> BehindBar.FULLSCREEN_VIDEO
+            else -> BehindBar.PAGE
+        }
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
+            statusIconsAreDark(behind, resources.configuration.isNightModeActive, isDarkBehindBar)
+    }
+
+    /** For a page that has not said how it looks: as it did the last time, also where it has not drawn yet. */
+    private fun startWithPageLook() {
+        isDarkBehindBar = readPageIsDark(this)
+        webView.setBackgroundColor(if (isDarkBehindBar) getColor(R.color.page_dark) else Color.WHITE)
+        applyStatusIcons()
     }
 
     private fun applyRecentsScreenshot() {
@@ -460,6 +487,19 @@ class MainActivity : AppCompatActivity() {
                 screenshotsBlocked = args?.optBoolean("isBlocked") == true
                 applyRecentsScreenshot()
                 respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("isBlocked", screenshotsBlocked)))
+            }
+        }
+        registry.register("justus.share", "share.status_bar") { args, _, respond ->
+            mainHandler.post {
+                val isPageDark = args?.optBoolean("isPageDark") == true
+                isDarkBehindBar = args?.optBoolean("isDark") == true
+                writePageIsDark(this, isPageDark)
+                applyStatusIcons()
+                respond(
+                    HostPluginRegistry.HostInvokeOutcome.Ok(
+                        JSONObject().put("isDark", isDarkBehindBar).put("isPageDark", isPageDark),
+                    ),
+                )
             }
         }
         registry.register("justus.share", "share.send") { args, _, respond ->
