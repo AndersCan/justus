@@ -101,7 +101,7 @@ A photo shared from another app goes into an Originals album as the file that ap
 
 On Android, videos can also come from another app's share menu, alone or with photos: the same sheet asks for the album. A share holds at most 50 files, and the sheet says when there were more. On an iPhone, Justus is not in the share menu.
 
-A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they open it: it starts by itself, without sound until they turn it on. On mobile data, or with less motion asked for, it waits for a press on play; an album that may use mobile data does not wait for one, unless the video is large and the album leaves large ones out. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
+A video is made smaller on the phone that adds it. Everyone in the album gets its poster by itself, and the video when they open it: it starts by itself, without sound until they turn it on. On mobile data, or with less motion asked for, it waits for a press on play; an album that may use mobile data does not wait for one, unless the video is large and the album leaves large ones out. A video that started by itself goes back to its poster when the phone goes to mobile data. A video in a format this Justus does not know goes straight to `videoPlayer.cannotPlay`.
 
 The Linux app can play videos but not add them; add them from a phone. On Ubuntu, playing also needs the package `gstreamer1.0-libav`; on Fedora, `gstreamer1-plugin-libav` and `openh264`.
 
@@ -113,7 +113,7 @@ The Linux app can play videos but not add them; add them from a phone. On Ubuntu
 | The work for that video stops, and the next video starts                                      | Waits                                  | `addVideo.cleaningUp`                                                    |
 | The video was interrupted twice and is not added; the next one starts                         | Retries, or closes the list            | `addVideo.cleaningUp`, `addVideo.nothingToAdd`                           |
 | Videos wait while photos are added                                                            | Waits, or cancels a video              | `addVideo.waitingForPhotos`                                              |
-| The video's poster; nothing is fetched yet                                                    | Presses play                           | `videoPlayer.poster`                                                     |
+| The video's poster; going on needs a press                                                    | Presses play                           | `videoPlayer.poster`                                                     |
 | The first part is fetched, then the video plays, silent if by itself                          | Watches or pauses                      | `videoPlayer.fetchingVideo`, `videoPlayer.playing`, `videoPlayer.paused` |
 | The video cannot be fetched now; it is tried again, and goes on when a phone with it connects | Waits, or presses play to try again    | `videoPlayer.holderDropped`                                              |
 | Nobody connected has the video; play works again when someone who has it connects             | Comes back later                       | `videoPlayer.nobodyHasIt`                                                |

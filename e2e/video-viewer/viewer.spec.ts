@@ -242,7 +242,7 @@ test("the tile and the poster say how long and how large it is, and nothing is f
   expect(media.starts).toEqual([]);
 });
 
-test("a video on another connected phone starts by itself without sound, and a swipe away stops its fetch", async ({
+test("a video on another connected phone starts by itself without sound, and a swipe away stops it", async ({
   page,
 }) => {
   await tileOf(page).click();

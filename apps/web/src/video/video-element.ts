@@ -17,6 +17,10 @@ export interface AttachVideoOptions {
   onSoundChosen?: (isOff: boolean) => void;
   /** The browser refused to play. Without an answer the video pauses. */
   onStartRefused?: () => StartRefusal;
+  /** The person started the video with the device's own play button. */
+  onDevicePlay?: () => void;
+  /** Whether the video may be fetched now. Asked before each new try; a no ends the tries as `stopFetching` does. */
+  mayFetch?: () => boolean;
 }
 
 export interface AttachedVideo {
@@ -24,6 +28,8 @@ export interface AttachedVideo {
   play(): void;
   /** Mutes or unmutes the video because this code does it. Such a change is never the person's choice. */
   setMuted(isMuted: boolean): void;
+  /** Drops the source and goes back to the poster. A press on play loads the video again and goes on at the same place. */
+  stopFetching(): void;
   /** Stops the video and its fetching for good. */
   detach(): void;
 }
@@ -124,6 +130,7 @@ export function attachVideo(options: AttachVideoOptions): AttachedVideo {
   return {
     play: () => pressPlay(link),
     setMuted: (isMuted) => setMuted(link, { isMuted }),
+    stopFetching: () => stopFetching(link),
     detach: () => {
       stopWatching();
       detachVideo(link);
@@ -156,6 +163,28 @@ function detachVideo(link: VideoLink): void {
   clearTimeout(link.steadyTimer);
   stopWatchingClock(link);
   dropSource(link.video);
+}
+
+function stopFetching(link: VideoLink): void {
+  // Without a source nothing is on its way.
+  if (!link.video.hasAttribute("src")) {
+    return;
+  }
+  // Told first, so the pause and the clock's way back to 0 are not taken for the person's.
+  link.actor.send(videoPlayerEvents.pressNeeded.create());
+  // Tries and answers of the load that is dropped here no longer count.
+  link.loads += 1;
+  link.lastFetchFailed = false;
+  dropSource(link.video);
+}
+
+/** Asked before anything is fetched anew; a no has stopped the video. */
+function mayGoOn(link: VideoLink): boolean {
+  if (link.mayFetch?.() ?? true) {
+    return true;
+  }
+  stopFetching(link);
+  return false;
 }
 
 function dropSource(video: HTMLVideoElement): void {
@@ -359,6 +388,7 @@ function soundSeen(link: VideoLink): void {
 /** The device's own controls started the video. */
 function playSeen(link: VideoLink): void {
   if (PLAYABLE_BY_DEVICE.has(link.lastState) && !link.video.paused) {
+    link.onDevicePlay?.();
     pressPlay(link);
   }
 }
@@ -468,6 +498,9 @@ async function errorSeen(link: VideoLink): Promise<void> {
 
 /** A video that cannot be sent, one without space for it and one that cannot be decoded give the same error; asking for one byte tells them apart. */
 async function explainSourceError(link: VideoLink): Promise<void> {
+  if (!mayGoOn(link)) {
+    return;
+  }
   const load = link.loads;
   const answer = await askFirstByte(link);
   if (link.listening.signal.aborted || load !== link.loads) {
@@ -518,6 +551,9 @@ function askFirstByte(link: VideoLink): Promise<FirstByteAnswer> {
 
 /** A fetch that stops halfway gives no reason, and Chrome plays what it kept on each new load, so the space is asked about at once. */
 async function fetchStopped(link: VideoLink): Promise<void> {
+  if (!mayGoOn(link)) {
+    return;
+  }
   fetchFailed(link);
   const load = link.loads;
   const answer = await askFirstByte(link);
@@ -541,7 +577,8 @@ function retryLater(link: VideoLink): void {
   const { loads, listening } = link;
   setTimeout(() => {
     // A newer load has its own answer.
-    if (!listening.signal.aborted && loads === link.loads) {
+    const isCurrent = !listening.signal.aborted && loads === link.loads;
+    if (isCurrent && mayGoOn(link)) {
       link.actor.send(videoPlayerEvents.retryDue.create());
     }
   }, wait);

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test } from "vite-plus/test";
-import { networkSeen } from "../network/this-network";
+import { networkSeen, onNetworkSeen } from "../network/this-network";
 import { videoPhoto } from "./fake-video";
 import { videoBrowser } from "./this-browser";
 
@@ -16,4 +16,16 @@ test("a video is fetched on opening once the phone said it is off mobile data, u
     onWifi: true,
     onMobileData: false,
   });
+});
+
+test("each report of the connection is told until the listener stops", () => {
+  let told = 0;
+  const stop = onNetworkSeen(() => {
+    told += 1;
+  });
+  networkSeen({ mobileData: false });
+  networkSeen({ mobileData: true });
+  stop();
+  networkSeen({ mobileData: false });
+  expect(told).toBe(2);
 });

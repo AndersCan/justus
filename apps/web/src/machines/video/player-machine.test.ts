@@ -147,6 +147,27 @@ describe("video player machine", () => {
     }).toEqual({ fromStart: { state: "poster", isSlow: false }, fromPosition: "paused" });
   });
 
+  test("a press that is needed to go on shows the poster and keeps the position", () => {
+    const from = {
+      fetchingVideo: [],
+      playing: [ev.started.create()],
+      paused: [ev.pausePressed.create()],
+      holderDropped: [ev.fetchFailed.create()],
+    };
+    const seen = Object.entries(from).map(([state, events]) => {
+      const player = make({ holderConnected: true });
+      player.send(ev.playPressed.create());
+      player.send(ev.positionChanged.create({ seconds: 12 }));
+      for (const each of events) player.send(each);
+      const before = stateOf(player);
+      player.send(ev.pressNeeded.create());
+      const { position, isSlow } = player.snapshot().context;
+      return { isReached: before === state, state: stateOf(player), position, isSlow };
+    });
+    const poster = { isReached: true, state: "poster", position: 12, isSlow: false };
+    expect(seen).toEqual([poster, poster, poster, poster]);
+  });
+
   test("a start refused by the browser is ignored while playing", () => {
     const player = playingFrom({ held: true });
     player.send(ev.startRefused.create());

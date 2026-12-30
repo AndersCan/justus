@@ -230,3 +230,22 @@ test("The browser refuses to start the video by itself, so the person presses pl
     },
   });
 });
+
+test("The phone goes to mobile data, and the video goes on once play is pressed", async () => {
+  const actor = make.create();
+  actor.send({ type: "HOLDERS_CHANGED", payload: { connected: true } });
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  actor.send({ type: "POSITION_CHANGED", payload: { seconds: 12 } });
+  actor.send({ type: "PRESS_NEEDED" });
+  const stopped = actor.state.name;
+  actor.send({ type: "PLAY_PRESSED" });
+  actor.send({ type: "PLAYBACK_BEGAN" });
+  await actor.settled();
+  const { position } = actor.snapshot().context;
+  expect({ stopped, state: actor.state.name, position }).toEqual({
+    stopped: "poster",
+    state: "playing",
+    position: 12,
+  });
+});

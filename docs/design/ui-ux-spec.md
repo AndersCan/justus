@@ -207,7 +207,8 @@ photos) carries the color; chrome stays quiet.
 - **Video:** its tile shows the poster with the length. The full view shows the poster and a
   play button with the length and size; nothing is fetched before the video is opened. A video already on this
   phone starts by itself, and so does one on a connected phone; on mobile data that one waits for a press on play,
-  unless its album may use mobile data for a video of that size. With less motion asked for, every video waits. Until the person chooses, it starts silent and a
+  unless its album may use mobile data for a video of that size. One that started by itself goes back to its play button when the phone goes to mobile
+  data. With less motion asked for, every video waits. Until the person chooses, it starts silent and a
   press on play has sound. The speaker button that a silent video shows, or mute and unmute in the video's own
   controls, is one saved choice for every video and the next launch. After an unmute, videos start with sound;
   if the browser refuses, that video starts silent and the choice stays; refused again, it shows the play button. After a mute, every video is silent,

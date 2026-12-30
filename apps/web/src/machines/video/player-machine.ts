@@ -57,8 +57,10 @@ const soundChanged = event("SOUND_CHANGED")<{ isOff: boolean }>();
 const decodeFailed = event("DECODE_FAILED")();
 /** The browser refused a start by itself: it wants a press first. */
 const startRefused = event("START_REFUSED")();
+/** The phone went to mobile data, where this video may not be fetched before the person asks for it. */
+const pressNeeded = event("PRESS_NEEDED")();
 
-/** Nothing is fetched yet: the poster with a play button is shown. */
+/** The poster with a play button is shown: before the first play, after the end, and when going on needs a press. */
 const poster = state("poster")();
 /** Play was pressed and the video is being fetched; a spinner shows. */
 const fetchingVideo = state("fetchingVideo")();
@@ -125,6 +127,7 @@ export const videoPlayerMachine = machine("videoPlayer", {
         soundChanged,
         decodeFailed,
         startRefused,
+        pressNeeded,
       ],
       internal: [],
       outputs: [],
@@ -211,6 +214,17 @@ export const videoPlayerMachine = machine("videoPlayer", {
               handler: (_e, options) => {
                 options.context.set({ ...options.context.get(), reason: "cannotDecode" });
                 return { state: cannotPlay };
+              },
+            });
+        }
+        for (const at of [fetchingVideo, playing, paused, holderDropped]) {
+          m.state(at)
+            /** The video may not be fetched on without a press: back to the poster, and a press goes on at the kept position. */
+            .on(pressNeeded, {
+              to: [poster],
+              handler: (_e, options) => {
+                options.context.set({ ...options.context.get(), isSlow: false });
+                return { state: poster };
               },
             });
         }
@@ -349,4 +363,5 @@ export const videoPlayerEvents = {
   soundChanged,
   decodeFailed,
   startRefused,
+  pressNeeded,
 };

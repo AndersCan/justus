@@ -23,6 +23,7 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
     isMotionReduced: () => true,
     fetchPart: () => Promise.reject(new TypeError("offline")),
     mayFetchUnasked: () => true,
+    onNetworkSeen: () => {},
   });
   const open = videos.openVideoFor(photo);
   const host = document.createElement("div");
@@ -257,6 +258,7 @@ describe("a start by itself that the browser refuses", () => {
         isMotionReduced: () => false,
         fetchPart: () => Promise.reject(new TypeError("offline")),
         mayFetchUnasked: () => true,
+        onNetworkSeen: () => {},
       });
       const open = videos.openVideoFor(photo);
       const host = document.createElement("div");

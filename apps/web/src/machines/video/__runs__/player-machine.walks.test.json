@@ -263,6 +263,51 @@
       ]
     },
     {
+      "name": "The phone goes to mobile data, and the video goes on once play is pressed",
+      "end": "playing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "HOLDERS_CHANGED",
+          "payload": {
+            "connected": true
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "POSITION_CHANGED",
+          "payload": {
+            "seconds": 12
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PRESS_NEEDED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAY_PRESSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "PLAYBACK_BEGAN",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "The phone is nearly full, and play is pressed again once there is room",
       "end": "playing",
       "steps": [

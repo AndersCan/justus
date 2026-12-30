@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { fakeVideo, type VideoFacts, videoPhoto } from "./fake-video";
 import { openVideos } from "./open-video";
 
@@ -11,6 +11,8 @@ interface Device {
   isMotionReduced?: boolean;
   /** What the device answers when asked whether opening a video may fetch it without a press. */
   mayFetch?: boolean;
+  /** Who hears of a report of the connection. */
+  networkListeners?: (() => void)[];
 }
 
 function viewer(device: Device = { format: "probably" }) {
@@ -19,6 +21,7 @@ function viewer(device: Device = { format: "probably" }) {
     isMotionReduced: () => device.isMotionReduced ?? false,
     fetchPart: () => Promise.reject(new TypeError("offline")),
     mayFetchUnasked: () => device.mayFetch ?? true,
+    onNetworkSeen: (listener) => device.networkListeners?.push(listener),
   });
 }
 
@@ -279,6 +282,252 @@ describe("starting by itself", () => {
       }).toEqual({ refused: "poster", pressed: "fetchingVideo", isMuted: saved === "off" });
     },
   );
+});
+
+describe("a video that started itself, when the phone goes to mobile data", () => {
+  const SRC = "src http://phone.test/a";
+
+  interface PhoneDevice {
+    format: string;
+    mayFetch: boolean;
+    networkListeners: (() => void)[];
+  }
+
+  interface WatchingOptions {
+    mayFetch?: boolean;
+  }
+
+  interface SeenOptions {
+    /** How many calls were made before the part to look at. */
+    after: number;
+  }
+
+  interface GoesOn {
+    name: string;
+    facts: VideoFacts;
+    mayFetch: boolean;
+    act: (watched: Watching) => void;
+    report?: "stillAllowed";
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  /** A video on a phone that may or may not fetch it unasked, joined; it starts itself when it may. */
+  async function watching(facts: VideoFacts, options: WatchingOptions = {}) {
+    const { mayFetch = true } = options;
+    const device: PhoneDevice = { format: "probably", mayFetch, networkListeners: [] };
+    const videos = viewer(device);
+    const video = fakeVideo(document);
+    const open = videos.openVideoFor(videoPhoto(facts));
+    open.joinElement(video.element);
+    await Promise.resolve();
+    return { device, videos, video, open, element: video.element };
+  }
+  type Watching = Awaited<ReturnType<typeof watching>>;
+
+  function goToMobileData(device: PhoneDevice): void {
+    device.mayFetch = false;
+    for (const listener of device.networkListeners) listener();
+  }
+
+  /** Reports a connection on which the video may be fetched. */
+  function goToWifi(device: PhoneDevice): void {
+    device.mayFetch = true;
+    for (const listener of device.networkListeners) listener();
+  }
+
+  function seen(watched: Watching, options: SeenOptions) {
+    return {
+      state: watched.open.actor.snapshot().path[0],
+      hasSrc: watched.element.hasAttribute("src"),
+      calls: watched.video.calls.slice(options.after),
+    };
+  }
+
+  /** Stopped: the source is dropped, and the poster is shown. */
+  const stopped = { state: "poster", hasSrc: false, calls: ["pause", "load"] };
+
+  test("while playing at 12 s, it stops, and a press on play loads it again at 12 s", async () => {
+    const watched = await watching({ here: false });
+    Object.defineProperty(watched.element, "videoWidth", { value: 720 });
+    watched.video.emit("playing");
+    watched.element.currentTime = 12;
+    watched.video.emit("timeupdate");
+    const mark = watched.video.calls.length;
+    goToMobileData(watched.device);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+    watched.open.play();
+    expect(seen(watched, { after: mark })).toEqual({
+      state: "fetchingVideo",
+      hasSrc: true,
+      calls: ["pause", "load", SRC, "play"],
+    });
+    watched.video.emit("loadedmetadata");
+    expect(watched.element.currentTime).toBe(12);
+  });
+
+  test("while paused, it stops", async () => {
+    const watched = await watching({ here: false });
+    Object.defineProperty(watched.element, "videoWidth", { value: 720 });
+    watched.video.emit("playing");
+    watched.element.pause();
+    watched.video.emit("pause");
+    const mark = watched.video.calls.length;
+    goToMobileData(watched.device);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+  });
+
+  test("a fetch that failed on Wi-Fi stops when mobile data is reported during the wait for the retry, and is not tried again", async () => {
+    const watched = await watching({ here: false });
+    watched.video.fail(2);
+    await vi.advanceTimersByTimeAsync(0);
+    const mark = watched.video.calls.length;
+    goToMobileData(watched.device);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+  });
+
+  test("when mobile data was not reported, a fetch that fails stops and is not tried again", async () => {
+    const watched = await watching({ here: false });
+    const mark = watched.video.calls.length;
+    watched.device.mayFetch = false;
+    watched.video.fail(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+  });
+
+  test("a fetch that failed on Wi-Fi stops when a holder returns on mobile data, and is not tried again", async () => {
+    const watched = await watching({ here: false });
+    watched.video.fail(2);
+    await vi.advanceTimersByTimeAsync(0);
+    watched.device.mayFetch = false;
+    const mark = watched.video.calls.length;
+    watched.videos.photoRefreshed(videoPhoto({ here: false, isFriendConnected: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(seen(watched, { after: mark })).toEqual(stopped);
+  });
+
+  test("back on Wi-Fi after a stop, a returning holder and 120 s do not start it again", async () => {
+    const watched = await watching({ here: false });
+    goToMobileData(watched.device);
+    const mark = watched.video.calls.length;
+    goToWifi(watched.device);
+    watched.videos.photoRefreshed(videoPhoto({ here: false, isFriendConnected: true }));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(seen(watched, { after: mark })).toEqual({ state: "poster", hasSrc: false, calls: [] });
+  });
+
+  const notStopped: GoesOn[] = [
+    {
+      name: "after a press on play",
+      facts: { here: false },
+      mayFetch: false,
+      act: (watched) => watched.open.play(),
+    },
+    {
+      name: "after the speaker button turned the sound on",
+      facts: { here: false },
+      mayFetch: true,
+      act: (watched) => watched.open.turnSoundOn(),
+    },
+    {
+      name: "after an unmute in the video's own controls",
+      facts: { here: false },
+      mayFetch: true,
+      act: (watched) => {
+        Object.defineProperty(watched.element, "readyState", { value: 4 });
+        watched.element.muted = false;
+        watched.video.emit("volumechange");
+      },
+    },
+    {
+      name: "after a pause and the device's own play button",
+      facts: { here: false },
+      mayFetch: true,
+      act: (watched) => {
+        watched.element.pause();
+        watched.video.emit("pause");
+        watched.element.play();
+        watched.video.emit("play");
+      },
+    },
+    {
+      name: "for a video wholly on this phone",
+      facts: { here: true },
+      mayFetch: true,
+      act: () => {},
+    },
+    {
+      name: "for a video that became whole meanwhile",
+      facts: { here: false },
+      mayFetch: true,
+      act: (watched) => watched.videos.photoRefreshed(videoPhoto({ here: true })),
+    },
+    {
+      name: "when the report still allows it",
+      facts: { here: false },
+      mayFetch: true,
+      act: () => {},
+      report: "stillAllowed",
+    },
+  ];
+
+  test.each(notStopped)(
+    "$name, it is not stopped by a report of mobile data",
+    async ({ facts, mayFetch, act, report }) => {
+      const watched = await watching(facts, { mayFetch });
+      act(watched);
+      const before = {
+        state: watched.open.actor.snapshot().path[0],
+        hasSrc: watched.element.hasAttribute("src"),
+      };
+      expect(before.hasSrc).toBe(true);
+      const mark = watched.video.calls.length;
+      if (report === "stillAllowed") {
+        goToWifi(watched.device);
+      } else {
+        goToMobileData(watched.device);
+      }
+      expect(seen(watched, { after: mark })).toEqual({ ...before, calls: [] });
+    },
+  );
+
+  test("a pressed video whose fetch then fails on mobile data is tried again after the wait", async () => {
+    const watched = await watching({ here: false }, { mayFetch: false });
+    watched.open.play();
+    goToMobileData(watched.device);
+    const mark = watched.video.calls.length;
+    watched.video.fail(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen(watched, { after: mark })).toEqual({
+      state: "holderDropped",
+      hasSrc: true,
+      calls: [],
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(seen(watched, { after: mark })).toEqual({
+      state: "fetchingVideo",
+      hasSrc: true,
+      calls: [SRC, "play"],
+    });
+  });
+
+  test("after a stop, a press on play has sound when no choice is saved", async () => {
+    const watched = await watching({ here: false });
+    goToMobileData(watched.device);
+    watched.open.play();
+    expect({
+      isMuted: watched.element.muted,
+      saved: localStorage.getItem(SOUND_KEY) ?? undefined,
+    }).toEqual({ isMuted: false, saved: undefined });
+  });
 });
 
 describe("the sound choice for every video", () => {

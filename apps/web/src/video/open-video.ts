@@ -36,8 +36,10 @@ export interface VideoBrowser {
   /** Whether the person asked for less motion, so nothing moves before a press. */
   isMotionReduced: () => boolean;
   fetchPart: FetchPart;
-  /** Whether opening this video may fetch it from another phone without a press. */
+  /** Whether this video may be fetched from another phone without a press. */
   mayFetchUnasked: (photo: Photo) => boolean;
+  /** Calls back after each report of the connection. */
+  onNetworkSeen: (listener: () => void) => unknown;
 }
 
 export interface OpenVideos {
@@ -53,6 +55,8 @@ interface CurrentVideo extends OpenVideo {
   isHeld: boolean;
   /** Runs while the last phone with the video is gone, but for too short a time to say so. */
   dropTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Stops a video that may no longer be fetched without a press. */
+  stopIfUnasked: () => void;
   letGo: () => void;
 }
 
@@ -83,6 +87,7 @@ export function openVideos(browser: VideoBrowser): OpenVideos {
       tellHolders(current, photo);
     }
   }
+  browser.onNetworkSeen(() => current?.stopIfUnasked());
   return { openVideoFor, photoRefreshed, closeVideo };
 }
 
@@ -92,9 +97,8 @@ interface NewVideoOptions {
 
 function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   const { browser } = options;
-  const isHeld = isHeldHere(photo);
   const actor = videoPlayerMachine.create({
-    held: isHeld,
+    held: isHeldHere(photo),
     holderConnected: isHolderConnected(photo),
     codecKnown: photo.video !== undefined && canPlayRecord(photo.video),
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
@@ -106,11 +110,16 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   let isStartingWithSound = false;
   // Started by itself, and play was not pressed since.
   let hasStartedItself = false;
+  // The person pressed play or asked for the sound, so the video may use data from then on.
+  let isAskedFor = false;
+  /** The one rule for moving this video's bytes, at opening and before each new load. */
+  function mayFetch(): boolean {
+    return isAskedFor || actor.snapshot().context.held || browser.mayFetchUnasked(photo);
+  }
+  const { held: isHeld, holderConnected } = actor.snapshot().context;
   // Decided once, so nothing starts by surprise later. Holders not known yet are no connected phone.
-  let canStartItself =
-    !browser.isMotionReduced() &&
-    (isHeld ||
-      (photo.holders !== undefined && isHolderConnected(photo) && browser.mayFetchUnasked(photo)));
+  const isInReach = isHeld || (photo.holders !== undefined && holderConnected);
+  let canStartItself = !browser.isMotionReduced() && isInReach && mayFetch();
   function startItself(mine: JoinedVideo): void {
     canStartItself = false;
     hasStartedItself = true;
@@ -151,6 +160,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   function soundChosen(isOff: boolean): void {
     isMutedByStart = false;
     isStartingWithSound = false;
+    isAskedFor ||= !isOff;
     writeVideoSound(isOff ? "off" : "on");
   }
   function letGo(): void {
@@ -169,6 +179,10 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
         fetchPart,
         onSoundChosen: soundChosen,
         onStartRefused: startRefused,
+        onDevicePlay: () => {
+          isAskedFor = true;
+        },
+        mayFetch,
       });
       const mine: JoinedVideo = {
         attached,
@@ -191,6 +205,7 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
       isMutedByStart = false;
       isStartingWithSound = false;
       hasStartedItself = false;
+      isAskedFor = true;
       joined.attached.play();
       focusAfterPress({ video: joined.video, actor });
     }
@@ -198,17 +213,22 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   function turnSoundOn(): void {
     if (joined !== undefined) {
       isMutedByStart = false;
+      isAskedFor = true;
       joined.attached.setMuted(false);
       writeVideoSound("on");
       // The button leaves with the silence.
       joined.video.focus();
     }
   }
+  function stopIfUnasked(): void {
+    if (!mayFetch()) joined?.attached.stopFetching();
+  }
   return {
     key: photoKey(photo),
     actor,
     isHeld,
     dropTimer: undefined,
+    stopIfUnasked,
     joinElement,
     letGo,
     play,
@@ -222,6 +242,8 @@ function tellHolders(video: CurrentVideo, photo: Photo): void {
     video.isHeld = true;
     video.actor.send(videoPlayerEvents.wholeVideoArrived.create());
   }
+  // A phone that is back makes a waiting video load again.
+  video.stopIfUnasked();
   if (isHolderConnected(photo)) {
     clearTimeout(video.dropTimer);
     video.dropTimer = undefined;
