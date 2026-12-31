@@ -124,6 +124,9 @@ export type ListResult = { photos: Photo[]; next?: number; listId?: string };
 /** `isOn: false` stops the fetching; what is already on this phone stays. */
 export type KeepAllChange = KeepAllSetting & { folderId: string; isOn: boolean };
 
+/** The photo or video of an album kept in full that is to come before all others. */
+export type DownloadFirstArgs = { folderId: string; photoId: string };
+
 /** `kind` is written into the album once and never changes. Without it the album holds smaller copies. */
 export type CreateFolderArgs = { name: string; kind?: "originals" };
 
@@ -438,6 +441,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.setKeepAll",
     args: {} as KeepAllChange,
+    result: {} as { ok: boolean },
+  },
+  downloadFirst: {
+    pluginId: "justus.photos",
+    name: "photos.downloadFirst",
+    args: {} as DownloadFirstArgs,
     result: {} as { ok: boolean },
   },
   setCover: {
@@ -954,6 +963,12 @@ export const photoEvents = {
       change: KeepAllChange,
     ): InvokeEnvelope<"photos.setKeepAll", KeepAllChange, { ok: boolean }> {
       return invokeEvent(photoSpecs.setKeepAll, change, null, PHOTOS_SHORT_TIMEOUT_MS);
+    },
+    /** Puts one file first in the queue of an album this phone keeps in full, until the app closes. */
+    downloadFirst(
+      args: DownloadFirstArgs,
+    ): InvokeEnvelope<"photos.downloadFirst", DownloadFirstArgs, { ok: boolean }> {
+      return invokeEvent(photoSpecs.downloadFirst, args, null, PHOTOS_SHORT_TIMEOUT_MS);
     },
     /** Admin: marks the photo on the album's card, or takes the mark off. */
     setCover(args: SetCoverArgs): InvokeEnvelope<"photos.setCover", SetCoverArgs, { ok: boolean }> {

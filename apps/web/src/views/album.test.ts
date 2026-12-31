@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { focusOnArrival } from "./arrival-focus";
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  type MockInstance,
+  onTestFinished,
+  test,
+  vi,
+} from "vite-plus/test";
 import { html, nothing, render } from "lit-html";
 import type {
   DeclinedAsk,
@@ -2542,22 +2551,107 @@ describe("album menu items", () => {
     ] as const)("on and paused by %s, it says %s", (paused, hint) => {
       expect(linesOf({ mobileData: false, paused })).toEqual([
         ["Download all", true, hint],
-        ["Videos over 100 MB too", true, undefined],
+        ["Videos first", false, undefined],
         ["Use mobile data too", false, undefined],
       ]);
     });
 
     test("a computer has no mobile data to allow", () => {
-      expect(linesOf({ mobileData: false }, { isPhone: false })).toHaveLength(2);
+      expect(linesOf({ mobileData: false }, { isPhone: false })).toEqual([
+        ["Download all", true, "120 of 340 saved. Keep Justus open."],
+        ["Videos first", false, undefined],
+      ]);
     });
 
-    test("big videos left out: the line is not ticked, and they are not counted as missing", () => {
+    test("the videos-first line is ticked when it is on", () => {
+      expect(linesOf({ mobileData: false, videosFirst: true })[1]).toEqual([
+        "Videos first",
+        true,
+        undefined,
+      ]);
+    });
+
+    test("big videos left out are not counted as missing", () => {
       const keepAll = { mobileData: false, skipsBigVideos: true } as const;
-      expect(linesOf(keepAll)[1]).toEqual(["Videos over 100 MB too", false, undefined]);
       const video = { codec: "h264" } as unknown as Photo["video"];
       const photos = [{ mine: true }, { video, size: 100_000_001 }, { video, size: 100_000_000 }];
       expect(countSaved(photos, keepAll)).toEqual({ here: 1, total: 2 });
       expect(countSaved(photos, { mobileData: false })).toEqual({ here: 1, total: 3 });
+    });
+
+    describe("choosing a line keeps the other settings", () => {
+      const chooseWith = (keepAll: KeepAll) => {
+        syncActor.send(
+          statusSeen.create({ status: { ...status, folder: { ...status.folder, keepAll } } }),
+        );
+        const host = document.createElement("div");
+        render(shownMenu(), host);
+        return (value: string) =>
+          host
+            .querySelector("wa-dropdown")
+            ?.dispatchEvent(new CustomEvent("wa-select", { detail: { item: { value } } }));
+      };
+      let setKeepAll: MockInstance<typeof folders.setKeepAll>;
+      beforeEach(() => {
+        setKeepAll = vi.spyOn(folders, "setKeepAll").mockReturnValue(undefined);
+      });
+      afterEach(() => setKeepAll.mockRestore());
+
+      test("Videos first turns on and keeps the rest", () => {
+        const choose = chooseWith({ mobileData: false, skipsBigVideos: true });
+        choose("keepVideosFirst");
+        expect(setKeepAll).toHaveBeenCalledWith(
+          {
+            folderId: "f1",
+            isOn: true,
+            mobileData: false,
+            skipsBigVideos: true,
+            videosFirst: true,
+          },
+          "Trip",
+        );
+      });
+
+      test("Videos first turns off and keeps the rest", () => {
+        const choose = chooseWith({ mobileData: true, videosFirst: true });
+        choose("keepVideosFirst");
+        expect(setKeepAll).toHaveBeenCalledWith(
+          {
+            folderId: "f1",
+            isOn: true,
+            mobileData: true,
+            skipsBigVideos: undefined,
+            videosFirst: undefined,
+          },
+          "Trip",
+        );
+      });
+
+      test("Download all on turns on with mobile data off", () => {
+        const choose = chooseWith(undefined as unknown as KeepAll);
+        choose("keepAll");
+        expect(setKeepAll).toHaveBeenCalledWith(
+          { folderId: "f1", isOn: true, mobileData: false },
+          "Trip",
+        );
+      });
+
+      test("on a phone, mobile data flips and keeps the rest", () => {
+        Object.assign(window, { BareShell: true });
+        const choose = chooseWith({ mobileData: false, videosFirst: true });
+        choose("keepMobileData");
+        expect(setKeepAll).toHaveBeenCalledWith(
+          {
+            folderId: "f1",
+            isOn: true,
+            mobileData: true,
+            skipsBigVideos: undefined,
+            videosFirst: true,
+          },
+          "Trip",
+        );
+        Reflect.deleteProperty(window, "BareShell");
+      });
     });
 
     test("all here, and an album with nothing in it", () => {

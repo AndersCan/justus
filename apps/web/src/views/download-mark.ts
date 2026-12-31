@@ -59,7 +59,7 @@ export function whileComing(photo: Photo, draw: (percent?: number) => unknown): 
 }
 
 /** A video that is not on this phone, while its holders are known to be in the album. */
-function isMarked(photo: Photo): boolean {
+export function isMarked(photo: Photo): boolean {
   return photo.video !== undefined && !isHeldHere(photo) && photo.holders?.kind === "inAlbum";
 }
 

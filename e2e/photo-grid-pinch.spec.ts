@@ -35,7 +35,7 @@ async function ctrlScroll(page: Page, down: number) {
 async function perRow(page: Page) {
   await expect(page.locator("html[data-vt-page]")).toHaveCount(0);
   return page.evaluate(() => {
-    const grid = document.querySelector("[data-photo-tile]")!.parentElement!;
+    const grid = document.querySelector("[data-photo-tile]")!.closest(".grid")!;
     return getComputedStyle(grid).gridTemplateColumns.split(" ").length;
   });
 }

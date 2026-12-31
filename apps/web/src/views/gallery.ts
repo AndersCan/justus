@@ -52,6 +52,7 @@ import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
 import { arrivalLine, type ArrivalLine, type SpeedLead } from "../utils/arrival-line";
 import { downloadCard, type DownloadCard } from "../utils/download-card";
+import { type LeftOutVideos, leftOutVideos } from "../utils/left-out-videos";
 import { downloadProgressActor, shownProgress } from "../machines/download-progress-machine";
 import { downloadSpeedActor, shownSpeed } from "../machines/download-speed-machine";
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
@@ -108,6 +109,7 @@ import { albumFromAlbumSheetView } from "./album-from-album-sheet";
 import { ledByLostPhonePart, newAlbumInstead } from "./own-computers/led-by-lost-phone";
 import { albumMenu } from "./album-menu";
 import { downloadCardView } from "./download-card";
+import { downloadFirstButton } from "./download-first";
 import { downloadMark, downloadMarkSpoken } from "./download-mark";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
@@ -474,7 +476,7 @@ export function photoTile(
   adder?: TileAdder,
   scope?: PhotoScope["kind"],
 ) {
-  return html`
+  return html`<div class="group relative">
     <figure
       data-motion-key=${photoKey(photo)}
       data-photo-tile=${photoKey(photo)}
@@ -504,7 +506,8 @@ export function photoTile(
       )}
       ${scope === "album" ? tileMark(photo) : nothing}
     </figure>
-  `;
+    ${downloadFirstButton(photo)}
+  </div>`;
 }
 
 /** Switch between the real timeline (date taken) and the Justus one (date
@@ -1193,7 +1196,11 @@ function downloadCardPlace(page: PhotosPage, options: DownloadCardPlaceOptions) 
             isAlone,
             friends,
           });
-          return cardOfVisit({ album, card });
+          const leftOut = leftOutVideos(photos, {
+            keepAll: album.keepAll,
+            progress: shownProgress(coming),
+          });
+          return cardOfVisit({ album, card, leftOut });
         }),
       ),
     ),
@@ -1203,19 +1210,22 @@ function downloadCardPlace(page: PhotosPage, options: DownloadCardPlaceOptions) 
 interface CardOfVisitOptions {
   album: FolderSummary;
   card: DownloadCard | undefined;
+  leftOut: LeftOutVideos | undefined;
 }
 
-/** How many are saved shows only to somebody who saw the download: the next visit of the album has no card for it. */
+/**
+ * How many are saved shows only to somebody who saw the download: the next visit of the album has no card for it.
+ * What Download all leaves out shows on every visit.
+ */
 class CardOfVisit extends Directive {
   #albumId: string | undefined;
   #sawDownload = false;
   render(options: CardOfVisitOptions) {
-    const { album, card } = options;
+    const { album, card, leftOut } = options;
     if (album.id !== this.#albumId) this.#sawDownload = false;
     this.#albumId = album.id;
-    if (card === undefined) return nothing;
-    this.#sawDownload ||= card.kind !== "saved";
-    return this.#sawDownload ? downloadCardView(card, { album }) : nothing;
+    this.#sawDownload ||= card !== undefined && card.kind !== "saved";
+    return downloadCardView(this.#sawDownload ? card : undefined, { album, leftOut });
   }
 }
 const cardOfVisit = directive(CardOfVisit);

@@ -263,7 +263,7 @@ test("B wants to join A's album by link, A accepts, B sees the photo", async ({
   });
 });
 
-test("B asks with Download all, A accepts, B's album is kept in full without the big videos", async ({
+test("B asks with Download all, A accepts, B's album is kept in full with every video", async ({
   instancePages,
 }) => {
   test.setTimeout(150_000);
@@ -287,7 +287,7 @@ test("B asks with Download all, A accepts, B's album is kept in full without the
   await b.getByRole("button", { name: copyText("album.more_options") }).click();
   await expect(b.getByRole("menuitemcheckbox", { name: copyText("keep_all.title") })).toBeChecked();
   await expect(
-    b.getByRole("menuitemcheckbox", { name: copyText("keep_all.big_videos") }),
+    b.getByRole("menuitemcheckbox", { name: copyText("keep_all.videos_first") }),
   ).not.toBeChecked();
 });
 

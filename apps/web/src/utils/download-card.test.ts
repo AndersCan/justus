@@ -1,9 +1,10 @@
-import type {
-  DownloadProgress,
-  DownloadSpeed,
-  HolderMember,
-  Photo,
-  PhotoHolders,
+import {
+  BIG_VIDEO_BYTES,
+  type DownloadProgress,
+  type DownloadSpeed,
+  type HolderMember,
+  type Photo,
+  type PhotoHolders,
 } from "@justus/core";
 import { describe, expect, it } from "vite-plus/test";
 import { downloadCard, type DownloadCardOptions, percentOf, sizeSoFar } from "./download-card";
@@ -231,6 +232,36 @@ describe("downloadCard", () => {
       saved,
       askName: "Ben",
     });
+  });
+
+  it("counts a big video that progress names, though the setting leaves it out", () => {
+    const keepAll = { mobileData: false, skipsBigVideos: true } as const;
+    const photos = [held("h"), photo("v", { ...withVideo(), size: BIG_VIDEO_BYTES + 1 })];
+    const card = downloadCard(
+      photos,
+      options({ keepAll, progress: progress({ photoId: "v", bytesHere: 0, bytes: 200 }) }),
+    );
+    expect(card).toMatchObject({ kind: "video", left: 1, bytes: 200, bytesHere: 0 });
+  });
+
+  it("says out of space when a big video that was put first does not fit, and nothing else is left", () => {
+    const keepAll = { mobileData: false, skipsBigVideos: true, paused: "noSpace" } as const;
+    const photos = [held("h"), photo("v", { ...withVideo(), size: BIG_VIDEO_BYTES + 1 })];
+    expect(downloadCard(photos, options({ keepAll }))).toEqual({ kind: "noSpace", left: 0 });
+  });
+
+  it("waits for WiFi, with nothing else left, for a big video that was put first", () => {
+    const keepAll = { mobileData: false, skipsBigVideos: true, paused: "mobileData" } as const;
+    const photos = [held("h"), photo("v", { ...withVideo(), size: BIG_VIDEO_BYTES + 1 })];
+    const card = downloadCard(photos, options({ keepAll, progress: progress({ photoId: "v" }) }));
+    expect(card).toEqual({ kind: "waitingForWifi", left: 0, bytes: 0 });
+  });
+
+  it("does not change for a named video that is held here already", () => {
+    const keepAll = { mobileData: false, skipsBigVideos: true } as const;
+    const photos = [photo("p"), held("v", { ...withVideo(), size: BIG_VIDEO_BYTES + 1 })];
+    const card = downloadCard(photos, options({ keepAll, progress: progress({ photoId: "v" }) }));
+    expect(card).toMatchObject({ kind: "video", left: 1 });
   });
 });
 

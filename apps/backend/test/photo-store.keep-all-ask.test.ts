@@ -287,10 +287,7 @@ describe("ask with a keep-everything choice", () => {
     const [error, taken] = await scene.joiner.store.joinOffer(offer.code, offer.owner);
     if (error || !taken) throw error ?? new Error("invite was not taken");
     await until(async () => (await joinedAlbum(scene)) !== undefined);
-    expect((await joinedAlbum(scene))?.keepAll).toEqual({
-      mobileData: false,
-      skipsBigVideos: true,
-    });
+    expect((await joinedAlbum(scene))?.keepAll).toEqual({ mobileData: false });
     await scene.close();
   });
 

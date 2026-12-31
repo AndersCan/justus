@@ -119,6 +119,7 @@ export const KID_MODE_EVENTS = {
   "photos.archiveAlbum": "refused",
   "photos.restoreAlbum": "refused",
   "photos.setKeepAll": "refused",
+  "photos.downloadFirst": "refused",
   "photos.setCover": "refused",
   "photos.storage": "refused",
   "photos.clearSpace": "refused",

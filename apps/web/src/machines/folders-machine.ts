@@ -243,8 +243,8 @@ function callFor(port: FoldersPort, change: AlbumChange): Promise<Reply<object>>
     return port.leaveAlbum(folderId, { lastCopies, isUnchecked });
   }
   if (change.kind === "keepAll") {
-    const { folderId, isOn, mobileData, skipsBigVideos } = change;
-    return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos });
+    const { folderId, isOn, mobileData, skipsBigVideos, videosFirst } = change;
+    return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos, videosFirst });
   }
   if (change.kind === "cover") {
     const { folderId, cover } = change;

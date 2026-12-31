@@ -54,6 +54,7 @@ import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-a
 import { createKeepProgress } from "./keep-all/keep-progress";
 import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
+import { createDownloadFirst, type DownloadFirst } from "./keep-all/download-first";
 import {
   type AlbumKind,
   RENDITION_EXT,
@@ -68,6 +69,7 @@ import {
   type SavedOut,
   type SaveOutArgs,
   type SetCoverArgs,
+  type DownloadFirstArgs,
   type SetSharingArgs,
   SHARED_IN_DIR,
   SHARED_OUT_DIR,
@@ -738,7 +740,7 @@ function numbersIn(saved: Readonly<Record<string, unknown>>): Record<string, num
 /** The most deleted photos the page lists. */
 const MAX_DELETED_SHOWN = 500;
 /** A friend's invite starts with this, as the join sheet's untouched choice does (`keepChoiceIn` in `apps/web/src/views/join-sheet.ts`). */
-const JOIN_KEEP_ALL: KeepAllSetting = { mobileData: false, skipsBigVideos: true };
+const JOIN_KEEP_ALL: KeepAllSetting = { mobileData: false };
 const GIVEN_ALBUM_KEPT_MS = 30 * 24 * 60 * 60_000;
 const END_ALBUMS_EVERY_MS = 6 * 60 * 60_000;
 const PUT_ASIDE_AGAIN_MS = 10 * 60_000;
@@ -1224,6 +1226,8 @@ export interface PhotoStore {
   restoreAlbum(folderId: string): Promise<EitherResult<{ ok: boolean }>>;
   /** Whether this phone fetches everything in the album by itself. Turned off, it keeps what it has. */
   setKeepAll(change: KeepAllChange): Promise<EitherResult<{ ok: boolean }>>;
+  /** Fetches one file of an album kept in full before all others. Forgotten when the app closes. */
+  downloadFirst(args: DownloadFirstArgs): Promise<EitherResult<{ ok: boolean }>>;
   /** Admin: marks the album's Cover photo, for everybody in it, or takes the mark off. */
   setCover(args: SetCoverArgs): Promise<EitherResult<{ ok: boolean }>>;
   /** Whether this phone is on mobile data now. Until the first call no album is fetched in full. */
@@ -1368,6 +1372,14 @@ export function pumpToFile(
   });
 }
 
+/** What one listing of an album found to fetch. */
+interface KeepQueue {
+  files: FileToKeep[];
+  /** What the order of `files` was made with. */
+  videosFirst: boolean;
+  driveByKey: ReadonlyMap<string, Drive>;
+}
+
 /**
  * Per-folder open handles + the derived-gallery machinery that used to be
  * global on the single-folder store. One runtime per folder; a folder stays
@@ -1382,6 +1394,8 @@ type FolderRuntime = {
   isOld?: true;
   /** Why the last pass over an album kept in full ended early. */
   keepAllPaused?: KeepAllPause;
+  /** What to fetch before all else; unset until the album is fetched in full. */
+  downloadFirst?: DownloadFirst;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
   lacking?: Set<string>;
   /** The same: drives that neither this computer nor the Admin's phone ever heard of. */
@@ -7067,16 +7081,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (gallery.complete && gallery.unread.length === 0 && isAllHeard) {
       countLacking(rt, { files: kept });
     }
-    void keepAllIn(
-      rt,
-      filesToKeep(kept, {
-        connected: (k) => memberPresence(presence, k).connected,
-        isWithComputer: (key) => isWithOwnComputer(rt, { key }),
-        skipsBigVideos: rt.record.keepAll?.skipsBigVideos === true,
-        isUnwanted: (file) => isUnwantedOriginal(rt, file),
-      }),
-      driveByKey,
-    );
+    const videosFirst = rt.record.keepAll?.videosFirst === true;
+    const files = filesToKeep(kept, {
+      connected: (k) => memberPresence(presence, k).connected,
+      isWithComputer: (key) => isWithOwnComputer(rt, { key }),
+      skipsBigVideos: rt.record.keepAll?.skipsBigVideos === true,
+      videosFirst,
+      first: rt.downloadFirst?.ids(),
+      isUnwanted: (file) => isUnwantedOriginal(rt, file),
+    });
+    void keepAllIn(rt, { files, videosFirst, driveByKey });
     return photos;
   }
 
@@ -7242,23 +7256,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * pass runs is kept, the latest one per album, and runs when the pass ends. Never rejects.
    */
   const keepRuns = new Set<string>();
-  const keepsWaiting = new Map<
-    string,
-    { rt: FolderRuntime; files: FileToKeep[]; driveByKey: ReadonlyMap<string, Drive> }
-  >();
-  async function keepAllIn(
-    rt: FolderRuntime,
-    files: FileToKeep[],
-    driveByKey: ReadonlyMap<string, Drive>,
-  ): Promise<void> {
+  const keepsWaiting = new Map<string, { rt: FolderRuntime; queue: KeepQueue }>();
+  async function keepAllIn(rt: FolderRuntime, queue: KeepQueue): Promise<void> {
+    const { files, videosFirst, driveByKey } = queue;
     const id = rt.record.id;
+    const downloadFirst = (rt.downloadFirst ??= createDownloadFirst());
     if (keepRuns.has(id)) {
-      keepsWaiting.set(id, { rt, files, driveByKey });
+      keepsWaiting.set(id, { rt, queue });
+      downloadFirst.listed(files, { videosFirst });
       return;
     }
     const whyNot = whyStopKeeping(rt);
     if (whyNot === "ended") return;
     keepRuns.add(id);
+    downloadFirst.runStarts({ videosFirst });
     // A run can take long: the page does not wait for its end to hear that WiFi is back.
     if (whyNot === undefined && rt.keepAllPaused === "mobileData") {
       rt.keepAllPaused = undefined;
@@ -7266,7 +7277,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const run = await keepFiles(files, {
       driveOf: (k) => driveByKey.get(k),
-      whyStop: () => whyStopKeeping(rt),
+      whyStop: () => whyStopKeeping(rt) ?? (downloadFirst.isOvertaken() ? "overtaken" : undefined),
+      fileStarts: (file) => downloadFirst.fileStarts(file),
       whyNotFetch: async (file, { size, isRunning }) => {
         const drive = driveByKey.get(file.driveKey);
         if (!drive) return undefined;
@@ -7309,9 +7321,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       log,
     });
     keepRuns.delete(id);
+    downloadFirst.runEnds();
     if (files.length > 0) log("keepAll.pass", { folder: short(id), files: files.length, ...run });
     const { stopped, gaveUp } = run;
-    if (stopped !== "ended") {
+    // An overtaken run goes on at once with the files that wait below.
+    if (stopped !== "ended" && stopped !== "overtaken") {
       if (rt.keepAllPaused !== stopped) {
         rt.keepAllPaused = stopped;
         deps.onChanged({ cause: "enroll", folderId: id });
@@ -7322,7 +7336,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     const waiting = keepsWaiting.get(id);
     keepsWaiting.delete(id);
-    if (waiting) await keepAllIn(waiting.rt, waiting.files, waiting.driveByKey);
+    if (waiting) await keepAllIn(waiting.rt, waiting.queue);
   }
 
   /** Nothing else starts a pass while the phones stay connected and no photo changes. */
@@ -16906,7 +16920,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return changeLifecycle(rt, "restore");
     },
 
-    async setKeepAll({ folderId, isOn, mobileData, skipsBigVideos }) {
+    async setKeepAll({ folderId, isOn, mobileData, skipsBigVideos, videosFirst }) {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
@@ -16915,7 +16929,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
-        if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos });
+        if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos, videosFirst });
         else delete target.keepAll;
       }
       rt.keepAllPaused = undefined;
@@ -16925,9 +16939,24 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         isOn,
         mobileData,
         skipsBigVideos: skipsBigVideos === true,
+        videosFirst: videosFirst === true,
       });
       deps.onChanged({ cause: "enroll", folderId });
       keepSoon(rt);
+      return ok({ ok: true });
+    },
+
+    async downloadFirst({ folderId, photoId }) {
+      await readyPromise;
+      const rt = runtimes.get(folderId);
+      if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
+      if (!rt.record.keepAll) return err(PhotoError.NOT_FOUND, "The album is not kept in full");
+      (rt.downloadFirst ??= createDownloadFirst()).put(photoId);
+      log("keepAll.first", { folder: short(folderId), file: photoId.slice(0, 8) });
+      // The new order comes from a listing, and it makes the file under way wait.
+      void listPhotosIn(rt, { isForScreen: false }).catch((thrown: unknown) =>
+        log("error", { where: "keepAll.first", folder: short(folderId), err: errText(thrown) }),
+      );
       return ok({ ok: true });
     },
 
@@ -17389,6 +17418,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     archiveAlbum: refuse,
     restoreAlbum: refuse,
     setKeepAll: refuse,
+    downloadFirst: refuse,
     setCover: refuse,
     setNetwork: refuse,
     albumOfDrive: () => undefined,

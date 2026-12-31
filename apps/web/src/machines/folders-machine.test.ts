@@ -536,7 +536,7 @@ describe("album lifecycle in the folders machine", () => {
 
   test("keeping everything in an album passes the whole setting on", async () => {
     const { actor, gw } = await loaded();
-    const change = { folderId: "f1", isOn: true, mobileData: false };
+    const change = { folderId: "f1", isOn: true, mobileData: false, videosFirst: true };
     send(actor, "CHANGE_ALBUM", { kind: "keepAll", ...change, name: "Trip" });
     expect(path(actor)).toBe("changingAlbum");
     expect(foldersViewModel(actor.snapshot()).busy).toBe(true);

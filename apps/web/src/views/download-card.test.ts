@@ -229,3 +229,81 @@ describe("saved", () => {
     expect(root(host).textContent).toContain("2 left");
   });
 });
+
+describe("leftOut", () => {
+  const leftOutAlbum: Options["album"] = {
+    id: "a1",
+    name: "Summer 2026",
+    keepAll: { mobileData: true, skipsBigVideos: true, videosFirst: true },
+  };
+
+  interface MountLeftOutOptions {
+    leftOut: Options["leftOut"];
+  }
+
+  function mountLeftOut(card: DownloadCard | undefined, options: MountLeftOutOptions): HTMLElement {
+    const host = document.createElement("div");
+    render(downloadCardView(card, { album: leftOutAlbum, leftOut: options.leftOut }), host);
+    return host;
+  }
+
+  test("alone: the line with the count, their size, and a Download button", () => {
+    const host = mountLeftOut(undefined, { leftOut: { count: 3, bytes: 1_800_000_000 } });
+    expect(root(host).dataset.downloadCard).toBe("leftOut");
+    expect(root(host).textContent).toContain("3 videos over 100 MB not saved");
+    expect(root(host).textContent).toContain("1.8 GB");
+    const button = host.querySelector<HTMLButtonElement>("[data-download-left-out]");
+    expect(button?.classList.contains("ui-btn-ghost")).toBe(true);
+    expect(button?.textContent).toContain("Download");
+  });
+
+  test("one video: its size alone, with no total", () => {
+    const host = mountLeftOut(undefined, { leftOut: { count: 1, bytes: 150_000_000 } });
+    expect(root(host).textContent).toContain("1 video over 100 MB not saved");
+    expect(root(host).textContent).toContain("150 MB");
+  });
+
+  test("all else saved: only the line, with no rule and no card", () => {
+    const host = mountLeftOut(
+      { kind: "saved", saved: { here: 2, total: 2 }, left: 0 },
+      { leftOut: { count: 1, bytes: 150_000_000 } },
+    );
+    expect(root(host).dataset.downloadCard).toBe("leftOut");
+    expect(root(host).textContent).not.toContain("2 of 2 saved");
+    expect(host.querySelector(".border-t")).toBeNull();
+  });
+
+  test("another card stands first, and the line below a rule", () => {
+    const host = mountLeftOut(
+      { kind: "noSpace", left: 5 },
+      { leftOut: { count: 1, bytes: 150_000_000 } },
+    );
+    expect(root(host).dataset.downloadCard).toBe("noSpace");
+    expect(root(host).textContent).toContain("Out of space");
+    expect(host.querySelector(".border-t")?.textContent).toContain("over 100 MB");
+    expect(host.querySelector("[data-download-left-out]")).toBeNull();
+  });
+
+  test("the button turns the limit off and keeps mobile data and videos first", () => {
+    const setKeepAll = vi.spyOn(folders, "setKeepAll").mockReturnValue(undefined);
+    const host = mountLeftOut(undefined, { leftOut: { count: 3, bytes: 1_800_000_000 } });
+    host.querySelector<HTMLButtonElement>("[data-download-left-out]")?.click();
+    expect(setKeepAll).toHaveBeenCalledWith(
+      { folderId: "a1", isOn: true, mobileData: true, videosFirst: true },
+      "Summer 2026",
+    );
+  });
+
+  test("the mobile data button keeps videos first", () => {
+    const setKeepAll = vi.spyOn(folders, "setKeepAll").mockReturnValue(undefined);
+    const host = mount(
+      { kind: "waitingForWifi", left: 17, bytes: 195_000_000 },
+      { album: leftOutAlbum },
+    );
+    host.querySelector<HTMLButtonElement>("button")?.click();
+    expect(setKeepAll).toHaveBeenCalledWith(
+      { folderId: "a1", isOn: true, mobileData: true, skipsBigVideos: true, videosFirst: true },
+      "Summer 2026",
+    );
+  });
+});

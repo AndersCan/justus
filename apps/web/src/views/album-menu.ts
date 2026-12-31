@@ -1,4 +1,11 @@
-import { type FolderSummary, type KeepAll, type LastCopiesShown, type Photo } from "@justus/core";
+import {
+  type FolderSummary,
+  type KeepAll,
+  type KeepAllChange,
+  type KeepAllSetting,
+  type LastCopiesShown,
+  type Photo,
+} from "@justus/core";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
@@ -304,7 +311,7 @@ function sortItems(sort: PhotoSort): MenuItem[] {
 
 const KEEP_ALL = "keepAll";
 const KEEP_MOBILE_DATA = "keepMobileData";
-const KEEP_BIG_VIDEOS = "keepBigVideos";
+const KEEP_VIDEOS_FIRST = "keepVideosFirst";
 
 interface SavedCount {
   here: number;
@@ -350,20 +357,32 @@ export function keepItems(folder: FolderSummary, options: KeepItemsOptions): Men
     isApart: true,
   };
   if (!keepAll) return [everything];
-  const bigVideos: MenuItem = {
-    value: KEEP_BIG_VIDEOS,
-    label: copy("keep_all.big_videos"),
+  const videosFirst: MenuItem = {
+    value: KEEP_VIDEOS_FIRST,
+    label: copy("keep_all.videos_first"),
     danger: false,
-    isChosen: keepAll.skipsBigVideos !== true,
+    isChosen: keepAll.videosFirst === true,
   };
-  if (!isPhone) return [everything, bigVideos];
   const mobileData: MenuItem = {
     value: KEEP_MOBILE_DATA,
     label: copy("keep_all.mobile_data"),
     danger: false,
     isChosen: keepAll.mobileData,
   };
-  return [everything, bigVideos, mobileData];
+  return isPhone ? [everything, videosFirst, mobileData] : [everything, videosFirst];
+}
+
+/** Download all as it is now, with one setting changed: the others stay as they are. */
+function keepAllChange(folder: FolderSummary, change: Partial<KeepAllSetting>): KeepAllChange {
+  const { keepAll } = folder;
+  return {
+    folderId: folder.id,
+    isOn: true,
+    mobileData: keepAll?.mobileData === true,
+    skipsBigVideos: keepAll?.skipsBigVideos,
+    videosFirst: keepAll?.videosFirst,
+    ...change,
+  };
 }
 
 /** Whether every photo is known. A reload keeps the list already shown, so its count stays. */
@@ -439,19 +458,12 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     return;
   }
   if (value === KEEP_MOBILE_DATA && keepAll) {
-    const { skipsBigVideos } = keepAll;
-    folders.setKeepAll(
-      { folderId: id, isOn: true, mobileData: !keepAll.mobileData, skipsBigVideos },
-      name,
-    );
+    folders.setKeepAll(keepAllChange(status.folder, { mobileData: !keepAll.mobileData }), name);
     return;
   }
-  if (value === KEEP_BIG_VIDEOS && keepAll) {
-    const skipsBigVideos = keepAll.skipsBigVideos === true ? undefined : true;
-    folders.setKeepAll(
-      { folderId: id, isOn: true, mobileData: keepAll.mobileData, skipsBigVideos },
-      name,
-    );
+  if (value === KEEP_VIDEOS_FIRST && keepAll) {
+    const videosFirst = keepAll.videosFirst === true ? undefined : true;
+    folders.setKeepAll(keepAllChange(status.folder, { videosFirst }), name);
     return;
   }
   if (value === "sharePhotos") {

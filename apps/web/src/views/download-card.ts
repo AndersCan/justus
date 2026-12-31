@@ -3,12 +3,14 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../copy/copy";
 import { folders } from "../machines/folders-machine";
 import { type DownloadCard, sizeSoFar } from "../utils/download-card";
+import type { LeftOutVideos } from "../utils/left-out-videos";
 import { videoLength, videoSize } from "../utils/video-words";
 import { progressBar } from "./add-row";
 import { inNativeShell } from "./photo-picker";
 
 interface DownloadCardOptions {
   album: Pick<FolderSummary, "id" | "name" | "keepAll">;
+  leftOut: LeftOutVideos | undefined;
 }
 
 type ComingCard = Extract<DownloadCard, { kind: "video" | "photos" }>;
@@ -23,11 +25,82 @@ interface StatusOptions {
   action?: TemplateResult | typeof nothing;
 }
 
-/** Under an album's title while this phone downloads all of it. No live region: it changes every second. */
-export function downloadCardView(card: DownloadCard, options: DownloadCardOptions): TemplateResult {
-  return html`<section class="ui-card p-3 text-sm tabular-nums" data-download-card=${card.kind}>
-    ${cardBody(card, options)}
+/**
+ * Under an album's title while this phone downloads all of it. No live region: it changes every second. When all else
+ * is saved, only the line of the videos left out stands on it: "45 of 45 saved" would contradict it.
+ */
+export function downloadCardView(
+  card: DownloadCard | undefined,
+  options: DownloadCardOptions,
+): TemplateResult | typeof nothing {
+  const { leftOut } = options;
+  if (leftOut === undefined) {
+    if (card === undefined) return nothing;
+    return cardSection(card.kind, { body: cardBody(card, options) });
+  }
+  const isOnlyLeftOut = card === undefined || (card.kind === "saved" && card.left === 0);
+  if (isOnlyLeftOut) {
+    return cardSection("leftOut", { body: leftOutLine(leftOut, { ...options, hasSpace: true }) });
+  }
+  const line = leftOutLine(leftOut, { ...options, hasSpace: card.kind !== "noSpace" });
+  return cardSection(card.kind, {
+    body: html`${cardBody(card, options)}
+      <div class="mt-3 border-t border-line pt-3">${line}</div>`,
+  });
+}
+
+interface CardSectionOptions {
+  body: TemplateResult | typeof nothing;
+}
+
+function cardSection(kind: string, options: CardSectionOptions): TemplateResult {
+  return html`<section class="ui-card p-3 text-sm tabular-nums" data-download-card=${kind}>
+    ${options.body}
   </section>`;
+}
+
+interface LeftOutLineOptions extends DownloadCardOptions {
+  /** Without it nothing can be fetched now, so the line has no button. */
+  hasSpace: boolean;
+}
+
+function leftOutLine(leftOut: LeftOutVideos, options: LeftOutLineOptions): TemplateResult {
+  const { album, hasSpace } = options;
+  return html`<div class="flex flex-wrap items-center gap-3">
+    <div class="min-w-0 flex-1 basis-[12ch]">
+      <p class="font-medium text-fg [overflow-wrap:anywhere]">
+        ${t("download.left_out", { n: leftOut.count })}
+      </p>
+      ${mutedLine(videoSize(leftOut.bytes))}
+    </div>
+    ${hasSpace ? leftOutButton(album) : nothing}
+  </div>`;
+}
+
+function leftOutButton(album: DownloadCardOptions["album"]): TemplateResult {
+  return html`<button
+    class="ui-btn-ghost"
+    type="button"
+    data-download-left-out
+    @click=${downloadLeftOut(album)}
+  >
+    ${t("download.get_left_out")}
+  </button>`;
+}
+
+/** Turns the limit off: the big videos come with the rest, and the other settings stay. */
+function downloadLeftOut(album: DownloadCardOptions["album"]): () => void {
+  const { keepAll } = album;
+  return () =>
+    folders.setKeepAll(
+      {
+        folderId: album.id,
+        isOn: true,
+        mobileData: keepAll?.mobileData ?? false,
+        videosFirst: keepAll?.videosFirst,
+      },
+      album.name,
+    );
 }
 
 function cardBody(card: DownloadCard, options: DownloadCardOptions): TemplateResult {
@@ -38,13 +111,16 @@ function cardBody(card: DownloadCard, options: DownloadCardOptions): TemplateRes
     case "waitingForWifi":
       return statusBody(spinner(), {
         title: t("download.waiting_for_wifi"),
-        under: mutedLine(html`${t("download.left", { n: card.left })} · ${videoSize(card.bytes)}`),
+        under:
+          card.left > 0
+            ? mutedLine(html`${t("download.left", { n: card.left })} · ${videoSize(card.bytes)}`)
+            : nothing,
         action: mobileDataButton(options),
       });
     case "noSpace":
       return statusBody(hollowDot(), {
         title: t("download.no_space"),
-        under: mutedLine(t("download.free_up", { n: card.left })),
+        under: card.left > 0 ? mutedLine(t("download.free_up", { n: card.left })) : nothing,
       });
     case "nobodyConnected":
       return statusBody(hollowDot(), {
@@ -88,9 +164,10 @@ function mobileDataButton(options: DownloadCardOptions): TemplateResult {
 
 function turnOnMobileData(album: DownloadCardOptions["album"]): () => void {
   const skipsBigVideos = album.keepAll?.skipsBigVideos;
+  const videosFirst = album.keepAll?.videosFirst;
   return () =>
     folders.setKeepAll(
-      { folderId: album.id, isOn: true, mobileData: true, skipsBigVideos },
+      { folderId: album.id, isOn: true, mobileData: true, skipsBigVideos, videosFirst },
       album.name,
     );
 }
