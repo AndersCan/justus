@@ -1,7 +1,8 @@
 name: listing-ios
 
-# Uploads the App Store listing (text from apps/ios/fastlane/metadata and the
-# committed screenshots in apps/ios/fastlane/screenshots/en-US) with
+# Uploads the App Store listing (text from apps/ios/fastlane/metadata, the
+# committed screenshots in apps/ios/fastlane/screenshots/en-US and the product
+# page header in apps/ios/fastlane/creative-assets/en-US) with
 # `fastlane listing`. It never builds a binary and never submits for review.
 # Screenshots are rendered locally with `pnpm store:render` and committed first.
 # Runbook: docs/release-ios.md (A8)
@@ -9,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       lane:
-        description: "listing: text, screenshots, age rating, manual release. availability: price and territories (run once)"
+        description: "listing: text, screenshots, age rating, manual release. availability: price and territories (run once). header_check: changes nothing, says if Apple takes the header"
         type: choice
-        options: [listing, availability]
+        options: [listing, availability, header_check]
         default: listing
 
 concurrency:

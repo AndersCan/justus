@@ -164,6 +164,12 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
    availability was already set differently, so check App Store Connect first.
    Still manual: App Privacy, copyright, and the review contact (A7).
 
+**Product page header.** `apps/ios/fastlane/creative-assets/en-US/product_page_header.png` is
+3840×1646, PNG without alpha. Apple shows it on the product page only on iOS 27 or later. To draw it
+again (design checked out at `../design`): `npx playwright screenshot --viewport-size=3840,1646 "file://$PWD/store-listing/header.html" apps/ios/fastlane/creative-assets/en-US/product_page_header.png`.
+`submit-ios` and `listing-ios` upload it with the next version. After a change to the header, run `listing-ios`
+with lane `header_check` first: it changes nothing and fails when Apple would not take the picture.
+
 Both stores get the same captions, so a caption names nothing that only one phone has (#1436).
 
 ### A9. Submit
