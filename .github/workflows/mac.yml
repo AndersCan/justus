@@ -136,6 +136,11 @@ jobs:
           done
           test "$failed" = 0
 
+      # The strip script's branches, with stubbed xcrun and codesign (it writes temp files, so
+      # it is an e2e test, not a unit test).
+      - name: Check the strip script branches
+        run: pnpm exec vp test run apps/ios/scripts/strip-frameworks.e2e.test.ts
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
