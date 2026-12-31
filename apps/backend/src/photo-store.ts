@@ -69,6 +69,7 @@ import {
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
+  withTakenAt,
   type ComputerSaving,
   type DeletedPhotoKept,
   type SavedPhotos,
@@ -8912,12 +8913,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         typeof opts.takenAt === "string" && TAKEN_AT_RE.test(opts.takenAt)
           ? opts.takenAt
           : readTakenAt(source);
+      // A shared copy keeps the date too: its stored bytes carry it as EXIF.
+      const stored = thumb && takenAt ? withTakenAt(display.bytes, { takenAt }) : display.bytes;
+      // addPhoto takes a Buffer: a view over the new bytes, not a copy.
+      const storedBytes =
+        stored === display.bytes
+          ? display.bytes
+          : Buffer.from(stored.buffer, stored.byteOffset, stored.byteLength);
       const addedAt = nextAddedAt();
       const [writeErr, added] = await addPhoto(targetDrive, {
         id,
         addedAt,
         ext,
-        bytes: display.bytes,
+        bytes: storedBytes,
         ...(thumb ? { thumb } : {}),
         name,
         mime,
@@ -8934,7 +8942,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         folderId: rt.record.id,
         name,
         mime,
-        size: display.size,
+        size: added.size,
         addedAt: added.addedAt,
         sha256,
         ext,
@@ -8951,7 +8959,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         })),
         name,
         mime,
-        size: display.size,
+        size: added.size,
         addedAt: added.addedAt,
         ...(takenAt ? { takenAt } : {}),
         member: { key: selfKey, name: state.name },

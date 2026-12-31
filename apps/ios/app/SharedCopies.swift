@@ -7,8 +7,8 @@ import UniformTypeIdentifiers
 /// packages/core/src/photos/renditions.ts.
 ///
 /// JPEG, which every Web layer Justus ships can show. Re-encoding
-/// without the source's properties drops its EXIF, location included; the
-/// date taken is read here and passed on instead.
+/// without the source's properties drops its EXIF, location included. The
+/// date taken is read here, and the backend writes it back into the copy as EXIF.
 enum SharedCopies {
   static let displayEdge = 2560
   static let thumbEdge = 640

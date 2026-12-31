@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { readTakenAt } from "./exif-date";
+import { readTakenAt, withTakenAt } from "./exif-date";
 
 /** A minimal TIFF with IFD0 → Exif IFD holding the given ASCII tags. */
 function tiff(tags: Record<number, string>, little = true): Uint8Array {
@@ -98,5 +98,42 @@ describe("readTakenAt", () => {
     expect(readTakenAt(jpeg(tiff({ 0x9003: "0000:00:00 00:00:00" })))).toBeUndefined();
     expect(readTakenAt(jpeg(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])))).toBeUndefined();
     expect(readTakenAt(new Uint8Array([1, 2, 3]))).toBeUndefined();
+  });
+});
+
+describe("withTakenAt", () => {
+  const bare = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 9, 9, 0xff, 0xda, 1, 2]);
+  const jfif = new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0xff, 0xda, 1,
+    2,
+  ]);
+
+  it("returns the same object when not a JPEG, the date is malformed or year is 0000", () => {
+    const notJpeg = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xd8]);
+    expect(withTakenAt(notJpeg, { takenAt: "2024-05-01T10:00:00" })).toBe(notJpeg);
+    expect(withTakenAt(bare, { takenAt: "2024:05:01 10:00:00" })).toBe(bare);
+    expect(withTakenAt(bare, { takenAt: "2024-05-01T10:00" })).toBe(bare);
+    expect(withTakenAt(bare, { takenAt: "0000-00-00T00:00:00" })).toBe(bare);
+  });
+
+  it("returns the same object when the JPEG already has an Exif APP1", () => {
+    const withExif = jpeg(tiff({ 0x9003: "2020:01:01 01:01:01" }));
+    expect(withTakenAt(withExif, { takenAt: "2024-05-01T10:00:00" })).toBe(withExif);
+  });
+
+  it("round-trips the date with and without an offset", () => {
+    expect(readTakenAt(withTakenAt(bare, { takenAt: "2024-05-01T10:00:00" }))).toBe(
+      "2024-05-01T10:00:00",
+    );
+    expect(readTakenAt(withTakenAt(bare, { takenAt: "2024-05-01T10:00:00+02:00" }))).toBe(
+      "2024-05-01T10:00:00+02:00",
+    );
+  });
+
+  it("keeps the JFIF APP0 first and every other byte unchanged", () => {
+    const out = withTakenAt(jfif, { takenAt: "2024-05-01T10:00:00-05:30" });
+    const app1 = out.slice(20, out.length - jfif.length + 20);
+    expect(out).toEqual(Uint8Array.from([...jfif.slice(0, 20), ...app1, ...jfif.slice(20)]));
+    expect(readTakenAt(out)).toBe("2024-05-01T10:00:00-05:30");
   });
 });

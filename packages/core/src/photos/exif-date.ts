@@ -27,6 +27,76 @@ export function readTakenAt(bytes: Uint8Array): string | undefined {
   }
 }
 
+interface WithTakenAtOptions {
+  takenAt: string;
+}
+
+/**
+ * Adds `takenAt` to a JPEG as an Exif APP1 segment that `readTakenAt` reads back.
+ * Returns `jpeg` itself when it is not a JPEG, the date is invalid or year 0000,
+ * or Exif is already present. Other bytes are kept unchanged.
+ */
+export function withTakenAt(jpeg: Uint8Array, options: WithTakenAtOptions): Uint8Array {
+  const { takenAt } = options;
+  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return jpeg;
+  if (!TAKEN_AT_RE.test(takenAt) || takenAt.startsWith("0000")) return jpeg;
+  if (hasExifApp1(jpeg)) return jpeg;
+
+  const day = takenAt.slice(0, 10).replaceAll("-", ":");
+  const clock = takenAt.slice(11, 19);
+  const tags: Array<[number, string]> = [[TAG_DATETIME_ORIGINAL, `${day} ${clock}\0`]];
+  const zone = takenAt.slice(19);
+  if (zone) tags.push([TAG_OFFSET_TIME_ORIGINAL, `${zone}\0`]);
+
+  // TIFF: header (8) | IFD0 with one pointer to the Exif IFD (18) | Exif IFD | values.
+  const exifAt = 26;
+  let at = exifAt + 2 + tags.length * 12 + 4;
+  const tiff = new Uint8Array(at + tags.reduce((n, [, value]) => n + value.length, 0));
+  const view = new DataView(tiff.buffer);
+  tiff.set([0x49, 0x49, 42, 0]); // "II", little-endian, 42
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 1, true);
+  view.setUint16(10, TAG_EXIF_IFD, true);
+  view.setUint16(12, 4, true); // LONG
+  view.setUint32(14, 1, true);
+  view.setUint32(18, exifAt, true);
+  view.setUint16(exifAt, tags.length, true);
+  for (const [index, [tag, value]] of tags.entries()) {
+    const entryAt = exifAt + 2 + index * 12;
+    view.setUint16(entryAt, tag, true);
+    view.setUint16(entryAt + 2, 2, true); // ASCII
+    view.setUint32(entryAt + 4, value.length, true);
+    view.setUint32(entryAt + 8, at, true);
+    for (let j = 0; j < value.length; j++) tiff[at + j] = value.charCodeAt(j);
+    at += value.length;
+  }
+
+  const payload = 2 + 6 + tiff.length; // the length field counts itself
+  const app1 = new Uint8Array(2 + payload);
+  app1.set([0xff, 0xe1, payload >> 8, payload & 0xff]);
+  app1.set([0x45, 0x78, 0x69, 0x66, 0, 0], 4); // "Exif\0\0"
+  app1.set(tiff, 10);
+
+  const jfif = jpeg[2] === 0xff && jpeg[3] === 0xe0 && ascii(jpeg, 6, 4) === "JFIF";
+  const insertAt = jfif ? 4 + ((jpeg[4] << 8) | jpeg[5]) : 2;
+  const out = new Uint8Array(jpeg.length + app1.length);
+  out.set(jpeg.subarray(0, insertAt));
+  out.set(app1, insertAt);
+  out.set(jpeg.subarray(insertAt), insertAt + app1.length);
+  return out;
+}
+
+function hasExifApp1(b: Uint8Array): boolean {
+  let pos = 2;
+  while (pos + 4 <= b.length && b[pos] === 0xff) {
+    const marker = b[pos + 1];
+    if (marker === 0xda || marker === 0xd9) return false;
+    if (marker === 0xe1 && ascii(b, pos + 4, 6) === "Exif\0\0") return true;
+    pos += 2 + ((b[pos + 2] << 8) | b[pos + 3]);
+  }
+  return false;
+}
+
 /** The raw TIFF structure inside a JPEG's Exif APP1 segment or a PNG eXIf chunk. */
 function findTiff(b: Uint8Array): Uint8Array | undefined {
   if (b[0] === 0xff && b[1] === 0xd8) {
