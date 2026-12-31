@@ -60,7 +60,7 @@ import java.util.concurrent.Executors
 
 /**
  * Justus Android host: starts the Bare worklet (apps/backend bundle), wires
- * the vendor.media and justus.media pick/capture host plugins, and loads the built web app from
+ * the vendor.media pick host plugin, and loads the built web app from
  * the worklet's loopback server (cookie auth via the handoff bootstrap nonce).
  */
 class MainActivity : AppCompatActivity() {
@@ -109,8 +109,6 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) 90_000L else 15_000L
 
     private lateinit var pickLauncher: ActivityResultLauncher<PickVisualMediaRequest>
-    private lateinit var imageCaptureLauncher: ActivityResultLauncher<Uri>
-    private lateinit var videoCaptureLauncher: ActivityResultLauncher<Uri>
     /** The page shows an album in which Sharing is off for this person. The page says so again when it loads. */
     private var screenshotsBlocked = false
     /** What the page said is behind the status bar. Until it speaks, the light or dark the app starts in. */
@@ -119,12 +117,8 @@ class MainActivity : AppCompatActivity() {
     private var isDrawnDark = false
     @Volatile
     private var pendingMedia: ((HostPluginRegistry.HostInvokeOutcome) -> Unit)? = null
-    @Volatile
-    private var pendingCaptureFile: File? = null
-    @Volatile
-    private var pendingCaptureName = false
 
-    /** Picked/captured files are staged here: inside the worklet's cache dir
+    /** Picked files are staged here: inside the worklet's cache dir
      * (the third argv dir), which makes it an allowed `photos.add` import
      * root (#93/#97). Cleared on every launch. */
     private lateinit var importsDir: File
@@ -822,7 +816,7 @@ class MainActivity : AppCompatActivity() {
         if (::worklet.isInitialized) worklet.terminate()
     }
 
-    /** vendor.media host handlers: pick/capture natively, return a filesystem
+    /** vendor.media host handlers: pick natively, return a filesystem
      * path the worklet serves over loopback. */
     private fun registerMediaHostPlugins(registry: HostPluginRegistry) {
         val originals = OriginalPhotos(contentResolver, File(importsDir, OriginalPhotos.DIR))
@@ -863,14 +857,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        imageCaptureLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-            finishCapture(ok)
-        }
-        videoCaptureLauncher =
-            registerForActivityResult(ActivityResultContracts.TakeVideo()) { thumbnail ->
-                finishCapture(thumbnail != null)
-            }
-
         registry.register("vendor.media", "media.pick") { args, _, respond ->
             val kind = args?.optString("kind") ?: "image"
             pendingMedia = respond
@@ -881,75 +867,6 @@ class MainActivity : AppCompatActivity() {
                     ActivityResultContracts.PickVisualMedia.ImageOnly
                 }
             mainHandler.post { ownScreenOpen = true; pickLauncher.launch(PickVisualMediaRequest(selector)) }
-        }
-        registry.register("vendor.media", "media.capture") { args, _, respond ->
-            launchCapture(args?.optString("kind") ?: "image", respond, named = false)
-        }
-        registry.register(
-            "justus.media",
-            "media.capture",
-            HostPluginRegistry.INTERACTIVE_TIMEOUT_MS,
-        ) { args, _, respond ->
-            launchCapture(args?.optString("kind") ?: "image", respond, named = true)
-        }
-    }
-
-    /** Opens the camera, writing straight into the imports dir. `named` adds
-     * a dated display name (justus.media) so the photo isn't called
-     * `capture-<millis>.jpg`. */
-    private fun launchCapture(
-        kind: String,
-        respond: (HostPluginRegistry.HostInvokeOutcome) -> Unit,
-        named: Boolean,
-    ) {
-        pendingMedia = respond
-        pendingCaptureName = named
-        val ext = if (kind == "video") ".mp4" else ".jpg"
-        val file = File(importsDir, "capture-${System.currentTimeMillis()}$ext")
-        pendingCaptureFile = file
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        mainHandler.post {
-            ownScreenOpen = true
-            if (kind == "video") videoCaptureLauncher.launch(uri) else imageCaptureLauncher.launch(uri)
-        }
-    }
-
-    private fun finishCapture(success: Boolean) {
-        val respond = pendingMedia ?: return
-        pendingMedia = null
-        val file = pendingCaptureFile ?: return
-        pendingCaptureFile = null
-        if (success && file.exists() && file.length() > 0L) {
-            if (!pendingCaptureName) {
-                respond(HostPluginRegistry.HostInvokeOutcome.Ok(JSONObject().put("path", file.absolutePath)))
-                return
-            }
-            // justus.media: a dated name, and the copies the album shares
-            // (encoding takes a moment, so off the main thread).
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
-                .format(java.util.Date())
-            stagingExecutor.execute {
-                val staged = StagedMedia(file.absolutePath, "IMG_$stamp.${file.extension}").withCopies()
-                mainHandler.post {
-                    if (staged == null) {
-                        respond(
-                            HostPluginRegistry.HostInvokeOutcome.Fail(
-                                ErrorCodes.HOST_ERROR,
-                                "Could not prepare the photo",
-                            ),
-                        )
-                    } else {
-                        respond(HostPluginRegistry.HostInvokeOutcome.Ok(staged.toJson()))
-                    }
-                }
-            }
-        } else {
-            respond(
-                HostPluginRegistry.HostInvokeOutcome.Fail(
-                    ErrorCodes.HOST_ERROR,
-                    "Capture cancelled or failed",
-                ),
-            )
         }
     }
 
@@ -994,8 +911,7 @@ class MainActivity : AppCompatActivity() {
             // Preserve the real media type from the content MIME subtype instead
             // of forcing .jpg/.mp4 by class: a picked PNG/WebP/HEIC must keep its
             // own extension so the loopback spool serves it with the right content
-            // type (#102). The native capture path encodes to JPEG/MP4 explicitly,
-            // so only the picker (which copies the original bytes) needs this.
+            // type (#102).
             val ext =
                 contentResolver.getType(uri)?.let { mime ->
                     // The MIME comes from the provider, so it is untrusted: keep

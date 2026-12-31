@@ -219,7 +219,7 @@ describe("photo add machine: order", () => {
     h.setListener((o) => {
       if (o.type === "BATCH_ENDED" && endedBatch(o).folderId === "f1" && !sent) {
         sent = true;
-        h.send("ADD_MANY", { sources: [pathSource("z")], folderId: "f2", via: "camera" });
+        h.send("ADD_MANY", { sources: [pathSource("z")], folderId: "f2", via: "library" });
       }
     });
     h.send("ADD_MANY", { sources: [pathSource("a")], folderId: "f1", via: "library" });
@@ -443,7 +443,7 @@ describe("photo add machine: what the add carries", () => {
     expect(h.open()?.extras).toEqual({});
     await h.finishAll();
 
-    h.send("ADD_MANY", { sources: [fileSource("b.jpg")], folderId: "f1", via: "camera" });
+    h.send("ADD_MANY", { sources: [fileSource("b.jpg")], folderId: "f1", via: "library" });
     expect(h.open()).toMatchObject({ kind: "upload", name: "b.jpg", folderId: "f1" });
     await h.settleNext({ kind: "value", value: { id: "b" } });
     const last = h.added().at(-1);
@@ -478,7 +478,7 @@ describe("photo add machine: property", () => {
     const rand = prng(20261226);
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)] as T;
     const albums = ["f1", "f2"] as const;
-    const vias: AddVia[] = ["library", "camera", "shared"];
+    const vias: AddVia[] = ["library", "shared"];
     const outcomeFor = (roll: number, c: Call): Outcome => {
       if (roll < 0.6)
         return c.kind === "upload"

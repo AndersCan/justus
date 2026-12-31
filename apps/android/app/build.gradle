@@ -88,7 +88,9 @@ android {
 
   packaging {
     jniLibs {
-      useLegacyPackaging = true
+      // Libs stay uncompressed in the APK and load from there. They are 16 KB
+      // aligned and minSdk is 29, so the phone no longer keeps a second, extracted copy.
+      useLegacyPackaging = false
     }
   }
 }
@@ -147,7 +149,7 @@ tasks.register("buildBareJs", Exec) {
   configureExec(it, "pnpm --filter @justus/backend run build")
 }
 
-// Clean + rebuild the web assets from apps/web/dist into the APK assets.
+// Clean + rebuild the phone web assets from apps/web/dist-phone into the APK assets.
 // Scoped to web output only — never touches main.core.bundle or addons.
 tasks.register("cleanWebAssets", Delete) {
   delete fileTree("src/main/assets") {
@@ -159,7 +161,7 @@ tasks.register("cleanWebAssets", Delete) {
 
 tasks.register("buildWebAssets", Exec) {
   dependsOn "cleanWebAssets"
-  configureExec(it, "pnpm --filter @justus/web run build && mkdir -p apps/android/app/src/main/assets/web && cp -R apps/web/dist/. apps/android/app/src/main/assets/web/")
+  configureExec(it, "pnpm --filter @justus/web run build:phone && mkdir -p apps/android/app/src/main/assets/web && cp -R apps/web/dist-phone/. apps/android/app/src/main/assets/web/")
 }
 
 // Pack the worklet bundle for the bare-kit runtime.
@@ -184,8 +186,9 @@ dependencies {
   implementation "androidx.appcompat:appcompat:1.7.0"
   implementation "androidx.core:core-ktx:1.13.1"
   implementation "androidx.activity:activity-ktx:1.9.3"
-  implementation "com.google.android.material:material:1.12.0"
-  implementation "androidx.constraintlayout:constraintlayout:2.1.4"
+  implementation "androidx.annotation:annotation:1.8.1"
+  implementation "androidx.fragment:fragment:1.5.4"
+  implementation "androidx.lifecycle:lifecycle-common:2.6.2"
   testImplementation "junit:junit:4.13.2"
   androidTestImplementation "androidx.test:runner:1.6.2"
   androidTestImplementation "androidx.test.ext:junit:1.2.1"

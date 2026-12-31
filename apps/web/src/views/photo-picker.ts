@@ -11,7 +11,7 @@ import { ownerShown } from "../utils/invite-link";
 import { knownAdminName } from "./invite";
 import { copy, t } from "../copy/copy";
 import { agreeToAddOriginals, holdsOriginals, isTooLarge, leftOutLines } from "./originals";
-import { pickOnPhone, READ_AFTER_SHEET_MS, takePhoto } from "./phone-picker";
+import { pickOnPhone, READ_AFTER_SHEET_MS } from "./phone-picker";
 import { toast } from "./toast";
 
 // Adding photos: check the album can take them (before any picker opens, so a
@@ -116,7 +116,7 @@ export function addFiles(folderId: string, files: { images: File[]; videos: File
   const sources = images.map((file): AddSource =>
     isOriginal ? { kind: "file", file, isOriginal } : { kind: "file", file },
   );
-  const isAddingPhotos = addPicked(folderId, sources, "library");
+  const isAddingPhotos = addPicked(folderId, { sources, via: "library" });
   if (files.videos.length === 0) return isAddingPhotos;
   void addVideoFiles(folderId, files.videos);
   return true;
@@ -138,37 +138,33 @@ export async function addDroppedFiles(
   addFiles(folderId, files);
 }
 
+interface AddPickedOptions {
+  sources: AddSource[];
+  via: "library" | "shared";
+}
+
 /** Picked photos → the photo-add machine's batch for the album. Answers false when there are none. */
-export function addPicked(
-  folderId: string,
-  sources: AddSource[],
-  via: "library" | "camera" | "shared",
-): boolean {
-  if (sources.length === 0) return false;
-  photoAdd.addMany(sources, folderId, via);
+export function addPicked(folderId: string, options: AddPickedOptions): boolean {
+  if (options.sources.length === 0) return false;
+  photoAdd.addMany(options.sources, folderId, options.via);
   return true;
 }
 
+interface StartAddOptions {
+  /** Runs once a batch started. */
+  onAdding?: () => void;
+}
+
 /** Opens the picker for the album; `onAdding` runs once a batch started. */
-export async function startAdd(
-  albumId: string,
-  via: "library" | "camera" = "library",
-  onAdding?: () => void,
-) {
+export async function startAdd(albumId: string, options: StartAddOptions = {}) {
+  const { onAdding } = options;
   const folderId = addableAlbum(albumId);
   if (!folderId) return;
   const originals = holdsOriginals(folderId);
-  if (via === "camera") {
-    // The camera in the app makes the smaller copy only.
-    if (originals) return;
-    const shot = await takePhoto();
-    if (shot && addPicked(folderId, [shot], via)) onAdding?.();
-    return;
-  }
   if (originals && !(await agreeToAddOriginals(folderId))) return;
   if (inNativeShell()) {
     const { photos, videos } = await pickOnPhone(folderId, { originals });
-    const isAdding = addPicked(folderId, photos, via);
+    const isAdding = addPicked(folderId, { sources: photos, via: "library" });
     if (videos.length > 0) currentAddVideo()?.place({ folderId, items: videos });
     if (isAdding || videos.length > 0) onAdding?.();
     return;

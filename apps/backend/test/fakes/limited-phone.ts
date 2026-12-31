@@ -10,6 +10,7 @@ import {
   joinAsMember,
   restarted,
 } from "./fake-store-deps.ts";
+import { type LateFiles, makeLate } from "./late-files.ts";
 import type { PeerEvent, PeerNetwork } from "../../src/ports/peer-network.ts";
 import { addFakeNode, createFakeHub, type FakeNode, setFakeNodeConnected } from "./fake-world.ts";
 
@@ -46,10 +47,14 @@ export interface Reach {
   isWithoutNotes?: boolean;
   /** Notes from other phones arrive once this is done. */
   notesAfter?: Promise<void>;
+  /** These files come late, and a read without a limit waits for them. */
+  late?: LateFiles;
   /** The phone cannot sign notes now. */
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
+  /** Runs before this phone opens a drive of somebody else, with its key. */
+  beforeOpen?: (key: string) => Promise<void>;
   /** Runs before this phone lets go of a drive, with its key. */
   beforeRelease?: (key: string) => Promise<void>;
   /** What another phone has now arrives on this one only once this is done. */
@@ -108,6 +113,7 @@ export async function turnOn({ hub, node, deps }: Phone, reach: Reach): Promise<
 
 /** Without `devices`, no drive says whose it is, as when the only phone with that file is off. */
 function limitTo(reach: Reach, deps: FakeStoreDeps): void {
+  if (reach.late) makeLate(deps, reach.late);
   const sign = deps.drives.signAsIdentity.bind(deps.drives);
   deps.drives.signAsIdentity = async (message: Uint8Array) =>
     reach.isUnsigned ? [new Error("cannot sign now"), null] : sign(message);
@@ -141,6 +147,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   };
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+    await reach.beforeOpen?.(args[0]);
     const opened = await openDrive(...args);
     const [, drive] = opened;
     if (drive) {

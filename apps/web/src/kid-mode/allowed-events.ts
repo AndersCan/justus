@@ -142,7 +142,6 @@ export const KID_MODE_EVENTS = {
   "share.save_files": "refused",
   "sharedIn.remove": "refused",
   "media.pickMedia": "refused",
-  "media.capture": "refused",
   "media.takeSharedVideos": "refused",
   "media.shrinkVideo": "refused",
   "media.cancelVideo": "refused",
