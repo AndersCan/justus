@@ -109,14 +109,22 @@ function startDht(): Promise<number | undefined> {
       log(`Started local DHT on 127.0.0.1:${bound} for ${PEERS} peers.`);
       resolveBound(bound);
     });
-    child.on("exit", () => resolveBound(undefined));
+    child.on("exit", () => {
+      // A dead DHT must not be reused: the next start spawns a fresh one.
+      if (dhtProcess === child) dhtProcess = undefined;
+      resolveBound(undefined);
+    });
   });
 }
 
 async function startBare(): Promise<void> {
   await stopBare();
   if (shuttingDown) return;
-  const bootstrap = await startDht();
+  const [bootstrapError, bootstrapFlags] = bootstrapArgs({ peers: PEERS, port: await startDht() });
+  if (bootstrapError) {
+    log(`Not starting the peers: ${bootstrapError.message}.`);
+    return;
+  }
   for (const peer of peers) {
     const args = [
       outFile,
@@ -125,8 +133,8 @@ async function startBare(): Promise<void> {
       `cache=${peer.cache}`,
       `inbox=${peer.inbox}`,
       `port=${peer.port}`,
+      ...bootstrapFlags,
     ];
-    args.push(...bootstrapArgs({ peers: PEERS, port: bootstrap }));
     const child = spawn(bareExecutable, args, { stdio: "inherit" });
     bareProcesses.push(child);
     log(
