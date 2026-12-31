@@ -71,6 +71,7 @@ export interface WhyFailedInput {
 export function whyFailed(input: WhyFailedInput): ConnectWhy {
   const { code, reached, mine, theirs, wait } = input;
   if (code === "PEER_NOT_FOUND" || code === "PEER_CONNECTION_FAILED") return "no-answer";
+  if (code === "HOLEPUNCH_DOUBLE_RANDOMIZED_NATS") return "both-routers-changing";
   if (code !== "HOLEPUNCH_ABORTED") return "other";
   if (reached) {
     const someRouterChanging = mine === "changing" || theirs === "changing";

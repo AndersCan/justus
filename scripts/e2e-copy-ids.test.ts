@@ -59,12 +59,16 @@ function compiledWording(catalogue: Catalogue): [string, RegExp][] {
   return patterns;
 }
 
+/** A value of a `state` field, as in `{ state: "connected" }`: a name in the code, which no person reads. */
+const STATE_VALUE = /\bstate(?::| ===) (["'])\w+\1/g;
+
 /** Lines in `source` whose quoted strings equal a catalogue text, filled or not (not `store.`). */
 function wordingMatches(source: string, catalogue: Catalogue): string[] {
   const patterns = compiledWording(catalogue);
   const messages: string[] = [];
   const lines = source.split("\n");
-  for (const [index, line] of lines.entries()) {
+  for (const [index, fullLine] of lines.entries()) {
+    const line = fullLine.replaceAll(STATE_VALUE, "");
     const candidates = [...line.matchAll(STRING)].map((match) => match[2]);
     // A regex literal such as /^(Send invite link|Copy invite link)$/ names each alternative as wording.
     for (const match of line.matchAll(REGEX_ALTERNATION)) {
@@ -115,6 +119,14 @@ test("a trailing // not copy comment does not exempt a catalogue text on the lin
   const twoIds = { a: { text: "Skip" } };
   expect(wordingMatches('await page.getByText("Skip"); // not copy', twoIds)).toEqual([
     '1: matches en.json "a"',
+  ]);
+});
+
+test("a state in the code is not wording, and a text beside it still is", () => {
+  const cat = { c: { text: "connected" } };
+  expect(wordingMatches('x({ state: "connected" }); link.state === "connected";', cat)).toEqual([]);
+  expect(wordingMatches('x({ state: "connected" }, "connected");', cat)).toEqual([
+    '1: matches en.json "c"',
   ]);
 });
 

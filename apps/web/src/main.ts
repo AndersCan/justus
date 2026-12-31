@@ -40,6 +40,8 @@ import "./views/lightbox.css";
 import "./views/ask-toast";
 import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
+import { askWhilePeersShow } from "./machines/peers/peers";
+import { peerSheet, peersView } from "./views/peers/peers-view";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { logsPage } from "./views/logs";
@@ -209,7 +211,7 @@ const icon = (paths: string) =>
 /** `opens` is the page a tap leads to, `route` the section it lights up for. */
 const NAV_ITEMS: Record<
   NavRoute,
-  { opens: "photoAlbums" | "sharing" | "settings"; label: string; paths: string }
+  { opens: "photoAlbums" | "sharing" | "peers" | "settings"; label: string; paths: string }
 > = {
   gallery: {
     opens: "photoAlbums",
@@ -222,6 +224,12 @@ const NAV_ITEMS: Record<
     label: copy("app.sharing"),
     paths:
       '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.7 3 5.6"/>',
+  },
+  peers: {
+    opens: "peers",
+    label: copy("app.peers"),
+    paths:
+      '<circle cx="12" cy="12" r="2.6"/><circle cx="4.5" cy="6" r="1.8"/><circle cx="19.5" cy="7" r="1.8"/><circle cx="7" cy="19.5" r="1.8"/><path d="M6 7.2 9.9 10.4M17.9 7.9l-3.6 2.8M8 17.9l2.6-3.6"/>',
   },
   settings: {
     opens: "settings",
@@ -273,7 +281,7 @@ function navLink(
 function navLinks(page: AppPage | undefined, layout: "rail" | "tab") {
   return watch(kidModeActor, (kid) => {
     if (isKidModeOn(kid)) {
-      const kidLinks = NAV.filter((link) => link.route !== "sharing");
+      const kidLinks = NAV.filter(({ route }) => route !== "sharing" && route !== "peers");
       return kidLinks.map((link) => navLink(page, link, layout, 0));
     }
     return waitingForYou((waiting) => NAV.map((item) => navLink(page, item, layout, waiting)));
@@ -386,17 +394,7 @@ render(
                 ),
               )}${peersBehindLine(s.context.status)}`,
           )}
-        ${watch(presenceClockActor, ({ context }) => {
-          const hint = reachHintOf(context);
-          return hint
-            ? html`<p
-                class="mb-4 rounded-xl bg-subtle px-4 py-2.5 text-sm text-fg ring-1 ring-trust-amber/40"
-                role="status"
-              >
-                ${hint} <a class="underline" href="${pathFor("help")}">${t("app.more_help")}</a>
-              </p>`
-            : null;
-        })}
+        ${reachHint()}
         ${phonePlaceNotice()}`,
         )}
         ${mainContent()}
@@ -406,7 +404,7 @@ render(
     ${statusRegion()} ${hiddenWhenStopped(lightboxView)}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
+        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${peerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
         ${hiddenWhenStopped(copyPhotosSheet)}`,
     )}
   `,
@@ -415,12 +413,32 @@ render(
 releaseOnLeave();
 keepFieldInView();
 readStorageOnOpen();
+askWhilePeersShow(document);
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
 
 /** The page behind a full photo takes no taps. */
 function isPhotoOpen() {
   return watch(lightboxActor, (s) => s.context.photo !== undefined);
+}
+
+/** Nobody can be reached for a while. The Peers page says more itself, so not there. */
+function reachHint() {
+  return watch(presenceClockActor, ({ context }) => {
+    const hint = reachHintOf(context);
+    if (hint === null) return null;
+    return watch(routerActor, (router) =>
+      router.context.page?.route === "peers" ? null : reachHintLine(hint),
+    );
+  });
+}
+
+function reachHintLine(hint: string) {
+  return html`<p class="mb-4 rounded-xl bg-subtle text-sm text-fg ring-1 ring-trust-amber/40" role="status">
+    <a class="ui-focus block px-4 py-3" href="${pathFor("peers")}"
+      >${hint} <span class="underline">${t("app.see_why")}</span></a
+    >
+  </p>`;
 }
 
 /** What asks for an answer or leads out of the app waits until Kid mode is off. */
@@ -448,6 +466,7 @@ function routeView(page: AppPage | undefined) {
   if (page.route === "photoAlbum") return galleryView({ kind: "album", id: page.params.id });
   if (page.route === "album") return albumView(page.params.id);
   if (page.route === "sharing" || page.route === "sharingJoin") return sharingView();
+  if (page.route === "peers") return exceptInKidMode(peersView);
   if (page.route === "help") return helpView();
   if (page.route === "comparePhoto") return comparePhotoView();
   if (page.route === "logs") return logsPage();

@@ -39,11 +39,9 @@ describe("unreachableMember", () => {
 });
 
 describe("reachHintText", () => {
-  it("suggests WiFi", () => {
-    expect(reachHintText("Maya")).toBe(
-      "Can't reach Maya. If you're both on mobile data, ask one of you to switch to WiFi.",
-    );
-    expect(reachHintText("")).toMatch(/^Can't reach anyone in this album yet\./);
+  it("says who is not reached, and leaves the reason to the Peers page", () => {
+    expect(reachHintText("Maya")).toBe("Can't reach Maya.");
+    expect(reachHintText("")).toBe("Can't reach anyone in this album yet.");
   });
 });
 

@@ -1,9 +1,9 @@
 import type { AppPage } from "../machines/router-machine";
 
 /** The bottom tabs, left to right. */
-export type NavRoute = "gallery" | "sharing" | "settings";
+export type NavRoute = "gallery" | "sharing" | "peers" | "settings";
 
-export const NAV_ORDER: readonly NavRoute[] = ["gallery", "sharing", "settings"];
+export const NAV_ORDER: readonly NavRoute[] = ["gallery", "sharing", "peers", "settings"];
 
 /** Sub-pages that light up their section's nav item. */
 const NAV_SECTION: Partial<Record<AppPage["route"], NavRoute>> = {

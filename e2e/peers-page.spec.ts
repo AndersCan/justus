@@ -1,0 +1,138 @@
+/** The Peers page in each state a phone can report. The real worklet serves the app; its report is made up here. */
+import { MessageProtocol } from "@ekrooh/bare/core";
+import type { Peer, PeerLink, PeersReport } from "../packages/core/src/peers/types.ts";
+import { expect, type Page, test } from "@playwright/test";
+import { copyText } from "./copy.ts";
+
+const protocol = new MessageProtocol();
+const SPEED = 3_000_000;
+
+interface Shown {
+  peers: Peer[];
+  isOnline: boolean;
+}
+
+interface PeerOptions {
+  link: PeerLink;
+}
+
+function peerOf(name: string, options: PeerOptions): Peer {
+  const { link } = options;
+  return { id: name.toLowerCase(), name, albums: ["Trip"], link };
+}
+
+interface ReportOptions {
+  second: number;
+}
+
+/** Each report is one second and one second's bytes after the one before. */
+function reportOf(shown: Shown, options: ReportOptions): PeersReport {
+  const { second } = options;
+  const known = Array.from({ length: 60 }, (_, index) => (index * 7919 + 1).toString(16));
+  const peers = shown.peers.map((peer) =>
+    peer.link.state === "connected"
+      ? { ...peer, traffic: { received: second * SPEED, sent: 0 } }
+      : peer,
+  );
+  return { now: second * 1_000, isOnline: shown.isOnline, known, answered: [], peers };
+}
+
+/** The page reads whatever `shown` holds at that moment. */
+async function openPeers(page: Page, shown: Shown) {
+  let second = 0;
+  await page.routeWebSocket(/.*/, (socket) => {
+    const worklet = socket.connectToServer();
+    socket.onMessage((frame) => worklet.send(frame));
+    worklet.onMessage((frame) => {
+      const message = typeof frame === "string" ? undefined : protocol.decode(frame);
+      const header = message?.header;
+      const isReport = header?.type === "INVOKE_RESPONSE" && header.event === "peers.report";
+      if (!message || !isReport) {
+        socket.send(frame);
+        return;
+      }
+      second += 1;
+      const result = reportOf(shown, { second });
+      socket.send(Buffer.from(protocol.encode(message.type, { ...header, result })));
+    });
+  });
+  await page.goto("/peers");
+}
+
+interface RowOptions {
+  name: string;
+}
+
+function rowOf(page: Page, options: RowOptions) {
+  return page.getByRole("listitem").filter({ hasText: options.name });
+}
+
+test("each peer says how it stands, and a tap says where it broke and what helps", async ({
+  page,
+}) => {
+  const shown: Shown = {
+    isOnline: true,
+    peers: [
+      peerOf("Ada", { link: { state: "connected" } }),
+      peerOf("Ben", { link: { state: "stuck", trouble: "noAnswer" } }),
+      peerOf("Cleo", { link: { state: "stuck", trouble: "blocked" } }),
+      peerOf("Dan", { link: { state: "looking" } }),
+    ],
+  };
+  await openPeers(page, shown);
+  await expect(rowOf(page, { name: "Ada" })).toContainText(
+    copyText("peers.getting", { speed: "3.0" }),
+  );
+  await expect(rowOf(page, { name: "Ben" })).toContainText(copyText("peers.no_answer"));
+  await expect(rowOf(page, { name: "Cleo" })).toContainText(copyText("peers.blocked"));
+  await expect(rowOf(page, { name: "Dan" })).toContainText(copyText("peers.looking"));
+
+  await rowOf(page, { name: "Ben" }).getByRole("button").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator("[data-broke]")).toHaveText(
+    copyText("peers.their_side", { name: "Ben" }),
+  );
+  await expect(sheet).toContainText(copyText("peers.no_answer_what", { name: "Ben" }));
+  await expect(sheet).toContainText(copyText("peers.open_justus_help", { name: "Ben" }));
+
+  // He opens Justus while the sheet is open: it follows him.
+  shown.peers[1] = peerOf("Ben", { link: { state: "connected" } });
+  await expect(sheet.locator("[data-broke]")).toHaveCount(0);
+  await expect(page.locator('svg [data-peer="ben"][data-state="connected"]')).toHaveCount(1);
+});
+
+test("without internet the page blames this phone, not the others", async ({ page }) => {
+  await openPeers(page, {
+    isOnline: false,
+    peers: [peerOf("Ben", { link: { state: "stuck", trouble: "notFound" } })],
+  });
+  await expect(
+    page.getByRole("status").filter({ hasText: copyText("peers.offline_help") }),
+  ).toBeVisible();
+  await rowOf(page, { name: "Ben" }).getByRole("button").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator("[data-broke]")).toHaveText(copyText("peers.your_side"));
+  await expect(sheet).toContainText(copyText("peers.offline_help"));
+});
+
+test("a small phone with many peers scrolls down only", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const peers = Array.from({ length: 30 }, (_, index) =>
+    peerOf(`Bartholomew Featherstonehaugh ${index}`, {
+      link: { state: "stuck", trouble: "mustWait" },
+    }),
+  );
+  await openPeers(page, { isOnline: true, peers });
+  await expect(rowOf(page, { name: "Bartholomew" })).toHaveCount(30);
+  const tooWide = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(tooWide).toBeLessThanOrEqual(0);
+});
+
+test("without an album the page says when peers show up", async ({ page }) => {
+  await openPeers(page, { isOnline: true, peers: [] });
+  await expect(page.locator("[data-peers-page]")).toContainText(copyText("peers.none_yet"));
+  await page.getByRole("link", { name: copyText("peers.go_to_albums") }).click();
+  await expect(page).toHaveURL(/\/albums$/);
+});

@@ -98,6 +98,12 @@ describe("whyFailed", () => {
     );
   });
 
+  test("both-routers-changing when the network library itself says so", () => {
+    expect(whyFailed({ ...base, code: "HOLEPUNCH_DOUBLE_RANDOMIZED_NATS" })).toBe(
+      "both-routers-changing",
+    );
+  });
+
   test("other for any code that is not a hole-punch abort or a no-answer", () => {
     expect(whyFailed({ ...base, code: "ECONNRESET" })).toBe("other");
     expect(whyFailed({ ...base, code: undefined })).toBe("other");

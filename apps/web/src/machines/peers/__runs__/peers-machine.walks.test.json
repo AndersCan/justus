@@ -1,0 +1,546 @@
+{
+  "peers": [
+    {
+      "name": "a question still unanswered is not followed by another one",
+      "end": "opening",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 10000
+        }
+      ]
+    },
+    {
+      "name": "Ada asks Ben to open Justus in another app, and finds his sheet still open",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "APP_HIDDEN",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 11001,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "leaving the page stops the asking and forgets what it showed",
+      "end": "away",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PAGE_LEFT",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        }
+      ]
+    },
+    {
+      "name": "one answer that fails leaves the page and the open sheet as they were",
+      "end": "couldNotRead",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "ben"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "READ_FAILED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "tapping a peer opens its sheet, and closing the sheet shuts it",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "ben"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SHEET_CLOSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the page asks again one second after each answer, never two at once",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 2000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the page keeps at most REPORTS_KEPT reports, the newest last",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 2,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 3,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 4,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 5,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 6,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 6,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the Peers page opens and shows the first report",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the phone cannot say, so the page waits, then the phone can",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "READ_FAILED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the sheet closes when that peer is gone from the report",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "ben"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 2000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": []
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -58,6 +58,7 @@ const NOT_COPY = [
   /^transition duration-/,
   /^hidden group/,
   /^hidden sm:block$/,
+  /^peer-(dot|line|face)\b/,
   /^<|^\n\s+@keyframes/,
   /^Files$/,
   /^\[welcome\] lock status/,

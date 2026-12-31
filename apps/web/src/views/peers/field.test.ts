@@ -1,0 +1,241 @@
+// @vitest-environment happy-dom
+import { render } from "lit-html";
+import { describe, expect, it } from "vite-plus/test";
+import type { Peer, PeersReport } from "@justus/core";
+import type { PeerSpeed } from "../../machines/peers/peer-speeds";
+import { copy } from "../../copy/copy";
+import { type FieldOptions, peerField } from "./field";
+import { FIELD_HEIGHT, FIELD_WIDTH, fieldOf } from "./field-layout";
+
+const NOW = 100_000;
+
+interface PeerOfOptions {
+  name?: string;
+  state?: Peer["link"]["state"];
+  trouble?: Peer["link"]["trouble"];
+}
+
+function peerOf(id: string, options: PeerOfOptions = {}): Peer {
+  const state = options.state ?? "connected";
+  const link: Peer["link"] = options.trouble ? { state, trouble: options.trouble } : { state };
+  return { id, name: options.name ?? id, albums: [], link };
+}
+
+function reportOf(overrides: Partial<PeersReport>): PeersReport {
+  return { now: NOW, isOnline: true, known: [], answered: [], peers: [], ...overrides };
+}
+
+function optionsOf(overrides: Partial<FieldOptions> = {}): FieldOptions {
+  return { friends: {}, speeds: new Map(), open: () => {}, ...overrides };
+}
+
+function drawn(report: PeersReport, options: FieldOptions): HTMLElement {
+  const host = document.createElement("div");
+  render(peerField(report, options), host);
+  return host;
+}
+
+function speedsOf(id: string, speed: PeerSpeed): Map<string, PeerSpeed> {
+  return new Map([[id, speed]]);
+}
+
+interface SpotOfOptions {
+  id: string;
+}
+
+interface WidthOfOpenOptions {
+  id: string;
+}
+
+function spotOf(host: HTMLElement, options: SpotOfOptions): Element {
+  const spot = host.querySelector(`g[data-peer="${options.id}"]`);
+  if (!spot) throw new Error(`no spot for ${options.id}`);
+  return spot;
+}
+
+function widthOfOpen(host: HTMLElement, options: WidthOfOpenOptions): string | undefined {
+  return (
+    spotOf(host, options).querySelector(".peer-line-open")?.getAttribute("stroke-width") ??
+    undefined
+  );
+}
+
+describe("peerField", () => {
+  it("is one svg as big as the field, hidden from screen readers", () => {
+    const svg = drawn(reportOf({}), optionsOf()).querySelector("svg");
+    expect({
+      viewBox: svg?.getAttribute("viewBox"),
+      ariaHidden: svg?.getAttribute("aria-hidden"),
+    }).toEqual({ viewBox: `0 0 ${FIELD_WIDTH} ${FIELD_HEIGHT}`, ariaHidden: "true" });
+  });
+
+  it("draws each dot as a circle, and lit dots get peer-dot-lit", () => {
+    const report = reportOf({
+      known: ["node-a", "node-b"],
+      answered: [{ node: "node-a", at: NOW }],
+    });
+    const field = fieldOf(report);
+    const host = drawn(report, optionsOf());
+    expect(host.querySelectorAll("circle.peer-dot")).toHaveLength(field.dots.length);
+    const litCount = field.dots.filter((dot) => dot.isLit).length;
+    expect(litCount).toBeGreaterThan(0);
+    expect(host.querySelectorAll("circle.peer-dot-lit")).toHaveLength(litCount);
+  });
+
+  it("keeps a dot's element when it lights up", () => {
+    const quiet = reportOf({ known: ["node-a"] });
+    const lit = reportOf({ known: ["node-a"], answered: [{ node: "node-a", at: NOW }] });
+    const host = drawn(quiet, optionsOf());
+    const before = host.querySelector("circle.peer-dot");
+    render(peerField(lit, optionsOf()), host);
+    expect(host.querySelector("circle.peer-dot")).toBe(before);
+    expect(before?.classList.contains("peer-dot-lit")).toBe(true);
+  });
+
+  it("draws a search line to each asked computer while a peer is looking", () => {
+    const report = reportOf({
+      known: ["node-a"],
+      answered: [{ node: "node-a", at: NOW }],
+      peers: [peerOf("p", { state: "looking" })],
+    });
+    const field = fieldOf(report);
+    expect(field.asked.length).toBeGreaterThan(0);
+    expect(drawn(report, optionsOf()).querySelectorAll("line.peer-line-search")).toHaveLength(
+      field.asked.length,
+    );
+  });
+
+  it("draws no search line when no peer is looking", () => {
+    const report = reportOf({
+      known: ["node-a"],
+      answered: [{ node: "node-a", at: NOW }],
+      peers: [peerOf("p", { state: "connected" })],
+    });
+    expect(drawn(report, optionsOf()).querySelectorAll(".peer-line-search")).toHaveLength(0);
+  });
+
+  it("makes each spot a g with data-peer and data-state, and a click opens it", () => {
+    const opened: string[] = [];
+    const host = drawn(
+      reportOf({ peers: [peerOf("a", { state: "trying" })] }),
+      optionsOf({ open: (id) => opened.push(id) }),
+    );
+    const spot = spotOf(host, { id: "a" });
+    expect(spot.getAttribute("data-state")).toBe("trying");
+    spot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(opened).toEqual(["a"]);
+  });
+
+  it("gives each spot a hit area at least 44 units across", () => {
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf());
+    const hit = spotOf(host, { id: "a" }).querySelector("circle.peer-hit");
+    expect(Number(hit?.getAttribute("r"))).toBeGreaterThanOrEqual(22);
+  });
+
+  it("widens an open line by the faster direction in MB/s", () => {
+    const speeds = speedsOf("a", { received: 3_000_000, sent: 1_000_000 });
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ speeds }));
+    expect(widthOfOpen(host, { id: "a" })).toBe("5");
+  });
+
+  it("caps an open line at 7 units wide", () => {
+    const speeds = speedsOf("a", { received: 20_000_000, sent: 0 });
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ speeds }));
+    expect(widthOfOpen(host, { id: "a" })).toBe("7");
+  });
+
+  it("adds a flow line on an open line while the speed gives a number", () => {
+    const speeds = speedsOf("a", { received: 3_000_000, sent: 1_000_000 });
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ speeds }));
+    const flow = spotOf(host, { id: "a" }).querySelector("line.peer-line-flow");
+    expect(flow).not.toBeNull();
+    expect(flow?.classList.contains("peer-line-flow-out")).toBe(false);
+  });
+
+  it("runs the flow out when the phone sends faster than it receives", () => {
+    const speeds = speedsOf("a", { received: 1_000_000, sent: 3_000_000 });
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ speeds }));
+    const flow = spotOf(host, { id: "a" }).querySelector("line.peer-line-flow");
+    expect(flow?.classList.contains("peer-line-flow-out")).toBe(true);
+  });
+
+  it("adds no flow line when the speed gives no number", () => {
+    const speeds = speedsOf("a", { received: 100, sent: 0 });
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ speeds }));
+    expect(spotOf(host, { id: "a" }).querySelectorAll(".peer-line-flow")).toHaveLength(0);
+    expect(widthOfOpen(host, { id: "a" })).toBe("2");
+  });
+
+  it("draws a trying line from done 2 on, while trying", () => {
+    const host = drawn(reportOf({ peers: [peerOf("a", { state: "trying" })] }), optionsOf());
+    expect(spotOf(host, { id: "a" }).querySelectorAll("line.peer-line-trying")).toHaveLength(1);
+  });
+
+  it("draws no line for a peer that is only looking", () => {
+    const host = drawn(reportOf({ peers: [peerOf("a", { state: "looking" })] }), optionsOf());
+    expect(spotOf(host, { id: "a" }).querySelectorAll("[class*='peer-line']")).toHaveLength(0);
+  });
+
+  it("draws a broken line when trouble is not trying: reached, missed and a cross", () => {
+    const peer = peerOf("a", { state: "stuck", trouble: "noAnswer" });
+    const host = drawn(reportOf({ peers: [peer] }), optionsOf());
+    const spot = spotOf(host, { id: "a" });
+    expect(spot.querySelectorAll("line.peer-line-reached")).toHaveLength(1);
+    expect(spot.querySelectorAll("line.peer-line-missed")).toHaveLength(1);
+    expect(spot.querySelectorAll("g.peer-line-cross")).toHaveLength(1);
+  });
+
+  it("breaks the line for offline on this phone's side", () => {
+    const host = drawn(
+      reportOf({ isOnline: false, peers: [peerOf("a", { state: "looking" })] }),
+      optionsOf(),
+    );
+    expect(spotOf(host, { id: "a" }).querySelectorAll("g.peer-line-cross")).toHaveLength(1);
+  });
+
+  it("gives each face the class of its state", () => {
+    const peers = [peerOf("a", { state: "stuck", trouble: "blocked" })];
+    const host = drawn(reportOf({ peers }), optionsOf());
+    expect(spotOf(host, { id: "a" }).querySelectorAll("circle.peer-face-stuck")).toHaveLength(1);
+  });
+
+  it("has no red face while this phone has no internet", () => {
+    const peers = [peerOf("a", { state: "stuck", trouble: "noAnswer" })];
+    const host = drawn(reportOf({ isOnline: false, peers }), optionsOf());
+    const circles = [...spotOf(host, { id: "a" }).querySelectorAll("circle.peer-face")];
+    expect(circles.map((circle) => circle.getAttribute("class"))).toEqual([
+      "peer-face peer-face-looking",
+    ]);
+  });
+
+  it("shows the initials of the name in the face", () => {
+    const host = drawn(reportOf({ peers: [peerOf("a", { name: "Jane Doe" })] }), optionsOf());
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-initials")?.textContent).toBe("JD");
+  });
+
+  it("names a peer by the friend's name first, cut to 12 letters with an ellipsis", () => {
+    const friends = { a: "Abcdefghijklmnop" };
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
+      "Abcdefghijkl…",
+    );
+  });
+
+  it("keeps a name of 12 letters whole", () => {
+    const friends = { a: "Abcdefghijkl" };
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
+      "Abcdefghijkl",
+    );
+  });
+
+  it("draws you last, as an accent circle labelled with peers.you", () => {
+    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf());
+    const last = host.querySelector("svg")?.lastElementChild;
+    expect({
+      isYou: last?.classList.contains("peer-you"),
+      hasFace: Boolean(last?.querySelector("circle.peer-you-face")),
+      label: last?.querySelector("text")?.textContent,
+    }).toEqual({ isYou: true, hasFace: true, label: copy("peers.you") });
+  });
+});

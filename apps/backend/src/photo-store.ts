@@ -1,3 +1,4 @@
+import type { Contact } from "./peers/contacts";
 import { goneSince, vanishedDrives, type Listing } from "./photos/deleted";
 import {
   compareGalleryOrder,
@@ -1242,6 +1243,10 @@ export interface PhotoStore {
   keyringFiles(): Promise<KeyringFilesSnapshot>;
   /** This phone's identity key (hex), the one other phones save it under as a friend; undefined until `ready()` has opened the identity drive. */
   identity(): string | undefined;
+  /** Everyone in this phone's albums but this phone and who is blocked, once per album, and the Admins it waits for. */
+  contacts(): Promise<Contact[]>;
+  /** Whether anything may be asked of the network now: not before the start is over. */
+  mayUseNetwork(): boolean;
   close(): Promise<void>;
 }
 
@@ -14465,6 +14470,45 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     findPhone(identity);
   }
 
+  /** Longest the Peers page waits for one album's list, and for the name of an Admin whose phone never sent one. */
+  const CONTACT_WAIT_MS = 500;
+
+  async function contactsIn(rt: FolderRuntime): Promise<Contact[]> {
+    // An Admin who left before the newest list was here must not keep the page waiting.
+    const registry = await readRegistry(rt.folderDrive, { log, timeoutMs: CONTACT_WAIT_MS });
+    const listed = await albumPeople(rt, { registry, timeoutMs: CONTACT_WAIT_MS });
+    return peopleOnce(rt, listed).flatMap(({ key, name, self }) => {
+      const holder = holderOfDrive(rt, { key });
+      const isShown = !self && holder !== ownDrive.key && !(holder && isDeviceBlocked(holder));
+      if (!isShown) return [];
+      const peerKey = presence.peerKeys.get(key);
+      const contact: Contact = {
+        id: holder === undefined ? key : personOnLists(holder),
+        // Their phone announces its drive in this album, and this phone looks there already.
+        topic: deps.drives.discoveryKeyOf(key),
+        name: name === UNKNOWN_DEVICE ? "" : name,
+        album: rt.record.name,
+        ...(holder && { identity: holder }),
+        ...(peerKey && { peerKey }),
+      };
+      return [contact];
+    });
+  }
+
+  /** The Admins this phone asked to join and has no answer from: it has to reach them first. */
+  function askedAdmins(): Contact[] {
+    return state.asks
+      .filter(({ status, owner }) => status === "waiting" && !isDeviceBlocked(owner))
+      .map(({ code, owner, names, linkAlbum }) => ({
+        id: owner,
+        identity: owner,
+        topic: hex(inviteTopic(code, crypto)),
+        isInvite: true,
+        name: names?.owner ?? "",
+        album: names?.album ?? linkAlbum ?? "",
+      }));
+  }
+
   function findPhone(identity: string): void {
     whenClean(() =>
       network.findPeers(
@@ -16946,6 +16990,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ownDrive ? ownDrive.key : undefined;
     },
 
+    async contacts() {
+      if (closed || !setupDone) return [];
+      const shown = [...runtimes.values()].filter(
+        ({ record }) => record.lifecycle !== "leaving" && record.lifecycle !== "deleting",
+      );
+      const byAlbum = await Promise.all(shown.map(contactsIn));
+      return [...byAlbum.flat(), ...askedAdmins()];
+    },
+
+    mayUseNetwork: () => !closed && setupDone && !identityDirty(),
+
     async keyringFiles(): Promise<KeyringFilesSnapshot> {
       const albums = await Promise.all(
         [...adminKeyrings].map(async ([album, opening]) => {
@@ -17134,6 +17189,8 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     requests: fail,
     blocksChanged: () => {},
     otherPhonesOf: () => [],
+    contacts: async () => [],
+    mayUseNetwork: () => false,
     blockEnding: async () => {},
     friendsChanged: () => {},
     pictures: fail,

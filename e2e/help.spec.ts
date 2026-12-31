@@ -5,7 +5,7 @@ import { copyText } from "./copy.js";
 test("Help is reached from Settings, not the main nav", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: copyText("app.main") }).first();
-  await expect(nav.getByRole("link")).toHaveCount(3);
+  await expect(nav.getByRole("link")).toHaveCount(4);
   await expect(nav.getByRole("link", { name: copyText("help.help") })).toHaveCount(0);
 
   await nav.getByRole("link", { name: copyText("app.settings") }).click();

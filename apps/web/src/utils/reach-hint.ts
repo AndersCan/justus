@@ -26,7 +26,7 @@ export function connectionGivenUp(clock: ReachClock): boolean {
   return hasPassed(clock, CONNECTING_FOR_MS);
 }
 
-/** The calm line that suggests WiFi, or null while there is nothing to say. */
+/** The calm line that says who is not reached, or null while there is nothing to say. */
 export function reachHintOf(clock: ReachClock): string | null {
   return clock.unreached && hasPassed(clock, REACH_HINT_AFTER_MS)
     ? reachHintText(clock.unreached.name)

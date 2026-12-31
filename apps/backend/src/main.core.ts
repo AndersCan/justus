@@ -31,6 +31,8 @@ import { createSlowLink } from "./slow-link/slow-link";
 import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
+import { createPeerLinks } from "./peers/peer-links";
+import { createPeersPlugin } from "./peers/peers-plugin";
 import { createComputersPlugin } from "./computers-plugin";
 import { createNewPhonePlugin } from "./new-phone/new-phone-plugin";
 import { isComputerPlatform, nameOfComputer } from "./devices/computer-name";
@@ -286,7 +288,19 @@ const downloadSpeed = createDownloadSpeed({
 });
 drives.onFileBytes(downloadSpeed.add);
 
+// Follows the network from the start, so the Peers page can say what went wrong before it was opened.
+const peerLinks = createPeerLinks({
+  watch: network,
+  // While the store starts it knows of nobody, which would read as no peers at all.
+  contacts: () => store.ready().then(() => store.contacts()),
+  lookFor: (topic) => {
+    if (store.mayUseNetwork()) network.lookOnce(topic);
+  },
+  now: Date.now,
+});
+
 runtime.pluginRegistry.register(createPhotosPlugin({ store, checkContract: config.dev }));
+runtime.pluginRegistry.register(createPeersPlugin({ links: peerLinks }));
 runtime.pluginRegistry.register(createLogsPlugin({ collector: logCollector }));
 runtime.pluginRegistry.register(createMediaPluginStub());
 runtime.pluginRegistry.register(createLockPluginStub());

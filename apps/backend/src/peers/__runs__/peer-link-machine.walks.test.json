@@ -1,0 +1,208 @@
+{
+  "peerLink": [
+    {
+      "name": "a try goes quiet for 20 s, and Ada's phone waits",
+      "end": "stuck",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 20000
+        },
+        {
+          "kind": "event",
+          "event": "tryWentQuiet",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ada finds Ben's phone and connects to it",
+      "end": "connected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkOpened",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ada puts Justus away mid-try, which blames nobody, and Ben is looked for again",
+      "end": "looking",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryFailed",
+          "payload": {
+            "trouble": "blocked"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "tryStarted",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryDropped",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben calls Ada while she is stuck, and they connect",
+      "end": "connected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryFailed",
+          "payload": {
+            "trouble": "noAnswer"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "linkOpened",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "Ben does not answer, so Ada's phone stops trying and says so",
+      "end": "stuck",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryFailed",
+          "payload": {
+            "trouble": "noAnswer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nobody has seen Ben's phone, then he opens the app and Ada finds it",
+      "end": "trying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneNotFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "steps that change nothing while connected leave Ada connected to Ben",
+      "end": "connected",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkOpened",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the connection to Ben drops, and Ada's phone looks for him again",
+      "end": "looking",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkOpened",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "linkClosed",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the networks block the link, and Ada's phone tries again while the reason stays readable",
+      "end": "trying",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryFailed",
+          "payload": {
+            "trouble": "blocked"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "tryStarted",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the phone that did not answer turns out to be somebody else's, so Ben is looked for again",
+      "end": "looking",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "phoneFound",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "tryFailed",
+          "payload": {
+            "trouble": "noAnswer"
+          }
+        },
+        {
+          "kind": "event",
+          "event": "tryDropped",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

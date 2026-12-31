@@ -19,6 +19,12 @@ import bareFs from "bare-fs";
 import { makeCheck, scenarios } from "../p2p-scenarios.ts";
 import { VirtualClock } from "@mantaq/core";
 import { personInAlbumMachine } from "../../src/albums/person-in-album-machine.ts";
+import {
+  linkOf,
+  peerLinkMachine,
+  phoneFound,
+  tryFailed,
+} from "../../src/peers/peer-link-machine.ts";
 
 declare const Bare: {
   argv: string[];
@@ -278,6 +284,23 @@ await Promise.race([wiredWorlds.destroy(), new Promise((r) => setTimeout(r, 5_00
     failed++;
     console.log(
       `FAIL person-in-album-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+    );
+  }
+}
+{
+  const started = Date.now();
+  try {
+    const actor = peerLinkMachine.create({});
+    actor.send(phoneFound.create());
+    actor.send(tryFailed.create({ trouble: "noAnswer" }));
+    const got = JSON.stringify(linkOf(actor));
+    const want = JSON.stringify({ state: "stuck", trouble: "noAnswer" });
+    if (got !== want) throw new Error(`unexpected link ${got}`);
+    console.log(`ok   peer-link-machine: phone seen, no answer (${Date.now() - started}ms)`);
+  } catch (e) {
+    failed++;
+    console.log(
+      `FAIL peer-link-machine: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
     );
   }
 }
