@@ -619,8 +619,13 @@ function topOf(target: Locator) {
 }
 
 const loadingPages = [
-  { name: "Albums", path: "/albums", held: "photos.folders", shown: "[data-album-card]" },
-  { name: "Photos", path: "/", held: "photos.list", shown: "figure" },
+  {
+    name: copyText("gallery.albums"),
+    path: "/albums",
+    held: "photos.folders",
+    shown: "[data-album-card]",
+  },
+  { name: copyText("app.photos"), path: "/", held: "photos.list", shown: "figure" },
 ];
 
 for (const { name, path, held, shown } of loadingPages) {
