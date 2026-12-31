@@ -3970,11 +3970,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /** A drive that came open after its album's copy went would stay on the disk. */
-  async function dropOpenedLate(runtime: FolderRuntime, options: DriveKeyOptions): Promise<void> {
-    const { key } = options;
-    const albumKey = driveAlbumKey(runtime.record, key);
-    const isKept = drivesToKeep({ id: runtime.record.id, isOld: false });
-    if (!isKept(key)) await deps.drives.purge(key, { albumKey });
+  async function dropOpenedLate(runtime: FolderRuntime, drive: Drive): Promise<void> {
+    const { id, shareKey } = runtime.record;
+    await deps.drives.release(drive);
+    // Somebody who left can be let in again meanwhile, and that copy uses the same drives.
+    const isBack = [...runtimes.values()].some((each) => {
+      return each !== runtime && each.record.shareKey === shareKey && !each.isCopyGoing;
+    });
+    if (isBack || drivesToKeep({ id, isOld: false })(drive.key)) return;
+    await deps.drives.purge(drive.key, { albumKey: driveAlbumKey(runtime.record, drive.key) });
   }
 
   async function openMemberDrive(rt: FolderRuntime, target: MemberDriveTarget): Promise<void> {
@@ -3983,7 +3987,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (keyHex === selfKeyOf(rt)) return;
     try {
       const drive = await openDriveWithTopic(keyHex, { server: false, albumKey });
-      if (rt.isCopyGoing) return await dropOpenedLate(rt, { key: keyHex });
+      if (rt.isCopyGoing) return await dropOpenedLate(rt, drive);
       if (rt.memberDrives.has(keyHex)) {
         await deps.drives.release(drive);
         return;
@@ -4023,10 +4027,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       return;
     }
-    if (rt.isCopyGoing) {
-      await deps.drives.release(drive);
-      return dropOpenedLate(rt, { key: keyHex });
-    }
+    if (rt.isCopyGoing) return dropOpenedLate(rt, drive);
     rt.memberDrives.set(keyHex, drive);
     rt.keptAt.set(keyHex, version);
     rt.memberNameCache.set(keyHex, name);

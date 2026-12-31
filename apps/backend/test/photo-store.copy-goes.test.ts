@@ -6,6 +6,8 @@ import { joinAsMember } from "./fakes/fake-store-deps.ts";
 import { albumKeyFor } from "./fakes/fake-world.ts";
 import { gate } from "./fakes/late-files.ts";
 import {
+  acceptAsk,
+  askThroughNewLink,
   doraWithAPhoto,
   phone,
   type Phone,
@@ -104,5 +106,48 @@ it("a drive that comes open after the album was deleted does not stay", async ()
   open();
   await expect.poll(() => purged, WAIT).toEqual(asked);
   expect(await othersOnDisk(again, { albumKey })).toEqual([shareKey]);
+  await Promise.all([ada, cleo, again].map(turnOff));
+}, 60_000);
+
+it("a drive that comes open late stays for an album that Dora is let into again", async () => {
+  const { ada, dora, cleo, id, shareKey, cleoKey } = await withCleo();
+  await turnOff(dora);
+  const { open, opened } = gate();
+  let hasLeft = false;
+  let late = 0;
+  async function beforeOpen(key: string): Promise<void> {
+    if (key !== cleoKey || hasLeft) return;
+    late += 1;
+    await opened;
+  }
+  const ended: string[] = [];
+  async function beforeRelease(key: string): Promise<void> {
+    if (key === cleoKey) ended.push("closed");
+  }
+  const again = await turnOn(dora, { devices: true, beforeOpen, beforeRelease });
+  await expect.poll(() => late, WAIT).toBeGreaterThan(0);
+  const [album] = (await again.store.folders()).folders;
+  const shown = { isUnchecked: true, lastCopies: 9 } as const;
+  expect((await again.store.leaveAlbum(album?.id ?? "", shown))[0]).toBeNull();
+  await expect.poll(() => albumsOn(again), WAIT).toEqual([]);
+  hasLeft = true;
+  await askThroughNewLink(again, { admin: ada, albumId: id });
+  await acceptAsk(ada, { albumId: id });
+  await expect.poll(() => photosOn(again), WAIT).toEqual(["cleo.jpg"]);
+  expect(savedAlbum(again.deps).shareKey).toBe(shareKey);
+
+  const { drives } = again.deps;
+  const purge = drives.purge.bind(drives);
+  drives.purge = async (...args: Parameters<typeof purge>) => {
+    if (args[0] === cleoKey) ended.push("purged");
+    await purge(...args);
+  };
+  ended.length = 0;
+  open();
+  await expect.poll(() => ended, WAIT).toHaveLength(late);
+  // Only the new album's drive still hears of what Cleo adds.
+  await cleo.store.addBytes("later.jpg", new Uint8Array([7, 8]));
+  await expect.poll(() => photosOn(again), WAIT).toEqual(["cleo.jpg", "later.jpg"]);
+  expect(ended).not.toContain("purged");
   await Promise.all([ada, cleo, again].map(turnOff));
 }, 60_000);
