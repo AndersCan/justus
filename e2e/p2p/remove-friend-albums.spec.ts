@@ -6,6 +6,7 @@ import {
   askToJoin,
   copyInviteLink,
   createAlbum,
+  openFriend,
   pattern,
   removeAllFriends,
   setName,
@@ -94,7 +95,7 @@ test("Ada removes Ben from friends with the box ticked, and both albums lose him
     "Ben saved as a friend",
   ).toBeVisible();
 
-  await a.goto("/settings");
+  await openFriend(a, { name: "Ben" });
   await a
     .getByRole("button", { name: words("settings_friends.remove_label", { name: "Ben" }) })
     .click();

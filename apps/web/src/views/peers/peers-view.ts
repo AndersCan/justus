@@ -1,18 +1,30 @@
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
-import type { Peer } from "@justus/core";
-import { t } from "../../copy/copy";
-import { friendsActor } from "../../machines/friends-machine";
+import type { Friend, Peer } from "@justus/core";
+import { copy, t } from "../../copy/copy";
+import {
+  albumsChanging,
+  friends,
+  friendsActor,
+  savedFriends,
+} from "../../machines/friends-machine";
+import { blocksActor, isBlocked } from "../../machines/blocks-machine";
 import { pathFor } from "../../machines/router-machine";
 import { peers, peersActor } from "../../machines/peers/peers";
 import { newestReport, openPeer, type PeersContext } from "../../machines/peers/peers-machine";
 import { speedsOf } from "../../machines/peers/peer-speeds";
 import { groupComputers, withGroupSpeed } from "../../machines/peers/own-computers";
+import { nameList } from "../../utils/people";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
+import { addFriendSheetView } from "../add-friend-sheet";
+import { addFriendRows } from "../friend-link-sheet";
+import { friendSheetView, type PeersPart, rememberFocus, SHEET_ROW } from "../friend-sheet";
+import { friendRow, friendsAlone, outOfReachLine } from "../friends/friends-alone";
+import { readFriendAlbums, removeFriend } from "../friends/removal";
 import { peerField } from "./field";
 import type { ShownReport } from "./field-layout";
-import { peerList } from "./peer-list";
+import { listCard, peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
 import { peerName } from "./peer-words";
 
@@ -38,48 +50,201 @@ function byShownName(all: readonly Peer[], options: PageOptions): Peer[] {
   ];
 }
 
-function reportPart(context: PeersContext, options: PageOptions) {
-  const read = newestReport(context);
-  if (read === undefined) return nothing;
-  const shown = groupComputers(byShownName(read.peers, options));
+interface ListOptions extends PageOptions {
+  /** The saved friends who have no row as a peer, in their order. */
+  alone: readonly Friend[];
+  /** While a friend is removed no friend row opens. */
+  isRemoving: boolean;
+  /** The line that a friend is being taken out of albums; nothing otherwise. */
+  progress: TemplateResult | typeof nothing;
+}
+
+interface OpenFriendOptions {
+  /** The name this phone saved them with. */
+  ownName: string;
+}
+
+/** The friend sheet opens for a saved friend, and focus goes back to the row that opened it. */
+function openFriend(identity: string, options: OpenFriendOptions) {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement) rememberFocus(focused);
+  friends.open({ identity, ownName: options.ownName });
+}
+
+/** A saved friend opens their friend sheet; everybody else their peer sheet. */
+function openerOf(names: Friends) {
+  return (id: string) => {
+    if (!Object.hasOwn(names, id)) return peers.open(id);
+    return openFriend(id, { ownName: names[id] ?? "" });
+  };
+}
+
+interface FriendRowsOptions extends ListOptions {
+  /** Whether the peers were read, so that a friend who is none of them has no album in common. */
+  isRead: boolean;
+}
+
+function friendRows(options: FriendRowsOptions): TemplateResult[] {
+  return options.alone.map((friend) =>
+    friendRow(friend, {
+      status: options.isRead ? copy("peers.no_shared_album") : "",
+      isDisabled: options.isRemoving,
+      open: (identity) => openFriend(identity, { ownName: friend.name }),
+    }),
+  );
+}
+
+interface ReportPartOptions {
+  context: PeersContext;
+  list: ListOptions;
+}
+
+function reportPart(read: ShownReport, options: ReportPartOptions) {
+  const { context, list } = options;
+  const shown = groupComputers(byShownName(read.peers, list));
   const report: ShownReport = { ...read, peers: shown };
   const speeds = withGroupSpeed(speedsOf(context.reports), shown);
-  const shared = { friends: options.friends, speeds, open: peers.open };
+  const shared = { friends: list.friends, speeds, open: openerOf(list.friends) };
   const offline = report.isOnline
     ? nothing
     : html`<p class="mt-2 text-sm text-warn-fg" role="status">${t("peers.offline_what")} ${t("peers.offline_help")}</p>`;
+  const rows = friendRows({ ...list, isRead: true });
   const people =
-    report.peers.length === 0
+    report.peers.length === 0 && rows.length === 0
       ? html`<p class="mt-6 text-sm text-fg">
           ${t("peers.none_yet")}
-          <a class="inline-block py-3 underline" href="${pathFor("photoAlbums")}"
-            >${t("peers.go_to_albums")}</a
-          >
-        </p>`
-      : peerList(report, shared);
-  return html`${offline} ${peerField(report, shared)} ${people}`;
+        </p>
+        <a class="ui-btn-primary mt-3 mr-2 inline-flex items-center" href="${pathFor("photoAlbums")}">${t("peers.go_to_albums")}</a>`
+      : peerList(report, { ...shared, extra: html`${rows}` });
+  return html`${offline} ${peerField(report, shared)} ${list.progress} ${people}`;
+}
+
+interface FriendsOnlyPartOptions {
+  list: ListOptions;
+  failed: boolean;
+}
+
+/** Without a report: the friends alone, once the first read has failed. Nothing while it runs. */
+function friendsOnlyPart(options: FriendsOnlyPartOptions) {
+  const { list, failed } = options;
+  const rows = friendRows({ ...list, isRead: false });
+  if (!failed || rows.length === 0) return nothing;
+  return html`${list.progress} ${listCard(html`${rows}`)}`;
 }
 
 function couldNotReadLine() {
   return html`<p class="mt-2 text-sm text-warn-fg" role="status">${t("peers.could_not_read")}</p>`;
 }
 
-/** Follows the reports, and the names this phone gave its friends. */
+/** The line of a friend who is taken out of albums. */
+function progressOf(context: Parameters<typeof albumsChanging>[0]) {
+  const changing = albumsChanging(context);
+  if (changing === undefined) return nothing;
+  return html`<p class="mt-4 text-sm text-muted" role="status">
+    ${t("settings_friends.removing_from", { name: changing.name, albums: nameList(changing.albums) })}
+  </p>`;
+}
+
+/** Follows the reports, the friends and the blocked people. */
 function livePart() {
-  return watch(friendsActor, ({ context: { friends } }) =>
-    watch(peersActor, ({ path, context }) => {
-      const failure = path[0] === "couldNotRead" ? couldNotReadLine() : nothing;
-      return html`${failure} ${reportPart(context, { friends })}`;
-    }),
+  return watch(friendsActor, (friendsSnap) =>
+    watch(blocksActor, (blocked) =>
+      watch(peersActor, ({ path, context }) => {
+        const names = friendsSnap.context.friends;
+        const read = newestReport(context);
+        const alone = friendsAlone(savedFriends(names), {
+          peers: read?.peers ?? [],
+          isBlocked: (identity) => isBlocked(blocked, identity),
+        });
+        const isRemoving =
+          friendsSnap.path[0] === "removingFriend" || friendsSnap.path[0] === "removingFromAlbums";
+        const options: ListOptions = {
+          friends: names,
+          alone,
+          isRemoving,
+          progress: progressOf(friendsSnap),
+        };
+        const failed = path[0] === "couldNotRead";
+        const failure = failed ? couldNotReadLine() : nothing;
+        const body =
+          read === undefined
+            ? friendsOnlyPart({ list: options, failed })
+            : reportPart(read, { context, list: options });
+        // With nobody on the page the albums come first: sharing one is what brings people here.
+        const isEmpty = read !== undefined && read.peers.length === 0 && alone.length === 0;
+        const adding = addFriendRows({ isMain: !isEmpty });
+        return html`${failure} ${body} ${adding}`;
+      }),
+    ),
   );
 }
 
-/** The Peers page: whom this phone reaches now, and why not. */
+/** The Peers page: whom this phone reaches now, and why not; the friends, and how to add one. */
 export function peersView(): TemplateResult {
+  void friends.readMet();
   return html`<section class="mx-auto max-w-xl" data-peers-page>
     <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("app.peers")}</h1>
     ${livePart()}
+    ${friendSheetView({ peersPart })} ${addFriendSheetView()}
   </section>`;
+}
+
+interface PeersPartOptions {
+  met: readonly string[] | undefined;
+}
+
+/** A friend who is no peer: no album in common, and what helps when the phones would not find each other either. */
+function noAlbumPart(friend: Friend, options: PeersPartOptions) {
+  return html`<p class="mt-4 text-sm font-semibold">${t("peers.no_shared_album")}</p>
+    ${outOfReachLine(friend, { met: options.met })}`;
+}
+
+/** The line to a friend, live: how this phone reaches them if they are a peer of the newest report, else why not. */
+function connectionOf(friend: Friend, options: PeersPartOptions) {
+  const line = watch(peersActor, ({ context }) => {
+    const read = newestReport(context);
+    const peer = read?.peers.find(({ id }) => id === friend.identity);
+    if (read === undefined) return outOfReachLine(friend, { met: options.met });
+    if (peer === undefined) return noAlbumPart(friend, options);
+    const speeds = speedsOf(context.reports);
+    return peerBody(
+      { ...peer, albums: [] },
+      {
+        name: friend.name,
+        isOnline: read.isOnline,
+        speed: speeds.get(peer.id),
+        isOwnComputer: peer.isOwnComputer === true,
+      },
+    );
+  });
+  return html`${line}`;
+}
+
+/** The row that takes the friend out of the friends, after a question. The sheet closes first. */
+function removeRow(friend: Friend) {
+  function removeTapped() {
+    friends.close();
+    void removeFriend({
+      identity: friend.identity,
+      name: friend.name,
+      remove: friends.remove,
+      readAlbums: () => readFriendAlbums(friend.identity),
+    });
+  }
+  return html`<button
+    class=${SHEET_ROW}
+    type="button"
+    data-friend-remove
+    aria-label=${copy("settings_friends.remove_label", { name: friend.name })}
+    @click=${removeTapped}
+  >
+    ${t("settings_friends.remove")}
+  </button>`;
+}
+
+/** What the Peers page adds to the sheet of a saved friend. */
+function peersPart(friend: Friend, options: PeersPartOptions): PeersPart {
+  return { connection: connectionOf(friend, options), remove: removeRow(friend) };
 }
 
 const modal = modalDialog();

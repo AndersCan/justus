@@ -1,4 +1,4 @@
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { PeerLink } from "@justus/core";
 import { copy } from "../../copy/copy";
@@ -18,9 +18,20 @@ interface RowOptions extends FieldOptions {
 /** Who needs a look comes first: not reached, then on the way, then connected. */
 const PLACE: Record<PeerLink["state"], number> = { stuck: 0, looking: 1, trying: 1, connected: 2 };
 
+export interface PeerListOptions extends FieldOptions {
+  /** Rows after the peers in the same list: the saved friends who are no peer. */
+  extra?: TemplateResult | typeof nothing;
+}
+
+/** The card that holds the rows of the Peers page. */
+export function listCard(rows: TemplateResult | typeof nothing): TemplateResult {
+  return html`<ul class="ui-card mt-4 divide-y divide-line overflow-hidden">${rows}</ul>`;
+}
+
 /** Everybody of the report, a row each that opens their sheet: by how they are reached, then in the report's order. */
-export function peerList(report: ShownReport, options: FieldOptions): TemplateResult {
-  const rowOptions: RowOptions = { ...options, isOnline: report.isOnline };
+export function peerList(report: ShownReport, options: PeerListOptions): TemplateResult {
+  const { extra = nothing, ...fieldOptions } = options;
+  const rowOptions: RowOptions = { ...fieldOptions, isOnline: report.isOnline };
   // By id, so that a button in focus stays the same person's when the order changes.
   const peers = report.peers.toSorted(
     (one, other) => PLACE[one.link.state] - PLACE[other.link.state],
@@ -30,7 +41,7 @@ export function peerList(report: ShownReport, options: FieldOptions): TemplateRe
     ({ id }) => id,
     (peer) => peerRow(peer, rowOptions),
   );
-  return html`<ul class="ui-card mt-4 divide-y divide-line overflow-hidden">${rows}</ul>`;
+  return listCard(html`${rows}${extra}`);
 }
 
 /** Red, as in the drawing, only for a trouble on the way to them: without internet nothing is wrong with them. */
@@ -99,7 +110,7 @@ function peerRow(peer: ShownPeer, options: RowOptions): TemplateResult {
   }
   return html`<li data-peer=${peer.id}>
     <button
-      class="ui-focus flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-fg"
+      class="ui-focus flex min-h-11 w-full items-center gap-[12px] px-[12px] py-2 text-left text-fg"
       type="button"
       @click=${open}
     >

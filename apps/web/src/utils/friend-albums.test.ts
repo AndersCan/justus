@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 import type { FolderSummary } from "@justus/core";
-import { albumsWithFriend, friendAlbums } from "./friend-albums";
+import { albumsWithFriend, friendAlbums, isOutOfReach } from "./friend-albums";
 
 const BEN = "b".repeat(64);
 
@@ -101,5 +101,25 @@ describe("friendAlbums", () => {
   test("an album the person is alone in is offered", () => {
     const alone = album({ members: 1 });
     expect(friendAlbums(lists([alone])).addable).toEqual([alone]);
+  });
+});
+
+describe("a friend this phone cannot find", () => {
+  const withBen = album({ identities: [{ key: "bs", identity: BEN }] } as Partial<FolderSummary>);
+  const nobodyRead = album({ identities: [] });
+
+  test.each([
+    { met: [], folders: [], isOut: true, when: "came along to a new phone" },
+    { met: [BEN], folders: [], isOut: false, when: "came by a friend link" },
+    { met: [], folders: [withBen], isOut: false, when: "shares an album" },
+    {
+      met: [],
+      folders: [nobodyRead],
+      isOut: false,
+      when: "may be in an album that is not read yet",
+    },
+    { met: undefined, folders: [], isOut: false, when: "was not looked up yet" },
+  ])("$isOut when the friend $when", ({ met, folders, isOut }) => {
+    expect(isOutOfReach({ identity: BEN, met, folders, archived: [] })).toBe(isOut);
   });
 });

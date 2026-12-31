@@ -86,6 +86,7 @@ const scenarios: Record<string, Scenario> = {
   join: { open: (page) => page.goto("/join") },
   "not-found": { at: /\/nope$/, open: (page) => page.goto("/nope") },
   settings: { open: (page) => page.goto("/settings") },
+  peers: { open: (page) => page.goto("/peers") },
   help: { open: (page) => page.goto("/help") },
 };
 

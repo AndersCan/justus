@@ -348,9 +348,19 @@ export interface AlbumPart {
   remove: TemplateResult | typeof nothing;
 }
 
+/** What the Peers page adds to the sheet of a saved friend. */
+export interface PeersPart {
+  /** Above the rows: how this phone reaches them, or that they need the friend link; nothing for neither. */
+  connection: TemplateResult | typeof nothing;
+  /** The row that removes them from the friends, after a question. */
+  remove: TemplateResult;
+}
+
 interface FriendSheetOptions {
   /** Undefined outside an album, and for someone who is not in it. */
   albumPart?: (identity: string) => AlbumPart | undefined;
+  /** Set on the Peers page only; `met` is what the phone finds without an album, undefined until read. */
+  peersPart?: (friend: FriendTarget, options: { met: readonly string[] | undefined }) => PeersPart;
 }
 
 export function friendSheetView(options: FriendSheetOptions = {}) {
@@ -370,6 +380,13 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
     const title = known ?? target.ownName;
     const busy = sheet.state === "savingFriend";
     const albumPart = options.albumPart?.(target.identity);
+    const peers =
+      sheet.state === "showingMember"
+        ? options.peersPart?.(
+            { identity: target.identity, name: title },
+            { met: snapshot.context.met },
+          )
+        : undefined;
     const badge = personBadge({
       name: title,
       identity: target.identity,
@@ -395,7 +412,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
           >
             ${primary}
           </button>
-          ${albumPart?.remove} ${reportControl(friend)} ${blockControl(friend)}
+          ${albumPart?.remove} ${peers?.remove} ${reportControl(friend)} ${blockControl(friend)}
         </div>
         ${albums}
         <div class="mt-4 flex justify-end">
@@ -460,6 +477,7 @@ export function friendSheetView(options: FriendSheetOptions = {}) {
             ${sheet.state === "showingMember" ? joinedAsLine(title, target.joinedAs) : nothing}
           </div>
         </div>
+        ${peers?.connection}
         ${body}
       </div>
     </dialog>`;

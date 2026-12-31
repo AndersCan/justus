@@ -378,17 +378,23 @@ function waitingRow(accepted: AcceptedFriendLink): TemplateResult {
   </li>`;
 }
 
-/** Under the friends in Settings: the accepts that wait, and the way to add somebody. */
-export function addFriendRows(): TemplateResult {
+interface AddFriendRowsOptions {
+  /** Whether adding somebody is the main thing to do on the page. */
+  isMain: boolean;
+}
+
+/** Under the friends on Peers: the accepts that wait, and the way to add somebody. */
+export function addFriendRows(options: AddFriendRowsOptions): TemplateResult {
   const waiting = watch(answerFriendLinkActor, ({ context }) => {
     const rows = context.accepted.filter(({ state }) => state === "waiting").map(waitingRow);
     return rows.length === 0
       ? nothing
       : html`<ul class="mt-2 divide-y divide-line border-t border-line">${rows}</ul>`;
   });
+  const look = options.isMain ? "ui-btn-primary" : "ui-btn-ghost";
   return html`${waiting}
     <button
-      class="ui-btn-primary mt-3"
+      class="${look} mt-3"
       type="button"
       data-add-friend
       @click=${openAddFriendSheet}
