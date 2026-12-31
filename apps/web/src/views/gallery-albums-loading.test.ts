@@ -5,6 +5,7 @@ import { folders, foldersActor } from "../machines/folders-machine";
 import { gallery, galleryActor } from "../machines/gallery-machine";
 import { photoAdd } from "../machines/photo-add-machine";
 import { albumGridView, galleryView } from "./gallery";
+import { prefs } from "../machines/prefs-machine";
 import { copy } from "../copy/copy";
 
 const hoisted = vi.hoisted(() => ({
@@ -79,6 +80,34 @@ test("tiles while the album list loads, from the first frame", async () => {
     for (const host of lists) expectTiles(host);
   });
   expect(album.textContent).toContain(copy("gallery.loading"));
+});
+
+function tilesLayout(host: HTMLElement) {
+  const tiles = host.querySelector("[data-loading-tiles]");
+  return tiles?.className;
+}
+
+test("the tiles are laid out as what comes: photos close together, album cards apart", () => {
+  const photos =
+    "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-0.5 overflow-hidden rounded-xl";
+  const cards = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4";
+  expect(lists.map(tilesLayout)).toEqual([photos, photos, cards]);
+});
+
+test("compact density lays the loading photos out in its columns", async () => {
+  prefs.setDensity("compact");
+  const compact = show(galleryView({ kind: "all" }));
+  await vi.waitFor(() =>
+    expect(tilesLayout(compact)).toBe(
+      "grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-0.5 overflow-hidden rounded-xl",
+    ),
+  );
+  prefs.setDensity("comfortable");
+});
+
+test("the tiles fill a phone also with three photos in a row, and the album cards' last row of four", () => {
+  const counts = lists.map((host) => host.querySelectorAll(".animate-pulse").length);
+  expect(counts).toEqual([18, 18, 8]);
 });
 
 test("a failed list says so and Retry reads it again", async () => {
