@@ -1,4 +1,4 @@
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
 import type { Peer, PeerLink, PeersReport } from "@justus/core";
 import { personBadge } from "../person-badge";
@@ -26,7 +26,7 @@ export function peerList(report: PeersReport, options: FieldOptions): TemplateRe
     ({ id }) => id,
     (peer) => peerRow(peer, rowOptions),
   );
-  return html`<ul class="mt-6 space-y-3">${rows}</ul>`;
+  return html`<ul class="ui-card mt-4 divide-y divide-line overflow-hidden">${rows}</ul>`;
 }
 
 /** Red, as in the drawing, only for a trouble on the way to them: without internet nothing is wrong with them. */
@@ -35,13 +35,7 @@ function statusClass(reach: Reach): string {
   return isTheirs ? "text-danger-fg" : "text-muted";
 }
 
-/** The album names on one line of their own; nothing without albums. */
-function albumLine(peer: Peer) {
-  if (peer.albums.length === 0) return nothing;
-  return html`<span class="block truncate text-xs text-muted">${peer.albums.join(", ")}</span>`;
-}
-
-/** One row: a button over the whole row that opens the sheet of the peer. */
+/** One row: a button over the whole row that opens the sheet of the peer. The status goes under the name when both do not fit. */
 function peerRow(peer: Peer, options: RowOptions): TemplateResult {
   const reach = reachOf(peer.link, { isOnline: options.isOnline });
   const name = peerName(peer, { friends: options.friends });
@@ -51,15 +45,14 @@ function peerRow(peer: Peer, options: RowOptions): TemplateResult {
   }
   return html`<li data-peer=${peer.id}>
     <button
-      class="ui-card ui-focus flex min-h-11 w-full items-center gap-3 p-4 text-left text-fg"
+      class="ui-focus flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-fg"
       type="button"
       @click=${open}
     >
-      ${personBadge({ name, identity: peer.id })}
-      <span class="min-w-0 flex-1">
-        <span class="block truncate text-lg font-medium">${name}</span>
-        <span class="block text-sm ${statusClass(reach)}">${status}</span>
-        ${albumLine(peer)}
+      ${personBadge({ name, identity: peer.id, size: "ui-avatar-sm" })}
+      <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+        <span class="min-w-0 break-words font-medium">${name}</span>
+        <span class="text-sm ${statusClass(reach)}">${status}</span>
       </span>
       <span class="shrink-0 text-muted" aria-hidden="true">›</span>
     </button>

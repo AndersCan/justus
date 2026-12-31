@@ -44,10 +44,7 @@ test("Ada sees Ben connected, then why he is not, then connected again", async (
 
   await a.locator("[data-tab-bar], [data-side-rail]").getByText(words("app.peers")).first().click();
   await expect(a).toHaveURL(/\/peers$/);
-  const row = a
-    .locator("[data-peers-page] li")
-    .filter({ hasText: "Ben" })
-    .filter({ hasText: ALBUM });
+  const row = a.locator("[data-peers-page] li").filter({ hasText: "Ben" });
   await expect(row, "Ben is on the page once").toHaveCount(1, { timeout: 30_000 });
   const face = a.locator('svg [data-peer][data-state="connected"]');
   await expect(face, "a line to Ben").toHaveCount(1, { timeout: 60_000 });

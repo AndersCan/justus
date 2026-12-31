@@ -76,7 +76,7 @@ test("there is one row for each peer, in the order of the report while all are r
   const host = renderList(report, fieldOf({}));
   const order = [...host.querySelectorAll("ul > li")].map((row) => row.getAttribute("data-peer"));
   expect({ list: classesOf({ root: host, selector: "ul" }), order }).toEqual({
-    list: [["mt-6", "space-y-3"]],
+    list: [["ui-card", "mt-4", "divide-y", "divide-line", "overflow-hidden"]],
     order: ["b", "a", "c"],
   });
 });
@@ -106,14 +106,14 @@ test("the row is a button over the whole row, at least 44px high", () => {
   const host = renderList(reportOf({ peers: [peerOf("p1", {})], isOnline: true }), fieldOf({}));
   expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: "button" })).toEqual([
     [
-      "ui-card",
       "ui-focus",
       "flex",
       "min-h-11",
       "w-full",
       "items-center",
       "gap-3",
-      "p-4",
+      "px-3",
+      "py-2",
       "text-left",
       "text-fg",
     ],
@@ -148,8 +148,8 @@ test("the name line says the saved friend name, else what the peer calls themsel
   });
   const host = renderList(report, fieldOf({ friends: { p1: "Ada Lovelace" } }));
   expect({
-    friend: textsOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-lg" }),
-    stranger: textsOf({ root: rowOf({ host, peerId: "p2" }), selector: ".text-lg" }),
+    friend: textsOf({ root: rowOf({ host, peerId: "p1" }), selector: ".font-medium" }),
+    stranger: textsOf({ root: rowOf({ host, peerId: "p2" }), selector: ".font-medium" }),
   }).toEqual({ friend: ["Ada Lovelace"], stranger: ["Grace"] });
 });
 
@@ -172,7 +172,7 @@ test("the status is red with a trouble that is not being retried", () => {
     fieldOf({}),
   );
   expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-sm" })).toEqual([
-    ["block", "text-sm", "text-danger-fg"],
+    ["text-sm", "text-danger-fg"],
   ]);
 });
 
@@ -183,7 +183,7 @@ test("the status is not red while this phone has no internet, which is nothing o
     fieldOf({}),
   );
   expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-sm" })).toEqual([
-    ["block", "text-sm", "text-muted"],
+    ["text-sm", "text-muted"],
   ]);
 });
 
@@ -194,36 +194,15 @@ test("the status is text-muted while a try is being retried", () => {
     fieldOf({}),
   );
   expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-sm" })).toEqual([
-    ["block", "text-sm", "text-muted"],
+    ["text-sm", "text-muted"],
   ]);
 });
 
 test("the status is text-muted when connected", () => {
   const host = renderList(reportOf({ peers: [peerOf("p1", {})], isOnline: true }), fieldOf({}));
   expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-sm" })).toEqual([
-    ["block", "text-sm", "text-muted"],
+    ["text-sm", "text-muted"],
   ]);
-});
-
-test("the album names are joined with comma and space, on a line of their own, cut by CSS", () => {
-  const report = reportOf({
-    peers: [peerOf("p1", { albums: ["Trip", "Family"] })],
-    isOnline: true,
-  });
-  const host = renderList(report, fieldOf({}));
-  const row = rowOf({ host, peerId: "p1" });
-  expect({
-    texts: textsOf({ root: row, selector: ".truncate.text-xs" }),
-    classes: classesOf({ root: row, selector: ".truncate.text-xs" }),
-  }).toEqual({
-    texts: ["Trip, Family"],
-    classes: [["block", "truncate", "text-xs", "text-muted"]],
-  });
-});
-
-test("without albums there is no album line", () => {
-  const host = renderList(reportOf({ peers: [peerOf("p1", {})], isOnline: true }), fieldOf({}));
-  expect(classesOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-xs" })).toEqual([]);
 });
 
 test("a chevron, hidden from screen readers, marks the row as one that opens something", () => {
