@@ -212,4 +212,153 @@ describe("respond", () => {
     );
     expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
   });
+
+  describe("a drive that proves another identity", () => {
+    const MISMATCH = "Their drive does not prove this identity";
+
+    it("refuses a Viewer Yes and seats nobody", async () => {
+      const { world, ports } = await fakePorts();
+      world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+      world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+      world.proven[KEY] = DRIVE_IDENTITY;
+      expect(await respond(ports, { ...base, askedBy: IDENTITY, role: "reader" })).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, MISMATCH),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+      expect(world.viewers).toEqual({});
+    });
+
+    it("refuses a Collaborator Yes and seats nobody", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [foundRequest({ requesterKey: KEY, identity: IDENTITY, viaInvite: true })];
+      world.requesters[KEY] = { identity: IDENTITY, viaInvite: true };
+      world.proven[KEY] = DRIVE_IDENTITY;
+      expect(await respond(ports, { ...base, askedBy: IDENTITY })).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, MISMATCH),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+      expect(await readJson(ports.folderDrive, { path: "/members.json" })).toBeUndefined();
+    });
+
+    it("refuses a plain-request Yes and seats nobody", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      world.proven[KEY] = IDENTITY;
+      expect(await respond(ports, base)).toEqual(err(PhotoError.REQUEST_CANCELLED, MISMATCH));
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+      expect(await readJson(ports.folderDrive, { path: "/members.json" })).toBeUndefined();
+    });
+
+    it("leaves somebody who had a place exactly as before, with their place not taken off", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      world.registry = {
+        version: 1,
+        members: { [KEY]: { key: KEY, name: "Nils", addedAt: 1, color: 3 } },
+      };
+      world.proven[KEY] = IDENTITY;
+      const before = JSON.stringify(world.registry);
+      const ownPlace = {
+        takeOff: () => {
+          world.calls.push("takeOff");
+          return Promise.resolve();
+        },
+      };
+      expect(await respond(ports, { ...base, ownPlace })).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, MISMATCH),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+      expect(JSON.stringify(world.registry)).toBe(before);
+    });
+
+    it("goes on when the drive proves no identity", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      world.proven[KEY] = undefined;
+      expect(await respond(ports, base)).toEqual(ok({ ok: true }));
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([
+        "seatFor:none",
+        `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
+        `forgetFormer:${DRIVE_IDENTITY}`,
+        `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
+      ]);
+    });
+
+    it("seats nobody when the person is blocked while the drive is read", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      ports.identityOfRequester = () => {
+        world.blocked.push(DRIVE_IDENTITY);
+        return Promise.resolve(undefined);
+      };
+      expect(await respond(ports, base)).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, "They are blocked"),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+    });
+  });
+
+  describe("finishAccept and a drive that proves another identity", () => {
+    const MISMATCH = "Their drive does not prove this identity";
+    const seat = { key: KEY, role: "member" } as const;
+
+    it("seats nobody and clears the saved yes", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      world.proven[KEY] = IDENTITY;
+      expect(await finishAccept(ports, { identity: DRIVE_IDENTITY, seat })).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, MISMATCH),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([
+        `dropSavedAccept:${DRIVE_IDENTITY}`,
+      ]);
+      expect(await readJson(ports.folderDrive, { path: "/members.json" })).toBeUndefined();
+    });
+
+    it("seats nobody when the person is blocked while the drive is read", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      ports.identityOfRequester = () => {
+        world.blocked.push(DRIVE_IDENTITY);
+        return Promise.resolve(undefined);
+      };
+      expect(await finishAccept(ports, { identity: DRIVE_IDENTITY, seat })).toEqual(
+        err(PhotoError.REQUEST_CANCELLED, "They are blocked"),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([]);
+    });
+
+    it("goes on when the drive proves no identity", async () => {
+      const { world, ports } = await fakePorts();
+      world.found = [
+        foundRequest({ requesterKey: KEY, identity: DRIVE_IDENTITY, viaInvite: false }),
+      ];
+      world.proven[KEY] = undefined;
+      expect(await finishAccept(ports, { identity: DRIVE_IDENTITY, seat })).toEqual(
+        ok({ ok: true }),
+      );
+      expect(world.calls.filter((c) => !c.startsWith("read"))).toEqual([
+        `recordAnswer:${DRIVE_IDENTITY}:accepted`,
+        `seatFor:${DRIVE_IDENTITY}`,
+        `loadMemberDrive:${KEY}:Nils`,
+        `forgetDeniedAsk:${KEY}`,
+        `forgetFormer:${DRIVE_IDENTITY}`,
+        `changed:{"cause":"enroll","memberKey":"${KEY}"}`,
+        `deliverAnswers:${DRIVE_IDENTITY}`,
+      ]);
+    });
+  });
 });

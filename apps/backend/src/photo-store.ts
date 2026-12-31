@@ -5075,6 +5075,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       isRefusedReturn: (request) => isRefusedReturn(request, returnFacts(rt)),
       isAccepted: (identity) => rt.record.answers?.[identity] === "accepted",
       isInAnotherAlbum: (key) => isInAnotherAlbum(rt, { key }),
+      isBlocked: isTheirsBlocked,
+      // The undo of an accept that was saved as a yes: the seat is told failed and the saved yes is taken back.
+      dropSavedAccept: (identity) => {
+        tell(rt, { identity, news: { type: "seatFailed" } });
+        setAnswer(rt, identity, undefined);
+      },
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
         identity: requesterIdentity.get(key),

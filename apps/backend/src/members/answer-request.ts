@@ -165,13 +165,6 @@ export async function acceptAsCollaborator(
   options: AcceptOptions,
 ): Promise<EitherResult<{ ok: boolean }>> {
   const { requesterKey, identity, learned, registry, found, savedName, isSharingOff } = options;
-  // A yes names the phone that asked: a drive that proves another identity seats nobody. Unproven (undefined) goes on as before.
-  if (identity !== undefined) {
-    const proven = await ports.identityOfRequester(requesterKey);
-    if (proven !== undefined && proven !== identity) {
-      return err(PhotoError.REQUEST_CANCELLED, "Their drive does not prove this identity");
-    }
-  }
   let undo: (() => void) | undefined;
   if (identity !== undefined) {
     undo = ports.recordAnswer(identity, {

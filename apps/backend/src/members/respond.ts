@@ -33,6 +33,10 @@ export interface RespondPorts extends AnswerPorts {
   isAccepted(identity: string): boolean;
   /** Another album on this phone has the drive `requesterKey` (lowercase). */
   isInAnotherAlbum(requesterKey: string): boolean;
+  /** The person is blocked on this phone now. */
+  isBlocked(identity: string): boolean;
+  /** Takes back a saved yes whose drive proves another identity: the seat is told failed and the yes is cleared. */
+  dropSavedAccept(identity: string): void;
   log: P2pLog;
 }
 
@@ -216,6 +220,13 @@ export async function respond(
   // Nobody is listed without it being known whose drive it is.
   if (identity === undefined) return cancelled();
   if (ports.isInAnotherAlbum(key)) return notTheirDrive();
+  // A yes names the phone that asked: a drive that proves another identity seats nobody. Unproven (undefined) goes on as before.
+  const proven = await ports.identityOfRequester(key);
+  if (proven !== undefined && proven !== identity) {
+    return err(PhotoError.REQUEST_CANCELLED, "Their drive does not prove this identity");
+  }
+  // Blocked while the drive was read: nobody is seated.
+  if (ports.isBlocked(identity)) return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
   async function seat(): Promise<WriteResult> {
     await options.ownPlace?.takeOff();
     const answer = {
@@ -251,6 +262,13 @@ export async function finishAccept(
     ports.deliverAnswers(identity);
     return ok({ ok: true });
   }
+  // A saved yes whose drive now proves another identity seats nobody, and is not retried at the next start.
+  const proven = await ports.identityOfRequester(key);
+  if (proven !== undefined && proven !== identity) {
+    ports.dropSavedAccept(identity);
+    return err(PhotoError.REQUEST_CANCELLED, "Their drive does not prove this identity");
+  }
+  if (ports.isBlocked(identity)) return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
   const found = await ports.readRequests();
   const answer = {
     requesterKey: key,

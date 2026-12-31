@@ -75,16 +75,6 @@ describe("a yes checked against the drive of the phone that asked", () => {
     };
   }
 
-  it("refuses and seats nobody when the drive proves another identity", async () => {
-    const { world, ports } = await fakePorts();
-    world.proven[KEY] = DRIVE_OF_ASKER;
-    const result = await acceptAsCollaborator(ports, askedBy(IDENTITY));
-    expect(result).toEqual(
-      err(PhotoError.REQUEST_CANCELLED, "Their drive does not prove this identity"),
-    );
-    expect(world.calls).toEqual([]);
-  });
-
   it("seats the asker when the drive proves the same identity", async () => {
     const { world, ports } = await fakePorts();
     world.proven[KEY] = IDENTITY;
