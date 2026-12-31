@@ -138,6 +138,13 @@ describe("fieldOf", () => {
     expect(spots.map((spot) => spot.peer.id)).toEqual([...kept, "last"]);
   });
 
+  it("gives an own computer a face before everybody else", () => {
+    const friends = Array.from({ length: MOST_FACES }, (_, index) => peerOf(`p${index}`));
+    const mac = { ...peerOf("mac", { state: "trying" }), isOwnComputer: true as const };
+    const { spots } = fieldOf(reportOf({ peers: [...friends, mac] }));
+    expect(spots.map((spot) => spot.peer.id)).toContain("mac");
+  });
+
   it("leaves out a friend who is not connected while this phone is offline", () => {
     const peers = [peerOf("a", { state: "looking" }), peerOf("b")];
     const ids = fieldOf(reportOf({ isOnline: false, peers })).spots.map((spot) => spot.peer.id);

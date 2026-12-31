@@ -1,6 +1,7 @@
-import type { Peer, PeersReport } from "@justus/core";
+import type { PeersReport } from "@justus/core";
 import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { askBackend, type Reply } from "../actor-utils";
+import { shownPeer, type ShownPeer } from "./own-computers";
 import { REPORTS_KEPT } from "./peer-speeds";
 
 /**
@@ -82,8 +83,8 @@ function withReport(context: PeersContext, options: WithReportOptions): PeersCon
   const isFollowing = last !== undefined && report.now - last.now <= MOST_GAP_MS;
   const earlier = isFollowing ? context.reports : [];
   const reports = [...earlier, report].slice(-REPORTS_KEPT);
-  const isStillThere = report.peers.some(({ id }) => id === openId);
-  return { reports, ...(openId !== undefined && isStillThere && { openId }) };
+  const isStillThere = openId !== undefined && shownPeer(report.peers, { id: openId });
+  return { reports, ...(isStillThere && { openId }) };
 }
 
 export const peersMachine = machine("peers", {
@@ -187,7 +188,8 @@ export function newestReport(context: PeersContext): PeersReport | undefined {
   return context.reports.at(-1);
 }
 
-/** Whose sheet is open. */
-export function openPeer(context: PeersContext): Peer | undefined {
-  return newestReport(context)?.peers.find(({ id }) => id === context.openId);
+/** Whose sheet is open: a peer's, or that of the group of own computers. */
+export function openPeer(context: PeersContext): ShownPeer | undefined {
+  const peers = newestReport(context)?.peers ?? [];
+  return context.openId === undefined ? undefined : shownPeer(peers, { id: context.openId });
 }

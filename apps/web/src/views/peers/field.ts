@@ -1,7 +1,7 @@
 import { html, nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import type { PeersReport } from "@justus/core";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
+import { connectedIn, type ShownPeer } from "../../machines/peers/own-computers";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
 import { speedMegabytes } from "../../utils/speed-words";
@@ -15,6 +15,7 @@ import {
   type NodeDot,
   type PeerSpot,
   type Point,
+  type ShownReport,
 } from "./field-layout";
 import { peerName } from "./peer-words";
 import { reachOf } from "./where-it-broke";
@@ -31,7 +32,7 @@ export interface FieldOptions {
  * every computer it knows. A line to each drawn peer shows how far it got; an open one is wider and its dashes run while
  * data moves. A peer not drawn is only in the list below, which screen readers read instead.
  */
-export function peerField(report: PeersReport, options: FieldOptions): TemplateResult {
+export function peerField(report: ShownReport, options: FieldOptions): TemplateResult {
   const field = fieldOf(report);
   const spotOptions: SpotOptions = { ...options, you: field.you, isOnline: report.isOnline };
   const spotParts = repeat(
@@ -167,6 +168,18 @@ function shortNameOf(name: string): string {
   return `${head}…`;
 }
 
+interface FaceTextOptions {
+  peer: ShownPeer;
+  name: string;
+}
+
+/** A face shows its initials; the group of computers shows how many of them are connected, as "2/3". */
+function faceTextOf(options: FaceTextOptions): string {
+  const { computers } = options.peer;
+  if (computers === undefined) return initialsOf(options.name);
+  return `${connectedIn(options.peer)}/${computers.length}`;
+}
+
 /** A click handler for one peer, made here so the template holds no function body. */
 function openerOf(id: string, options: FieldOptions): () => void {
   return () => options.open(id);
@@ -177,8 +190,9 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
   const onClick = openerOf(spot.peer.id, options);
   const line = lineOf(spot, options);
   const face = faceClassOf(spot);
-  const initials = initialsOf(name);
-  const label = shortNameOf(name);
+  const faceText = faceTextOf({ peer: spot.peer, name });
+  // The group's name is its title, drawn in full: a cut title says nothing.
+  const label = spot.peer.computers === undefined ? shortNameOf(name) : name;
   const nameY = spot.y + NAME_BELOW;
   return svg`<g
     class="peer-spot"
@@ -199,7 +213,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
       cy=${spot.y}
       r=${FACE_RADIUS}
     />
-    <text class="peer-initials" x=${spot.x} y=${spot.y}>${initials}</text>
+    <text class="peer-initials" x=${spot.x} y=${spot.y}>${faceText}</text>
     <text class="peer-name" x=${spot.x} y=${nameY}>${label}</text>
   </g>`;
 }

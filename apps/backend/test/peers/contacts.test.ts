@@ -2,13 +2,14 @@
  * The people an album phone can reach: who is in its albums (once per album),
  * the Admins it asked to join, and who is gone after leaving. Over the checked fake drives.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import nodeCrypto from "node:crypto";
 import { inviteTopic } from "../../src/membership/invite.ts";
 import { createPhotoStore, type PhotoStore } from "../../src/photo-store.ts";
 import type { Contact } from "../../src/peers/contacts.ts";
 import { createFakeHub, type FakeHub } from "../fakes/fake-world.ts";
 import { fakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
+import { addComputer, closeDevices, start } from "../fakes/lost-phone.ts";
 
 /** Bare's hashes are Node's. */
 const bareCrypto = nodeCrypto as unknown as typeof import("bare-crypto");
@@ -185,3 +186,75 @@ describe("contacts", () => {
     expect(await contactsOf(admin.store, { identity })).toEqual([]);
   });
 });
+
+describe("own computers", () => {
+  afterEach(closeDevices);
+
+  it("a computer of this phone's person is a contact once, by name, until it is shut out", async () => {
+    const hub = createFakeHub();
+    const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
+    const mac = await start(
+      fakeStoreDeps({ hub, deviceName: "Mac", computerName: "Mac", isComputer: true }),
+    );
+    await addComputer(ada, { computer: mac });
+    const macIdentity = identityOf(mac.store);
+    await waitFor(
+      async () => (await contactsOfMac(ada.store, { identity: macIdentity })).length > 0,
+      {
+        what: "Mac as own computer",
+      },
+    );
+    expect(await contactsOfMac(ada.store, { identity: macIdentity })).toEqual([
+      expect.objectContaining({
+        id: macIdentity,
+        name: "Mac",
+        album: "",
+        isOwnComputer: true,
+      }),
+    ]);
+
+    const computers = await ada.store.computers();
+    expect(await computers.shutOut({ identity: macIdentity })).toBeUndefined();
+    await waitFor(
+      async () => (await contactsOfMac(ada.store, { identity: macIdentity })).length === 0,
+      {
+        what: "Mac shut out",
+      },
+    );
+    expect(await contactsOfMac(ada.store, { identity: macIdentity })).toEqual([]);
+  });
+
+  it("on one of the person's computers, the other computers are contacts and it is not", async () => {
+    const hub = createFakeHub();
+    const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
+    const mac = await start(
+      fakeStoreDeps({ hub, deviceName: "Mac", computerName: "Mac", isComputer: true }),
+    );
+    const iMac = await start(
+      fakeStoreDeps({ hub, deviceName: "iMac", computerName: "iMac", isComputer: true }),
+    );
+    await addComputer(ada, { computer: mac });
+    await addComputer(ada, { computer: iMac });
+    const iMacIdentity = identityOf(iMac.store);
+    const macIdentity = identityOf(mac.store);
+    await waitFor(
+      async () => (await contactsOfMac(mac.store, { identity: iMacIdentity })).length > 0,
+      {
+        what: "iMac as the other own computer",
+      },
+    );
+    expect(await contactsOfMac(mac.store, { identity: iMacIdentity })).toEqual([
+      expect.objectContaining({ id: iMacIdentity, name: "iMac", isOwnComputer: true }),
+    ]);
+    expect(await contactsOfMac(mac.store, { identity: macIdentity })).toEqual([]);
+  });
+});
+
+interface ContactsOfMacOptions {
+  identity: string;
+}
+
+/** The contacts of `store` that are the computer with `identity`. */
+function contactsOfMac(store: PhotoStore, options: ContactsOfMacOptions): Promise<Contact[]> {
+  return contactsOf(store, options);
+}

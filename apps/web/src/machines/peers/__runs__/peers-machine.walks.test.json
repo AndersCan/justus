@@ -1,6 +1,56 @@
 {
   "peers": [
     {
+      "name": "a computer's own sheet opens from its id while the computers are grouped",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "mine",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                },
+                {
+                  "id": "laptop",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "laptop"
+          }
+        }
+      ]
+    },
+    {
       "name": "a question still unanswered is not followed by another one",
       "end": "opening",
       "steps": [
@@ -234,6 +284,169 @@
           "kind": "event",
           "event": "SHEET_CLOSED",
           "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "the group's sheet stays open across reports while two own computers are there, and closes when one is left",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "mine",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                },
+                {
+                  "id": "laptop",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "own-computers"
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 2000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "mine",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                },
+                {
+                  "id": "laptop",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 3000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "mine",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the open group is the group with its computers",
+      "end": "showing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_OPENED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "REPORT_READ",
+          "payload": {
+            "report": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "mine",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                },
+                {
+                  "id": "laptop",
+                  "name": "",
+                  "albums": [],
+                  "isOwnComputer": true,
+                  "link": {
+                    "state": "connected"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEER_TAPPED",
+          "payload": {
+            "id": "own-computers"
+          }
         }
       ]
     },

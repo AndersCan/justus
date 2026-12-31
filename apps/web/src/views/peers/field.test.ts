@@ -5,6 +5,7 @@ import type { Peer, PeersReport } from "@justus/core";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
 import { copy } from "../../copy/copy";
 import { type FieldOptions, peerField } from "./field";
+import { COMPUTERS_ID, groupComputers } from "../../machines/peers/own-computers";
 import {
   DOT_RING_RADIUS,
   FACE_RING_RADIUS,
@@ -295,4 +296,27 @@ describe("peerField", () => {
       label: last?.querySelector("text")?.textContent,
     }).toEqual({ isYou: true, hasFace: true, label: copy("peers.you") });
   });
+});
+
+it("a group of own computers is one face that says how many are connected, with its title in full", () => {
+  const computers: Peer[] = [
+    { ...peerOf("m1", { name: "Mac" }), isOwnComputer: true },
+    { ...peerOf("m2", { name: "Laptop" }), isOwnComputer: true },
+    { ...peerOf("m3", { name: "Desk", state: "looking" }), isOwnComputer: true },
+  ];
+  const host = drawn(reportOf({ peers: groupComputers(computers) }), optionsOf());
+  const group = host.querySelector<HTMLElement>(`[data-peer="${COMPUTERS_ID}"]`);
+  expect({
+    faces: host.querySelectorAll("[data-peer]").length,
+    id: group?.getAttribute("data-peer"),
+    initials: group?.querySelector(".peer-initials")?.textContent,
+    label: group?.querySelector(".peer-name")?.textContent,
+  }).toEqual({ faces: 1, id: COMPUTERS_ID, initials: "2/3", label: copy("home_computers.title") });
+});
+
+it("a single own computer is drawn as a peer, with its own id", () => {
+  const computers: Peer[] = [{ ...peerOf("m1", { name: "Mac" }), isOwnComputer: true }];
+  const host = drawn(reportOf({ peers: groupComputers(computers) }), optionsOf());
+  expect(host.querySelector('[data-peer="m1"]')).not.toBeNull();
+  expect(host.querySelector(`[data-peer="${COMPUTERS_ID}"]`)).toBeNull();
 });

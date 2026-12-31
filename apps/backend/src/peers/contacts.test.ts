@@ -109,3 +109,44 @@ test("equal names are ordered by id", () => {
   ];
   expect(peopleOf(contacts).map((person) => person.id)).toEqual(["a", "b"]);
 });
+
+test("a computer of this person is a contact with no album, and its flag is kept", () => {
+  const contacts: Contact[] = [
+    { id: "mac", identity: "mac", topic: "t-mac", name: "Mac", album: "", isOwnComputer: true },
+  ];
+  const [person] = peopleOf(contacts);
+  expect(person).toEqual({
+    ...NOTHING_KNOWN,
+    id: "mac",
+    name: "Mac",
+    albums: [],
+    identities: ["mac"],
+    topics: ["t-mac"],
+    lookTopics: ["t-mac"],
+    isOwnComputer: true,
+  });
+});
+
+test("own computers come first, before named people, by name", () => {
+  const contacts: Contact[] = [
+    { id: "ann", identity: "ann", topic: "t-ann", name: "Ann", album: "A" },
+    {
+      id: "mac",
+      identity: "mac",
+      topic: "t-mac",
+      name: "Zed's Mac",
+      album: "",
+      isOwnComputer: true,
+    },
+    { id: "ipad", identity: "ipad", topic: "t-ipad", name: "Ai", album: "", isOwnComputer: true },
+  ];
+  expect(peopleOf(contacts).map(({ id }) => id)).toEqual(["ipad", "mac", "ann"]);
+});
+
+test("somebody else is never marked as an own computer", () => {
+  const contacts: Contact[] = [
+    { id: "ann", identity: "ann", topic: "t-ann", name: "Ann", album: "A" },
+  ];
+  const [person] = peopleOf(contacts);
+  expect(person && "isOwnComputer" in person).toBe(false);
+});

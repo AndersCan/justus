@@ -23,7 +23,7 @@ export interface PeerTraffic {
   sent: number;
 }
 
-/** Somebody this phone shares an album with. */
+/** Somebody this phone shares an album with, or a computer of the person who holds it. */
 export interface Peer {
   /** Their identity, by which a friend's saved name and picture are found; the key of their drive until this phone knows it. */
   id: string;
@@ -31,6 +31,8 @@ export interface Peer {
   name: string;
   /** The names of the albums shared with them, by name. */
   albums: string[];
+  /** Set on a computer of this person. */
+  isOwnComputer?: true;
   link: PeerLink;
   /** Set only while connected. */
   traffic?: PeerTraffic;

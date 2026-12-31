@@ -7,9 +7,11 @@ import { pathFor } from "../../machines/router-machine";
 import { peers, peersActor } from "../../machines/peers/peers";
 import { newestReport, openPeer, type PeersContext } from "../../machines/peers/peers-machine";
 import { speedsOf } from "../../machines/peers/peer-speeds";
+import { groupComputers, withGroupSpeed } from "../../machines/peers/own-computers";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
 import { peerField } from "./field";
+import type { ShownReport } from "./field-layout";
 import { peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
 import { peerName } from "./peer-words";
@@ -20,20 +22,29 @@ interface PageOptions {
   friends: Friends;
 }
 
-/** In the order of the names on the page, which may be the friends' names; somebody without a name last. */
+/**
+ * Own computers before friends; each part in the order of the names on the page, which may be the friends' names, and
+ * somebody without a name last.
+ */
 function byShownName(all: readonly Peer[], options: PageOptions): Peer[] {
   const people = all.map((peer) => ({ peer, name: options.friends[peer.id] || peer.name }));
   const named = people.filter(({ name }) => name !== "");
   const nameless = people.filter(({ name }) => name === "");
   named.sort((one, other) => one.name.localeCompare(other.name));
-  return [...named, ...nameless].map(({ peer }) => peer);
+  const byName = [...named, ...nameless].map(({ peer }) => peer);
+  return [
+    ...byName.filter((peer) => peer.isOwnComputer === true),
+    ...byName.filter((peer) => peer.isOwnComputer !== true),
+  ];
 }
 
 function reportPart(context: PeersContext, options: PageOptions) {
   const read = newestReport(context);
   if (read === undefined) return nothing;
-  const report = { ...read, peers: byShownName(read.peers, options) };
-  const shared = { friends: options.friends, speeds: speedsOf(context.reports), open: peers.open };
+  const shown = groupComputers(byShownName(read.peers, options));
+  const report: ShownReport = { ...read, peers: shown };
+  const speeds = withGroupSpeed(speedsOf(context.reports), shown);
+  const shared = { friends: options.friends, speeds, open: peers.open };
   const offline = report.isOnline
     ? nothing
     : html`<p class="mt-2 text-sm text-warn-fg" role="status">${t("peers.offline_what")} ${t("peers.offline_help")}</p>`;
@@ -75,13 +86,26 @@ const modal = modalDialog();
 
 function openSheet(context: PeersContext, options: PageOptions) {
   const peer = openPeer(context);
-  if (peer === undefined) return nothing;
+  const report = newestReport(context);
+  if (peer === undefined || report === undefined) return nothing;
   const name = peerName(peer, options);
-  const isOnline = newestReport(context)?.isOnline ?? true;
-  const speed = speedsOf(context.reports).get(peer.id);
+  const isOnline = report.isOnline;
+  const speeds = speedsOf(context.reports);
+  const body =
+    peer.computers === undefined
+      ? peerBody(peer, {
+          name,
+          isOnline,
+          speed: speeds.get(peer.id),
+          isOwnComputer: peer.isOwnComputer === true,
+        })
+      : peerList(
+          { ...report, peers: [...peer.computers] },
+          { ...options, speeds, open: peers.open },
+        );
   return sheet(name, {
     modal,
-    body: html`${peerBody(peer, { name, isOnline, speed })}${closeButton({ close: peers.close })}`,
+    body: html`${body}${closeButton({ close: peers.close })}`,
     startsOnTitle: true,
   });
 }

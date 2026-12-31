@@ -41,7 +41,7 @@ export const MOST_PEERS = 150;
 
 export interface PeerLinksDeps {
   watch: PeerWatch;
-  /** Everyone in this phone's albums but this phone, once per album. */
+  /** Everyone in this phone's albums but this phone, once per album, and this person's computers. */
   contacts(): Promise<Contact[]>;
   /** Asks the network once who announces themselves on `topic`. */
   lookFor(topic: string): void;
@@ -355,6 +355,7 @@ function peerOf(entry: PeerEntry, options: TrafficView): Peer {
     id: person.id,
     name: person.name,
     albums: person.albums,
+    ...(person.isOwnComputer && { isOwnComputer: true }),
     link: linkOf(entry.actor),
   };
   if (entry.connected) peer.traffic = trafficOf(person, options);

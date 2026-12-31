@@ -1,6 +1,7 @@
 import type { Peer } from "@justus/core";
 import { copy } from "../../copy/copy";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
+import { COMPUTERS_ID } from "../../machines/peers/own-computers";
 import { speedMegabytes } from "../../utils/speed-words";
 import type { Reach, Trouble } from "./where-it-broke";
 
@@ -9,8 +10,12 @@ interface PeerNameOptions {
   friends: Readonly<Record<string, string>>;
 }
 
-/** The name this phone saved for them, else what they call themselves, else a word for somebody unknown. */
+/**
+ * The name this phone saved for them, else what they call themselves, else a word for somebody unknown. The group of
+ * computers is called as its title.
+ */
 export function peerName(peer: Pick<Peer, "id" | "name">, options: PeerNameOptions): string {
+  if (peer.id === COMPUTERS_ID) return copy("home_computers.title");
   return options.friends[peer.id] || peer.name || copy("peers.somebody");
 }
 
@@ -63,33 +68,43 @@ export interface TroubleWords {
 
 /** What a person reads about a trouble; undefined without one. */
 export function troubleWords(reach: Reach, options: TroubleOptions): TroubleWords | undefined {
-  return reach.trouble && TROUBLE_COPY[reach.trouble](options.name);
+  return reach.trouble && TROUBLE_COPY[reach.trouble](options);
 }
 
 interface TroubleOptions {
   /** The peer's name, for texts that name them. */
   name: string;
+  /** A computer of this person: its help says Justus must be open on it. */
+  isOwnComputer: boolean;
 }
 
-function openJustus(name: string): string {
-  return copy("peers.open_justus_help", { name });
+/** Justus must be open on the computer, or on the friend's phone, for them to be reached. */
+function openJustus(options: TroubleOptions): string {
+  if (options.isOwnComputer) return copy("peers.open_justus_computer_help", { name: options.name });
+  return copy("peers.open_justus_help", { name: options.name });
 }
 
 function byItself(): string {
   return copy("peers.by_itself_help");
 }
 
-const TROUBLE_COPY: Record<Trouble, (name: string) => TroubleWords> = {
+const TROUBLE_COPY: Record<Trouble, (options: TroubleOptions) => TroubleWords> = {
   offline: () => ({ what: copy("peers.offline_what"), help: copy("peers.offline_help") }),
-  notFound: (name) => ({
-    what: copy("peers.not_found_what", { name }),
-    help: openJustus(name),
+  notFound: (options) => ({
+    what: copy("peers.not_found_what", { name: options.name }),
+    help: openJustus(options),
   }),
-  noAnswer: (name) => ({
-    what: copy("peers.no_answer_what", { name }),
-    help: openJustus(name),
+  noAnswer: (options) => ({
+    what: copy("peers.no_answer_what", { name: options.name }),
+    help: openJustus(options),
   }),
-  blocked: () => ({ what: copy("peers.blocked_what"), help: copy("peers.blocked_help") }),
-  mustWait: () => ({ what: copy("peers.must_wait_what"), help: byItself() }),
+  blocked: (options) => ({
+    what: copy("peers.blocked_what", { name: options.name }),
+    help: copy("peers.blocked_help"),
+  }),
+  mustWait: (options) => ({
+    what: copy("peers.must_wait_what", { name: options.name }),
+    help: byItself(),
+  }),
   unclear: () => ({ what: copy("peers.unclear_what"), help: byItself() }),
 };

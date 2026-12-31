@@ -1260,7 +1260,7 @@ export interface PhotoStore {
   keyringFiles(): Promise<KeyringFilesSnapshot>;
   /** This phone's identity key (hex), the one other phones save it under as a friend; undefined until `ready()` has opened the identity drive. */
   identity(): string | undefined;
-  /** Everyone in this phone's albums but this phone and who is blocked, once per album, and the Admins it waits for. */
+  /** Everyone in this phone's albums but this phone and who is blocked, once per album, the Admins it waits for, and this person's computers. */
   contacts(): Promise<Contact[]>;
   /** Whether anything may be asked of the network now: not before the start is over. */
   mayUseNetwork(): boolean;
@@ -14601,6 +14601,29 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     });
   }
 
+  /** This person's computers but this one. Each announces its own drive, which is its identity. */
+  function ownComputers(): Contact[] {
+    const person = ownPerson();
+    return (
+      computers
+        .read()
+        .computers.filter(({ identity }) => identity !== ownDrive.key)
+        // Listed on this person's list, but its newest word may name another person, or it may be shut out.
+        .filter((each) => {
+          const whose = devices.whose(each.identity);
+          return whose.person === person && !whose.isShutOut;
+        })
+        .map(({ identity, name }) => ({
+          id: identity,
+          identity,
+          topic: deps.drives.discoveryKeyOf(identity),
+          isOwnComputer: true,
+          name,
+          album: "",
+        }))
+    );
+  }
+
   /** The Admins this phone asked to join and has no answer from: it has to reach them first. */
   function askedAdmins(): Contact[] {
     return state.asks
@@ -17105,7 +17128,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ({ record }) => record.lifecycle !== "leaving" && record.lifecycle !== "deleting",
       );
       const byAlbum = await Promise.all(shown.map(contactsIn));
-      return [...byAlbum.flat(), ...askedAdmins()];
+      const own = ownComputers();
+      const ownIds = new Set(own.map(({ id }) => id));
+      const others = byAlbum.flat().filter(({ identity = "" }) => !ownIds.has(identity));
+      return [...own, ...others, ...askedAdmins()];
     },
 
     mayUseNetwork: () => !closed && setupDone && !identityDirty(),

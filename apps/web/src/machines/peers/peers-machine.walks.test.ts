@@ -3,6 +3,7 @@ import { VirtualClock } from "@mantaq/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import type { Reply } from "../actor-utils";
+import { COMPUTERS_ID } from "./own-computers";
 import { REPORTS_KEPT } from "./peer-speeds";
 import {
   appHidden,
@@ -202,4 +203,57 @@ test("the page keeps at most REPORTS_KEPT reports, the newest last", async () =>
   }, Promise.resolve());
   const { reports } = actor.snapshot().context;
   expect([reports.length, reports.at(-1)?.now]).toEqual([REPORTS_KEPT, REPORTS_KEPT + 2]);
+});
+
+const mine: Peer = {
+  id: "mine",
+  name: "",
+  albums: [],
+  isOwnComputer: true,
+  link: { state: "connected" },
+};
+const laptop: Peer = { ...mine, id: "laptop" };
+
+test("the group's sheet stays open across reports while two own computers are there, and closes when one is left", async () => {
+  const port = portOf([
+    answer(report(1_000, { peers: [mine, laptop] })),
+    answer(report(2_000, { peers: [mine, laptop] })),
+    answer(report(3_000, { peers: [mine] })),
+  ]);
+  const { clock, actor } = startPage(port);
+  actor.send(pageOpened.create());
+  await flush();
+  actor.send(peerTapped.create({ id: COMPUTERS_ID }));
+  clock.advance(ASK_AGAIN_MS);
+  await flush();
+  const stays = actor.snapshot().context.openId;
+  clock.advance(ASK_AGAIN_MS);
+  await flush();
+  expect([stays, actor.snapshot().context.openId]).toEqual([COMPUTERS_ID, undefined]);
+});
+
+test("a computer's own sheet opens from its id while the computers are grouped", async () => {
+  const port = portOf([answer(report(1_000, { peers: [mine, laptop] }))]);
+  const { actor } = startPage(port);
+  actor.send(pageOpened.create());
+  await flush();
+  actor.send(peerTapped.create({ id: laptop.id }));
+  expect(openPeer(actor.snapshot().context)).toEqual(laptop);
+});
+
+test("the open group is the group with its computers", async () => {
+  const port = portOf([answer(report(1_000, { peers: [mine, laptop] }))]);
+  const { actor } = startPage(port);
+  actor.send(pageOpened.create());
+  await flush();
+  actor.send(peerTapped.create({ id: COMPUTERS_ID }));
+  expect(openPeer(actor.snapshot().context)).toEqual({
+    id: COMPUTERS_ID,
+    name: "",
+    albums: [],
+    isOwnComputer: true,
+    link: { state: "connected" },
+    traffic: { received: 0, sent: 0 },
+    computers: [mine, laptop],
+  });
 });

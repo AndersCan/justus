@@ -444,3 +444,64 @@ it("after close, no peers, no look, and later steps change nothing", async () =>
     lookedFor: world.state.lookedFor,
   }).toEqual({ peers: [], answered: [], lookedFor: ["topic-maya"] });
 });
+
+it("reports an own computer with isOwnComputer, connected with its traffic", async () => {
+  const world = makeWorld();
+  world.state.contacts = [
+    contactOf({
+      id: "mac",
+      identity: "mac-id",
+      topic: "topic-mac",
+      name: "Mac",
+      album: "",
+      isOwnComputer: true,
+    }),
+    contactOf({ identity: "maya-id", peerKey: "phone-maya" }),
+  ];
+  await world.links.report();
+  world.watch.setTraffic([{ peerKey: "phone-mac", identity: "mac-id", received: 7, sent: 3 }]);
+  const report = await world.links.report();
+  expect({
+    mac: peerNamed("Mac", { report }),
+    maya: peerNamed("Maya", { report }),
+  }).toEqual({
+    mac: expect.objectContaining({
+      isOwnComputer: true,
+      albums: [],
+      link: { state: "connected" },
+      traffic: { received: 7, sent: 3 },
+    }),
+    maya: expect.not.objectContaining({ isOwnComputer: true }),
+  });
+});
+
+it("says notFound to an own computer that was searched and found nobody, and looks for it like the others", async () => {
+  const world = makeWorld();
+  world.state.contacts = [
+    contactOf({
+      id: "mac",
+      identity: "mac-id",
+      topic: "topic-mac",
+      name: "Mac",
+      album: "",
+      isOwnComputer: true,
+    }),
+  ];
+  await world.links.report();
+  world.watch.emit({ type: "lookedUp", topic: "topic-mac", phones: [] });
+  const report = await world.links.report();
+  expect({
+    link: peerNamed("Mac", { report })?.link,
+    looked: world.state.lookedFor,
+  }).toEqual({
+    link: { state: "stuck", trouble: "notFound" },
+    looked: ["topic-mac"],
+  });
+});
+
+it("reports no own-computer flag on somebody else's peer", async () => {
+  const world = makeWorld();
+  world.state.contacts = [contactOf({ peerKey: "phone-maya" })];
+  const report = await world.links.report();
+  expect(peerNamed("Maya", { report })).not.toHaveProperty("isOwnComputer");
+});

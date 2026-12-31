@@ -33,7 +33,7 @@ function peerOf(peerId: string, overrides: Partial<Peer>): Peer {
 }
 
 function bodyOptions(overrides: Partial<PeerBodyOptions>): PeerBodyOptions {
-  return { name: NAME, isOnline: true, speed: undefined, ...overrides };
+  return { name: NAME, isOnline: true, speed: undefined, isOwnComputer: false, ...overrides };
 }
 
 function renderBody(peer: Peer, options: PeerBodyOptions): HTMLDivElement {
@@ -127,10 +127,10 @@ test("without a side there is no row of words", () => {
   expect(viewsOf({ root: host, selector: "p.mt-3" })).toEqual([]);
 });
 
-test("with a trouble, what happened is bold and the help is in a card", () => {
+test("with a trouble, what happened is bold and the help is under it", () => {
   const link = { state: "stuck" as const, trouble: "noAnswer" as const };
   const host = renderBody(peerOf("p1", { link }), bodyOptions({}));
-  expect(viewsOf({ root: host, selector: "p.mt-4, p.mt-2" })).toEqual([
+  expect(viewsOf({ root: host, selector: "p.mt-4, p.mt-1" })).toEqual([
     {
       text: copy("peers.no_answer_what", { name: NAME }),
       isBroke: false,
@@ -139,7 +139,7 @@ test("with a trouble, what happened is bold and the help is in a card", () => {
     {
       text: copy("peers.open_justus_help", { name: NAME }),
       isBroke: false,
-      classes: ["ui-card", "mt-2", "p-4", "text-sm"],
+      classes: ["mt-1", "text-sm"],
     },
   ]);
 });
@@ -147,7 +147,7 @@ test("with a trouble, what happened is bold and the help is in a card", () => {
 test("while a try is being retried, the trouble still shows what and help", () => {
   const link = { state: "trying" as const, trouble: "noAnswer" as const };
   const host = renderBody(peerOf("p1", { link }), bodyOptions({}));
-  expect(viewsOf({ root: host, selector: "p.mt-4, p.mt-2" })).toEqual([
+  expect(viewsOf({ root: host, selector: "p.mt-4, p.mt-1" })).toEqual([
     {
       text: copy("peers.no_answer_what", { name: NAME }),
       isBroke: false,
@@ -156,7 +156,7 @@ test("while a try is being retried, the trouble still shows what and help", () =
     {
       text: copy("peers.open_justus_help", { name: NAME }),
       isBroke: false,
-      classes: ["ui-card", "mt-2", "p-4", "text-sm"],
+      classes: ["mt-1", "text-sm"],
     },
   ]);
 });
@@ -238,5 +238,27 @@ test("connected, the album names are joined with comma and space in text-muted",
   const host = renderBody(peerOf("p1", { albums: ["Trip", "Family"] }), bodyOptions({}));
   expect(viewsOf({ root: host, selector: "p.text-muted" })).toEqual([
     { text: "Trip, Family", isBroke: false, classes: ["mt-4", "text-sm", "text-muted"] },
+  ]);
+});
+
+test("connected without albums, no empty paragraph is drawn", () => {
+  const host = renderBody(peerOf("p1", { albums: [] }), bodyOptions({}));
+  expect(
+    viewsOf({ root: host, selector: "p" }).filter((view) => view.classes.includes("text-muted")),
+  ).toEqual([]);
+});
+
+test("a computer of this person that is not reached says to open Justus on it", () => {
+  const link = { state: "stuck" as const, trouble: "noAnswer" as const };
+  const host = renderBody(
+    peerOf("p1", { link }),
+    bodyOptions({ name: "Mac", isOwnComputer: true }),
+  );
+  expect(viewsOf({ root: host, selector: "p.mt-1" })).toEqual([
+    {
+      text: copy("peers.open_justus_computer_help", { name: "Mac" }),
+      isBroke: false,
+      classes: ["mt-1", "text-sm"],
+    },
   ]);
 });
