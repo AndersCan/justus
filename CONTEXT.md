@@ -5,11 +5,11 @@ Justus is a photo-sharing app that lives on many platforms at once (web, Android
 ## Language
 
 **Photo**:
-An item in an album: a still image, or a **Video**. Photos enter the app only through the system picker, the camera, or another app's share menu (shared photos wait in the inbox until added to an album); Justus never scans a library. A rule about photos holds for videos too, unless it says otherwise.
+An item in an album: a still image, or a **Video**. Photos enter the app only through the system picker or another app's share menu (shared photos wait in the inbox until added to an album); Justus never scans a library. A rule about photos holds for videos too, unless it says otherwise.
 _Avoid_: media, file, asset
 
 **Video**:
-A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. It enters through the picker, on Android another app's share menu, or a drop or paste in the browser, not yet through the camera. Its bytes reach another phone only after someone there opens it (on mobile data, after a press on play, unless the album may use mobile data for a video of that size), when that phone keeps everything in the album, or when an album from before album keys moves to new drives. See `docs/adr/0005-video-format-and-playback.md`.
+A photo that plays: its record has a `video` field with codec, quality, length and size. The adder's device shrinks it, with the default profile or with High, and only the shrunk copy is stored and shared; the original stays where it was. It enters through the picker, on Android another app's share menu, or a drop or paste in the browser. Its bytes reach another phone only after someone there opens it (on mobile data, after a press on play, unless the album may use mobile data for a video of that size), when that phone keeps everything in the album, or when an album from before album keys moves to new drives. See `docs/adr/0005-video-format-and-playback.md`.
 _Avoid_: clip, movie, media
 
 **Share out**:
@@ -129,7 +129,7 @@ The UI bundle (lit-html + mantaq) that runs in the browser or WebView and talks 
 _Avoid_: frontend, client, app
 
 **Host**:
-The native shell (Android/iOS) that starts the backend, owns system APIs (camera, picker), and injects the session token.
+The native shell (Android/iOS) that starts the backend, owns system APIs (picker), and injects the session token.
 _Avoid_: launcher, wrapper
 
 **Peer key**:

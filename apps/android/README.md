@@ -2,7 +2,7 @@
 
 The Android shell for Justus: a WebView app that starts the Bare worklet backend
 (`apps/backend`), serves the built web app from the worklet's loopback server,
-and wires the native `vendor.media` pick/capture host plugins (so "Pick photo"
+and wires the native `vendor.media` pick host plugin (so "Pick photo"
 opens the system picker on device).
 
 Consumes the published **`io.github.anderscan.ekrooh:bare-host`** AAR from Maven Central

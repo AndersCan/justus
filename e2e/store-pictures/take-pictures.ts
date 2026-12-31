@@ -185,8 +185,12 @@ async function takeAll(page: Page, options: AlbumOptions) {
   for (const { file } of ADDED) await expectPicture(page, { file });
   // Seen once, the photos lose their New mark.
   await page.goto("/albums");
-  await page.goto(album);
-  for (const { file } of ADDED) await expectPicture(page, { file });
+  // A status line leaves an empty row above the photos until the page is opened again.
+  await expect(async () => {
+    await page.goto(album);
+    for (const { file } of ADDED) await expectPicture(page, { file });
+    await expect(page.locator("[data-photo-status]")).toHaveCount(0, { timeout: 1_000 });
+  }).toPass(ARRIVES);
   await page.evaluate(() => scrollTo(0, 0));
   await shoot(page, { platform, phone, name: "album" });
 

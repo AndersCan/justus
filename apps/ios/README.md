@@ -1,7 +1,7 @@
 # apps/ios — Justus iOS host
 
 Native iOS shell for Justus (bundle ID `no.cankode.justus`): the Bare worklet, the
-IPC host bridge, the `vendor.media` pick/capture plugins, and a full-screen
+IPC host bridge, the `vendor.media` pick plugin, and a full-screen
 `WKWebView` whose page is served by the worklet's loopback HTTP server with
 cookie auth — the same architecture as `apps/android` (`MainActivity.kt`).
 Consumes, read-only, the ekrooh framework's iOS host:
@@ -105,9 +105,9 @@ app/                     Swift host app (mirror of ekrooh examples/ios-app)
   BareRuntime.swift        worklet/IPC lifecycle, host plugins, loopback handoff
   ContentView.swift        the page, full screen, under the app lock
   PageView.swift           the WKWebView: counts the keyboard as bottom safe area
-  MediaHostPlugins.swift   vendor.media pick/capture (PHPicker/UIImagePicker)
+  MediaHostPlugins.swift   vendor.media pick (PHPicker)
   ConvertHostPlugin.swift  justus.convert: a JPEG of a photo this page can't show
-  Info.plist               ATS local networking + camera/mic/local-network/save-to-Photos usage strings
+  Info.plist               ATS local networking + Face ID/local-network/save-to-Photos usage strings
   PrivacyInfo.xcprivacy    App Store privacy manifest: no tracking, no collected data,
                            reasons for UserDefaults, file timestamps, disk space, boot time
 scripts/build-ios.ts     asset pipeline (bare-link, bare-pack, web copy, xcodegen)

@@ -3,12 +3,19 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { html, render } from "lit-html";
 import type { AddVideo } from "../add-video/create-add-video";
 import { useAddVideo } from "../add-video/current-add-video";
+import { foldersActor } from "../machines/folders-machine";
 import { batchOf, photoAdd, photoAddActor } from "../machines/photo-add-machine";
 import { addVideoMachine } from "../machines/video/add-video-machine";
 import { albumAddButtons, albumAddRow } from "./gallery";
 
 const hoisted = vi.hoisted(() => ({
-  gateway: { list: vi.fn(), add: vi.fn(), upload: vi.fn(), remove: vi.fn() },
+  gateway: {
+    list: vi.fn(),
+    add: vi.fn(),
+    upload: vi.fn(),
+    remove: vi.fn(),
+    media: { pickMedia: vi.fn() },
+  },
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
 
@@ -152,5 +159,26 @@ describe("add row progress", () => {
     const here = rowFor(holiday);
     expect(here.querySelector('[role="alert"]')?.textContent).toContain("x.jpg");
     expect(rowFor(trip).querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe("the add area of an album on a phone", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    hoisted.gateway.media.pickMedia.mockReset();
+  });
+
+  test("has one button, and it opens the picker", async () => {
+    vi.stubGlobal("BareShell", true);
+    vi.spyOn(foldersActor, "snapshot").mockReturnValue({
+      context: { folders: [holiday] },
+    } as never);
+    hoisted.gateway.media.pickMedia.mockResolvedValueOnce([undefined, { items: [] }]);
+    const host = rowFor(holiday);
+    const buttons = host.querySelectorAll("button, wa-button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.hasAttribute("data-add-photos")).toBe(true);
+    (buttons[0] as HTMLElement).click();
+    await vi.waitFor(() => expect(hoisted.gateway.media.pickMedia).toHaveBeenCalledTimes(1));
   });
 });

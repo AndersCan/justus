@@ -110,6 +110,33 @@ onStateChange(onboardingActor, ONBOARDING_STATES, (state, prev) => {
     toast(copy("welcome.app_lock_is_on"));
 });
 
+/** What the page shows: an intro card, the name, App lock, or create or join. States that wait or save keep the same one. */
+function shownStep(): string {
+  const { path, context } = onboardingActor.snapshot();
+  switch (path[0]) {
+    case "showingIntroCards":
+      return `card-${context.card}`;
+    case "choosingCreateOrJoin":
+      return "start";
+    case "offeringAppLock":
+    case "turningOnAppLock":
+      return "lock";
+    default:
+      return "name";
+  }
+}
+
+let lastStep = shownStep();
+// A step opens at its top: on a low screen the page was scrolled down to reach Continue.
+onboardingActor.on("change", {
+  fn: () => {
+    const step = shownStep();
+    if (step === lastStep) return;
+    lastStep = step;
+    if (currentPage()?.route === "welcome") window.scrollTo(0, 0);
+  },
+});
+
 const LOCK_READ_ATTEMPTS = 3;
 
 /**

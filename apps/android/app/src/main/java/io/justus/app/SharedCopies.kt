@@ -10,7 +10,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Makes the copies an album shares from a picked or captured photo: a display
+ * Makes the copies an album shares from a picked photo: a display
  * copy and a thumbnail. The original never leaves the device. Mirrors
  * packages/core/src/photos/renditions.ts.
  *

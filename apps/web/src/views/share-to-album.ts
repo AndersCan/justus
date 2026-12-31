@@ -163,7 +163,7 @@ export async function addToAlbum(albumId: string): Promise<void> {
     isOriginals ? untouched(photo) : { kind: "path", ...photo },
   );
   const hasPhotos = sources.length > 0;
-  if (hasPhotos) addPicked(folderId, sources, "shared");
+  if (hasPhotos) addPicked(folderId, { sources, via: "shared" });
   sharedPhotos.addStarted(folderId, hasPhotos && videos > 0 ? 2 : 1);
   open("/albums/" + folderId);
   if (videos === 0) return;

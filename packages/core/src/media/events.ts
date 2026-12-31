@@ -8,8 +8,8 @@ import type {
   VideoIdArgs,
 } from "./video-encoder";
 
-/** One file the native host picked or captured, staged where the worklet may
- * import it (`photos.add(path)`); `name` is the original display name.
+/** One file the native host picked, staged where the worklet may import it
+ * (`photos.add(path)`); `name` is the original display name.
  *
  * A host that can encode images also stages the copies the album shares: then
  * `path` is the display copy, `thumb` the thumbnail and `original` the picked
@@ -56,9 +56,6 @@ export type PickMediaResult = {
   noSpace?: number;
 };
 
-/** Pickers wait on the user; give them as long as ekrooh's `vendor.media`. */
-const MEDIA_TIMEOUT_MS = 300_000;
-
 /** After the pick the phone copies up to `MAX_PICK` videos, and downloads those that are only in the cloud. */
 const READ_VIDEOS_TIMEOUT_MS = 3_600_000;
 
@@ -70,7 +67,7 @@ const SHRINK_TIMEOUT_MS = 86_400_000;
 export const MAX_PICK = 200;
 
 /**
- * `justus.media` — host-only pick/capture that hands back staged file paths.
+ * `justus.media` — host-only pick that hands back staged file paths.
  * The worklet registers a stub (no handlers) so the router delegates the
  * invoke to the native host. Ekrooh's own `vendor.media` answers with a
  * mounted URL only and picks one item; Justus needs paths, and many of them.
@@ -83,13 +80,6 @@ export const mediaSpecs = {
     args: {} as PickMediaArgs,
     result: {} as PickMediaResult | VideoEncoderFailure,
     hostTimeoutMs: READ_VIDEOS_TIMEOUT_MS,
-  },
-  capture: {
-    pluginId: "justus.media",
-    name: "media.capture",
-    args: {} as { kind?: "image" | "video" },
-    result: {} as PickedMedia,
-    hostTimeoutMs: MEDIA_TIMEOUT_MS,
   },
   takeSharedVideos: {
     pluginId: "justus.media",
@@ -126,9 +116,6 @@ export const justusMediaEvents = {
       args: PickMediaArgs,
     ): InvokeEnvelope<"media.pickMedia", PickMediaArgs, PickMediaResult | VideoEncoderFailure> {
       return invokeEvent(mediaSpecs.pickMedia, args, null, READ_VIDEOS_TIMEOUT_MS);
-    },
-    capture(): InvokeEnvelope<"media.capture", { kind?: "image" | "video" }, PickedMedia> {
-      return invokeEvent(mediaSpecs.capture, { kind: "image" }, null, MEDIA_TIMEOUT_MS);
     },
     /** Takes the videos of these shared batches out of the inbox. */
     takeSharedVideos(

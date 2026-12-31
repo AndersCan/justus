@@ -32,4 +32,13 @@ final class PageViewTests: XCTestCase {
     keyboardMoves(UIResponder.keyboardDidShowNotification, top: height - 300)
     XCTAssertEqual(page.safeAreaInsets.bottom, 300)
   }
+
+  /// The system tells of the keyboard before the page has turned, and again after it.
+  func testAfterTurningThePhoneTheKeyboardIsMeasuredOnThePageAsItLiesNow() {
+    let height = window.bounds.height
+    keyboardMoves(UIResponder.keyboardWillChangeFrameNotification, top: height - 300)
+    page.frame = CGRect(x: 0, y: 0, width: height, height: window.bounds.width)
+    keyboardMoves(UIResponder.keyboardDidChangeFrameNotification, top: window.bounds.width - 200)
+    XCTAssertEqual(page.safeAreaInsets.bottom, 200)
+  }
 }

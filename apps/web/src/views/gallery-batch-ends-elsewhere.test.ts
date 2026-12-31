@@ -67,12 +67,12 @@ test("a batch with a failure that ends on its own album raises no toast and keep
   expect(batchOf()?.failed).toHaveLength(1);
 });
 
-test("a camera batch with a failure off its album offers Open, not Take another", async () => {
+test("a batch with a failure off its album offers Open", async () => {
   photoAdd.dismiss("f1");
   hoisted.toast.mockClear();
   open("/albums/f2");
   hoisted.gateway.add.mockResolvedValueOnce([{ message: "boom" }, null]);
-  photoAdd.addMany(paths(1, "h"), "f1", "camera");
+  photoAdd.addMany(paths(1, "h"), "f1", "library");
   await vi.waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
   expect(hoisted.toast.mock.calls[0][1].action.label).toBe("Open the album");
 });

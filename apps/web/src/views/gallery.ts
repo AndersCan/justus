@@ -240,7 +240,6 @@ onOutput(photoAddActor, (e) => {
   const batch = e.payload.batch;
   if (batch.vias.includes("shared")) sharedPhotos.addEnded(batch.failed.length);
   const failed = batch.failed.length > 0;
-  const camera = batch.vias.every((via) => via === "camera");
   const scope = routeScope();
   const onAlbum = scope?.kind === "album" && scope.id === batch.folderId;
   const folderId = batch.folderId as string;
@@ -256,28 +255,18 @@ onOutput(photoAddActor, (e) => {
     toast(copy("originals.added_unopened", { n: unopened }), { duration: DUPLICATES_TOAST_MS });
   }
   if (failed && onAlbum) return;
-  const takeAnother =
-    camera && !failed && scope
-      ? { label: copy("gallery.take_another"), run: () => void startAdd(folderId, "camera") }
-      : undefined;
-  const action =
-    takeAnother ??
-    (onAlbum
-      ? { label: copy("gallery.dismiss"), run: () => {} }
-      : {
-          label: copy("add_photos.open_album", { album }),
-          run: () => open(`/albums/${folderId}`),
-        });
+  const action = onAlbum
+    ? { label: copy("gallery.dismiss"), run: () => {} }
+    : {
+        label: copy("add_photos.open_album", { album }),
+        run: () => open(`/albums/${folderId}`),
+      };
   // The photos keep their row while videos of the same pick still go in, so the row says it.
   const staysInRow = !failed && isAddingVideos(folderId);
-  if (staysInRow && onAlbum && !camera) return;
+  if (staysInRow && onAlbum) return;
   // A stopped batch always says how many went in.
   const quiet =
-    !batch.stopped &&
-    onAlbum &&
-    !camera &&
-    batch.duplicates === 0 &&
-    batch.total < QUIET_BATCH_BELOW;
+    !batch.stopped && onAlbum && batch.duplicates === 0 && batch.total < QUIET_BATCH_BELOW;
   if (!quiet) {
     const summary = batchSummary(batch, album);
     // One pick after another: the newest line is enough.
@@ -704,36 +693,6 @@ function addButton(page: PhotosPage, press: () => void) {
   );
 }
 
-/** Native shell only: snap a photo straight into the album. */
-function cameraButton(page: PhotosPage, album: FolderSummary) {
-  // The camera in the app makes the smaller copy only.
-  if (!inNativeShell() || album.kind === "originals") return null;
-  return html`<button
-    class="ui-icon-btn"
-    aria-label=${copy("gallery.take_a_photo_for", { name: album.name })}
-    title=${copy("gallery.take_a_photo_for", { name: album.name })}
-    ?disabled=${!page.canAdd}
-    @click=${() => void startAdd(album.id, "camera")}
-  >
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path
-        d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-      />
-      <circle cx="12" cy="13" r="3" />
-    </svg>
-  </button>`;
-}
-
 /** The Admin's name for the middle of a sentence, "the Admin" when this device doesn't know it. */
 function midSentenceAdmin(page: { status: SyncStatus | null }, album: { id: string }): string {
   return page.status?.folder.id === album.id ? adminName(page.status) : copy("notices.the_admin");
@@ -788,11 +747,11 @@ function askToAdd(page: PhotosPage, album: FolderSummary) {
   return html`<div class="mt-2" role="status" data-ask-line>${line}</div>${button}`;
 }
 
-/** Add and, on a phone, the camera, on the line of the way back. Nothing where this device can't add. */
+/** The add button, on the line of the way back. Nothing where this device can't add. */
 export function albumAddButtons(page: PhotosPage, album: FolderSummary) {
   if (isOnlyLookedAt(album)) return nothing;
   if (planAdd(album.id, page.folders, page.status).kind !== "direct") return nothing;
-  return html`${pickerInput(album.id)} ${cameraButton(page, album)}
+  return html`${pickerInput(album.id)}
   ${addButton(page, () => void startAdd(album.id))}`;
 }
 

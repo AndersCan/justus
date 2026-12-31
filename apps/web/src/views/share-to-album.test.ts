@@ -177,7 +177,7 @@ describe("the live sheet's actions", () => {
     mocks.addableAlbum.mockReturnValue("f1");
     mocks.addPicked.mockReturnValue(true);
     addToAlbum("f1");
-    const [folderId, sources, via] = mocks.addPicked.mock.calls[0]!;
+    const [folderId, { sources, via }] = mocks.addPicked.mock.calls[0]!;
     expect(folderId).toBe("f1");
     expect(via).toBe("shared");
     expect(sources).toHaveLength(3);
@@ -201,7 +201,7 @@ describe("the live sheet's actions", () => {
     expect(mocks.addPicked).not.toHaveBeenCalled();
     await adding;
     expect(mocks.agree).toHaveBeenCalledExactlyOnceWith("f1");
-    const [, sources, via] = mocks.addPicked.mock.calls[0]!;
+    const [, { sources, via }] = mocks.addPicked.mock.calls[0]!;
     expect(via).toBe("shared");
     expect(sources).toHaveLength(3);
     expect(sources[0]).toEqual({

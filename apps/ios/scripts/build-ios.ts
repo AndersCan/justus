@@ -83,12 +83,12 @@ run("node_modules/.bin/bare-pack", {
 });
 
 console.log("Building web assets (apps/web)...");
-run("pnpm", { args: ["--filter", "@justus/web", "run", "build"] });
+run("pnpm", { args: ["--filter", "@justus/web", "run", "build:phone"] });
 
 console.log("Copying web assets into Resources/WebAssets...");
 rmSync(webAssetsDir, { recursive: true, force: true });
 mkdirSync(webAssetsDir, { recursive: true });
-const webBuildOut = path.join(root, "apps/web/dist");
+const webBuildOut = path.join(root, "apps/web/dist-phone");
 for (const entry of readdirSync(webBuildOut)) {
   cpSync(path.join(webBuildOut, entry), path.join(webAssetsDir, entry), {
     recursive: true,
@@ -195,8 +195,8 @@ ${addonsBlock}
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/Frameworks"
-        # iPhone only: the app is portrait-only, which iPad multitasking rejects
-        # at upload, and an iPad build would need its own store screenshots.
+        # iPhone only: the app does not turn upside down, which iPad multitasking
+        # rejects at upload, and an iPad build would need its own store screenshots.
         TARGETED_DEVICE_FAMILY: "1"
         # Defaults for local builds. A release passes both on the xcodebuild
         # command line (apps/ios/fastlane/Fastfile); Info.plist reads them.

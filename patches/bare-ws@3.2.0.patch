@@ -1,0 +1,103 @@
+diff --git a/lib/server.d.ts b/lib/server.d.ts
+index ae6dd45893ade68931ace116f32c58ac3eff146f..311d88fcb7a8c6ccff3d08570cdf216f2f3cea29 100644
+--- a/lib/server.d.ts
++++ b/lib/server.d.ts
+@@ -1,4 +1,3 @@
+-import { type HTTPSServerConnectionOptions } from 'bare-https'
+ import { HTTPIncomingMessage, type HTTPServerConnectionOptions } from 'bare-http1'
+ import { Socket as TCPSocket, type TCPSocketAddress } from 'bare-tcp'
+ import EventEmitter from 'bare-events'
+@@ -9,7 +8,6 @@ import WebSocketError from './errors'
+ interface WebSocketServerOptions
+   extends
+     HTTPServerConnectionOptions,
+-    HTTPSServerConnectionOptions,
+     Pick<WebSocketOptions, 'maxPayload' | 'maxFragments' | 'idleTimeout'> {
+   secure?: boolean
+ 
+diff --git a/lib/server.js b/lib/server.js
+index c6e9e02534d828c72e9d3215b72b8e3cc5e8cbb5..9f1d31fab08546acb9819b335f8ae8a94fcac9ec 100644
+--- a/lib/server.js
++++ b/lib/server.js
+@@ -1,7 +1,6 @@
+ const EventEmitter = require('bare-events')
+ const { isWritable } = require('bare-stream')
+ const http = require('bare-http1')
+-const https = require('bare-https')
+ const crypto = require('bare-crypto')
+ const { GUID, EOL, EOF, HANDSHAKE_TIMEOUT, CLOSE_TIMEOUT } = require('./constants')
+ const errors = require('./errors')
+@@ -10,6 +9,10 @@ const WebSocket = require('./socket')
+ 
+ const EMPTY = Buffer.alloc(0)
+ 
++// This build has no TLS (see patches/bare-ws@3.2.0.patch): a secure socket or
++// server is refused, never opened as a plain one.
++const NO_TLS = 'bare-ws: TLS is not available in this build (secure, wss: and https:)'
++
+ const KEY = /^[+/0-9A-Za-z]{22}==$/
+ 
+ module.exports = exports = class WebSocketServer extends EventEmitter {
+@@ -21,7 +24,9 @@ module.exports = exports = class WebSocketServer extends EventEmitter {
+ 
+     super()
+ 
+-    const createServer = opts.secure ? https.createServer : http.createServer
++    if (opts.secure) throw new Error(NO_TLS)
++
++    const createServer = http.createServer
+ 
+     const {
+       verifyClient = null,
+diff --git a/lib/socket.js b/lib/socket.js
+index cc32694b1cd49db9527ffd17b79258d49748ef8e..ea3f3bd7f95ab4d0ee5a5dbf4ca7ddd114e6eaed 100644
+--- a/lib/socket.js
++++ b/lib/socket.js
+@@ -1,6 +1,5 @@
+ const { Duplex, isWritable } = require('bare-stream')
+ const http = require('bare-http1')
+-const https = require('bare-https')
+ const crypto = require('bare-crypto')
+ const {
+   GUID,
+@@ -23,6 +22,10 @@ const { destroySoon } = require('./destroy')
+ 
+ const EMPTY = Buffer.alloc(0)
+ 
++// This build has no TLS (see patches/bare-ws@3.2.0.patch): a secure socket or
++// server is refused, never opened as a plain one.
++const NO_TLS = 'bare-ws: TLS is not available in this build (secure, wss: and https:)'
++
+ module.exports = exports = class WebSocket extends Duplex {
+   constructor(url, opts = {}) {
+     if (typeof url === 'string') url = new URL(url)
+@@ -45,6 +48,8 @@ module.exports = exports = class WebSocket extends Duplex {
+ 
+     validateProtocol(opts.protocol)
+ 
++    if (opts.secure || opts.protocol === 'https:' || opts.protocol === 'wss:') throw new Error(NO_TLS)
++
+     const {
+       isServer = false,
+       socket = null,
+@@ -205,7 +210,7 @@ module.exports = exports = class WebSocket extends Duplex {
+   }
+ 
+   _connect(opts) {
+-    const request = opts.secure ? https.request : http.request
++    const request = http.request
+ 
+     const req = (this._request = request(opts))
+ 
+diff --git a/package.json b/package.json
+index 9d7d4b8ead6b1f6def934825cb3748002586ca7a..5aa89a5ba57fb9faeedc27541ad41317254d970e 100644
+--- a/package.json
++++ b/package.json
+@@ -47,7 +47,6 @@
+     "bare-crypto": "^1.2.0",
+     "bare-events": "^2.3.1",
+     "bare-http1": "^4.0.0",
+-    "bare-https": "^3.0.0",
+     "bare-stream": "^2.1.2"
+   },
+   "devDependencies": {

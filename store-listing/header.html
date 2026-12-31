@@ -1,0 +1,203 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- The App Store product page header, 3840 x 1646. The App Store may cut everything outside
+the box at x 1097, y 493, 1646 x 661, so all the text stays inside it. To draw it, see docs/release-ios.md, A8. -->
+
+<style>
+  @font-face {
+    font-family: I;
+    font-weight: 700;
+    src: url(../../design/plugins/store-listing/page/fonts/Inter-Bold.woff2);
+  }
+  @font-face {
+    font-family: I;
+    font-weight: 500;
+    src: url(../../design/plugins/store-listing/page/fonts/Inter-Medium.woff2);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+  }
+  #i {
+    position: relative;
+    overflow: hidden;
+    font-family: I;
+    font-weight: 700;
+    background:
+      radial-gradient(55% 70% at 8% 100%, rgb(255 138 91/0.34), transparent 70%),
+      radial-gradient(45% 60% at 96% 0%, rgb(255 138 91/0.14), transparent 70%),
+      linear-gradient(160deg, #4f46e5, #4338ca);
+  }
+
+  .p {
+    position: absolute;
+    object-fit: cover;
+    background: #fff;
+    box-shadow: 0 40px 90px rgb(15 23 42/0.38);
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+  }
+
+  h1 {
+    position: absolute;
+    margin: 0;
+    color: #fff;
+    text-align: center;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+</style>
+<div id="i" style="width: 3840px; height: 1646px">
+  <h1 style="left: 0; width: 3840px; top: 507px; font-size: 186px">No account.<br />No sign-up.</h1>
+  <h1
+    style="
+      left: 0;
+      width: 3840px;
+      top: 938px;
+      font-size: 88px;
+      line-height: 1.2;
+      font-weight: 500;
+      letter-spacing: 0;
+      opacity: 0.92;
+    "
+  >
+    Share photos in full quality<br />with family and friends.
+  </h1>
+  <svg width="3840" height="1646" style="z-index: 1">
+    <path
+      d="M -60 1250 C 300 1500, 700 1500, 1000 1330 S 1700 1250, 2100 1400 S 2900 1500, 3100 1150 S 3600 500, 3900 420"
+      fill="none"
+      stroke="#FF8A5B"
+      stroke-width="17"
+      stroke-linecap="round"
+      stroke-dasharray="51 44.2"
+    />
+  </svg>
+  <img
+    class="p"
+    src="../assets/sample-photos/swing.jpg"
+    style="
+      left: 705px;
+      top: 590px;
+      width: 400px;
+      height: 540px;
+      transform: rotate(-8deg);
+      object-position: 50% 45%;
+      border: 16px solid #fff;
+      border-radius: 28.000000000000004px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/sample-photos/happy-dog.jpg"
+    style="
+      left: 2735px;
+      top: 580px;
+      width: 400px;
+      height: 540px;
+      transform: rotate(7deg);
+      object-position: 50% 60%;
+      border: 16px solid #fff;
+      border-radius: 28.000000000000004px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/store-photos/grandma.jpg"
+    style="
+      left: 1200px;
+      top: 40px;
+      width: 560px;
+      height: 390px;
+      transform: rotate(-4deg);
+      object-position: 65% 50%;
+      border: 15.6px solid #fff;
+      border-radius: 27.300000000000004px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/store-photos/baby.jpg"
+    style="
+      left: 2195px;
+      top: 35px;
+      width: 350px;
+      height: 420px;
+      transform: rotate(5deg);
+      object-position: 50% 30%;
+      border: 14px solid #fff;
+      border-radius: 24.500000000000004px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/store-photos/beach-kids.jpg"
+    style="
+      left: 1230px;
+      top: 1210px;
+      width: 540px;
+      height: 380px;
+      transform: rotate(4deg);
+      object-position: 45% 50%;
+      border: 15.200000000000001px solid #fff;
+      border-radius: 26.6px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/store-photos/cat.jpg"
+    style="
+      left: 2195px;
+      top: 1210px;
+      width: 390px;
+      height: 390px;
+      transform: rotate(-5deg);
+      object-position: 50% 30%;
+      border: 15.6px solid #fff;
+      border-radius: 27.300000000000004px;
+      z-index: 3;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/store-photos/lake-family.jpg"
+    style="
+      left: 20px;
+      top: 580px;
+      width: 620px;
+      height: 440px;
+      transform: rotate(5deg);
+      object-position: 50% 50%;
+      border: 17.6px solid #fff;
+      border-radius: 30.800000000000004px;
+      z-index: 2;
+    "
+  />
+  <img
+    class="p"
+    src="../assets/sample-photos/vacation.jpg"
+    style="
+      left: 3200px;
+      top: 640px;
+      width: 620px;
+      height: 440px;
+      transform: rotate(-5deg);
+      object-position: 50% 50%;
+      border: 17.6px solid #fff;
+      border-radius: 30.800000000000004px;
+      z-index: 2;
+    "
+  />
+</div>

@@ -42,8 +42,6 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Justus takes photos to share in your albums.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Justus uses Face ID to keep your albums locked while you are away.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -57,6 +55,8 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

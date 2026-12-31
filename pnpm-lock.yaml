@@ -289,9 +289,11 @@ overrides:
   domutils@<4.0.3: ^4.0.3
   parse5@<8.1.1: ^8.1.1
   '@parse5/tools@<0.7.0': ^0.7.0
+  bare-ws>bare-https: '-'
 
 patchedDependencies:
   '@ekrooh/bare@0.7.0': 3991ab38330755b95f8b3f0523dc78ffe9d8ff7f25675a85cccdba7e55d3f296
+  bare-ws@3.2.0: b1aada33de65e44274bfd9dfdd68f947ee2ab958de63803e360d3c08a3925eaa
 
 importers:
 
@@ -2599,9 +2601,6 @@ packages:
       bare-url:
         optional: true
 
-  bare-https@3.0.0:
-    resolution: {integrity: sha512-W1GRSCzn+xXKf5bMcPs/hg6Ga1bxPqb7owGfS+tvlBQfPe5Q2STcanRuKZrgU60v5uKrhXH5cgWwM+DLqvXZgQ==}
-
   bare-inspect@3.1.5:
     resolution: {integrity: sha512-6xmjxF3vPxNYNb5I6nqPgaRQlQhO1qjkRNe2lKUSTel5IZZQtHJKm59OVYFgCly4urvVqJJvRrJecZGy6rUWdQ==}
     engines: {bare: '>=1.18.0'}
@@ -2642,9 +2641,6 @@ packages:
         optional: true
       bare-url:
         optional: true
-
-  bare-net@2.3.3:
-    resolution: {integrity: sha512-q1noXFJKn+eNi6vXYv2Y+5FTnn+o7qpli4m2lUZTdK8cBjVs2zGaykuzTUIa29v70eOsQI9OAIyYwN3ODHtFaQ==}
 
   bare-os@3.9.3:
     resolution: {integrity: sha512-fF4Q7QsyKVF5Rj0qvI8BgUNjqzC2JvQlpTaPLjVJVxYVUX5Zr9un+y3w1HmA4nNKdFmRBT8z/WmrjvXzXVerKQ==}
@@ -2807,10 +2803,6 @@ packages:
     peerDependenciesMeta:
       bare-pipe:
         optional: true
-
-  bare-tls@3.1.8:
-    resolution: {integrity: sha512-NVQHioaEzmz6U2CLFRl34c9vTpf01BMkKCCTJWybF/eTKB97kapkZZTrd7bB11rG5W3uiwndsd7pcSPONVx4Ng==}
-    engines: {bare: '>=1.7.0'}
 
   bare-tty@5.1.2:
     resolution: {integrity: sha512-wDHPU/yVQtrDCUrKVdIVOLmfIw7dFPETz30UayuFlROvgz8Juv2SmISSMhqxYQVO+fVnG/1ZoLcbGh/35eAjDA==}
@@ -4744,7 +4736,7 @@ snapshots:
       bare-http1: 4.5.8(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
       bare-path: 3.1.1
       bare-tcp: 2.5.4(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))
-      bare-ws: 3.2.0(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
+      bare-ws: 3.2.0(patch_hash=b1aada33de65e44274bfd9dfdd68f947ee2ab958de63803e360d3c08a3925eaa)(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
       fs-native-extensions: 1.5.0(bare-url@2.5.2)
       hyperswarm: 4.17.0(bare-buffer@3.7.0)(bare-url@2.5.2)
       quickbit-native: 2.4.8(bare-url@2.5.2)
@@ -6438,19 +6430,6 @@ snapshots:
       - bare-pipe
       - react-native-b4a
 
-  bare-https@3.0.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2):
-    dependencies:
-      bare-http1: 4.5.8(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
-      bare-tcp: 2.5.4(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))
-      bare-tls: 3.1.8(bare-buffer@3.7.0)(bare-events@2.9.1)
-    transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
-      - bare-events
-      - bare-pipe
-      - bare-url
-      - react-native-b4a
-
   bare-inspect@3.1.5(bare-buffer@3.7.0)(bare-events@2.9.1):
     dependencies:
       bare-ansi-escapes: 2.2.3(bare-buffer@3.7.0)(bare-events@2.9.1)
@@ -6514,17 +6493,6 @@ snapshots:
     optionalDependencies:
       bare-buffer: 3.7.0
       bare-url: 2.5.2
-
-  bare-net@2.3.3(bare-buffer@3.7.0):
-    dependencies:
-      bare-events: 2.9.1
-      bare-pipe: 4.4.0(bare-buffer@3.7.0)
-      bare-stream: 2.13.3(bare-buffer@3.7.0)(bare-events@2.9.1)
-      bare-tcp: 2.5.4(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))
-    transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
-      - react-native-b4a
 
   bare-os@3.9.3: {}
 
@@ -6757,16 +6725,6 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  bare-tls@3.1.8(bare-buffer@3.7.0)(bare-events@2.9.1):
-    dependencies:
-      bare-net: 2.3.3(bare-buffer@3.7.0)
-      bare-stream: 2.13.3(bare-buffer@3.7.0)(bare-events@2.9.1)
-    transitivePeerDependencies:
-      - bare-abort-controller
-      - bare-buffer
-      - bare-events
-      - react-native-b4a
-
   bare-tty@5.1.2(bare-buffer@3.7.0):
     dependencies:
       bare-events: 2.9.1
@@ -6783,12 +6741,11 @@ snapshots:
     dependencies:
       bare-path: 3.1.1
 
-  bare-ws@3.2.0(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2):
+  bare-ws@3.2.0(patch_hash=b1aada33de65e44274bfd9dfdd68f947ee2ab958de63803e360d3c08a3925eaa)(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2):
     dependencies:
       bare-crypto: 1.15.3(bare-buffer@3.7.0)(bare-events@2.9.1)
       bare-events: 2.9.1
       bare-http1: 4.5.8(bare-buffer@3.7.0)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
-      bare-https: 3.0.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-pipe@4.4.0(bare-buffer@3.7.0))(bare-url@2.5.2)
       bare-stream: 2.13.3(bare-buffer@3.7.0)(bare-events@2.9.1)
     optionalDependencies:
       bare-buffer: 3.7.0

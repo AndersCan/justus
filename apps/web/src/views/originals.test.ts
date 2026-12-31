@@ -9,7 +9,7 @@ const hoisted = vi.hoisted(() => ({
   uploadOriginal: vi.fn(),
   addOriginal: vi.fn(),
   add: vi.fn(),
-  media: { pickMedia: vi.fn(), capture: vi.fn() },
+  media: { pickMedia: vi.fn() },
   confirmAction: vi.fn(),
   toast: vi.fn(),
 }));
@@ -185,12 +185,6 @@ test("a yes to adding originals counts for later adds to that album, and a no do
 test("shared photos are offered albums of originals too, but none of a kind this phone cannot tell", () => {
   const home: FolderSummary = { ...album, id: "home", name: "Home" };
   expect(addableAlbums([trip, later, early, home])).toEqual([trip, home]);
-});
-
-test("the camera in the app adds nothing to an Originals album", async () => {
-  Object.assign(window, { BareShell: true });
-  await startAdd("trip", "camera");
-  expect(hoisted.media.capture).not.toHaveBeenCalled();
 });
 
 test("a browser sends the file itself, and leaves out one over the limit", async () => {

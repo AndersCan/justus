@@ -303,18 +303,25 @@ function mainContent() {
   );
 }
 
-const sideRail = (page: AppPage | undefined) => html`<aside
-  class="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface px-3 py-5 md:flex"
-  data-side-rail
->
-  <span class="px-3 pb-5">${wordmark("h-8 w-auto")}</span>
-  <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
-</aside>`;
+function sideRail(page: AppPage | undefined) {
+  return html`<aside
+    class="fixed inset-y-0 left-0 z-20 hidden w-[calc(15rem+env(safe-area-inset-left))] flex-col border-r border-line bg-surface pl-[calc(0.75rem+env(safe-area-inset-left))] pr-3 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-5 overflow-y-auto md:flex"
+    data-side-rail
+  >
+    <span class="px-3 pb-5">${wordmark("h-8 w-auto")}</span>
+    <nav class="flex flex-col gap-1" aria-label=${copy("app.main")}>${navLinks(page, "rail")}</nav>
+  </aside>`;
+}
 
-/** Its padding is for the home bar only, so it stays under the on-screen keyboard. */
+/** The shell's left padding while the side rail shows: the rail's width, past the cut-out. */
+function railGap(shows: boolean): string {
+  return shows ? "md:pl-[calc(15rem+env(safe-area-inset-left))]" : "";
+}
+
+/** Its bottom padding is for the home bar only, so it stays under the on-screen keyboard. Its side padding keeps the tabs clear of a sideways phone's cut-out. */
 function bottomTabs(page: AppPage | undefined) {
   return html`<nav
-  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[min(env(safe-area-inset-bottom),3.5rem)] backdrop-blur md:hidden"
+  class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface/95 pb-[min(env(safe-area-inset-bottom),3.5rem)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur md:hidden"
   data-tab-bar
   aria-label=${copy("app.main")}
 >
@@ -347,19 +354,20 @@ startTellingNetwork({
 render(
   html`
     <div
-      class="min-h-screen bg-canvas text-fg ${withAppNav((shows) => (shows ? "md:pl-60" : ""))}"
+      class="min-h-screen bg-canvas text-fg pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${withAppNav(railGap)}"
       data-app-shell
       ?inert=${hiddenWhenStopped(isPhotoOpen)}
     >
       ${withAppNav((shows, page) => (shows ? sideRail(page) : null))}
-      <!-- No mobile app bar: the bottom tabs carry navigation. This strip only
-           keeps scrolled content out from under the status bar. -->
+      <!-- No mobile app bar: the bottom tabs carry navigation. This strip keeps
+           scrolled content out from under the status bar, on a phone upright or
+           on its side, so it shows at every width. -->
       <div
-        class="fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top)] bg-canvas md:hidden"
+        class="fixed inset-x-0 top-0 z-10 h-[env(safe-area-inset-top)] bg-canvas"
         aria-hidden="true"
       ></div>
       <main
-        class="mx-auto min-h-screen max-w-6xl px-4 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-10 md:pt-6"
+        class="mx-auto min-h-screen max-w-6xl px-4 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] pt-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] sm:px-6 md:pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pt-[calc(1.5rem+env(safe-area-inset-top))]"
         data-pull-page
       >
         ${pullSpinner()}

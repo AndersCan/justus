@@ -29,7 +29,7 @@ export function sourceName(source: AddSource): string {
 }
 
 /** Where the photos were picked from. */
-export type AddVia = "library" | "camera" | "shared";
+export type AddVia = "library" | "shared";
 
 /** A photo that did not go in. */
 export interface FailedPhoto {
