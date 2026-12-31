@@ -284,6 +284,36 @@ describe("which drive a core belongs to", () => {
     known.albums = [album({}, { drives: [SHARE] })];
     expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
   });
+
+  it("gives a removed person nothing of an album, also when they were added by key only", () => {
+    const { known, isServed } = setUp([
+      album({ standings: { [BEN]: standingOf("removed") } }, { drives: [SHARE, BENS_DRIVE] }),
+    ]);
+    known.holders.set(BENS_DRIVE, BEN);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+  });
+
+  it("gives a removed person no drive that another album's header claims for a person who is in it", () => {
+    const claimant = album(holder, { id: "claimant", drives: [BENS_DRIVE] });
+    const { isServed } = setUp([
+      album({ standings: { [BEN]: standingOf("removed") } }, { drives: [SHARE, BENS_DRIVE] }),
+      claimant,
+    ]);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+  });
+
+  it("after a restart, gives a removed person nothing while a person who stays still gets the album", () => {
+    const { isServed } = setUp([
+      album({
+        standings: { [BEN]: standingOf("removed"), [OTHER]: standingOf("inAlbum") },
+      }),
+    ]);
+    expect(isServed(BEN, { drive: SHARE })).toBe(false);
+    expect(isServed(BEN, { drive: BENS_DRIVE })).toBe(false);
+    expect(isServed(OTHER, { drive: SHARE })).toBe(true);
+  });
 });
 
 describe("when an answer may have changed", () => {
