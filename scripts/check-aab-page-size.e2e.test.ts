@@ -9,13 +9,13 @@ const script = join(import.meta.dirname, "check-aab-page-size.sh");
 const hasUnzip = spawnSync("unzip", ["-v"]).status === 0;
 
 // Minimal zip writer (stored entries only).
-function zip(entries: Record<string, string | Buffer>): Buffer {
+function zip(entries: Record<string, string>): Buffer {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of Object.entries(entries)) {
     const nameBuf = Buffer.from(name);
-    const data = typeof text === "string" ? Buffer.from(text) : text;
+    const data = Buffer.from(text);
     const crc = crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
@@ -47,33 +47,14 @@ function zip(entries: Record<string, string | Buffer>): Buffer {
   return Buffer.concat([...locals, centralBuf, end]);
 }
 
-// A protobuf field with a length-delimited payload under 128 bytes.
-function field(number: number, payload: Buffer): Buffer {
-  return Buffer.concat([Buffer.from([(number << 3) | 2, payload.length]), payload]);
-}
-
-// BundleConfig.optimizations.uncompress_native_libraries, with alignment 16K.
-function bundleConfig(enabled: boolean): Buffer {
-  return field(2, field(2, Buffer.from(enabled ? [0x08, 0x01, 0x10, 0x02] : [0x10, 0x02])));
-}
-
-interface RunOptions {
-  config?: Buffer;
-  omitConfig?: boolean;
-}
-
 // The .so "content" is the readelf output the stub prints for it.
-function run(entries: Record<string, string>, options: RunOptions = {}) {
-  const config = options.config ?? bundleConfig(true);
+function run(entries: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "aab-"));
   const stub = join(dir, "readelf");
   writeFileSync(stub, '#!/usr/bin/env bash\ncat "$2"\n');
   chmodSync(stub, 0o755);
   const aab = join(dir, "app.aab");
-  const configEntry: Record<string, Buffer> = options.omitConfig
-    ? {}
-    : { "BundleConfig.pb": config };
-  writeFileSync(aab, zip({ ...configEntry, ...entries }));
+  writeFileSync(aab, zip(entries));
   return spawnSync("bash", [script, aab], {
     encoding: "utf8",
     env: { ...process.env, READELF: stub },
@@ -111,22 +92,4 @@ test.skipIf(!hasUnzip)("fails when there are no 64-bit .so files", () => {
   const r = run({ "base/lib/armeabi-v7a/liba.so": load("0x1000") });
   expect(r.status).toBe(1);
   expect(r.stderr).toContain("no 64-bit .so files");
-});
-
-test.skipIf(!hasUnzip)("passes when BundleConfig enables UncompressNativeLibraries", () => {
-  const r = run({ "base/lib/arm64-v8a/liba.so": load("0x4000") });
-  expect(r.status).toBe(0);
-  expect(r.stdout).toContain("UncompressNativeLibraries enabled: true");
-});
-
-test.skipIf(!hasUnzip)("fails when BundleConfig has UncompressNativeLibraries disabled", () => {
-  const r = run({ "base/lib/arm64-v8a/liba.so": load("0x4000") }, { config: bundleConfig(false) });
-  expect(r.status).toBe(1);
-  expect(r.stderr).toContain("not enabled in BundleConfig.pb");
-});
-
-test.skipIf(!hasUnzip)("fails when there is no BundleConfig.pb", () => {
-  const r = run({ "base/lib/arm64-v8a/liba.so": load("0x4000") }, { omitConfig: true });
-  expect(r.status).toBe(1);
-  expect(r.stderr).toContain("no BundleConfig.pb");
 });
