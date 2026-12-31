@@ -10,6 +10,8 @@ const FRIEND_HEADING = "{name} wants to be friends";
 const COMPUTER_HEADING = "Save your albums on {name}";
 const COMPUTER_LINE = "If you lose your phone, you can get back the albums {name} has saved.";
 const NEW_PHONE_HEADING = "Get your albums back from {name}";
+const BROKEN_HEADING = "This link is incomplete";
+const BROKEN_LINE = "Ask the person who sent it to send it again.";
 const BROKEN_COMPUTER_LINE = "Show a new code on your computer.";
 const ON_COMPUTER_LINE = "Open this link on your phone.";
 
@@ -205,7 +207,7 @@ export function deviceOf(browser) {
   return hasTouch ? "unknown" : "computer";
 }
 
-/** @typedef {{ link: "album" | "friend" | "computer" | "newPhone", lead: string, title: string, line: string }} Words
+/** @typedef {{ link: "album" | "friend" | "computer" | "newPhone" | "broken", lead: string, title: string, line: string }} Words
  * `lead` stands small above `title`; together they are the heading. */
 
 /**
@@ -218,10 +220,14 @@ function computerName(name) {
 }
 
 /**
- * @param {Exclude<InvitePage, { state: "showingPageWithoutKey" }>} page
+ * @param {InvitePage} page
  * @returns {Words}
  */
 function wordsOf(page) {
+  if (page.state === "showingPageWithoutKey") {
+    const line = page.isOwnComputer ? BROKEN_COMPUTER_LINE : BROKEN_LINE;
+    return { link: "broken", lead: "", title: BROKEN_HEADING, line };
+  }
   if (page.state === "showingFriendPage") {
     const title = FRIEND_HEADING.replace("{name}", () => shownName(page.name) || "Someone");
     return { link: "friend", lead: "", title, line: "" };
@@ -258,7 +264,8 @@ function wordsOf(page) {
 const LONG_TITLE = 40;
 
 /**
- * Fills the page for its link and the device it is open on. index.html is the page of a broken link until then.
+ * Fills the page for its link and the device it is open on. Sets every part each time: a second link opened in the
+ * same tab changes only what is after the "#", so the page of the first link is still there.
  * @param {Document} doc
  * @param {ShowInvitePageOptions} options
  */
@@ -271,22 +278,19 @@ export function showInvitePage(doc, options) {
   function part(id) {
     return /** @type {HTMLElement} */ (doc.getElementById(id));
   }
-  if (page.state === "showingPageWithoutKey") {
-    part("get").hidden = true;
-    if (page.isOwnComputer) part("next").textContent = BROKEN_COMPUTER_LINE;
-    part("page").dataset.link = "broken";
-    return;
-  }
   const words = wordsOf(page);
-  const isOnPhone = device !== "computer";
+  const target = page.state === "showingPageWithoutKey" ? undefined : page.target;
+  const canOpen = target !== undefined && device !== "computer";
+  const line = target !== undefined && device === "computer" ? ON_COMPUTER_LINE : words.line;
   part("lead").textContent = words.lead;
   part("title").textContent = words.title;
   part("title").classList.toggle("long", words.title.length > LONG_TITLE);
-  part("next").textContent = isOnPhone ? words.line : ON_COMPUTER_LINE;
-  part("next").hidden = isOnPhone && words.line === "";
-  part("open").setAttribute("href", page.target);
-  part("open").hidden = !isOnPhone;
-  part("get").hidden = !isOnPhone;
+  part("next").textContent = line;
+  part("next").hidden = line === "";
+  if (target === undefined) part("open").removeAttribute("href");
+  else part("open").setAttribute("href", target);
+  part("open").hidden = !canOpen;
+  part("get").hidden = !canOpen;
   part("app-store").hidden = device === "android";
   part("google-play").hidden = device === "iphone";
   part("come-back").hidden = false;
@@ -295,13 +299,19 @@ export function showInvitePage(doc, options) {
   part("page").dataset.link = words.link;
 }
 
-function main() {
-  // The test reads links without a browser.
-  if (typeof document === "undefined") return;
+function showCurrentLink() {
   showInvitePage(document, {
     page: readInvitePage(location.hash),
     device: deviceOf(navigator),
   });
+}
+
+function main() {
+  // The test reads links without a browser.
+  if (typeof document === "undefined") return;
+  showCurrentLink();
+  // A second link in the same tab loads nothing: only the part after the "#" changes.
+  addEventListener("hashchange", showCurrentLink);
 }
 
 main();

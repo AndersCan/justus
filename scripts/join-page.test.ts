@@ -1,6 +1,6 @@
 // The invite page on the site: reads the link right, loads nothing from other sites, connects nowhere.
 import { chromium } from "@playwright/test";
-import type { Browser, BrowserContext, BrowserContextOptions } from "@playwright/test";
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
@@ -398,6 +398,37 @@ describe("invite page in a browser", () => {
       expect(shown).toEqual([`scene ${scene}`]);
     },
   );
+
+  it("shows the link that is opened next in the same tab, like a fresh page, without a request", async () => {
+    /** All of the page, so nothing of the link before can stay. */
+    function markupOf(page: Page) {
+      return page.locator("#page").evaluate((main) => main.outerHTML);
+    }
+    const fresh = new Map<string, string>();
+    for (const [, hash] of LINKS) {
+      const { page } = await open(hash, IPHONE);
+      fresh.set(hash, await markupOf(page));
+    }
+    const hashes = LINKS.map(([, hash]) => hash);
+    const { page, requests } = await open(hashes[0], IPHONE);
+    const loaded = requests.length;
+    // Each link after each other one.
+    for (const first of hashes) {
+      for (const second of hashes.filter((hash) => hash !== first)) {
+        for (const hash of [first, second]) {
+          await page.evaluate((next) => {
+            if (location.hash === `#${next}`) return;
+            return new Promise((resolve) => {
+              addEventListener("hashchange", resolve, { once: true });
+              location.hash = next;
+            });
+          }, hash);
+        }
+        expect(await markupOf(page)).toBe(fresh.get(second));
+      }
+    }
+    expect(requests.length).toBe(loaded);
+  });
 
   it("shows the album, both sections, and connects nowhere", async () => {
     const { page, requests, violations, dialogs } = await open(
