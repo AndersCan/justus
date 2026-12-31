@@ -35,7 +35,7 @@ export interface RespondPorts extends AnswerPorts {
   isInAnotherAlbum(requesterKey: string): boolean;
   /** The person is blocked on this phone now. */
   isBlocked(identity: string): boolean;
-  /** Takes back a saved yes whose drive proves another identity: the seat is told failed and the yes is cleared. */
+  /** Takes back a saved yes whose drive proves another identity, and ends an "in" note signed for it. */
   dropSavedAccept(identity: string): void;
   log: P2pLog;
 }

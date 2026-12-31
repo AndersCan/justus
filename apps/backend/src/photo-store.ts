@@ -5076,10 +5076,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       isAccepted: (identity) => rt.record.answers?.[identity] === "accepted",
       isInAnotherAlbum: (key) => isInAnotherAlbum(rt, { key }),
       isBlocked: isTheirsBlocked,
-      // The undo of an accept that was saved as a yes: the seat is told failed and the saved yes is taken back.
+      // Their "in" can be signed and sent while their drive is read: its "out" is owed then.
       dropSavedAccept: (identity) => {
-        tell(rt, { identity, news: { type: "seatFailed" } });
-        setAnswer(rt, identity, undefined);
+        endAccepts(rt, { ended: [identity] });
+        // Not awaited: it waits for the lock this runs in.
+        void learnRemoved().catch(answerErr("notes"));
       },
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
