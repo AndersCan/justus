@@ -19,7 +19,6 @@ const shrink: ShrinkVideoArgs = {
 
 it.each([
   media.pickMedia({ limit: 1 }),
-  media.capture(),
   media.takeSharedVideos({ batches: [] }),
   media.shrinkVideo(shrink),
 ])("waits for the phone as long as the page does: $event", ({ event, timeoutMs }) => {

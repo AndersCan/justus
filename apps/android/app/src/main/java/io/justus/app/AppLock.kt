@@ -10,7 +10,7 @@ import androidx.fragment.app.FragmentActivity
 
 internal const val LOCK_AFTER_MS = 30_000L
 
-/** Coming back from a picker, camera or our own prompt can take a while; past this it still locks. */
+/** Coming back from a picker, the share sheet or our own prompt can take a while; past this it still locks. */
 internal const val OWN_SCREEN_LOCK_AFTER_MS = 300_000L
 
 private const val PREFS = "app_lock"

@@ -16,7 +16,7 @@ const hoisted = vi.hoisted(() => ({
     list: vi.fn(),
     add: vi.fn(),
     upload: vi.fn(),
-    media: { pickMedia: vi.fn(), capture: vi.fn() },
+    media: { pickMedia: vi.fn() },
   },
 }));
 vi.mock("../gateway", () => ({ gateway: hoisted.gateway }));
@@ -65,63 +65,15 @@ describe("addPicked", () => {
       context: { batches: [{ folderId: "f1", vias: ["library"], running: true }] },
     } as never);
     vi.mocked(toast).mockClear();
-    expect(addPicked("f1", source, "library")).toBe(true);
+    expect(addPicked("f1", { sources: source, via: "library" })).toBe(true);
     expect(addMany).toHaveBeenCalledWith(source, "f1", "library");
     expect(toast).not.toHaveBeenCalled();
   });
 
   test("otherwise it starts the batch", () => {
     const addMany = vi.spyOn(photoAdd, "addMany").mockImplementation(() => {});
-    expect(addPicked("f1", source, "library")).toBe(true);
+    expect(addPicked("f1", { sources: source, via: "library" })).toBe(true);
     expect(addMany).toHaveBeenCalledWith(source, "f1", "library");
-  });
-});
-
-describe("startAdd with the camera", () => {
-  let addMany: ReturnType<typeof vi.spyOn>;
-  const onAdding = vi.fn();
-  beforeEach(() => {
-    addMany = vi.spyOn(photoAdd, "addMany").mockImplementation(() => {});
-    onAdding.mockClear();
-    vi.mocked(toast).mockClear();
-  });
-
-  async function shoot(answer: [Error | undefined, object | undefined]) {
-    hoisted.gateway.media.capture.mockResolvedValueOnce(answer);
-    await startAdd("f1", "camera", onAdding);
-  }
-
-  test("the photo taken goes into the album, and the page is told", async () => {
-    await shoot([undefined, { path: "/shot.jpg", name: "shot.jpg" }]);
-    const shot = { kind: "path", path: "/shot.jpg", name: "shot.jpg" };
-    expect(addMany).toHaveBeenCalledWith([shot], "f1", "camera");
-    expect(onAdding).toHaveBeenCalledTimes(1);
-    expect(toast).not.toHaveBeenCalled();
-  });
-
-  test.each(["Capture cancelled", "CANCELLED"])(
-    "closing the camera (%s) says nothing",
-    async (reason) => {
-      await shoot([new Error(reason), undefined]);
-      expect(toast).not.toHaveBeenCalled();
-      expect(addMany).not.toHaveBeenCalled();
-      expect(onAdding).not.toHaveBeenCalled();
-    },
-  );
-
-  test.each([
-    [
-      "a photo the phone can't get ready",
-      new Error("Could not prepare the photo"),
-      "Couldn't add the photo. Try again.",
-    ],
-    ["a camera that fails", new Error("Camera unavailable"), "Couldn't use the camera. Try again?"],
-    ["an answer with no photo in it", undefined, "Couldn't use the camera. Try again?"],
-  ])("%s: one toast says so and nothing is added", async (_what, failure, text) => {
-    await shoot([failure, undefined]);
-    expect(vi.mocked(toast).mock.calls).toEqual([[text]]);
-    expect(addMany).not.toHaveBeenCalled();
-    expect(onAdding).not.toHaveBeenCalled();
   });
 });
 
@@ -141,13 +93,13 @@ describe("startAdd in the native shell", () => {
       undefined,
       { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }] },
     ]);
-    await startAdd("f1", "library", onAdding);
+    await startAdd("f1", { onAdding });
     expect(addMany).toHaveBeenCalledTimes(1);
     expect(onAdding).toHaveBeenCalledTimes(1);
 
     hoisted.gateway.media.pickMedia.mockResolvedValueOnce([undefined, { items: [] }]);
     vi.mocked(toast).mockClear();
-    await startAdd("f1", "library", onAdding);
+    await startAdd("f1", { onAdding });
     expect(onAdding).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalled();
   });
@@ -166,7 +118,7 @@ describe("startAdd in the native shell", () => {
       { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }], skipped },
     ]);
     vi.mocked(toast).mockClear();
-    await startAdd("f1", "library");
+    await startAdd("f1");
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith(text(), { duration: 10_000 });
   });
@@ -182,7 +134,7 @@ describe("startAdd in the native shell", () => {
       { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }] },
     ]);
     vi.mocked(toast).mockClear();
-    await startAdd("f1", "library");
+    await startAdd("f1");
     expect(toast).not.toHaveBeenCalled();
   });
 
@@ -204,7 +156,7 @@ describe("startAdd in the native shell", () => {
       undefined,
       { items: [{ kind: "photo", path: "/a.jpg", name: "a.jpg" }] },
     ]);
-    await startAdd("f1", "library", onAdding);
+    await startAdd("f1", { onAdding });
     expect(hoisted.gateway.media.pickMedia).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalled();
     expect(addMany).toHaveBeenCalledWith(
@@ -237,7 +189,7 @@ describe("what one pick on a phone can end in", () => {
     const onAdding = vi.fn();
     const video = { kind: "video", ...phoneClip("party") };
     hoisted.gateway.media.pickMedia.mockResolvedValueOnce([null, { items: [video, photo] }]);
-    await startAdd("f1", "library", onAdding);
+    await startAdd("f1", { onAdding });
     await settle();
     expect(addMany).toHaveBeenCalledWith(
       [{ kind: "path", path: "/a.jpg", name: "a.jpg" }],
