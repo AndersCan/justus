@@ -92,6 +92,15 @@ android {
       // aligned and minSdk is 29, so the phone no longer keeps a second, extracted copy.
       useLegacyPackaging = false
     }
+    resources {
+      // Read only by kotlin-reflect, debuggers and build tools, which the app does not have.
+      excludes += [
+        "kotlin/**",
+        "kotlin-tooling-metadata.json",
+        "DebugProbesKt.bin",
+        "META-INF/*.version",
+      ]
+    }
   }
 }
 
