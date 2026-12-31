@@ -1,7 +1,6 @@
 /** An invite from somebody who is no friend: it shows while they share an album with this phone, and only then. */
 import { afterEach, expect, it } from "vite-plus/test";
 import type { P2pEvent } from "../src/p2p-log.ts";
-import type { Drive, DriveStore } from "../src/ports/drive-store.ts";
 import {
   albumOf,
   closeDevices,
@@ -14,6 +13,7 @@ import {
   stop,
   WAIT,
 } from "./fakes/lost-phone.ts";
+import { gate, type LateFiles, makeLate } from "./fakes/late-files.ts";
 import { type FakeStoreDeps, fakeStoreDeps, restarted } from "./fakes/fake-store-deps.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
 
@@ -67,38 +67,11 @@ async function albumsOffered({ store }: Device): Promise<string[]> {
   return offers.map(({ albumName }) => albumName);
 }
 
-interface LateOptions {
-  paths: string[];
-  /** Their identity drive is read at once: a connection is proven with it. */
-  except?: string;
-  until: Promise<void>;
-}
-
-/** The phone after a start, where reads of these files of other phones' drives wait for `until`. */
-function readsLate(deps: FakeStoreDeps, options: LateOptions) {
+/** The phone after a start, where these files of other phones' drives are late. */
+function readsLate(deps: FakeStoreDeps, late: LateFiles) {
   const again = restarted(deps);
-  const open = again.drives.open.bind(again.drives);
-  function late(drive: Drive): void {
-    const read = drive.readSmall.bind(drive);
-    drive.readSmall = async (...asked) => {
-      if (options.paths.includes(asked[0]) && drive.key !== options.except) await options.until;
-      return read(...asked);
-    };
-  }
-  again.drives.open = async (...asked: Parameters<DriveStore["open"]>) => {
-    const opened = await open(...asked);
-    if (opened[1]) late(opened[1]);
-    return opened;
-  };
+  makeLate(again, late);
   return again;
-}
-
-function gate() {
-  let open = () => {};
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { open, opened };
 }
 
 it("shows after a start, before this phone read again who the sender is", async () => {
@@ -108,6 +81,7 @@ it("shows after a start, before this phone read again who the sender is", async 
   expect(await invite(ben, { to: adas })).toBe("waiting");
 
   const { open, opened } = gate();
+  // Their identity drive is read at once: a connection is proven with it.
   const late = { paths: ["/device.json"], except: identityOf(ben), until: opened };
   const again = await start(readsLate(ada.deps, late));
   await expect.poll(() => albumsOffered(again), WAIT).toEqual(["Again"]);
@@ -124,7 +98,7 @@ it("waits while this phone has not read yet who is in the album", async () => {
 
   const unsure: string[] = [];
   const { open, opened } = gate();
-  const deps = readsLate(cy.deps, { paths: PEOPLE_LISTS, until: opened });
+  const deps = readsLate(cy.deps, { paths: PEOPLE_LISTS, until: opened, isWithoutLimits: true });
   const again = await start({ ...deps, log: ({ event }: P2pEvent) => void unsure.push(event) });
   await expect.poll(() => unsure, WAIT).toContain("offer.unsure");
   expect(await albumsOffered(again)).toEqual([]);
@@ -140,7 +114,7 @@ it("does not show one that was taken back while it waits", async () => {
   const unsure: string[] = [];
   const { open, opened } = gate();
   await stop(cy);
-  const deps = readsLate(cy.deps, { paths: PEOPLE_LISTS, until: opened });
+  const deps = readsLate(cy.deps, { paths: PEOPLE_LISTS, until: opened, isWithoutLimits: true });
   const again = await start({ ...deps, log: ({ event }: P2pEvent) => void unsure.push(event) });
   expect(await invite(ben, { to: cys })).toBe("waiting");
   await expect.poll(() => unsure, WAIT).toContain("offer.unsure");
