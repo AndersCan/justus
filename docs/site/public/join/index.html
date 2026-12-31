@@ -14,7 +14,10 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Justus" />
     <meta property="og:title" content="Justus: private photo sharing" />
-    <meta property="og:description" content="Direct from your phone to theirs." />
+    <meta
+      property="og:description"
+      content="Share photos in full quality with family and friends."
+    />
     <meta property="og:image" content="https://anderscan.github.io/justus/join/preview.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -166,6 +169,9 @@
         margin: 0 0 12px;
         font-size: 1.0625rem;
         line-height: 1.4;
+      }
+      #about {
+        margin: -8px 0 14px;
       }
       .stores {
         display: flex;
@@ -334,13 +340,14 @@
       </div>
 
       <div class="words">
-        <h1 id="heading">
-          <span id="lead"></span><span id="title">This link is missing a part</span>
-        </h1>
+        <h1 id="heading"><span id="lead"></span><span id="title">This link is incomplete</span></h1>
         <a id="open" class="button" hidden>Open in Justus</a>
         <p id="next">Ask the person who sent it to send it again.</p>
         <section id="get" class="get">
           <h2>Don't have Justus yet?</h2>
+          <p id="about" class="muted">
+            Share photos in full quality with family and friends. No account. No sign-up.
+          </p>
           <div class="stores">
             <a id="app-store" class="button" href="https://apps.apple.com/app/id6849627255"
               >App Store</a
@@ -356,9 +363,6 @@
             Then come back to this page and tap Open in Justus.
           </p>
         </section>
-        <p id="about" class="muted">
-          Direct from your phone to theirs. No server in the middle that can look at your photos.
-        </p>
       </div>
     </main>
     <script type="module" src="./join.js"></script>

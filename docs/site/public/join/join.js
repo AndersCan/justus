@@ -3,12 +3,14 @@
 // build it and scripts/join-page.test.ts pins the two together: change one, change the other.
 // The words are pinned to en.json join_page.* by the same test.
 
-const ACCEPT_LINE = "{owner} will get your request and has to accept it.";
+const ACCEPT_LINE = "{owner} has to accept before you see the album.";
 const ALBUM_HEADING = "{owner} invited you to “{album}”";
+const UNNAMED_ALBUM_HEADING = "{owner} invited you to an album";
 const FRIEND_HEADING = "{name} wants to be friends";
 const COMPUTER_HEADING = "Save your albums on {name}";
-const COMPUTER_LINE = "If you lose your phone, you can get your albums back from it.";
+const COMPUTER_LINE = "If you lose your phone, you can get back everything {name} has saved.";
 const NEW_PHONE_HEADING = "Get your albums back from {name}";
+const BROKEN_COMPUTER_LINE = "Show a new code on your computer.";
 const ON_COMPUTER_LINE = "Open this link on your phone.";
 
 /** What a computer is called until its person names it, as apps/backend/src/devices/computer-name.ts has it. */
@@ -53,7 +55,7 @@ function isKey(value) {
  *   | { state: "showingFriendPage", target: string, name: string }
  *   | { state: "showingComputerPage", target: string, name: string }
  *   | { state: "showingNewPhonePage", target: string, name: string }
- *   | { state: "showingPageWithoutKey" }} InvitePage */
+ *   | { state: "showingPageWithoutKey", isOwnComputer?: true }} InvitePage */
 
 /** @typedef {{ purpose: "c" | "b" }} ComputerOptions */
 
@@ -134,7 +136,9 @@ function friendPage(params) {
 function computerPage(params, options) {
   const secret = params.get(options.purpose);
   const computer = params.get("m");
-  if (!isKey(secret) || !isKey(computer)) return { state: "showingPageWithoutKey" };
+  if (!isKey(secret) || !isKey(computer)) {
+    return { state: "showingPageWithoutKey", isOwnComputer: true };
+  }
   const name = (params.get("n") ?? "").trim();
   const fields = new URLSearchParams({ [options.purpose]: secret, m: computer, n: name });
   const target = `justus://join?${fields}`;
@@ -181,7 +185,7 @@ export function readInvitePage(hash) {
   return {
     state: "showingInvitePage",
     target: `justus://join?${target}`,
-    album: album === "" ? "this album" : album,
+    album,
     owner: name,
   };
 }
@@ -223,20 +227,23 @@ function wordsOf(page) {
     return { link: "friend", lead: "", title, line: "" };
   }
   if (page.state === "showingComputerPage") {
-    const title = COMPUTER_HEADING.replace("{name}", () => computerName(page.name));
-    return { link: "computer", lead: "", title, line: COMPUTER_LINE };
+    const name = computerName(page.name);
+    const title = COMPUTER_HEADING.replace("{name}", () => name);
+    const line = COMPUTER_LINE.replace("{name}", () => name);
+    return { link: "computer", lead: "", title, line };
   }
   if (page.state === "showingNewPhonePage") {
     const title = NEW_PHONE_HEADING.replace("{name}", () => computerName(page.name));
     return { link: "newPhone", lead: "", title, line: "" };
   }
   const owner = shownName(page.owner);
-  const album = shownName(page.album) || "this album";
-  const albumAt = ALBUM_HEADING.indexOf("“");
+  const album = shownName(page.album);
+  const heading = album === "" ? UNNAMED_ALBUM_HEADING : ALBUM_HEADING;
+  const albumAt = heading.indexOf(album === "" ? "an album" : "“");
   return {
     link: "album",
-    lead: ALBUM_HEADING.slice(0, albumAt).replace("{owner}", () => owner || "Someone"),
-    title: ALBUM_HEADING.slice(albumAt).replace("{album}", () => album),
+    lead: heading.slice(0, albumAt).replace("{owner}", () => owner || "Someone"),
+    title: heading.slice(albumAt).replace("{album}", () => album),
     line: ACCEPT_LINE.replace("{owner}", () => owner || "The person who invited you"),
   };
 }
@@ -266,7 +273,7 @@ export function showInvitePage(doc, options) {
   }
   if (page.state === "showingPageWithoutKey") {
     part("get").hidden = true;
-    part("about").hidden = true;
+    if (page.isOwnComputer) part("next").textContent = BROKEN_COMPUTER_LINE;
     part("page").dataset.link = "broken";
     return;
   }
@@ -283,7 +290,7 @@ export function showInvitePage(doc, options) {
   part("app-store").hidden = device === "android";
   part("google-play").hidden = device === "iphone";
   part("come-back").hidden = false;
-  // "Theirs" is the other person's phone; a computer of your own has no other person.
+  // Whoever has a computer in Justus knows the app.
   part("about").hidden = words.link === "computer" || words.link === "newPhone";
   part("page").dataset.link = words.link;
 }
