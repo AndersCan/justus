@@ -325,7 +325,10 @@ function main() {
   showCurrentLink();
   // A second link in the same tab loads nothing: only the part after the "#" changes.
   addEventListener("hashchange", showCurrentLink);
-  document.getElementById("stores")?.addEventListener("click", showOpenAsNextStep);
+  // The stores are the only web links here, in the first step and in the footer.
+  for (const store of document.querySelectorAll('a[href^="https:"]')) {
+    store.addEventListener("click", showOpenAsNextStep);
+  }
 }
 
 main();

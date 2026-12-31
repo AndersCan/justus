@@ -399,6 +399,24 @@ describe("invite page in a browser", () => {
     },
   );
 
+  it.each(
+    LINKS.flatMap(([link, hash]) => [
+      { link, hash, device: "an iPhone", options: IPHONE },
+      { link, hash, device: "an Android phone", options: ANDROID },
+      { link, hash, device: "a computer", options: COMPUTER },
+    ]),
+  )("a $link link on $device has a footer with both stores", async ({ hash, options }) => {
+    const { page } = await open(hash, options);
+    // By role finds only what is visible.
+    const stores = page.getByRole("contentinfo").getByRole("link");
+    await expect(
+      stores.evaluateAll((links) => links.map((a) => [a.textContent, a.getAttribute("href")])),
+    ).resolves.toEqual([
+      ["App Store", APP_STORE_URL],
+      ["Google Play", PLAY_STORE_URL],
+    ]);
+  });
+
   it("shows the link that is opened next in the same tab, like a fresh page, without a request", async () => {
     const hashes = LINKS.map(([, hash]) => hash);
     const opened = await Promise.all(hashes.map((hash) => open(hash, IPHONE)));
@@ -566,20 +584,26 @@ describe("invite page in a browser", () => {
     },
   );
 
-  it("sets the step to get for an album, to open once its store is tapped, and to get again for a friend link opened next", async () => {
-    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, IPHONE);
-    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
-    // The store link would leave the page: stop the navigation, the step still changes.
-    await page.evaluate(() =>
-      document.addEventListener("click", (e) => e.preventDefault(), { capture: true }),
-    );
-    await page.locator("#app-store").click();
-    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("open");
-    await page.evaluate((hash) => {
-      location.hash = hash;
-    }, `f=${A}&o=${B}&a=Tom`);
-    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
-  });
+  it.each([
+    { store: "in the first step", name: "Get Justus for iPhone" },
+    { store: "in the footer", name: "App Store" },
+  ])(
+    "sets the step to get for an album, to open once the store $store is tapped, and to get again for a friend link opened next",
+    async ({ name }) => {
+      const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, IPHONE);
+      await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
+      // The store link would leave the page: stop the navigation, the step still changes.
+      await page.evaluate(() =>
+        document.addEventListener("click", (e) => e.preventDefault(), { capture: true }),
+      );
+      await page.getByRole("link", { name }).click();
+      await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("open");
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, `f=${A}&o=${B}&a=Tom`);
+      await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
+    },
+  );
 
   it.each([
     { link: "album", hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, about: true },
@@ -742,7 +766,8 @@ describe("index.html", () => {
   });
   it("points at no other site than the two stores", () => {
     const links = [...html.matchAll(/(?:src|href)="((?:https?:)?\/\/[^"]*)"/g)].map((m) => m[1]);
-    expect(links).toEqual([APP_STORE_URL, PLAY_STORE_URL]);
+    // Once in the first step, once in the footer.
+    expect(links).toEqual([APP_STORE_URL, PLAY_STORE_URL, APP_STORE_URL, PLAY_STORE_URL]);
   });
   it("names the preview picture at the page's own address", () => {
     const image = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/)?.[1];

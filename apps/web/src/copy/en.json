@@ -5851,6 +5851,20 @@
     "who": "People opening a link from Justus",
     "screen": ""
   },
+  "join_page.footer_app_store": {
+    "text": "App Store",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.footer_google_play": {
+    "text": "Google Play",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
   "join_page.friend_heading": {
     "text": "{name} wants to be friends",
     "status": "approved",
