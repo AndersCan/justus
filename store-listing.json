@@ -16,55 +16,55 @@
     {
       "id": "01_share",
       "layout": "panorama",
-      "headline": "Share the little things",
-      "subline": "Put family and close friends in one album. Grandma gets the birthday photos too."
+      "headline": "Private albums for family",
+      "subline": "Share photos and videos with the people you choose."
     },
     {
       "id": "02_direct",
       "layout": "panorama",
-      "headline": "Straight from you to them",
+      "headline": "No cloud",
       "subline": "Direct from your phone to theirs. No server in the middle that can look at your photos."
     },
     {
       "id": "03_you_decide",
       "layout": "panorama",
-      "headline": "You decide who gets in",
-      "subline": "They join with your link or QR code. Nobody sees a photo until you say yes."
+      "headline": "Albums are invite only",
+      "subline": "Nobody sees a photo unless you let them in."
     },
     {
       "id": "04_album",
       "layout": "device-below",
       "capture": "album",
-      "headline": "Everyone adds their own",
-      "subline": "Unlimited photos and videos. You choose who can add, and who can only look."
+      "headline": "Unlimited photos",
+      "subline": "No storage plan. Photos are stored on your phones."
     },
     {
       "id": "05_invite",
       "layout": "device-below",
       "capture": "invite",
-      "headline": "Invite with a QR code",
-      "subline": "Or send a link. They install Justus and tap Join. Nobody needs an account."
+      "headline": "Invite friends and family",
+      "subline": "Send a link in a chat, or show a QR code."
     },
     {
       "id": "06_keep",
       "layout": "device-below",
       "capture": "keep",
-      "headline": "See it all, even offline",
-      "subline": "Videos normally download when you play them. Turn this on to save the whole album ahead."
+      "headline": "See albums offline",
+      "subline": "Download the whole album."
     },
     {
       "id": "07_app_lock",
       "layout": "device-below",
       "capture": "settings",
-      "headline": "Only you can open Justus",
-      "subline": "Lock the app the way you lock your phone. Your family's photos stay yours."
+      "headline": "App lock and Kid mode",
+      "subline": "In Kid mode, children can look but not delete anything."
     },
     {
       "id": "08_originals",
       "layout": "headline-below",
       "capture": "originals",
-      "headline": "Every photo, as you took it",
-      "subline": "New albums share the original photos. Or pick Smaller copies."
+      "headline": "Photos in full quality",
+      "subline": "HDR included. Or choose smaller copies to save space."
     }
   ],
   "panorama": {
