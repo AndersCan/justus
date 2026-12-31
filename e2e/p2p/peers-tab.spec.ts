@@ -46,7 +46,9 @@ test("Ada sees Ben connected, then why he is not, then connected again", async (
   await expect(a).toHaveURL(/\/peers$/);
   const row = a.locator("[data-peers-page] li").filter({ hasText: "Ben" });
   await expect(row, "Ben is on the page once").toHaveCount(1, { timeout: 30_000 });
-  const face = a.locator('svg [data-peer][data-state="connected"]');
+  // Scoped to Ben's id: another connected phone (one that shares an album with Ada from an earlier spec) has its own face.
+  const benId = await row.getAttribute("data-peer");
+  const face = a.locator(`svg [data-peer="${benId}"][data-state="connected"]`);
   await expect(face, "a line to Ben").toHaveCount(1, { timeout: 60_000 });
   await expect(a.locator(".peer-dot").first(), "the network is drawn").toBeAttached();
 
