@@ -9,7 +9,8 @@ import { friendlyError } from "../utils/friendly-error";
 import { copyDetailsAction } from "./error-details";
 import { itemsText, type ItemCount } from "../utils/items-text";
 import { modalDialog } from "./modal-dialog";
-import { albumsOf, shareSheetPanel, type ShareSheetView } from "./share-to-album";
+import { watchComputerNames } from "./own-computers/album-on-computers";
+import { albumsOf, shareSheetPanel } from "./share-to-album";
 import { startAlbum } from "./start-album";
 import { toast } from "./toast";
 import { copyPhotos, copyPhotosActor } from "../machines/copy-photos/copy-photos";
@@ -123,16 +124,23 @@ function chooseAlbum(options: ChooseAlbumOptions) {
     // What is copied is the smaller copy, so no album of originals takes it.
     const others = Array.isArray(all) ? all.filter(({ id }) => id !== fromFolderId) : [];
     const albums = Array.isArray(all) ? others.filter(({ kind }) => kind !== "originals") : all;
-    const view: ShareSheetView = { count: count.photos, albums, title: sheetTitle(count) };
-    if (others.length > 0) view.whyNone = copy("copy_photos.only_to_smaller_copies");
-    return shareSheetPanel(view, {
-      add(folderId) {
+    const whyNone =
+      others.length > 0 ? { whyNone: copy("copy_photos.only_to_smaller_copies") } : undefined;
+    const actions = {
+      add(folderId: string) {
         const album = Array.isArray(albums) ? albums.find((a) => a.id === folderId) : undefined;
         if (album) copyPhotos.to({ folderId, name: album.name });
       },
       create: () => void copyToNewAlbum(),
       notNow: copyPhotos.cancel,
-    });
+    };
+    const { photos } = count;
+    return watchComputerNames((computers) =>
+      shareSheetPanel(
+        { count: photos, albums, title: sheetTitle(count), computers, ...whyNone },
+        actions,
+      ),
+    );
   });
 }
 

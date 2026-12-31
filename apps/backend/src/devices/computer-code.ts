@@ -7,6 +7,7 @@
 import type {
   AddingComputer,
   AddingState,
+  ComputerAlbumCount,
   ComputerCode,
   ComputerProgress,
   ComputersSummary,
@@ -78,6 +79,8 @@ export interface ComputerCodePorts extends TopicPorts {
   devices: Pick<DeviceMessages, "known" | "trusted" | "whose" | "put" | "signList">;
   /** Phone: how far a computer is with the person's albums. */
   progressOf?(computer: string): ComputerProgress;
+  /** On the phone: what a computer said last about each album. */
+  albumsOf?(computer: string): ComputerAlbumCount[];
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Computer: how many photos it keeps that its person deleted. */
   deletedPhotos?(): number;
@@ -419,8 +422,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const person = theirs?.identity ?? own;
       const computers = listedComputers(ports.devices.trusted(), { person }).map((each) => {
         const saves = theirs ? undefined : ports.progressOf?.(each.identity);
+        const albums = theirs ? undefined : ports.albumsOf?.(each.identity);
         const isOnline = each.identity === own || served.isConnected(each.identity);
-        return { ...each, isOnline, ...(saves ? { saves } : {}) };
+        return { ...each, isOnline, ...(saves ? { saves } : {}), ...(albums ? { albums } : {}) };
       });
       const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
       const deletedPhotos = (theirs && ports.deletedPhotos?.()) || undefined;

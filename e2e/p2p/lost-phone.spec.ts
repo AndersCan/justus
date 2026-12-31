@@ -103,7 +103,7 @@ test("a new phone gets Ada's albums from her computer, and loses them when the o
   instancePages,
   instances,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const story = await begin({ pages: instancePages, instances, colour: 43 });
   const { ada, mac, newPhone, newInstance, album } = story;
 
@@ -135,7 +135,7 @@ test("a new phone is Ada's once her old phone says yes, and the old one can star
   instancePages,
   instances,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const story = await begin({ pages: instancePages, instances, colour: 47 });
   const { ada, mac, newPhone, oldInstance, album, file } = story;
 

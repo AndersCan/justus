@@ -3,7 +3,7 @@
  * album go only on the phone's word: one it does not name is kept, or a phone that just starts would empty the
  * only copy. It also gives them the names of the person and their friends, for a new phone. Decision in docs/adr/0009-a-person-has-devices.md.
  */
-import type { ComputerProgress } from "@justus/core";
+import type { ComputerAlbumCount, ComputerProgress } from "@justus/core";
 import { keepWhenFull } from "../keep-when-full";
 import type { KeptJsonFile } from "../kept-json-file";
 import type { FriendMessage, GivenAlbum, NamedPerson } from "../membership/records";
@@ -27,6 +27,12 @@ import {
 export const ROUND_SETTLE_MS = 500;
 /** An album that could not be opened is tried again after this, also when nobody connects. */
 export const TAKE_AGAIN_MS = 60_000;
+/**
+ * How long after a photo was added here a count can still be without it. The computer lists its albums one after
+ * another, and a count does not say which photos it is with: that is a guess by time, see #2192.
+ * LIMITATION(#2192): a computer that needs longer to list them is trusted too early.
+ */
+export const COUNT_LAG_MS = 60_000;
 /** Albums a computer opens at the same time. */
 const MAX_TAKING = 4;
 
@@ -72,8 +78,9 @@ export interface ComputerAlbumPorts {
   letGo(album: AlbumOptions): Promise<boolean>;
   /** How a new phone gets the albums back. Unset where nobody lost a phone. */
   newPhone?: NewPhonePorts;
-  /** Phone: how far a computer is changed. */
+  /** Phone: how far a computer is changed, or how far its counts can be trusted. */
   changed(): void;
+  now(): number;
   log: P2pLog;
 }
 
@@ -99,9 +106,43 @@ interface CountedOptions {
   notKept?: number | undefined;
 }
 
+interface AlbumCountOptions extends CountedOptions {
+  /** How many photos of the album it knows of, those it does not keep too. The phone is told again when this changes. */
+  photosKnown: number;
+  /** The album was just listed with every drive heard, and not only one photo of it saved. */
+  isListed?: boolean;
+}
+
+/** Phone: how far the count of one album by a computer can be trusted. */
+interface Trust {
+  /** The count is with every photo that this phone finished to write before (ms). Unset while that is not known. */
+  coversUntil: number | undefined;
+  /** The connection on which that was found out. */
+  conn: number | undefined;
+  /** The newest count, until no newer one can be on its way. */
+  waiting: { heardAt: number; settlesAt: number; conn: number | undefined } | undefined;
+}
+
+interface AddedOptions {
+  addedAt: number;
+}
+
+/** No count from before a photo was written is with it, also when that photo has an earlier time: a long video, or a clock that was set back. */
+function withoutAdd(count: Trust, options: AddedOptions): Trust {
+  const last = options.addedAt - 1;
+  const { coversUntil, waiting } = count;
+  return {
+    ...count,
+    coversUntil: coversUntil === undefined ? undefined : Math.min(coversUntil, last),
+    waiting: waiting && { ...waiting, heardAt: Math.min(waiting.heardAt, last) },
+  };
+}
+
 interface HearOptions {
   /** Who proved to have sent it. */
   sender: string;
+  /** On which connection. */
+  conn: number;
 }
 
 export interface ComputerAlbums {
@@ -115,8 +156,12 @@ export interface ComputerAlbums {
   /** Phone: the person took a friend off their list. */
   friendGone(friend: Pick<NamedPerson, "identity">): void;
   /** Computer: how many of the album's photos it lacks now, by the album's id on the phone. */
-  counted(id: string, options: CountedOptions): void;
+  counted(id: string, options: AlbumCountOptions): void;
+  /** Phone: a photo or video of its own is written. */
+  added(id: string, options: AddedOptions): void;
   progressOf(computer: string): ComputerProgress;
+  /** Phone: what the computer said last, for each album the phone gives. */
+  albumsOf(computer: string): ComputerAlbumCount[];
   /** Computer: the albums its person's phone gave it, also those that are not open yet. */
   given(): readonly GivenAlbum[];
   hear(message: ComputerAlbumMessage, options: HearOptions): Promise<void>;
@@ -151,7 +196,14 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const taking = new Set<string>();
   /** Computer: the word about each album that could not be opened, until it is tried again. */
   const failed = new Map<string, string>();
-  const counts = new Map<string, CountedOptions>();
+  const counts = new Map<string, AlbumCountOptions>();
+  /** Phone: by computer and then by album. */
+  const trust = new Map<string, Map<string, Trust>>();
+  /** Phone: by album, the first time given to a photo of its own since this start. */
+  const firstAdds = new Map<string, number>();
+  /** Computer: the connections since whose start an album was listed. */
+  const listedOn = new Map<string, Set<number>>();
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
   let hearingEarly: Promise<void> = Promise.resolve();
@@ -235,6 +287,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if ((await ports.provenIdentity(conn)) !== identity) return;
     if (!isStarted || owner() !== identity) return;
     for (const [id, { photosLeft, notKept }] of counts) {
+      // One from before this connection can be without what the phone added since.
+      if (!listedOn.get(id)?.has(conn)) continue;
       const message = { kind: "albumKept", id, photosLeft, ...(notKept && { notKept }) } as const;
       tell(conn, { message, about: id });
     }
@@ -290,7 +344,10 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     ports.log("error", { where: "computer.album", err: String(error) });
   }
 
-  async function hearPhone(message: PhoneMessage, options: HearOptions): Promise<void> {
+  async function hearPhone(
+    message: PhoneMessage,
+    options: Pick<HearOptions, "sender">,
+  ): Promise<void> {
     if (message.kind === "yourAlbumGone") {
       // It says so again, and by then the old phone had its time to say no.
       if (ports.newPhone?.mayNotDelete(options.sender)) return;
@@ -358,6 +415,61 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if (isStarted) roundTimer ??= setTimeout(round, ROUND_SETTLE_MS);
   }
 
+  interface OpenOptions {
+    conn: number | undefined;
+  }
+
+  function isOpen(computer: string, options: OpenOptions): boolean {
+    return ports
+      .connections()
+      .some(({ conn, identity }) => conn === options.conn && identity === computer);
+  }
+
+  interface CountHeardOptions {
+    id: string;
+    conn: number;
+  }
+
+  /** Phone: a computer said how much of the album it lacks. It is trusted once it settles, as it can be read long after it came. */
+  function noteCount(computer: string, options: CountHeardOptions): void {
+    const { id, conn } = options;
+    const heardAt = ports.now();
+    const byAlbum = trust.get(computer) ?? new Map<string, Trust>();
+    trust.set(computer, byAlbum);
+    const { coversUntil, conn: settledOn } = byAlbum.get(id) ?? {};
+    const waiting = { heardAt, settlesAt: heardAt + COUNT_LAG_MS, conn };
+    byAlbum.set(id, { coversUntil, conn: settledOn, waiting });
+    settleTimer ??= setTimeout(settleCounts, COUNT_LAG_MS);
+  }
+
+  /** No newer count came in time: the last one is with everything this phone added until then. */
+  function settleCounts(): void {
+    settleTimer = undefined;
+    const now = ports.now();
+    const next: number[] = [];
+    let isAnySettled = false;
+    for (const [computer, byAlbum] of trust) {
+      for (const [id, { waiting, ...rest }] of byAlbum) {
+        if (waiting === undefined) continue;
+        const { conn, heardAt } = waiting;
+        if (!isOpen(computer, { conn })) {
+          byAlbum.set(id, { ...rest, waiting: undefined });
+        } else if (now - waiting.settlesAt > COUNT_LAG_MS) {
+          // The app was asleep: a newer count can be here and not read yet.
+          byAlbum.set(id, { ...rest, waiting: { conn, heardAt, settlesAt: now + COUNT_LAG_MS } });
+          next.push(COUNT_LAG_MS);
+        } else if (waiting.settlesAt > now) {
+          next.push(waiting.settlesAt - now);
+        } else {
+          byAlbum.set(id, { coversUntil: heardAt, conn, waiting: undefined });
+          isAnySettled = true;
+        }
+      }
+    }
+    if (next.length > 0) settleTimer = setTimeout(settleCounts, Math.min(...next));
+    if (isAnySettled) ports.changed();
+  }
+
   interface LetGoOptions extends AlbumOptions {
     phone: string;
   }
@@ -368,6 +480,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     taken.delete(id);
     failed.delete(id);
     counts.delete(id);
+    listedOn.delete(id);
     if (!(await ports.letGo({ id, shareKey }))) return;
     for (const { conn, identity } of ports.connections()) {
       if (identity === phone) ports.send(conn, { kind: "albumGoneHeard", id });
@@ -397,12 +510,29 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       kept.keep(withFriendGone(known(), friend));
       mayTellMore();
     },
-    counted(id, options: CountedOptions) {
-      const said = counts.get(id);
-      const isSame = said?.photosLeft === options.photosLeft && said.notKept === options.notKept;
+    counted(id, options: AlbumCountOptions) {
+      const before = counts.get(id);
+      const isSame =
+        before?.photosLeft === options.photosLeft &&
+        before.notKept === options.notKept &&
+        before.photosKnown === options.photosKnown;
+      if (options.isListed) {
+        listedOn.set(id, new Set(ports.connections().map(({ conn }) => conn)));
+        mayTellMore();
+      }
       if (isSame) return;
       counts.set(id, options);
+      // A new photo can be saved before the phone heard that it was lacking: the same count then says that it is here.
+      for (const about of told.values()) about.delete(id);
       mayTellMore();
+    },
+    added(id, { addedAt }) {
+      if (ports.computers().length === 0) return;
+      firstAdds.set(id, Math.min(firstAdds.get(id) ?? Infinity, addedAt));
+      for (const byAlbum of trust.values()) {
+        const count = byAlbum.get(id);
+        if (count !== undefined) byAlbum.set(id, withoutAdd(count, { addedAt }));
+      }
     },
     progressOf(computer) {
       const { [computer]: byAlbum = {} } = known().photosLeft;
@@ -416,9 +546,27 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
         ...(notKept > 0 && { notKept }),
       };
     },
+    albumsOf(computer) {
+      const { [computer]: byAlbum = {} } = known().photosLeft;
+      const { [computer]: notKeptBy = {} } = known().notKept;
+      return ports.albums().map(({ id }) => {
+        const { [id]: photosLeft } = byAlbum;
+        const { [id]: notKept = 0 } = notKeptBy;
+        const { coversUntil: until, conn } = trust.get(computer)?.get(id) ?? {};
+        const uncountedFrom = until === undefined ? firstAdds.get(id) : undefined;
+        return {
+          id,
+          ...(photosLeft !== undefined && { photosLeft }),
+          ...(notKept > 0 && { notKept }),
+          ...(uncountedFrom !== undefined && { uncountedFrom }),
+          ...(until !== undefined && { coversUntil: until }),
+          ...(until !== undefined && isOpen(computer, { conn }) && { isNow: true }),
+        };
+      });
+    },
     given: () => known().given,
     async hear(message, options: HearOptions) {
-      const { sender } = options;
+      const { sender, conn } = options;
       const { kind } = message;
       if (message.kind !== "albumKept" && message.kind !== "albumGoneHeard") {
         if (!isStarted) return;
@@ -440,6 +588,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
         kind === "albumKept"
           ? withCount(before, { ...message, computer: sender })
           : withGoneHeard(before, { id, by: sender, computers: ports.computers() });
+      const isCount = kind === "albumKept" && ports.albums().some((album) => album.id === id);
+      if (isCount) noteCount(sender, { id, conn });
       if (after === before) return;
       kept.keep(after);
       ports.changed();
@@ -449,6 +599,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       early = [];
       clearTimeout(roundTimer);
       clearTimeout(againTimer);
+      clearTimeout(settleTimer);
     },
   };
 }

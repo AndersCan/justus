@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { GivenAlbum, NamedPerson } from "../membership/records";
 import type { KnownDevices } from "./known-devices";
 import {
+  COUNT_LAG_MS,
   type ComputerAlbumMessage,
   type ComputerAlbums,
   createComputerAlbums,
@@ -19,6 +20,8 @@ import {
 const PHONE = "a".repeat(64);
 const MAC = "b".repeat(64);
 const FRESH = "f".repeat(64);
+/** A device that only takes a connection number, so the others get new ones. */
+const DUMMY = "e".repeat(64);
 const BEN = "c".repeat(64);
 const GARDEN: GivenAlbum = {
   id: "garden",
@@ -56,6 +59,8 @@ interface Device {
   albums: ComputerAlbums;
   sent: ComputerAlbumMessage[];
   saved(): GivenAlbums;
+  /** How many times the device was told that a computer changed. */
+  changes(): number;
   taken: string[];
   letGo: string[];
   /** What the phone said its person is called. */
@@ -84,6 +89,7 @@ function deviceOf(own: string): Device {
   const taken: string[] = [];
   const letGo: string[] = [];
   const named: NamedPerson[] = [];
+  let changes = 0;
   const albums = createComputerAlbums({
     ownIdentity: () => own,
     devices: {
@@ -105,7 +111,8 @@ function deviceOf(own: string): Device {
       const to = connected[conn];
       // As it arrives: only the text goes over.
       const arrived: ComputerAlbumMessage = JSON.parse(JSON.stringify(message));
-      if (to) void devices.get(to)?.albums.hear(arrived, { sender: own });
+      if (to)
+        void devices.get(to)?.albums.hear(arrived, { conn: connected.indexOf(own), sender: own });
       return true;
     },
     kept: {
@@ -138,10 +145,13 @@ function deviceOf(own: string): Device {
         return Promise.resolve();
       },
     },
-    changed() {},
+    changed() {
+      changes += 1;
+    },
+    now: () => Date.now(),
     log() {},
   });
-  const device = { albums, sent, taken, letGo, named, saved: () => kept };
+  const device = { albums, sent, taken, letGo, named, saved: () => kept, changes: () => changes };
   devices.set(own, device);
   albums.start();
   return device;
@@ -222,10 +232,13 @@ describe("computer albums", () => {
 
   it("takes albums only from the phone of its person", async () => {
     connected = [MAC, BEN];
-    await mac.albums.hear({ kind: "yourAlbum", album: GARDEN }, { sender: BEN });
+    await mac.albums.hear(
+      { kind: "yourAlbum", album: GARDEN },
+      { conn: connected.indexOf(BEN), sender: BEN },
+    );
     await mac.albums.hear(
       { kind: "yourAlbumGone", id: GARDEN.id, shareKey: GARDEN.shareKey },
-      { sender: BEN },
+      { conn: connected.indexOf(BEN), sender: BEN },
     );
     await roundsPass();
     expect([...mac.taken, ...mac.letGo]).toEqual([]);
@@ -234,8 +247,14 @@ describe("computer albums", () => {
   it("takes what the phone said before its list came, and nothing of anybody else", async () => {
     isListed = false;
     connected = [];
-    await mac.albums.hear({ kind: "yourAlbum", album: BEACH }, { sender: BEN });
-    await mac.albums.hear({ kind: "yourAlbum", album: GARDEN }, { sender: PHONE });
+    await mac.albums.hear(
+      { kind: "yourAlbum", album: BEACH },
+      { conn: connected.indexOf(BEN), sender: BEN },
+    );
+    await mac.albums.hear(
+      { kind: "yourAlbum", album: GARDEN },
+      { conn: connected.indexOf(PHONE), sender: PHONE },
+    );
     await roundsPass();
     expect(mac.taken).toEqual([]);
     isListed = true;
@@ -295,20 +314,20 @@ describe("computer albums", () => {
   it("tells the phone how much is left, also an album it said nothing about", async () => {
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 2 });
-    mac.albums.counted(GARDEN.id, { photosLeft: 42 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 42, photosKnown: 42, isListed: true });
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 42, albumsLeft: 1 });
   });
 
   it("tells the phone how many originals it does not fetch again, and when it has them again", async () => {
     await roundsPass();
-    mac.albums.counted(GARDEN.id, { photosLeft: 0 });
-    mac.albums.counted(BEACH.id, { photosLeft: 0 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, photosKnown: 0, isListed: true });
+    mac.albums.counted(BEACH.id, { photosLeft: 0, photosKnown: 0, isListed: true });
     await roundsPass();
-    mac.albums.counted(GARDEN.id, { photosLeft: 0, notKept: 3 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, notKept: 3, photosKnown: 3, isListed: true });
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 0, notKept: 3 });
-    mac.albums.counted(GARDEN.id, { photosLeft: 0 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, photosKnown: 3, isListed: true });
     await roundsPass();
     expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 0 });
   });
@@ -316,7 +335,10 @@ describe("computer albums", () => {
   it("keeps no more counts of a computer than a person has albums, whatever it sends", async () => {
     await roundsPass();
     function say(id: string) {
-      return phone.albums.hear({ kind: "albumKept", id, photosLeft: 7 }, { sender: MAC });
+      return phone.albums.hear(
+        { kind: "albumKept", id, photosLeft: 7 },
+        { conn: connected.indexOf(MAC), sender: MAC },
+      );
     }
     const madeUp = Array.from({ length: MAX_GIVEN_ALBUMS + 50 }, (_each, at) => `made up ${at}`);
     await Promise.all(madeUp.map(say));
@@ -394,12 +416,12 @@ describe("computer albums", () => {
     connected = [];
     isListed = false;
     const named = { kind: "yourPeople" as const, name: "Anders", friends: [kari], removed: [] };
-    await mac.albums.hear({ ...named, name: "Ben" }, { sender: BEN });
-    await mac.albums.hear(named, { sender: PHONE });
+    await mac.albums.hear({ ...named, name: "Ben" }, { conn: connected.indexOf(BEN), sender: BEN });
+    await mac.albums.hear(named, { conn: connected.indexOf(PHONE), sender: PHONE });
     isListed = true;
     // Before the round that takes what was said earlier.
     const newer = { ...named, friends: [], removed: [kari.identity] };
-    await mac.albums.hear(newer, { sender: PHONE });
+    await mac.albums.hear(newer, { conn: connected.indexOf(PHONE), sender: PHONE });
     await roundsPass();
     expect(mac.saved().friends).toEqual([]);
     expect(mac.named).toEqual([
@@ -408,7 +430,7 @@ describe("computer albums", () => {
     ]);
 
     owned.delete(MAC);
-    await mac.albums.hear(named, { sender: PHONE });
+    await mac.albums.hear(named, { conn: connected.indexOf(PHONE), sender: PHONE });
     expect(mac.saved().friends).toEqual([]);
   });
 
@@ -426,7 +448,7 @@ describe("computer albums", () => {
     phonePeople.friends = [{ identity: BEN, name: "Ben" }];
     phone.albums.friendGone({ identity: "d".repeat(64) });
     await roundsPass();
-    mac.albums.counted(GARDEN.id, { photosLeft: 3 });
+    mac.albums.counted(GARDEN.id, { photosLeft: 3, photosKnown: 3, isListed: true });
     phone.albums.albumGone(BEACH);
     connected = [];
     for (const { saved } of [phone, mac]) {
@@ -434,6 +456,192 @@ describe("computer albums", () => {
       expect(givenAlbumsFromJson(file)).toEqual(saved());
     }
     expect(givenAlbumsFromJson({ version: 2 })).toBeUndefined();
+  });
+});
+
+/** What the phone says of the computer's count of the album. */
+function gardenOnMac() {
+  return phone.albums.albumsOf(MAC).find(({ id }) => id === GARDEN.id);
+}
+
+function countsSentByMac(): number {
+  return mac.sent.filter(({ kind }) => kind === "albumKept").length;
+}
+
+interface MacCount {
+  left: number;
+  known: number;
+}
+
+let lastCount: MacCount;
+
+/** The computer counts the album, and the phone hears it. */
+async function macCounts(options: MacCount): Promise<number> {
+  const { left, known } = options;
+  lastCount = options;
+  mac.albums.counted(GARDEN.id, { photosLeft: left, photosKnown: known, isListed: true });
+  await vi.advanceTimersByTimeAsync(ROUND_SETTLE_MS);
+  return Date.now();
+}
+
+/** The two connect again, and the computer says what it counted before. */
+async function connectsAgain(): Promise<number> {
+  const { left, known } = lastCount;
+  connected = [DUMMY, PHONE, MAC, BEN];
+  mac.albums.counted(GARDEN.id, { photosLeft: left, photosKnown: known, isListed: true });
+  mac.albums.mayTellMore();
+  await vi.advanceTimersByTimeAsync(ROUND_SETTLE_MS);
+  return Date.now();
+}
+
+describe("how far the phone trusts a computer's count", () => {
+  it("lists each album it gives, and says nothing sure of a count until the computer caught up", async () => {
+    expect(phone.albums.albumsOf(MAC)).toEqual([{ id: GARDEN.id }, { id: BEACH.id }]);
+    mac.albums.counted(GARDEN.id, { photosLeft: 42, notKept: 3, photosKnown: 45, isListed: true });
+    await vi.advanceTimersByTimeAsync(ROUND_SETTLE_MS);
+    const heardAt = Date.now();
+    expect(gardenOnMac()).toEqual({ id: GARDEN.id, photosLeft: 42, notKept: 3 });
+    const changes = phone.changes();
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    const settled = { photosLeft: 42, notKept: 3, coversUntil: heardAt, isNow: true };
+    expect(phone.albums.albumsOf(MAC)).toEqual([{ id: GARDEN.id, ...settled }, { id: BEACH.id }]);
+    expect(phone.changes()).toBe(changes + 1);
+  });
+
+  it("hears a count again after any change in the album, also when it ends as it was", async () => {
+    await macCounts({ left: 0, known: 5 });
+    await macCounts({ left: 0, known: 5 });
+    expect(countsSentByMac()).toBe(1);
+    await macCounts({ left: 0, known: 6 });
+    expect(countsSentByMac()).toBe(2);
+    // One was deleted and one added, and that one was saved before the phone was told.
+    mac.albums.counted(GARDEN.id, { photosLeft: 1, photosKnown: 6, isListed: true });
+    await macCounts({ left: 0, known: 6 });
+    expect(countsSentByMac()).toBe(3);
+  });
+
+  it("trusts a later count only once it settled, as it can be read long after it came", async () => {
+    const before = await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(2 * COUNT_LAG_MS);
+    const heardAt = await macCounts({ left: 0, known: 6 });
+    expect(gardenOnMac()).toMatchObject({ coversUntil: before, isNow: true });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()).toMatchObject({ coversUntil: heardAt, isNow: true });
+  });
+
+  it("has no earlier count with a photo that was added after the clock was set back", async () => {
+    await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    await macCounts({ left: 0, known: 6 });
+    const addedAt = Date.now() - 3_600_000;
+    vi.setSystemTime(addedAt);
+    phone.albums.added(GARDEN.id, { addedAt });
+    expect(gardenOnMac()?.coversUntil).toBe(addedAt - 1);
+    await vi.advanceTimersByTimeAsync(3_600_000 + 2 * COUNT_LAG_MS);
+    expect(gardenOnMac()?.coversUntil).toBe(addedAt - 1);
+  });
+
+  it("takes no count of a new connection before the computer caught up, also not the second", async () => {
+    const before = await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    await connectsAgain();
+    expect(gardenOnMac()).toEqual({
+      id: GARDEN.id,
+      photosLeft: 0,
+      coversUntil: before,
+    });
+    const second = await macCounts({ left: 0, known: 6 });
+    expect(gardenOnMac()).toEqual({
+      id: GARDEN.id,
+      photosLeft: 0,
+      coversUntil: before,
+    });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()).toMatchObject({ coversUntil: second, isNow: true });
+  });
+
+  it("hears nothing on a new connection before the computer listed the album again", async () => {
+    await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    connected = [DUMMY, PHONE, MAC, BEN];
+    mac.albums.mayTellMore();
+    // One photo landed: that says nothing of what the phone added since.
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, photosKnown: 6 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS + ROUND_SETTLE_MS);
+    expect(countsSentByMac()).toBe(1);
+    expect(gardenOnMac()?.isNow).toBeUndefined();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, photosKnown: 6, isListed: true });
+    await vi.advanceTimersByTimeAsync(ROUND_SETTLE_MS);
+    expect(countsSentByMac()).toBe(2);
+  });
+
+  it("takes no count for a video that was still written then", async () => {
+    const startedAt = Date.now();
+    await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    phone.albums.added(GARDEN.id, { addedAt: startedAt });
+    expect(gardenOnMac()?.coversUntil).toBe(startedAt - 1);
+    const heardAt = await macCounts({ left: 0, known: 6 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()?.coversUntil).toBe(heardAt);
+  });
+
+  it("is not with a photo that was added while the computer listed other albums for 30 seconds", async () => {
+    await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    const addedAt = Date.now();
+    phone.albums.added(GARDEN.id, { addedAt });
+    function isCounted(): boolean {
+      return (gardenOnMac()?.coversUntil ?? 0) >= addedAt;
+    }
+    // An older photo was saved: that count is without the new one.
+    await vi.advanceTimersByTimeAsync(5_000);
+    await macCounts({ left: 1, known: 5 });
+    await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(isCounted()).toBe(false);
+    await macCounts({ left: 0, known: 6 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS - 1_000);
+    expect(isCounted()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(isCounted()).toBe(true);
+  });
+
+  it("knows after a start only that what was added since is not counted", async () => {
+    const addedAt = Date.now();
+    phone.albums.added(GARDEN.id, { addedAt });
+    phone.albums.added(GARDEN.id, { addedAt: addedAt + 5 });
+    await macCounts({ left: 0, known: 5 });
+    expect(gardenOnMac()).toEqual({ id: GARDEN.id, photosLeft: 0, uncountedFrom: addedAt });
+  });
+
+  it("waits again when the app was asleep, as a newer count can be there", async () => {
+    await macCounts({ left: 0, known: 5 });
+    vi.setSystemTime(Date.now() + 2 * COUNT_LAG_MS);
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()?.coversUntil).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()?.isNow).toBe(true);
+  });
+
+  it("forgets a count that did not settle before the two lost each other", async () => {
+    const before = await macCounts({ left: 0, known: 5 });
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    await connectsAgain();
+    connected = [];
+    await vi.advanceTimersByTimeAsync(COUNT_LAG_MS);
+    expect(gardenOnMac()).toEqual({
+      id: GARDEN.id,
+      photosLeft: 0,
+      coversUntil: before,
+    });
+  });
+
+  it("keeps a count about an album it does not give, and lists none", async () => {
+    mac.albums.counted("made up", { photosLeft: 7, photosKnown: 7, isListed: true });
+    await roundsPass();
+    expect(phone.saved().photosLeft[MAC]?.["made up"]).toBe(7);
+    expect(phone.albums.albumsOf(MAC)).toEqual([{ id: GARDEN.id }, { id: BEACH.id }]);
   });
 });
 
@@ -476,7 +684,10 @@ describe("a new phone, with the lost one off", () => {
     mac.albums.mayTellMore();
     await roundsPass();
     const { id, shareKey } = GARDEN;
-    await mac.albums.hear({ kind: "yourAlbumGone", id, shareKey }, { sender: FRESH });
+    await mac.albums.hear(
+      { kind: "yourAlbumGone", id, shareKey },
+      { conn: connected.indexOf(FRESH), sender: FRESH },
+    );
     expect([fresh.taken, mac.letGo]).toEqual([[], []]);
   });
 
@@ -487,7 +698,10 @@ describe("a new phone, with the lost one off", () => {
     const before = fresh.taken.length;
     // Something changed in it, so the computer says it again.
     const album = { ...GARDEN, name: "Garden 2" };
-    await fresh.albums.hear({ kind: "yourAlbum", album }, { sender: MAC });
+    await fresh.albums.hear(
+      { kind: "yourAlbum", album },
+      { conn: connected.indexOf(MAC), sender: MAC },
+    );
     await roundsPass();
     expect(fresh.taken).toHaveLength(before);
   });
@@ -498,10 +712,10 @@ describe("a new phone, with the lost one off", () => {
     const { id, shareKey } = GARDEN;
     const gone = { kind: "yourAlbumGone", id, shareKey } as const;
     isBanned = true;
-    await mac.albums.hear(gone, { sender: FRESH });
+    await mac.albums.hear(gone, { conn: connected.indexOf(FRESH), sender: FRESH });
     expect(mac.letGo).toEqual([]);
     isBanned = false;
-    await mac.albums.hear(gone, { sender: FRESH });
+    await mac.albums.hear(gone, { conn: connected.indexOf(FRESH), sender: FRESH });
     expect(mac.letGo).toEqual([id]);
   });
 });

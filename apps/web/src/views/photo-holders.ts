@@ -10,6 +10,7 @@ import {
   sendingWords,
   videoElsewhere,
 } from "../utils/holders";
+import type { AlbumOnComputer } from "../machines/own-computer/album-on-computer";
 import { nameList, shownName } from "../utils/people";
 import type { whyNoDelete } from "../utils/can-remove";
 import { takenTime } from "../utils/photo-scope";
@@ -36,8 +37,9 @@ export function closeDetails(): void {
 }
 
 /** What the lists can't say; its fade plays again when the text changes. */
-function noteOverLists(photo: Photo, hasComputer?: boolean) {
-  const text = holdersNote(photo, { hasComputer });
+function noteOverLists(photo: Photo, who: DetailsSheetViewer) {
+  const { hasComputer, onComputers } = who;
+  const text = holdersNote(photo, { hasComputer, onComputers });
   if (text === undefined) return nothing;
   return keyed(text, html`<p class="justus-holders-text mb-3 mt-1 text-sm text-fg">${text}</p>`);
 }
@@ -73,6 +75,8 @@ interface DetailsSheetViewer {
   noDelete?: ReturnType<typeof whyNoDelete>;
   /** They have a computer of their own, which can have it too. */
   hasComputer?: boolean;
+  /** How those computers stand with the album, furthest first. */
+  onComputers?: readonly AlbumOnComputer[];
 }
 
 /** A phone that is out of the album, or has one from an old version, lists only itself. */
@@ -266,7 +270,7 @@ export function detailsSheet(photo: Photo, who: DetailsSheetViewer, now = Date.n
       <div class="max-h-[60vh] overflow-y-auto">
         ${facts(photo)}
         <h3 class="mt-4 text-sm font-semibold text-fg">${words.title}</h3>
-        ${noteOverLists(photo, who.hasComputer)}
+        ${noteOverLists(photo, who)}
         ${holdersLists(photo, who, now)}
         ${removedNote(photo)}
         ${whoDeletes(who.noDelete)}

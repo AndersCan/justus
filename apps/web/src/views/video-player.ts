@@ -8,6 +8,8 @@ import { iconButton } from "#design/components/icon-button.ts";
 import { copy, t } from "../copy/copy";
 import type { VideoPlayerContext } from "../machines/video/player-machine";
 import { formatFullDate } from "../utils/time";
+import type { AlbumOnComputer } from "../machines/own-computer/album-on-computer";
+import { slowWords, waitingWords } from "./video-source-words";
 import { videoLength, videoSize } from "../utils/video-words";
 import type { OpenVideo } from "../video/open-video";
 import { hasControls } from "../video/player-focus";
@@ -20,6 +22,8 @@ export interface VideoPlayerOptions {
   /** Escape was pressed on the player while nothing is full screen. */
   onEscape: () => void;
   isLinuxComputer: boolean;
+  /** Draws with how the person's computers stand with the video's album, and again when that changes. */
+  watchComputers: (draw: (onComputers: AlbumOnComputer[]) => unknown) => unknown;
 }
 
 /** What the player shows over the picture. */
@@ -259,14 +263,17 @@ function playButton(photo: VideoPhoto, face: PlayerFace): TemplateResult {
 
 /** One live region for every state, so a new message is read out. */
 function messageOf(photo: VideoPhoto, face: PlayerFace) {
+  const { watchComputers } = face.options;
   if (isSlowToCome(face)) {
-    return html`<p class=${NOTE}>${t("lightbox.video_slow")}</p>`;
+    const words = watchComputers((onComputers) => slowWords(photo, { onComputers }));
+    return html`<p class=${NOTE}>${words}</p>`;
   }
   if (face.state === "fetchingVideo") {
     return html`<span class="sr-only">${t("lightbox.video_loading")}</span>`;
   }
   if (face.state === "holderDropped") {
-    return html`<p class=${NOTE}>${waitingText(photo)}</p>`;
+    const words = watchComputers((onComputers) => waitingWords(photo, { onComputers }));
+    return html`<p class=${NOTE}>${words}</p>`;
   }
   if (face.state === "nobodyHasIt") {
     return html`<p class=${NOTE}>${t("lightbox.video_nobody")}</p>`;
@@ -278,17 +285,6 @@ function messageOf(photo: VideoPhoto, face: PlayerFace) {
     return html`<p class=${NOTE}>${whyItCannotPlay(face)}</p>`;
   }
   return nothing;
-}
-
-/** Names the phone the video waits for when only one other phone has it. */
-function waitingText(photo: VideoPhoto): TemplateResult {
-  const { holders } = photo;
-  const known = holders?.kind === "inAlbum" ? [...holders.others, ...holders.quiet] : [];
-  const [only] = known;
-  if (known.length !== 1 || only.name === "") {
-    return t("lightbox.video_waiting");
-  }
-  return t("lightbox.video_waiting_name", { name: `${only.name}'s` });
 }
 
 function whyItCannotPlay(face: PlayerFace): TemplateResult {

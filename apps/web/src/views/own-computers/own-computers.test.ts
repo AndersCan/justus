@@ -55,6 +55,7 @@ function done(name: string, ...args: unknown[]) {
 
 vi.mock("../../gateway", () => ({
   gateway: {
+    list: () => Promise.resolve([null, { photos: [] }]),
     lock: {
       confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
     },
@@ -94,10 +95,13 @@ const { open } = await import("../../machines/router-machine");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
 const { buildComputerLink } = await import("@justus/core");
 
+const { gallery } = await import("../../machines/gallery-machine");
+
 const albums = document.createElement("div");
 
 startOwnComputers();
 startDeletedPhotos();
+gallery.load();
 render(
   html`<nav>${homeComputersRow()}</nav>
     <main>${homeComputersView()}</main>

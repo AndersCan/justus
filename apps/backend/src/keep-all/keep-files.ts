@@ -97,6 +97,20 @@ export function filesToKeep(
   }));
 }
 
+interface CountToKeepOptions {
+  isUnwanted: IsUnwanted;
+}
+
+/** What a computer lacks of an album: also of one that its person was taken out of, which gets nothing more. */
+export function countToKeep<File extends Pick<KeepablePhoto, "id" | "driveKey" | "holders">>(
+  files: readonly File[],
+  options: CountToKeepOptions,
+): { toKeep: number; notKept: number; lacking: File[] } {
+  const toKeep = files.filter((file) => !options.isUnwanted(file));
+  const lacking = toKeep.filter(({ holders }) => !holders?.here);
+  return { toKeep: toKeep.length, notKept: files.length - toKeep.length, lacking };
+}
+
 function isWanted(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
   const { holders } = photo;
   const isBigVideo = photo.isVideo && photo.size > BIG_VIDEO_BYTES;

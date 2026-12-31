@@ -3,6 +3,7 @@ import type { InAlbumHolders } from "@justus/core";
 import { describe, expect, test } from "vite-plus/test";
 import type { RangeRead, ReadRangeOptions } from "../ports/drive-store";
 import {
+  countToKeep,
   type FileToKeep,
   filesToKeep,
   type KeepablePhoto,
@@ -202,6 +203,28 @@ function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = 
   }
   return { run, reads, landed, logged, cut };
 }
+
+describe("what a computer lacks", () => {
+  function isUnwanted(file: Pick<KeepablePhoto, "id">): boolean {
+    return file.id === "cleared";
+  }
+
+  test("each photo that is not here, without the ones it does not keep", () => {
+    const here = photo("here", { holders: { ...heldBy("ada"), here: true } });
+    const files = [here, photo("new"), photo("cleared")];
+    expect(countToKeep(files, { isUnwanted })).toEqual({
+      toKeep: 2,
+      notKept: 1,
+      lacking: [photo("new")],
+    });
+  });
+
+  test("also in an album that its person was taken out of", () => {
+    const missing = photo("missing", { holders: { kind: "removed", here: false } });
+    const here = photo("here", { holders: { kind: "removed", here: true } });
+    expect(countToKeep([missing, here], { isUnwanted }).lacking).toEqual([missing]);
+  });
+});
 
 describe("fetching the files", () => {
   test("reads a large file in pieces and tells when it is here", async () => {
