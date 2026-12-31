@@ -8364,13 +8364,6 @@
     "who": "Everyone",
     "screen": "peers"
   },
-  "peers.dots_explained": {
-    "text": "The small dots are computers around the world that help find your peers. Your photos never pass through them.",
-    "status": "approved",
-    "where": "Peers › under the drawing",
-    "who": "Everyone",
-    "screen": "peers"
-  },
   "peers.none_yet": {
     "text": "No peers yet. People you share an album with show here.",
     "status": "approved",
