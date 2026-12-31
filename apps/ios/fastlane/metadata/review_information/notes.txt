@@ -4,7 +4,7 @@ Justus has no account and no server. Photos go directly between the phones in an
 2. Device A: People, Invite people, then Send invite link (or Show QR code).
 3. Device B: open the link or scan the code, then tap Join.
 4. Device A: Accept, can add photos and videos.
-5. Add photos on either device. They show on the other within seconds while both have Justus open. A video is fetched when someone plays it.
+5. Add photos on either device. They show on the other within seconds while both have Justus open. A video is fetched when it opens on a phone that can reach a holder and may fetch it without a press (not on mobile data, unless the album keeps it there), or when someone plays it.
 
 Both devices need internet. If two devices on mobile data do not connect, put one on WiFi.
 
