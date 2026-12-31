@@ -5,7 +5,6 @@ import { removeWhenFree } from "./jobs/remove-when-free";
 import { sessionLockName } from "./jobs/session-folder";
 import { keepScreenAwake } from "./screen-wake";
 import { removeVideoLeftovers } from "./jobs/video-leftovers";
-import { startVideoWorker } from "./start-video-worker";
 
 const getRoot = () => navigator.storage.getDirectory();
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -26,7 +25,10 @@ export function browserVideoEncoder(
         isHeld = true;
         holdSession(sessionId);
       }
-      return startVideoWorker(sessionId);
+      return new Worker(new URL("./video-worker.ts", import.meta.url), {
+        type: "module",
+        name: sessionId,
+      });
     },
     removeFiles: (id) => removeWhenFree(() => store.remove(id), { wait }),
     keepScreenAwake: () => keepScreenAwake({ wakeLock: navigator.wakeLock, page: document }),

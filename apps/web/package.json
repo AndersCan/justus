@@ -10,7 +10,6 @@
   "scripts": {
     "dev": "vp dev --port 5173 --strictPort",
     "build": "tsc && vp build",
-    "build:phone": "tsc && vp build --mode phone",
     "preview": "vp preview",
     "test": "vp test run"
   },

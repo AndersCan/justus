@@ -84,12 +84,12 @@ run("node_modules/.bin/bare-pack", {
 });
 
 console.log("Building web assets (apps/web)...");
-run("pnpm", { args: ["--filter", "@justus/web", "run", "build:phone"] });
+run("pnpm", { args: ["--filter", "@justus/web", "run", "build"] });
 
 console.log("Copying web assets into Resources/WebAssets...");
 rmSync(webAssetsDir, { recursive: true, force: true });
 mkdirSync(webAssetsDir, { recursive: true });
-const webBuildOut = path.join(root, "apps/web/dist-phone");
+const webBuildOut = path.join(root, "apps/web/dist");
 for (const entry of readdirSync(webBuildOut)) {
   cpSync(path.join(webBuildOut, entry), path.join(webAssetsDir, entry), {
     recursive: true,
