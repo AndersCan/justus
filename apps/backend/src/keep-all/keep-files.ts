@@ -25,6 +25,9 @@ export interface KeepablePhoto {
   holders: PhotoHolders | undefined;
 }
 
+/** How many of the files after the one that comes `KeepFilesOptions.onRead` gets. */
+const NEXT_FILES = 3;
+
 export interface FileToKeep {
   id: string;
   path: string;
@@ -125,6 +128,11 @@ export interface KeepFilesOptions {
   ) => Promise<NotSent | undefined>;
   /** Asked before every piece, and again before `landed`: a photo can be cleared or refused while a run goes on. */
   isUnwanted?: IsUnwanted;
+  /**
+   * Called for every part that is read, so often: `file` with its size as the drive gives it, and the ids of the
+   * first few files after it.
+   */
+  onRead?: (file: FileToKeep, next: readonly string[]) => void;
   /** Called once per file that is now whole on this phone. */
   landed: (id: string) => Promise<void>;
   log: GalleryLog;
@@ -157,8 +165,9 @@ export async function keepFiles(
   options: KeepFilesOptions,
 ): Promise<KeepRun> {
   const run: KeepRun = { kept: 0, gaveUp: 0 };
-  for (const file of files) {
-    const end = await fetchFile(file, options).catch((thrown: unknown): FileEnd => {
+  for (const [at, file] of files.entries()) {
+    const next = files.slice(at + 1, at + 1 + NEXT_FILES).map(({ id }) => id);
+    const end = await fetchFile(file, { ...options, next }).catch((thrown: unknown): FileEnd => {
       options.log("keepAll.gaveUp", { file: file.id.slice(0, 8), err: errText(thrown) });
       return "gaveUp";
     });
@@ -184,7 +193,11 @@ async function tellLanded(file: FileToKeep, options: KeepFilesOptions): Promise<
   }
 }
 
-async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<FileEnd> {
+interface FetchFileOptions extends KeepFilesOptions {
+  next: readonly string[];
+}
+
+async function fetchFile(file: FileToKeep, options: FetchFileOptions): Promise<FileEnd> {
   const drive = options.driveOf(file.driveKey);
   if (drive === undefined) {
     return "skipped";
@@ -212,11 +225,12 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
     if (piece.kind !== "open") {
       return "skipped";
     }
-    const cut = await readAway(piece.stream, options);
+    size = piece.size;
+    const onRead = () => options.onRead?.({ ...file, size }, options.next);
+    const cut = await readAway(piece.stream, { whyStop: options.whyStop, onRead });
     if (cut !== undefined) {
       return cut;
     }
-    size = piece.size;
     start += PIECE_BYTES;
   } while (start < size);
   const isWhole = await drive.has(file.path);
@@ -229,7 +243,7 @@ async function fetchFile(file: FileToKeep, options: KeepFilesOptions): Promise<F
  */
 async function readAway(
   stream: RangeStream,
-  options: Pick<KeepFilesOptions, "whyStop">,
+  options: Pick<KeepFilesOptions, "whyStop"> & { onRead: () => void },
 ): Promise<KeepStop | undefined> {
   const chunks = stream[Symbol.asyncIterator]();
   let next = await chunks.next();
@@ -239,6 +253,7 @@ async function readAway(
       stream.destroy();
       return stop;
     }
+    options.onRead();
     next = await chunks.next();
   }
   return undefined;

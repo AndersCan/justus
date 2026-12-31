@@ -69,43 +69,12 @@ describe("arrivalLine", () => {
     );
   });
 
-  it.each([
-    [
-      "counts what is saved while downloading all",
-      3,
-      false,
-      { kind: "saved", saved: { here: 3, total: 12 } },
-    ],
-    [
-      "still counts when it stops half way",
-      3,
-      true,
-      { kind: "saved", saved: { here: 3, total: 12 } },
-    ],
-    [
-      "counts to the total when all is saved",
-      12,
-      true,
-      { kind: "saved", saved: { here: 12, total: 12 } },
-    ],
-  ] as const)("%s", (_name, here, isDone, lead) => {
-    const saved = { here, total: 12 };
-    const shown = arrivalLine({}, { speed: speed({ isDone }), albumId: "f1", saved });
-    expect(shown).toEqual(speedRow(lead));
-  });
-  it("prefers the saved count to the photos coming", () => {
-    const saved = { here: 3, total: 12 };
-    const shown = arrivalLine({ coming: 2 }, { speed: speed(), albumId: "f1", saved });
-    expect(shown).toEqual(speedRow({ kind: "saved", saved }));
-  });
-  it("shows no saved count for an album with nothing in it", () => {
-    const saved = { here: 0, total: 0 };
-    const shown = arrivalLine({}, { speed: speed(), albumId: "f1", saved });
-    expect(shown).toEqual(speedRow({ kind: "downloading" }));
-  });
-  it("shows no saved count, when done, for an album with nothing in it", () => {
-    const saved = { here: 0, total: 0 };
-    const shown = arrivalLine({}, { speed: speed({ isDone: true }), albumId: "f1", saved });
-    expect(shown).toEqual(speedRow({ kind: "downloaded" }));
+  it("leaves the speed and the photos coming to the card of an album downloaded in full", () => {
+    const waitsFor = { count: 1, phones: [ben] };
+    const shown = arrivalLine(
+      { coming: 2, waitsFor },
+      { speed: speed(), albumId: "f1", hasCard: true },
+    );
+    expect(shown).toEqual({ kind: "wait", wait: { waitsFor } });
   });
 });

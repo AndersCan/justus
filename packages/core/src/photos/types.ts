@@ -491,6 +491,23 @@ export type DownloadSpeed = {
   isDone: boolean;
 };
 
+/**
+ * Backend → web push payload for the `photos.progress` dispatch: how far the file is that comes now of an album this
+ * phone keeps in full. Sent at most once a second per album, and only while bytes of it come: a silence means that
+ * nothing comes.
+ */
+export type DownloadProgress = {
+  folderId: string;
+  /** The photo or video that comes now. */
+  photoId: string;
+  /** How much of it is on this phone, what came in an earlier run included. Never less than the push before said. */
+  bytesHere: number;
+  /** All of it. */
+  bytes: number;
+  /** The photos and videos after it, in order: the first few. */
+  next: string[];
+};
+
 /** Backend → web push payload for the `photos.changed` dispatch. */
 export type PhotoChanged = {
   cause: PhotoChangedCause;

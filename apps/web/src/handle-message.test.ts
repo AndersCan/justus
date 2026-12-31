@@ -20,6 +20,7 @@ import { requestsActor } from "./machines/requests-machine";
 import { gallery } from "./machines/gallery-machine";
 import { folders, foldersActor } from "./machines/folders-machine";
 import { sync, syncActor } from "./machines/sync-machine";
+import { downloadProgressActor, shownProgress } from "./machines/download-progress-machine";
 import { downloadSpeedActor, shownSpeed } from "./machines/download-speed-machine";
 
 const push = (args: unknown) =>
@@ -335,5 +336,23 @@ describe("handleMessage speed", () => {
     expect(seen).not.toHaveBeenCalled();
     album.mockRestore();
     seen.mockRestore();
+  });
+
+  it("routes how far a file is for the shown album, and nothing else", () => {
+    const album = shownAlbum("f1");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const progress = { folderId: "f1", photoId: "p", bytesHere: 1, bytes: 4, next: [] };
+    const push = (args: unknown) =>
+      handleMessage({
+        header: { type: "DISPATCH", pluginId: "justus.photos", event: "photos.progress", args },
+      } as unknown as WireMessage);
+    push({ ...progress, folderId: "f2" });
+    push({ ...progress, bytes: "4" });
+    expect(shownProgress(downloadProgressActor.snapshot())).toBeUndefined();
+    expect(error).toHaveBeenCalledOnce();
+    push(progress);
+    expect(shownProgress(downloadProgressActor.snapshot())).toEqual(progress);
+    album.mockRestore();
+    error.mockRestore();
   });
 });

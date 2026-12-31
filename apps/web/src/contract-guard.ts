@@ -1,8 +1,10 @@
 import { CoreError, type Either, type InvokeEnvelope } from "@ekrooh/bare/core";
 import {
   type ClearProgress,
+  type DownloadProgress,
   type DownloadSpeed,
   checkClearProgress,
+  checkDownloadProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
   checkPhotoResult,
@@ -34,6 +36,13 @@ export function guardPush(args: unknown): boolean {
 /** Validates a `photos.speed` push; logs and returns false on a mismatch. */
 export function guardSpeed(args: unknown): args is DownloadSpeed {
   const message = checkDownloadSpeed(args);
+  if (message) console.error(message);
+  return message === null;
+}
+
+/** Validates a `photos.progress` push; logs and returns false on a mismatch. */
+export function guardProgress(args: unknown): args is DownloadProgress {
+  const message = checkDownloadProgress(args);
   if (message) console.error(message);
   return message === null;
 }

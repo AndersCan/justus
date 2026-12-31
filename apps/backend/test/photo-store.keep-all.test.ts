@@ -7,6 +7,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { DownloadProgress } from "../../../packages/core/src/photos/types.ts";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
 import type { VideoRequest } from "../src/video/add-video-files.ts";
 import { createFakeHub, type FakeHub } from "./fakes/fake-world.ts";
@@ -141,6 +142,26 @@ describe("keep the album in full", () => {
     await pair.adminStore.close();
   });
 
+  it("says what comes and how much of it is here", async () => {
+    const pair = await albumWithBen();
+    const { joinerStore, joinerFolderId: folderId } = pair;
+    const pushed: DownloadProgress[] = [];
+    pair.joiner.onProgress = (progress) => pushed.push(progress);
+    await joinerStore.setKeepAll({ folderId, isOn: true, mobileData: false });
+    await joinerStore.setNetwork({ mobileData: false });
+    const photos = await listUntil(joinerStore, bothHere);
+    const idOf = (name: string) => photos.find((photo) => photo.name === name)?.id;
+    expect(pushed[0]).toEqual({
+      folderId,
+      photoId: idOf("a.jpg"),
+      bytesHere: 3,
+      bytes: 3,
+      next: [idOf("Beach.mov")],
+    });
+    await joinerStore.close();
+    await pair.adminStore.close();
+  });
+
   it("off, never turned on: after listing a few times only previews come", async () => {
     const pair = await albumWithBen();
     expect((await pair.joinerStore.setNetwork({ mobileData: false }))[0]).toBeNull();
@@ -168,10 +189,14 @@ describe("keep the album in full", () => {
       false,
     );
 
+    const causes: string[] = [];
+    pair.joiner.onChanged = ({ cause }) => void causes.push(cause);
     expect((await joinerStore.setNetwork({ mobileData: false }))[0]).toBeNull();
     const after = await listUntil(joinerStore, bothHere);
     expect(bothHere(after)).toBe(true);
     expect((await summaryOf(joinerStore, joinerFolderId))?.keepAll).toEqual({ mobileData: false });
+    // First that the network changed. Then, before a file is here, that the album does not wait any more.
+    expect(causes.slice(0, 3)).toEqual(["holders", "enroll", "holders"]);
     await joinerStore.close();
     await pair.adminStore.close();
   });

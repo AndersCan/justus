@@ -7,7 +7,6 @@ export type Saved = { here: number; total: number };
 
 /** What the speed row starts with: how far along it is, as well as that is known. */
 export type SpeedLead =
-  | { kind: "saved"; saved: Saved }
   | { kind: "coming"; count: number }
   | { kind: "downloading" }
   | { kind: "downloaded" };
@@ -20,8 +19,8 @@ export type ArrivalLine =
 export interface ArrivalLineOptions {
   speed: DownloadSpeed | undefined;
   albumId: string;
-  /** Set when this phone downloads all of the album. */
-  saved?: Saved;
+  /** This phone downloads all of the album: the card above says what comes, and how fast. */
+  hasCard?: boolean;
 }
 
 /** The count to show, or none: an album with nothing in it has no "saved" to say. Shared by every place that shows the count. */
@@ -29,22 +28,18 @@ export function countToShow(saved: Saved | undefined): Saved | undefined {
   return saved && saved.total > 0 ? saved : undefined;
 }
 
-interface SpeedLeadOptions {
-  isDone: boolean;
-  saved: Saved | undefined;
-}
-
-function speedLead(wait: PhotoWait, options: SpeedLeadOptions): SpeedLead {
-  const { isDone, saved } = options;
-  const shown = countToShow(saved);
-  if (shown) return { kind: "saved", saved: shown };
+function speedLead(wait: PhotoWait, options: Pick<DownloadSpeed, "isDone">): SpeedLead {
   if (wait.coming !== undefined) return { kind: "coming", count: wait.coming };
-  return { kind: isDone ? "downloaded" : "downloading" };
+  return { kind: options.isDone ? "downloaded" : "downloading" };
 }
 
 /** While photos arrive the speed takes the place of the "photos wait for" part, which is back when they have. A finished speed shows only when it hides nothing. */
 export function arrivalLine(wait: PhotoWait, options: ArrivalLineOptions): ArrivalLine {
-  const { speed, albumId, saved } = options;
+  const { speed, albumId, hasCard } = options;
+  if (hasCard) {
+    const { coming: _, ...others } = wait;
+    return { kind: "wait", wait: others };
+  }
   const today: ArrivalLine = { kind: "wait", wait };
   if (speed === undefined || speed.folderId !== albumId) return today;
   const megabytes = speedMegabytes(speed.bytesPerSecond);
@@ -53,7 +48,7 @@ export function arrivalLine(wait: PhotoWait, options: ArrivalLineOptions): Arriv
   if (speed.isDone && hasNews) return today;
   return {
     kind: "speed",
-    lead: speedLead(wait, { isDone: speed.isDone, saved }),
+    lead: speedLead(wait, speed),
     megabytes,
   };
 }

@@ -12,6 +12,7 @@ import type {
   AskSummary,
   DeclinedAsk,
   DeletedAlbum,
+  DownloadProgress,
   DownloadSpeed,
   FolderSummary,
   HolderMember,
@@ -377,6 +378,14 @@ export const downloadSpeedSchema = s.object({
   isDone: s.boolean,
 });
 
+export const downloadProgressSchema = s.object({
+  folderId: s.string,
+  photoId: s.string,
+  bytesHere: s.number,
+  bytes: s.number,
+  next: s.array(s.string),
+});
+
 export const clearProgressSchema = s.object({
   folderId: s.string,
   done: s.number,
@@ -573,6 +582,12 @@ export function checkDownloadSpeed(value: unknown): string | null {
   return violation ? `photos.speed contract violation: ${violation}` : null;
 }
 
+/** Validates a `photos.progress` push payload. */
+export function checkDownloadProgress(value: unknown): string | null {
+  const violation = downloadProgressSchema.check(value, "args");
+  return violation ? `photos.progress contract violation: ${violation}` : null;
+}
+
 /** Validates a `photos.clearing` push payload. */
 export function checkClearProgress(value: unknown): string | null {
   const violation = clearProgressSchema.check(value, "args");
@@ -603,6 +618,7 @@ export type _ContractChecks = [
   Assert<Equal<T<typeof declinedAskSchema>, DeclinedAsk>>,
   Assert<Equal<T<typeof photoChangedSchema>, PhotoChanged>>,
   Assert<Equal<T<typeof downloadSpeedSchema>, DownloadSpeed>>,
+  Assert<Equal<T<typeof downloadProgressSchema>, DownloadProgress>>,
   Assert<Equal<T<typeof clearProgressSchema>, ClearProgress>>,
   Assert<Equal<T<typeof storageReportSchema>, StorageReport>>,
   Assert<Equal<T<typeof clearResultSchema>, ClearResult>>,
