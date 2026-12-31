@@ -154,7 +154,7 @@ jobs:
             touch "$RUNNER_TEMP/$label.start"
             xcrun simctl terminate "$UDID" "$id" 2>/dev/null || true
             xcrun simctl uninstall "$UDID" "$id" 2>/dev/null || true
-            xcrun simctl install "$UDID" "$app" || return 1
+            xcrun simctl install "$UDID" "$app" || { echo "$label: install failed"; return 1; }
             pid=$(xcrun simctl launch --stdout="$out" --stderr="$err" "$UDID" "$id" | awk -F': ' '{print $2}')
             if [ -z "$pid" ]; then
               echo "$label: launch gave no pid"
@@ -225,6 +225,7 @@ jobs:
             || { echo "strip-frameworks did not run"; exit 1; }
           app=apps/ios/build/dd/Build/Products/Release-iphonesimulator/Justus.app
           test -d "$app" || { echo "$app missing"; exit 1; }
+          xcrun simctl bootstatus "$UDID" -b
           rc=0
           check_launch stripped "$app" || rc=1
 
@@ -233,6 +234,7 @@ jobs:
             > apps/ios/build/control-sim.log 2>&1 || { echo "control build failed"; tail -30 apps/ios/build/control-sim.log; exit 1; }
           control="apps/ios/build/dd-control/Build/Products/Release-iphonesimulator/Justus.app"
           test -d "$control" || { echo "$control missing"; exit 1; }
+          xcrun simctl bootstatus "$UDID" -b
           check_launch control "$control" && echo "CONTROL (unstripped) launched" || echo "CONTROL (unstripped) also failed"
           exit $rc
 
