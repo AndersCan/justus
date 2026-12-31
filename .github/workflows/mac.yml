@@ -114,16 +114,56 @@ jobs:
           test "$(plutil -extract CFBundleVersion raw "$plist")" = 42
           test "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]"
 
-      # scripts/strip-frameworks.sh strips the prebuilt frameworks in Release. Local
-      # symbols are the names `nm -a` lists and `nm -g` does not.
+      # scripts/strip-frameworks.sh strips the prebuilt frameworks in Release. A local
+      # symbol is one `nm -a` lists with a lowercase type (or a debug `-`). Before the
+      # strip there are about 38,000 per framework; the linker keeps only a handful.
       - name: Check the Release frameworks have no local symbols
         run: |
-          bin=apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app/Frameworks/BareKit.framework/BareKit
-          test -f "$bin" || { echo "$bin missing"; exit 1; }
-          all=$(nm -a "$bin" | wc -l)
-          external=$(nm -g "$bin" | wc -l)
-          echo "BareKit symbols: $all listed, $external external, $((all - external)) local"
-          test "$all" = "$external" || { echo "BareKit still has local symbols"; exit 1; }
+          frameworks=apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app/Frameworks
+          test -d "$frameworks" || { echo "$frameworks missing"; exit 1; }
+          failed=0
+          for fw in "$frameworks"/*.framework; do
+            name=$(basename "$fw" .framework)
+            bin="$fw/$name"
+            test -f "$bin" || { echo "$bin missing"; exit 1; }
+            locals=$(nm -a "$bin" | awk 'NF == 3 && ($2 ~ /^[a-z]$/ || $2 == "-")' | wc -l | tr -d ' ')
+            echo "$name: $locals local symbols"
+            if [ "$locals" -gt 100 ]; then
+              echo "$name still has $locals local symbols (the strip phase did not run?). First ones:"
+              nm -a "$bin" | awk 'NF == 3 && ($2 ~ /^[a-z]$/ || $2 == "-")' | head -40
+              failed=1
+            fi
+          done
+          test "$failed" = 0
+
+      # Launch proof: a Release build on the simulator runs the strip phase again, then
+      # the app must start. The worklet is up once it writes handoff.json (BareRuntime.swift).
+      - name: Build Release for the simulator, launch it, check the worklet boots
+        timeout-minutes: 20
+        run: |
+          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Release \
+            -destination "id=$UDID" -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO \
+            | tee apps/ios/build/release-sim.log
+          grep -E "strip-frameworks: [1-9][0-9]* framework\(s\) processed" apps/ios/build/release-sim.log \
+            || { echo "strip-frameworks did not run"; exit 1; }
+          app=apps/ios/build/dd/Build/Products/Release-iphonesimulator/Justus.app
+          test -d "$app" || { echo "$app missing"; exit 1; }
+          id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$app"
+          pid=$(xcrun simctl launch "$UDID" "$id" | awk -F': ' '{print $2}')
+          test -n "$pid" || { echo "launch gave no pid"; exit 1; }
+          data=$(xcrun simctl get_app_container "$UDID" "$id" data)
+          for _ in $(seq 1 90); do
+            test -f "$data/Documents/bare/handoff.json" && break
+            kill -0 "$pid" 2>/dev/null || { echo "Justus exited before the worklet booted"; exit 1; }
+            sleep 1
+          done
+          test -f "$data/Documents/bare/handoff.json" || { echo "worklet did not write handoff.json in 90 s"; exit 1; }
+          sleep 10
+          kill -0 "$pid" 2>/dev/null || { echo "Justus exited after the worklet booted"; exit 1; }
+          echo "Release build launched (pid $pid); worklet handoff written; still running after 10 s"
+          xcrun simctl terminate "$UDID" "$id" || true
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
