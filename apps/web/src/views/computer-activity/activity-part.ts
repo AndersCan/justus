@@ -162,12 +162,13 @@ function rowList(rows: readonly TemplateResult[], options: RowListOptions = {}):
   </div>`;
 }
 
-/** When it was. A request to join is accepted on the phone, so it says that the request goes there. */
+/** When it was. This computer is not told how a request to join ended, so it only says what it did with it. */
 function whenLine(done: ActivityItem, options: PhoneLineOptions): string {
   const { name } = options;
   const time = whenText(done.at, { now: Date.now() });
-  const isForPhone = done.kind === "asked" && name !== "";
-  return isForPhone ? `${time} · ${copy("computer_activity.saved_for_phone", { name })}` : time;
+  if (done.kind !== "asked" || name === "") return time;
+  const saved = copy("computer_activity.saved_request", { name });
+  return `${time} · ${saved}`;
 }
 
 function latestRow(done: ActivityItem, options: PhoneLineOptions): TemplateResult {

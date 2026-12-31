@@ -126,14 +126,14 @@ test("with no totals and no latest things there is no heading at all", () => {
   expect(textsOf(listOf(QUIET), { selector: "h2" })).toEqual([]);
 });
 
-test("a request to join goes to the phone, where the person accepts it", () => {
+test("a request to join says that this computer saved it, and for whom", () => {
   const asked: ActivityItem = { at: NOW, kind: "asked", album: "Garden", person: "Dan" };
   const saved: ActivityItem = { at: NOW, kind: "saved", album: "Garden", count: 2 };
   const did = { ...QUIET, latest: [asked, saved] };
   const time = whenText(NOW, { now: Date.now() });
   const selector = "li p:first-child";
   expect(textsOf(listOf(did), { selector })).toEqual([
-    `${time} · Saved to send to Ben's phone`,
+    `${time} · This computer saved it for Ben`,
     time,
   ]);
   expect(textsOf(listOf(did, UNNAMED), { selector })[0]).toBe(time);

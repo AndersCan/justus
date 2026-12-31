@@ -7993,9 +7993,9 @@
     "who": "People at a computer",
     "screen": ""
   },
-  "computer_activity.saved_for_phone": {
-    "text": "Saved to send to {name}'s phone",
-    "status": "approved",
+  "computer_activity.saved_request": {
+    "text": "This computer saved it for {name}",
+    "status": "draft",
     "where": "Settings › Your computers › what this computer did",
     "who": "People at a computer",
     "screen": ""
