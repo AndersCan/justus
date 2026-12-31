@@ -649,6 +649,8 @@ type PersistedState = {
   identityClearOwed?: true;
   /** Set once `settleIdentity` has seen the identity drive come out clean. */
   identityChecked?: true;
+  /** An album record on this phone could not be read once, so left albums' drives are never purged. */
+  albumUnread?: true;
 };
 
 /** An album removed from this phone. `deletedForEveryone`: this phone is the
@@ -1724,9 +1726,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     fromJson: stateFromJson,
     toJson: stateToJson,
   });
-  /** True when a saved folder record could not be read at load: the start's purge does not run while one is dropped.
-   * Declared before the load that sets it. */
-  let folderDroppedAtLoad = false;
   let state: PersistedState = loadState();
   /** The device's identity drive: `/device.json` and the join-request outbox.
    * It holds no photos: every album has a drive of its own, so a photo only
@@ -1934,12 +1933,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const activeFolderId = typeof parsed.activeFolderId === "string" ? parsed.activeFolderId : null;
     const rawFolders: unknown[] = parsed.folders;
     const folders: FolderRecord[] = [];
+    let albumUnread = parsed.albumUnread === true;
     for (const f of rawFolders) {
       const folder = loadFolder(f);
       if (folder) folders.push(folder);
-      else folderDroppedAtLoad = true;
+      else albumUnread = true;
     }
-    const state = {
+    if (folders.some((f) => f.damagedAlbumKeys !== undefined)) albumUnread = true;
+    const state: PersistedState = {
       name,
       folders,
       activeFolderId,
@@ -1950,6 +1951,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       ...(parsed.identityClearPending === true ? { identityClearPending: true as const } : {}),
       ...(parsed.identityClearOwed === true ? { identityClearOwed: true as const } : {}),
       ...(parsed.identityChecked === true ? { identityChecked: true as const } : {}),
+      ...(albumUnread ? { albumUnread: true } : {}),
     };
     return { version, state };
   }
@@ -6205,7 +6207,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keyHeld: (f.albumKeys?.length ?? 0) > 0,
       damaged: Boolean(f.damagedAlbumKeys),
     }));
-    if (purgeBlocked(albums, { droppedAtLoad: folderDroppedAtLoad })) {
+    if (purgeBlocked(albums, { droppedAtLoad: state.albumUnread === true })) {
       log("gone.drives.blocked");
       return;
     }

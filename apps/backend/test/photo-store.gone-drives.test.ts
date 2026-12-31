@@ -276,6 +276,53 @@ it("a start with a saved folder record that cannot be read at load purges nothin
   await Promise.all([ada, cleo, again].map(turnOff));
 }, 60_000);
 
+/** One start of a phone: the drives it purged, what it logged, and the phone running. */
+async function startLoggingPurge(who: Phone) {
+  const purging: string[] = [];
+  const events = eventsOf(who);
+  const again = await turnOn(who, {
+    devices: true,
+    beforePurge: (key: string) => {
+      purging.push(key);
+      return Promise.resolve();
+    },
+  });
+  await again.store.ready();
+  await expect.poll(() => events.filter((event) => PASS_OVER.has(event)), WAIT).toHaveLength(1);
+  return { again, purging, events };
+}
+
+it("a saved folder record that cannot be read blocks the purge on the next start too, once a save has dropped it", async () => {
+  const { ada, dora, cleo, shareKey, cleoKey, albumKey } = await withCleo();
+  await Promise.all([ada, dora, cleo].map(turnOff));
+  editSaved(dora.deps, (saved) => {
+    const [folder] = saved.folders;
+    saved.gone = [noticeWithKeysOf(folder)];
+    delete folder.driveKey;
+  });
+  async function outcome(run: Awaited<ReturnType<typeof startLoggingPurge>>) {
+    return {
+      purged: run.purging,
+      passLog: run.events.filter((event) => PASS_OVER.has(event)),
+      onDisk: sorted(await othersOnDisk(run.again, albumKey)),
+    };
+  }
+  const expected = {
+    purged: [],
+    passLog: ["gone.drives.blocked"],
+    onDisk: sorted([cleoKey, shareKey]),
+  };
+  const first = await startLoggingPurge(dora);
+  expect(await outcome(first)).toEqual(expected);
+  await turnOff(first.again);
+  const second = await startLoggingPurge(first.again);
+  expect(await outcome(second)).toEqual(expected);
+  expect(savedGone(second.again.deps).some((g) => g.drivesCleared)).toBe(false);
+  await turnOff(second.again);
+  await turnOff(ada);
+  await turnOff(cleo);
+}, 60_000);
+
 /** Dora left, and her phone still has the drives of both Cleo and Eve when it starts again. */
 async function leftWithTwoDrives() {
   const album = await withCleo();
