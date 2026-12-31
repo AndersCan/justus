@@ -27,6 +27,8 @@ export interface OrchestratorDefaults {
 
 export interface HubOptions extends OrchestratorDefaults {
   peerProtocols: Record<number, number>;
+  /** `--slow-link <i>=<kbit/s>`: instance i's bytes with its peers are paced to that rate (dev only). */
+  slowLinks: Record<number, number>;
 }
 
 export interface DhtSpec {
@@ -69,8 +71,9 @@ export const DEFAULTS: OrchestratorDefaults = {
 
 /** Parse CLI argv into normalized options (with validation). */
 export function parseArgs(argv: string[]): HubOptions {
-  const opts = { ...DEFAULTS, peerProtocols: {} };
+  const opts = { ...DEFAULTS, peerProtocols: {}, slowLinks: {} };
   const protocolFlags: string[] = [];
+  const slowLinkFlags: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     switch (a) {
@@ -95,6 +98,9 @@ export function parseArgs(argv: string[]): HubOptions {
         break;
       case "--peer-protocol":
         protocolFlags.push(argv[++i]);
+        break;
+      case "--slow-link":
+        slowLinkFlags.push(argv[++i]);
         break;
       case "--help":
       case "-h":
@@ -123,6 +129,18 @@ export function parseArgs(argv: string[]): HubOptions {
       );
     }
     Object.assign(opts.peerProtocols, { [index]: n });
+  }
+  for (const entry of slowLinkFlags) {
+    const match = /^(\d+)=(\d+)$/.exec(String(entry));
+    const index = match ? Number(match[1]) : -1;
+    const kbit = match ? Number(match[2]) : 0;
+    const isValid = match !== null && index < opts.count && kbit >= 1;
+    if (!isValid) {
+      throw new RangeError(
+        `--slow-link needs <index>=<kbit/s> with index < count and kbit/s a whole number >= 1, got "${entry}"`,
+      );
+    }
+    Object.assign(opts.slowLinks, { [index]: kbit });
   }
   return opts;
 }
@@ -194,6 +212,7 @@ export function buildOrchestratorPlan(options: Partial<HubOptions> = {}): Orches
       `bootstrap=127.0.0.1:${resolved.dhtPort}`,
       ...(index <= lastPhone ? ["device=phone"] : []),
       ...(resolved.peerProtocols?.[index] ? [`protocol=${resolved.peerProtocols[index]}`] : []),
+      ...(resolved.slowLinks?.[index] ? [`slowlink=${resolved.slowLinks[index]}`] : []),
     ],
   }));
 

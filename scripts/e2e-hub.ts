@@ -63,6 +63,7 @@ Options:
   --base-port <p>        First instance port (default 9000).
   --dht-port <p>         DHT bootstrap port (default 49737); another one when it is taken.
   --peer-protocol <i>=<n>  Instance i (0-based) announces peer protocol n (dev only).
+  --slow-link <i>=<kbit/s> Instance i paces its bytes with all its peers to that rate (dev only).
   --storage-root <dir>   Parent dir for per-instance storage.
   --registry-file <f>    Where to write the registry JSON.
   -h, --help             Show this help.
