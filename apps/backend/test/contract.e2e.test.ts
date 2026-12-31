@@ -395,6 +395,7 @@ describe("backend -> web contract, from real backend output", () => {
     // The Admin's phone keeps everything in the album, on WiFi only.
     await a("photos.setNetwork", { mobileData: true });
     await a("photos.setKeepAll", { folderId: folder.id, isOn: true, mobileData: false });
+    await a("photos.downloadFirst", { folderId: folder.id, photoId: photo.id });
     await a("photos.folders");
 
     // The Admin archives the album and brings it back, then deletes it for everyone.
