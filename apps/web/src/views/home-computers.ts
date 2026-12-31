@@ -5,12 +5,14 @@ import { presenceDot } from "#design/components/presence-dot.ts";
 import { copy, t } from "../copy/copy";
 import { foldersActor } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
+import { galleryActor } from "../machines/gallery-machine";
+import { savesNow } from "../machines/own-computer/album-on-computer";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { pathFor } from "../machines/router-machine";
 import { presenceWords } from "../utils/people";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { homeComputers, type HomeComputer } from "../utils/home-computers";
-import type { ComputersSummary, OwnComputer } from "@justus/core";
+import type { ComputerProgress, ComputersSummary, OwnComputer, Photo } from "@justus/core";
 import {
   addComputer,
   ownComputers,
@@ -26,7 +28,7 @@ import {
 } from "./own-computers/computer-code-part";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
-import { namedProgress, progressWords } from "./own-computers/computer-sheet";
+import { namedProgress, progressWords } from "./own-computers/progress-words";
 import { personBadge } from "./person-badge";
 
 /** "Connected" or "Not connected": the one state word for a home computer. */
@@ -102,24 +104,37 @@ function isConnectedWords(computer: OwnComputer): string {
   return computer.isOnline ? copy("home_computers.connected") : copy("home_computers.unreachable");
 }
 
+interface PhotosOptions {
+  /** The photos of every album: a computer that is off knows nothing of new ones. Undefined until they are listed. */
+  photos: readonly Photo[] | undefined;
+}
+
+/** What is left to save there. Undefined while "everything" could be said too soon. */
+function savesOf(computer: OwnComputer, options: PhotosOptions): ComputerProgress | undefined {
+  const { photos } = options;
+  if (photos !== undefined) return savesNow(computer, { photos });
+  const { saves } = computer;
+  return saves && saves.photosLeft + saves.albumsLeft > 0 ? saves : undefined;
+}
+
 /** How far one of the person's computers is, and whether this phone reaches it: first what is wrong. */
-function ownStatusLine(computer: OwnComputer): string {
+function ownStatusLine(computer: OwnComputer, options: PhotosOptions): string {
   const words = isConnectedWords(computer);
-  const progress = namedProgress(computer);
+  const progress = namedProgress({ ...computer, saves: savesOf(computer, options) });
   if (progress === undefined) return words;
   return computer.isOnline ? `${progress} · ${words}` : `${words} · ${progress}`;
 }
 
-interface OnlyLineOptions {
+interface OnlyLineOptions extends PhotosOptions {
   others: readonly HomeComputer[];
   clock: PresenceClock;
 }
 
 /** How the only computer stands; nothing when there are none, or several. */
 function onlyLine(own: readonly OwnComputer[], options: OnlyLineOptions): string {
-  const { others, clock } = options;
+  const { others, clock, photos } = options;
   if (own.length + others.length !== 1) return "";
-  if (own[0] !== undefined) return ownStatusLine(own[0]);
+  if (own[0] !== undefined) return ownStatusLine(own[0], { photos });
   return others[0] === undefined ? "" : statusLine(others[0], clock);
 }
 
@@ -146,30 +161,37 @@ export function thisComputerRow() {
 export function homeComputersRow() {
   return watch(foldersActor, ({ context }) =>
     watch(ownComputersActor, ({ context: { summary } }) =>
-      watch(presenceClockActor, ({ context: clock }) => {
-        // `thisComputerRow` shows it higher up.
-        if (personHere(summary) !== undefined) return nothing;
-        const isOwned = summary?.owner !== undefined;
-        const own = isOwned ? [] : (summary?.computers ?? []);
-        return listRow({
-          title: t("home_computers.title"),
-          subtitle: onlyLine(own, { others: otherComputers(context, summary), clock }),
-          href: pathFor("computers"),
-          chevron: true,
-        });
-      }),
+      watch(galleryActor, ({ context: { hasList, photos: listed } }) =>
+        watch(presenceClockActor, ({ context: clock }) => {
+          // `thisComputerRow` shows it higher up.
+          if (personHere(summary) !== undefined) return nothing;
+          const isOwned = summary?.owner !== undefined;
+          const own = isOwned ? [] : (summary?.computers ?? []);
+          const others = otherComputers(context, summary);
+          const photos = hasList ? listed : undefined;
+          return listRow({
+            title: t("home_computers.title"),
+            subtitle: onlyLine(own, { others, clock, photos }),
+            href: pathFor("computers"),
+            chevron: true,
+          });
+        }),
+      ),
     ),
   );
 }
 
-function ownRow(computer: OwnComputer) {
-  const { identity, name, isOnline, saves } = computer;
+function ownRow(computer: OwnComputer, options: PhotosOptions) {
+  const { identity, name, isOnline } = computer;
+  const saves = savesOf(computer, options);
   const words = isConnectedWords(computer);
   const statusColor = isOnline ? "text-muted" : "text-warn-fg";
+  const isStuck = !isOnline && saves !== undefined && saves.photosLeft + saves.albumsLeft > 0;
+  const progressColor = isStuck ? "text-warn-fg" : "text-muted";
   const progress =
     saves === undefined
       ? nothing
-      : html`<span class="block text-xs text-muted">${progressWords(saves, computer)}</span>`;
+      : html`<span class="block text-xs ${progressColor}">${progressWords(saves, computer)}</span>`;
   const dot = presenceDot({
     tone: isOnline ? "success" : "warning",
     label: words,
@@ -213,7 +235,7 @@ function addingRow(summary: ComputersSummary | undefined) {
   </li>`;
 }
 
-interface PageOptions extends ComputerRowOptions {
+interface PageOptions extends ComputerRowOptions, PhotosOptions {
   others: readonly HomeComputer[];
 }
 
@@ -228,7 +250,7 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   const own = summary?.computers ?? [];
   const adding = addingRow(summary);
   const rows = html`<ul class="divide-y divide-line">
-    ${own.map(ownRow)} ${others.map((computer) => computerRow(computer, options))} ${adding}
+    ${own.map((computer) => ownRow(computer, options))} ${others.map((computer) => computerRow(computer, options))} ${adding}
   </ul>`;
   const isEmpty = own.length + others.length === 0 && adding === nothing;
   if (canShowCode(summary))
@@ -263,17 +285,20 @@ export function homeComputersView() {
   return watch(foldersActor, ({ context }) =>
     watch(ownComputersActor, ({ context: { summary } }) =>
       watch(friendsActor, ({ context: { friends } }) =>
-        watch(presenceClockActor, ({ context: clock }) => {
-          const others = otherComputers(context, summary);
-          const body = pageBody(summary, { names: friends, clock, others });
-          return html`<div class="mx-auto max-w-2xl space-y-4">
-            ${settingsLink()}
-            <h1 class="text-2xl font-semibold tracking-tight text-fg">
-              ${t("home_computers.title")}
-            </h1>
-            ${body}
-          </div>`;
-        }),
+        watch(galleryActor, ({ context: { hasList, photos: listed } }) =>
+          watch(presenceClockActor, ({ context: clock }) => {
+            const others = otherComputers(context, summary);
+            const photos = hasList ? listed : undefined;
+            const body = pageBody(summary, { names: friends, clock, others, photos });
+            return html`<div class="mx-auto max-w-2xl space-y-4">
+              ${settingsLink()}
+              <h1 class="text-2xl font-semibold tracking-tight text-fg">
+                ${t("home_computers.title")}
+              </h1>
+              ${body}
+            </div>`;
+          }),
+        ),
       ),
     ),
   );

@@ -149,6 +149,7 @@ async function deviceOf(name: string): Promise<Device> {
     leaveTopic: (topic) => void topics.delete(topic),
     changed() {},
     now: () => Date.now(),
+    albumsOf: () => [{ id: "garden", photosLeft: 2 }],
   });
   conns += 1;
   const device: Device = {
@@ -332,7 +333,14 @@ describe("a device belongs to one person", () => {
     expect(ben.computers.read()).toMatchObject({ computers: [] });
     expect(anders.computers.read()).toEqual({
       isComputer: true,
-      computers: [{ identity: mac.identity, name: "Mac", isOnline: true }],
+      computers: [
+        {
+          identity: mac.identity,
+          name: "Mac",
+          isOnline: true,
+          albums: [{ id: "garden", photosLeft: 2 }],
+        },
+      ],
       adding: { ...codeOfMac, state: "added" },
     });
   });
@@ -454,6 +462,18 @@ describe("somebody who only knows the computer's identity", () => {
 });
 
 describe("the person's computers", () => {
+  it("show their albums on the phone, and not on a computer that belongs to somebody", async () => {
+    await added();
+    const onPhone = anders.computers
+      .read()
+      .computers.find(({ identity }) => identity === mac.identity);
+    const onComputer = mac.computers
+      .read()
+      .computers.find(({ identity }) => identity === mac.identity);
+    expect(onPhone?.albums).toEqual([{ id: "garden", photosLeft: 2 }]);
+    expect(onComputer).not.toHaveProperty("albums");
+  });
+
   it("get a new name", async () => {
     await added();
     await anders.computers.rename({ identity: mac.identity, name: "Home Mac" });

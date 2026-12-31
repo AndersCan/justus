@@ -103,6 +103,7 @@ describe("shareSheetPanel", () => {
     const host = draw({
       count: 3,
       albums: [folder("Solo", { members: 1 }), folder("Pair", { role: "member", members: 2 })],
+      computers: [],
     });
     const lines = Array.from(host.querySelectorAll("li button span.text-xs")).map((s) =>
       s.textContent?.trim(),
@@ -115,6 +116,20 @@ describe("shareSheetPanel", () => {
     expect(host.querySelector("li button span.text-xs")?.classList.contains("truncate")).toBe(
       false,
     );
+  });
+
+  test("with a computer of her own, photos in an album nobody else is in go there", () => {
+    const albums = [folder("Solo", { members: 1 }), folder("Trio", { members: 3 })];
+    const host = draw({ count: 3, albums, computers: ["Home Mac"] });
+    const lines = Array.from(host.querySelectorAll("li button span.text-xs"), (line) => {
+      return line.textContent?.trim();
+    });
+    expect(lines).toEqual(["Yours · Saves to Home Mac", "Yours · Goes to 2 phones"]);
+  });
+
+  test("nobody is told where photos go before the computers are read", () => {
+    const host = draw({ count: 3, albums: [folder("Solo", { members: 1 })] });
+    expect(host.querySelector("li button span.text-xs")?.textContent?.trim()).toBe("Yours");
   });
 
   test("one photo reads singular", () => {

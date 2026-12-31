@@ -33,9 +33,10 @@ import { isStoreApp } from "../utils/is-store-app";
 import { folders, foldersActor, foldersViewModel } from "../machines/folders-machine";
 import { coverKeyOf } from "../cover-photo/cover-photo";
 import { canRemove, roleFor, whyNoDelete } from "../utils/can-remove";
-import { hasOwnComputers, ownComputersActor } from "../machines/own-computer/own-computers";
+import { hasOwnComputers } from "../machines/own-computer/own-computers";
 import { isOnlyLookedAt } from "../utils/only-looked-at";
 import { toast } from "./toast";
+import { watchAlbumOnComputers } from "./own-computers/album-on-computers";
 import { deleteDetail, deletedMessage, videoDeleteDetail } from "../utils/holders";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import type { PresenceClock } from "../utils/presence";
@@ -602,6 +603,7 @@ function lightboxBody(photo: Photo, options: LightboxBodyOptions) {
         open: videos.openVideoFor(photo),
         onEscape: pressEscape,
         isLinuxComputer: isLinuxComputer(navigator.userAgent),
+        watchComputers: (draw) => watchAlbumOnComputers(photo.folderId ?? "", { draw }),
       })
     : undefined;
   const picture = viewerSlides(photo, { sequence, player, fullPhoto: openFullPhoto });
@@ -697,9 +699,10 @@ function detailsSheetFor(options: DetailsSheetOptions) {
       friends: friendsActor.snapshot().context.friends,
       noDelete: whyNoDelete(photo, album),
     };
-    return watch(ownComputersActor, () =>
-      detailsSheet(photo, { ...who, hasComputer: hasOwnComputers() }, now),
-    );
+    return watchAlbumOnComputers(photo.folderId ?? "", {
+      draw: (onComputers) =>
+        detailsSheet(photo, { ...who, onComputers, hasComputer: hasOwnComputers() }, now),
+    });
   });
 }
 

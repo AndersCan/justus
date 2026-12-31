@@ -615,6 +615,34 @@
     "who": "People with a computer of their own",
     "screen": ""
   },
+  "holders.your_phone": {
+    "text": "your phone",
+    "status": "approved",
+    "where": "Photo detail › Details › Who has this photo, first in “On your phone and Home Mac”",
+    "who": "People whose computer has the whole album, when nobody else is in it",
+    "screen": ""
+  },
+  "holders.on_all": {
+    "text": "On {list}",
+    "status": "approved",
+    "where": "Photo detail › Details › Who has this photo",
+    "who": "People whose computer has the whole album, when nobody else is in it",
+    "screen": ""
+  },
+  "holders.computer_had_it": {
+    "text": "On your phone. {name} had it when last connected.",
+    "status": "approved",
+    "where": "Photo detail › Details, after On your phone",
+    "who": "People whose computer is not connected and had the photo",
+    "screen": ""
+  },
+  "holders.not_on_computer_yet": {
+    "text": "On your phone. Not on {name} yet.",
+    "status": "approved",
+    "where": "Photo detail › Details, after On your phone",
+    "who": "People who added the photo after their computer last said what it has",
+    "screen": ""
+  },
   "holders.video_only_here": {
     "text": "Only on your phone until someone else plays all of it.",
     "status": "approved",
@@ -4241,6 +4269,13 @@
     "who": "Everyone in the album",
     "screen": ""
   },
+  "lightbox.video_waiting_computer": {
+    "text": "Waiting for a phone or computer that has this video. It plays when one connects.",
+    "status": "approved",
+    "where": "Photo viewer › message",
+    "who": "People whose computer had the whole album when it was last connected",
+    "screen": ""
+  },
   "lightbox.small_copy_getting": {
     "text": "Small copy. Getting the full photo…",
     "status": "approved",
@@ -4282,6 +4317,20 @@
     "where": "Photo viewer › message",
     "who": "Everyone who opens a video that stops coming while a connected phone has it",
     "screen": "lightbox"
+  },
+  "lightbox.video_slow_left": {
+    "text": "This video hasn't loaded yet. {n} {n?photo:photos} left to save to {name}.",
+    "status": "approved",
+    "where": "Photo viewer › message",
+    "who": "People who open a video that no connected phone has, while their connected computer still saves the album",
+    "screen": ""
+  },
+  "lightbox.video_slow_unsure": {
+    "text": "This video hasn't loaded yet.",
+    "status": "approved",
+    "where": "Photo viewer › message",
+    "who": "People who open a video that no connected phone has, while their connected computer did not say what it has",
+    "screen": ""
   },
   "lightbox.video_no_space": {
     "text": "Not enough free space to download this video. Make some room, then play it again.",
@@ -5926,6 +5975,13 @@
     "status": "approved",
     "where": "Add shared photos › text",
     "who": "Everyone, right after sharing photos to Justus from another app",
+    "screen": ""
+  },
+  "share_to_album.saves_to_computers": {
+    "text": "Saves to {list}",
+    "status": "approved",
+    "where": "Add photos sheet › under an album's name",
+    "who": "People with a computer of their own, on an album nobody else is in",
     "screen": ""
   },
   "share_to_album.add_videos_to": {
@@ -7720,6 +7776,34 @@
     "who": "People with a computer",
     "screen": ""
   },
+  "own_computers.has_album": {
+    "text": "{name} has this album",
+    "status": "approved",
+    "where": "Album › line under the name; Photo detail › Details",
+    "who": "People with a computer of their own that is connected and lacks nothing of the album",
+    "screen": ""
+  },
+  "own_computers.has_album_except": {
+    "text": "{name} has this album except {n} {n?original:originals}",
+    "status": "approved",
+    "where": "Album › line under the name; Photo detail › Details",
+    "who": "People whose connected computer has the album without originals somebody cleared there",
+    "screen": ""
+  },
+  "own_computers.had_album": {
+    "text": "{name} had this album when last connected",
+    "status": "approved",
+    "where": "Album › line under the name; Photo detail › Details",
+    "who": "People whose computer is not connected and lacked nothing of the album then",
+    "screen": ""
+  },
+  "own_computers.had_album_except": {
+    "text": "{name} had this album except {n} {n?original:originals} when last connected",
+    "status": "approved",
+    "where": "Album › line under the name; Photo detail › Details",
+    "who": "People whose computer is not connected and lacked only originals somebody cleared there",
+    "screen": ""
+  },
   "own_computers.photos_left_here": {
     "text": "{n} {n?photo:photos} left to save",
     "status": "approved",
@@ -7732,6 +7816,13 @@
     "status": "approved",
     "where": "Settings › Your computers › under a computer and in its sheet",
     "who": "People with a computer",
+    "screen": ""
+  },
+  "own_computers.album_left_here": {
+    "text": "Can't tell yet",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer's sheet, beside an album",
+    "who": "People whose computer said nothing about that album yet",
     "screen": ""
   },
   "own_computers.has_everything_here": {

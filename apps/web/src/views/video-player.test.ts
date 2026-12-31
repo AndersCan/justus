@@ -3,12 +3,15 @@ import { render } from "lit-html";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { videoPlayerEvents } from "../machines/video/player-machine";
 import { find, type VideoFacts, videoPhoto } from "../video/fake-video";
+import type { AlbumOnComputer } from "../machines/own-computer/album-on-computer";
 import { openVideos } from "../video/open-video";
 import { isVideoPhoto, videoPlayer } from "./video-player";
 
 interface Device {
   format?: string;
   isLinuxComputer?: boolean;
+  /** How the person's computers stand with the album. */
+  onComputers?: AlbumOnComputer[];
 }
 
 const SLOW = "This video is slow to load. Justus keeps trying.";
@@ -34,7 +37,13 @@ function draw(facts: VideoFacts = {}, device: Device = {}) {
   const slot = find(host, { selector: "main" });
   if (isVideoPhoto(photo)) {
     const isLinuxComputer = device.isLinuxComputer ?? false;
-    const options = { open, isLinuxComputer, onEscape: () => escapes.push("escape") };
+    const options = {
+      open,
+      isLinuxComputer,
+      onEscape: () => escapes.push("escape"),
+      watchComputers: (show: (onComputers: AlbumOnComputer[]) => unknown) =>
+        show(device.onComputers ?? []),
+    };
     render(videoPlayer(photo, options), slot);
   }
   const video = find(slot, { selector: "video" });
@@ -194,6 +203,21 @@ describe("a video that cannot start", () => {
     expect(status(slot)).toBe("Ben's phone isn't connected. The video plays when it is.");
   });
 
+  test("says a computer that is online may have the video, with the photos it is left to save", () => {
+    const homeMac: AlbumOnComputer = {
+      computer: { identity: "home", name: "Home Mac", isOnline: true },
+      kind: "left",
+      photosLeft: 12,
+      notKept: 0,
+    };
+    const { open, slot, videos } = draw({ isFriendConnected: false }, { onComputers: [homeMac] });
+    open.play();
+    videos.photoRefreshed(videoPhoto());
+    playButton(slot)?.click();
+    open.actor.send(videoPlayerEvents.fetchFailed.create());
+    expect(status(slot)).toBe("This video hasn't loaded yet. 12 photos left to save to Home Mac.");
+  });
+
   test("says nobody connected has it, and offers play once someone does", () => {
     const { slot, videos, open } = draw({ isFriendConnected: false });
     playButton(slot)?.click();
@@ -270,7 +294,13 @@ describe("a start by itself that the browser refuses", () => {
       document.body.append(host);
       const slot = find(host, { selector: "main" });
       if (!isVideoPhoto(photo)) throw new Error("not a video");
-      render(videoPlayer(photo, { open, isLinuxComputer: false, onEscape: () => {} }), slot);
+      const options: Parameters<typeof videoPlayer>[1] = {
+        open,
+        isLinuxComputer: false,
+        onEscape() {},
+        watchComputers: (show) => show([]),
+      };
+      render(videoPlayer(photo, options), slot);
       const video = find(slot, { selector: "video" });
       // The start, its retry muted and the refusal of that retry all run in microtasks.
       await new Promise((resolve) => setTimeout(resolve, 0));

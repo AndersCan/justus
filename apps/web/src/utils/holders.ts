@@ -8,32 +8,75 @@ import type {
 } from "@justus/core";
 
 import { copy } from "../copy/copy";
+import { type AlbumOnComputer, photoOnComputer } from "../machines/own-computer/album-on-computer";
 import { nameList, shownName } from "./people";
 import { type PresenceClock, presenceOf } from "./presence";
 import { formatDay } from "./time";
 
 interface HoldersNoteOptions {
-  /** The person has a computer of their own. Whether it has this one is not known. */
+  /** The person has a computer of their own. */
   hasComputer?: boolean;
+  /** How those computers stand with the album, furthest first. */
+  onComputers?: readonly AlbumOnComputer[];
 }
 
-/** What the sheet says over its lists where they can't: nobody is known yet, only this person has it, or how a video gets to the others. */
+type NotePhoto = Pick<Photo, "holders" | "video" | "mine" | "addedAt">;
+
+/** The names of the computers that have the photo now. */
+function computersWithPhoto(photo: NotePhoto, options: Required<HoldersNoteOptions>): string[] {
+  return options.onComputers.flatMap((state) =>
+    photoOnComputer(photo, state) === "has" ? [state.computer.name] : [],
+  );
+}
+
+/** How the photo stands on the first computer that says so; undefined when none does. */
+function notOnComputerNow(photo: NotePhoto, options: Required<HoldersNoteOptions>) {
+  for (const state of options.onComputers) {
+    const { name } = state.computer;
+    const stands = photoOnComputer(photo, state);
+    if (stands === "had") return copy("holders.computer_had_it", { name });
+    if (stands === "notYet") return copy("holders.not_on_computer_yet", { name });
+  }
+  return undefined;
+}
+
+/** Only one person has it: their phone, and the computers that have it. */
+function onlyYoursNote(photo: NotePhoto, options: Required<HoldersNoteOptions>): string {
+  const { hasComputer } = options;
+  const having = computersWithPhoto(photo, options);
+  if (having.length > 0) {
+    return copy("holders.on_all", { list: nameList([copy("holders.your_phone"), ...having]) });
+  }
+  const line = notOnComputerNow(photo, options);
+  if (line !== undefined) return line;
+  // "Only on your phone" would be false once a computer of theirs can have it.
+  return hasComputer ? copy("holders.on_your_phone_removed") : copy("holders.only_on_your_phone");
+}
+
+/** Over the list of people who have it too: the computers that have it. */
+function computersNote(
+  photo: NotePhoto,
+  options: Required<HoldersNoteOptions>,
+): string | undefined {
+  const having = computersWithPhoto(photo, options);
+  return having.length > 0 ? copy("holders.on_all", { list: nameList(having) }) : undefined;
+}
+
+/** What the sheet says over its lists where they can't: nobody is known yet, only this person has it, how their computer stands, or how a video gets to the others. */
 export function holdersNote(
-  photo: Pick<Photo, "holders" | "video">,
+  photo: NotePhoto,
   options: HoldersNoteOptions = {},
 ): string | undefined {
   const { holders, video } = photo;
-  const { hasComputer = false } = options;
+  const { hasComputer = false, onComputers = [] } = options;
   if (holders === undefined) {
     return video === undefined
       ? copy("holders.can_t_tell_who_has")
       : copy("holders.can_t_tell_who_has_video");
   }
-  if (isOnlyYours(holders)) {
-    // "Only on your phone" would be false once a computer of theirs can have it.
-    return hasComputer ? copy("holders.on_your_phone_removed") : copy("holders.only_on_your_phone");
-  }
-  const saysOnlyHere = !hasComputer && video !== undefined && isOnlyHere(holders);
+  if (isOnlyYours(holders)) return onlyYoursNote(photo, { hasComputer, onComputers });
+  if (hasComputer) return computersNote(photo, { hasComputer, onComputers });
+  const saysOnlyHere = video !== undefined && isOnlyHere(holders);
   return saysOnlyHere ? copy("holders.video_only_here") : undefined;
 }
 

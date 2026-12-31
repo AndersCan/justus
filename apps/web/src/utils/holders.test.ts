@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { InAlbumHolders, Photo, PhotoHolders } from "@justus/core";
 import { copy } from "../copy/copy";
+import type { AlbumOnComputer } from "../machines/own-computer/album-on-computer";
 import {
   deleteDetail,
   deletedMessage,
@@ -36,8 +37,12 @@ const video = { codec: "h264", durationMs: 1, width: 1, height: 1, quality: "def
 
 describe("holdersNote", () => {
   it("says it can't tell while nobody is known", () => {
-    expect(holdersNote({ holders: undefined })).toBe("Can't tell who has this photo yet");
-    expect(holdersNote({ holders: undefined, video })).toBe("Can't tell who has this video yet");
+    expect(holdersNote({ addedAt: 5, holders: undefined })).toBe(
+      "Can't tell who has this photo yet",
+    );
+    expect(holdersNote({ addedAt: 5, holders: undefined, video })).toBe(
+      "Can't tell who has this video yet",
+    );
   });
 
   it("says when only this phone has it, and nothing over a list", () => {
@@ -49,17 +54,114 @@ describe("holdersNote", () => {
       { former: ["Ben"] },
       { left: ["Ben"] },
     ];
-    expect(holdersNote({ holders: h({}) })).toBe("Only on your phone");
-    expect(listed.map((holders) => holdersNote({ holders: h(holders) }))).toEqual(
+    expect(holdersNote({ addedAt: 5, holders: h({}) })).toBe("Only on your phone");
+    expect(listed.map((holders) => holdersNote({ addedAt: 5, holders: h(holders) }))).toEqual(
       listed.map(() => undefined),
     );
   });
 
   it("says nothing on a removed phone: its list and note do", () => {
     for (const here of [true, false]) {
-      expect(holdersNote({ holders: { kind: "removed", here } })).toBeUndefined();
-      expect(holdersNote({ holders: { kind: "removed", here }, video })).toBeUndefined();
+      expect(holdersNote({ addedAt: 5, holders: { kind: "removed", here } })).toBeUndefined();
+      expect(
+        holdersNote({ addedAt: 5, holders: { kind: "removed", here }, video }),
+      ).toBeUndefined();
     }
+  });
+});
+
+interface ComputerWithOptions {
+  kind: AlbumOnComputer["kind"];
+  photosLeft?: number;
+  hadAllUntil?: number;
+  lacksAfter?: number;
+  isOnline?: boolean;
+  isNow?: boolean;
+}
+
+function computerWith(name: string, options: ComputerWithOptions): AlbumOnComputer {
+  return {
+    computer: { identity: name, name, isOnline: options.isOnline ?? true },
+    kind: options.kind,
+    photosLeft: options.photosLeft ?? 0,
+    notKept: 0,
+    hadAllUntil: options.hadAllUntil,
+    lacksAfter: options.lacksAfter,
+    isNow: options.isNow,
+  };
+}
+
+describe("holdersNote when only you have it", () => {
+  const phoneOnly = { addedAt: 5, holders: h({}) };
+  function home(kind: ComputerWithOptions["kind"]) {
+    return [computerWith("Home Mac", { kind, photosLeft: kind === "left" ? 12 : 0 })];
+  }
+
+  it("names the computers that have the whole album", () => {
+    const two = [computerWith("Home Mac", { kind: "has" }), computerWith("Study", { kind: "has" })];
+    expect(holdersNote(phoneOnly, { hasComputer: true, onComputers: home("has") })).toBe(
+      "On your phone and Home Mac",
+    );
+    expect(holdersNote(phoneOnly, { hasComputer: true, onComputers: two })).toBe(
+      "On your phone, Home Mac and Study",
+    );
+  });
+
+  it("says of a photo you added what the last whole count says of that one", () => {
+    const old = { ...phoneOnly, mine: true, addedAt: 100 };
+    const added = { ...old, addedAt: 101 };
+    const others = { ...old, mine: undefined };
+    const left = { kind: "left", photosLeft: 2, hadAllUntil: 100, lacksAfter: 100 } as const;
+    const off = [computerWith("Home Mac", { ...left, isOnline: false, isNow: false })];
+    const back = [computerWith("Home Mac", { ...left, isNow: false })];
+    const on = [computerWith("Home Mac", { ...left, isNow: true })];
+    const words = [
+      holdersNote(old, { hasComputer: true, onComputers: off }),
+      holdersNote(old, { hasComputer: true, onComputers: on }),
+      holdersNote(added, { hasComputer: true, onComputers: off }),
+      holdersNote(added, { hasComputer: true, onComputers: on }),
+      holdersNote(others, { hasComputer: true, onComputers: off }),
+      holdersNote(old, { hasComputer: true, onComputers: back }),
+    ];
+    expect(words).toEqual([
+      "On your phone. Home Mac had it when last connected.",
+      "On your phone and Home Mac",
+      "On your phone. Not on Home Mac yet.",
+      "On your phone. Not on Home Mac yet.",
+      "On your phone",
+      "On your phone",
+    ]);
+  });
+
+  it("names no computer for a photo you added that can be newer than what it said", () => {
+    const mine = { ...phoneOnly, mine: true };
+    expect(holdersNote(mine, { hasComputer: true, onComputers: home("had") })).toBe(
+      "On your phone",
+    );
+  });
+
+  it("says only the phone for a computer that is unread", () => {
+    expect(holdersNote(phoneOnly, { hasComputer: true, onComputers: home("unread") })).toBe(
+      "On your phone",
+    );
+  });
+
+  it("says only on the phone with no computer", () => {
+    expect(holdersNote(phoneOnly)).toBe("Only on your phone");
+  });
+});
+
+describe("holdersNote with others in the album and a computer of yours", () => {
+  const withBen = { addedAt: 5, holders: h({ others: [m("Ben")] }) };
+
+  it("names the computers that have it", () => {
+    const has = [computerWith("Home Mac", { kind: "has" })];
+    expect(holdersNote(withBen, { hasComputer: true, onComputers: has })).toBe("On Home Mac");
+  });
+
+  it("gives nothing for a computer that is unread", () => {
+    const unread = [computerWith("Home Mac", { kind: "unread" })];
+    expect(holdersNote(withBen, { hasComputer: true, onComputers: unread })).toBeUndefined();
   });
 });
 
@@ -439,7 +541,7 @@ describe("a video", () => {
       h({ previews: [m("Ana")], unsure: [m("Cy")] }),
       h({ former: ["Eve"], previews: [m("Ana")] }),
       h({ quiet, previews: [m("Ana")] }),
-    ].map((holders) => holdersNote({ holders, video }));
+    ].map((holders) => holdersNote({ addedAt: 5, holders, video }));
     expect(texts.map((text) => text === copy("holders.video_only_here"))).toEqual([
       true,
       false,

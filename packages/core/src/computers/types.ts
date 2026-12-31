@@ -19,12 +19,30 @@ export type AddingComputer = ComputerCode & { state: AddingState };
  */
 export type ComputerProgress = { photosLeft: number; albumsLeft: number; notKept?: number };
 
-/** One of this person's computers. `saves` is set on the phone only. */
+/** What a computer said last about one album of this person. */
+export type ComputerAlbumCount = {
+  /** The album's id on this phone. */
+  id: string;
+  /** How many of its photos the computer lacks. Unset while it said nothing about the album yet. */
+  photosLeft?: number;
+  /** As in `ComputerProgress`, of this album. Unset for none. */
+  notKept?: number;
+  /** The count is with every photo that this phone added before (ms, its own clock). Unset when that is not known, as after a start. */
+  coversUntil?: number;
+  /** While `coversUntil` is unset: when this phone added its first photo since its start. The count can be without that one. */
+  uncountedFrom?: number;
+  /** The computer is connected, and had the time to count what it did not know when it connected. */
+  isNow?: true;
+};
+
+/** One of this person's computers. `saves` and `albums` are set on the phone only. */
 export type OwnComputer = {
   identity: string;
   name: string;
   isOnline: boolean;
   saves?: ComputerProgress;
+  /** Each album the phone gives it. */
+  albums?: readonly ComputerAlbumCount[];
 };
 
 export type ComputersSummary = {

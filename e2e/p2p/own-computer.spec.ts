@@ -53,7 +53,7 @@ test("Ada's own computer saves her albums, and can be added again after it start
   instancePages,
   instances,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const [ada] = instancePages;
   // The hub runs the last one as a computer, the others as phones.
   const mac = instancePages.at(-1);
@@ -70,6 +70,16 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await mac.goto("/albums");
   await expect(mac.getByText(album).first()).toBeVisible({ timeout: 30_000 });
 
+  await ada.goto("/albums");
+  await ada.getByText(album).first().click();
+  const line = ada.locator("[data-album-computer]");
+  await expect(line).toContainText(" has this album", { timeout: 90_000 });
+  const name = (await line.innerText()).replace(/ has this album.*/s, "").trim();
+  await ada
+    .getByRole("button", { name: words("gallery.view", { name: `garden-${run}.png` }) })
+    .click();
+  await pickViewerItem(ada, { id: "lightbox.details" });
+  await expect(ada.locator(".justus-holders-text")).toHaveText(`On your phone and ${name}`);
   await ada.goto("/albums");
   await ada.getByText(album).first().click();
   await deletePhoto(ada, { file: `garden-${run}.png` });

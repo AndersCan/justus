@@ -13,8 +13,10 @@ import {
 } from "../machines/shared-photos-machine";
 import type { AddSource } from "../machines/photo-add-machine";
 import { planAdd } from "../utils/add-photos";
+import { nameList } from "../utils/people";
 import { roleLabel } from "./album-rows";
 import { modalDialog } from "./modal-dialog";
+import { watchComputerNames } from "./own-computers/album-on-computers";
 import { agreeToAddOriginals, holdsOriginals } from "./originals";
 import { addableAlbum, addPicked, addSharedVideos } from "./photo-picker";
 import { startAlbum } from "./start-album";
@@ -39,6 +41,8 @@ export type ShareSheetView = {
   whyNone?: string;
   /** "loading": the album list has not arrived; "failed": it could not be read. */
   albums: "loading" | "failed" | FolderSummary[];
+  /** The names of the person's computers, which save every album. Unset until they are read. */
+  computers?: readonly string[];
 };
 export type ShareSheetActions = {
   add: (albumId: string) => void;
@@ -63,16 +67,23 @@ function rowLabel(view: ShareSheetView, folder: FolderSummary): string {
     : copy("share_to_album.add_photos_to_album", { count: view.count, name: folder.name });
 }
 
-function albumRow(v: ShareSheetView, folder: FolderSummary, first: boolean, on: ShareSheetActions) {
+/** Where photos in the album go; undefined while the person's computers are not known. */
+function goesTo(folder: FolderSummary, options: Pick<ShareSheetView, "computers">) {
+  const { computers } = options;
   // `members` includes this phone.
   const others = folder.members - 1;
-  const goesTo =
-    others > 0
-      ? copy("add_photos.goes_to_names", { names: String(others), n: others })
-      : copy("holders.only_on_your_phone");
+  if (others > 0) return copy("add_photos.goes_to_names", { names: String(others), n: others });
+  if (computers === undefined) return undefined;
+  if (computers.length === 0) return copy("holders.only_on_your_phone");
+  return copy("share_to_album.saves_to_computers", { list: nameList(computers) });
+}
+
+function albumRow(v: ShareSheetView, folder: FolderSummary, first: boolean, on: ShareSheetActions) {
+  const place = goesTo(folder, v);
+  const role = roleLabel(folder.role);
   const row = listRow({
     title: folder.name,
-    subtitle: `${roleLabel(folder.role)} · ${goesTo}`,
+    subtitle: place === undefined ? role : `${role} · ${place}`,
     label: rowLabel(v, folder),
     onClick: () => on.add(folder.id),
     autofocus: first,
@@ -201,7 +212,9 @@ export function sharedPhotosSheet(): unknown {
     if (!v.asking) return null;
     const { count, videos, isCut } = v;
     return watch(foldersActor, (f) =>
-      shareSheetPanel({ count, videos, isCut, albums: albumsOf(f) }, actions),
+      watchComputerNames((computers) =>
+        shareSheetPanel({ count, videos, isCut, albums: albumsOf(f), computers }, actions),
+      ),
     );
   });
 }

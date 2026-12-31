@@ -50,7 +50,13 @@ import {
   type HeldReport,
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
-import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import {
+  countToKeep,
+  filesToKeep,
+  type FileToKeep,
+  keepFiles,
+  type KeepStop,
+} from "./keep-all/keep-files";
 import { createKeepProgress } from "./keep-all/keep-progress";
 import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
@@ -1398,6 +1404,8 @@ type FolderRuntime = {
   downloadFirst?: DownloadFirst;
   /** On a person's computer: the photos it does not have yet, as `<drive key>:<photo id>`. */
   lacking?: Set<string>;
+  /** The same: its last listing could not be counted, so `lacking` can be without newer photos. */
+  isUncounted?: boolean;
   /** The same: drives that neither this computer nor the Admin's phone ever heard of. */
   silentDrives?: Set<string>;
   /** The same: drives it waits for somebody to say something of. */
@@ -7077,6 +7085,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Nothing tells when the bytes of a list came.
     if (rt.record.givenAs && !lists && adminDrive.stats().peers > 0)
       keepAgainLater(rt, KEEP_AGAIN_MS);
+    rt.isUncounted = true;
     const isAllHeard = lists && isEveryDriveHeard(rt, { lists, adminDrive, driveByKey });
     if (gallery.complete && gallery.unread.length === 0 && isAllHeard) {
       countLacking(rt, { files: kept });
@@ -7145,22 +7154,33 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { files } = options;
     const isUnknown = isKindUnknown(runtime.record) || files.some(({ holders }) => !holders);
     if (!runtime.record.givenAs || isUnknown) return;
-    const inAlbum = files.filter(({ holders }) => holders?.kind === "inAlbum");
-    const toKeep = inAlbum.filter((file) => !isUnwantedOriginal(runtime, file));
-    runtime.notKept = inAlbum.length - toKeep.length;
-    const lacking = toKeep.filter(({ holders }) => !holders?.here);
-    runtime.toKeep = toKeep.length;
+    const { toKeep, notKept, lacking } = countToKeep(files, {
+      isUnwanted: (file) => isUnwantedOriginal(runtime, file),
+    });
+    runtime.isUncounted = false;
+    runtime.notKept = notKept;
+    runtime.toKeep = toKeep;
     runtime.lacking = new Set(lacking.map(({ driveKey, id }) => `${driveKey}:${id}`));
     if (lacking.length === 0) void clearRetiredOf(runtime).catch(answerErr("computer.retired"));
-    tellLacking(runtime);
+    tellLacking(runtime, { isListed: true });
+  }
+
+  interface TellLackingOptions {
+    /** The whole album was just looked at. */
+    isListed?: boolean;
   }
 
   /** Computer: tells its person's phone. One that starts over has nothing soon, so all of it is still to save. */
-  function tellLacking(runtime: FolderRuntime): void {
+  function tellLacking(runtime: FolderRuntime, options: TellLackingOptions = {}): void {
     const { record, lacking, toKeep, notKept } = runtime;
     if (record.givenAs === undefined || lacking === undefined) return;
     const photosLeft = startOver.isAsked() ? (toKeep ?? 0) : lacking.size;
-    computerAlbums.counted(record.givenAs, { photosLeft, notKept: notKept || undefined });
+    computerAlbums.counted(record.givenAs, {
+      photosLeft,
+      notKept: notKept || undefined,
+      photosKnown: (toKeep ?? 0) + (notKept ?? 0),
+      isListed: options.isListed === true,
+    });
   }
 
   /** Computer: every photo is here with the album's new drives, so the bytes of the old one can go. */
@@ -7316,7 +7336,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const { givenAs } = rt.record;
         const isCounted = file && rt.lacking?.delete(`${file.driveKey}:${photoId}`);
         if (givenAs && isNew) activity.happened({ kind: "saved", album: id, count: 1 });
-        if (givenAs && isCounted) tellLacking(rt);
+        if (givenAs && isCounted && !rt.isUncounted) tellLacking(rt);
       },
       log,
     });
@@ -8006,6 +8026,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (refused) return [refused, null];
     const { id, ext, size, metadata } = added;
     const { thumb: _, ...shown } = metadata;
+    computerAlbums.added(rt.record.id, { addedAt: metadata.addedAt });
     deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
     return ok({
       id,
@@ -8111,6 +8132,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     switch (copy.kind) {
       case "copied":
         indexCopy(to, copy);
+        computerAlbums.added(toFolderId, { addedAt: Number(copy.metadata.addedAt) });
         deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
         return ok({ id: copy.id, copied: true });
       case "already-there":
@@ -8655,6 +8677,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (added.kind === "refused") return refusedOriginal(added.why);
       if (added.kind === "added") {
         await noteHeld(rt, added.id);
+        computerAlbums.added(folderId, { addedAt: added.addedAt });
         deps.onChanged({ cause: "add", folderId, memberKey: selfKeyOf(rt) });
       }
       const { id, driveKey } =
@@ -8812,6 +8835,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ext,
         ...(thumb ? { hasThumb: true as const } : {}),
       });
+      computerAlbums.added(rt.record.id, { addedAt: added.addedAt });
       deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
       return ok({
         id,
@@ -11586,6 +11610,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       },
     },
     progressOf: (computer) => computerAlbums.progressOf(computer),
+    albumsOf: (computer) => computerAlbums.albumsOf(computer),
     isMetByNaming,
     isLeftOut: () => newPhones.isLeftOut(ownDrive.key),
     startsOverAsComputer,
@@ -11639,6 +11664,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendsCame,
     },
     changed: () => deps.onChanged({ cause: "computers" }),
+    now: () => Date.now(),
     log,
   });
 
@@ -13302,7 +13328,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     if (isComputerAlbumMessage(message)) {
       await readyPromise;
-      return computerAlbums.hear(message, { sender });
+      return computerAlbums.hear(message, { conn: connId, sender });
     }
     if (message.kind === "devices") {
       await readyPromise;

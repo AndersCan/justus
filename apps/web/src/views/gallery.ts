@@ -111,7 +111,9 @@ import { albumMenu } from "./album-menu";
 import { downloadCardView } from "./download-card";
 import { downloadFirstButton } from "./download-first";
 import { downloadMark, downloadMarkSpoken } from "./download-mark";
+import { ownComputersActor } from "../machines/own-computer/own-computers";
 import { peopleLink } from "./album-people-link";
+import { albumBackupLine } from "./own-computers/album-on-computers";
 import { avatarBadge } from "./avatar";
 import { allAlbumsLink } from "./back-links";
 import { openLightbox } from "./lightbox";
@@ -1123,6 +1125,14 @@ function albumTitle(album: FolderSummary) {
   </h2>`;
 }
 
+/** Whether the person's computer has the album. Nothing for an album that this phone is not in, or not yet. */
+function backupLine(page: PhotosPage, album: FolderSummary) {
+  if (album.pending || isOnlyLookedAt(album)) return nothing;
+  return watch(ownComputersActor, ({ context: { summary } }) =>
+    albumBackupLine(album, { summary, photos: page.photos }),
+  );
+}
+
 export function albumHeader(page: PhotosPage, album: FolderSummary) {
   if (page.isKidMode) return albumTitle(album);
   const status = page.status?.folder.id === album.id ? page.status : undefined;
@@ -1153,6 +1163,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
         ${albumTitle(album)}
         ${peopleLink(album, { status })}
       </div>
+      ${backupLine(page, album)}
       ${album.pending || isOnlyLookedAt(album) ? nothing : albumKindLine(album)}
       ${noHelperNotice([album], !page.foldersCanChange)}
       ${photosLeftOutNotice(album, !page.foldersCanChange)}

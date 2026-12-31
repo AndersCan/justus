@@ -1,7 +1,8 @@
-import type { ComputerProgress, OwnComputer } from "@justus/core";
+import type { OwnComputer } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
+import { presenceDot } from "#design/components/presence-dot.ts";
 import { copy, t } from "../../copy/copy";
 import {
   ownComputers,
@@ -11,40 +12,16 @@ import {
 } from "../../machines/own-computer/own-computers";
 import { computerIn } from "../../machines/own-computer/own-computers-machine";
 import { foldersActor } from "../../machines/folders-machine";
+import { routerActor } from "../../machines/router-machine";
+import { galleryActor } from "../../machines/gallery-machine";
 import { computerSwitch } from "../computer-switch";
 import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { showSaveOnceChanged } from "../save-name-button";
 import { closeButton, sheet } from "../titled-sheet";
+import { computerAlbumRows } from "./computer-album-rows";
 
 const modal = modalDialog();
-
-interface ProgressOptions {
-  isOnline: boolean;
-}
-
-/** Under the computer's name: "42 photos left to save", or that it has everything, without the originals somebody cleared there. While it is off, only what it had then. */
-export function progressWords(saves: ComputerProgress, options: ProgressOptions): string {
-  const { photosLeft, albumsLeft, notKept: n = 0 } = saves;
-  if (albumsLeft > 0) return copy("own_computers.albums_left_here", { n: albumsLeft });
-  if (photosLeft > 0) return copy("own_computers.photos_left_here", { n: photosLeft });
-  if (n > 0 && options.isOnline) return copy("own_computers.has_everything_except_here", { n });
-  if (n > 0) return copy("own_computers.had_everything_except_here", { n });
-  return options.isOnline
-    ? copy("own_computers.has_everything_here")
-    : copy("own_computers.had_everything_here");
-}
-
-/** The same where its name does not stand above: "42 photos left to save to Home Mac". */
-export function namedProgress(computer: OwnComputer): string | undefined {
-  const { name, saves, isOnline } = computer;
-  if (saves === undefined) return undefined;
-  const { photosLeft: n, albumsLeft, notKept = 0 } = saves;
-  if (albumsLeft === 0 && n > 0) return copy("own_computers.photos_left", { n, name });
-  const hasAll = albumsLeft === 0 && notKept === 0;
-  if (hasAll && isOnline) return copy("own_computers.has_everything", { name });
-  return progressWords(saves, { isOnline });
-}
 
 function saveName(event: SubmitEvent, computer: OwnComputer): void {
   event.preventDefault();
@@ -78,15 +55,31 @@ function requestsPart(computer: OwnComputer) {
   });
 }
 
+/** Whether it is connected, and what it lacks of each album. */
+function progressPart(computer: OwnComputer) {
+  const { isOnline } = computer;
+  const words = isOnline ? copy("home_computers.connected") : copy("home_computers.unreachable");
+  const tone = isOnline ? "success" : "warning";
+  const dot = presenceDot({ tone, label: words, size: "md", class: "shrink-0" });
+  const rows = watch(foldersActor, ({ context: { folders, archived } }) =>
+    watch(galleryActor, ({ context: { photos, hasList } }) =>
+      watch(routerActor, ({ context: { page } }) => {
+        // Without the photos, nothing tells what was added since a computer counted.
+        if (!hasList) return nothing;
+        const albums = [...folders, ...archived];
+        return computerAlbumRows(computer, { albums, photos, openId: page?.params.id });
+      }),
+    ),
+  );
+  return html`<p class="mt-1 flex items-center gap-1.5 text-sm text-muted">
+      <span aria-hidden="true">${dot}</span>${words}
+    </p>
+    ${rows}`;
+}
+
 function computerBody(computer: OwnComputer): TemplateResult {
-  const { name, saves } = computer;
-  const progress =
-    saves === undefined
-      ? nothing
-      : html`<p class="mt-1 text-sm text-muted" data-computer-progress>
-          ${progressWords(saves, computer)}
-        </p>`;
-  return html`${progress}
+  const { name } = computer;
+  return html`${progressPart(computer)}
     <form class="mt-4" @submit=${(event: SubmitEvent) => saveName(event, computer)}>
       <label class="block text-sm font-medium text-fg" for="computer-name">
         ${t("own_computers.name")}
