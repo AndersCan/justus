@@ -1,8 +1,10 @@
 // The invite page on the site: reads the link right, loads nothing from other sites, connects nowhere.
 import { chromium } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import type { Browser, BrowserContext, BrowserContextOptions } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { nameOfComputer } from "../apps/backend/src/devices/computer-name.ts";
 import { PEER_PROTOCOL } from "../apps/backend/src/versions.ts";
 import {
   buildInviteLink,
@@ -15,41 +17,35 @@ import { parseComputerLink, parseNewPhoneLink } from "../apps/web/src/utils/comp
 import { buildFriendLink, parseFriendLink } from "../apps/web/src/utils/friend-link.ts";
 import { APP_STORE_URL, PLAY_STORE_URL } from "../apps/web/src/utils/store-link.ts";
 // @ts-expect-error plain JS page module
-import { readInvitePage, showInvitePage } from "../docs/site/public/join/join.js";
+import { deviceOf, readInvitePage } from "../docs/site/public/join/join.js";
 
 const publicDir = join(import.meta.dirname, "../docs/site/public");
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 const ORIGIN = "https://anderscan.github.io/justus/";
+const FUTURE = Math.floor(Date.now() / 1000) + 600;
 
-describe("readInvitePage", () => {
-  it("reads a valid link", () => {
-    const page = readInvitePage(`#i=${A}&o=${B}&n=Garden&a=Tom`);
-    expect(page).toEqual({
-      state: "showingInvitePage",
-      target: `justus://join?i=${A}&o=${B}&n=Garden&a=Tom`,
-      album: "Garden",
-      owner: "Tom",
-    });
-  });
-  it("shows the page without a key when there is no #", () => {
-    expect(readInvitePage("")).toEqual({ state: "showingPageWithoutKey" });
-  });
-  it("shows the page without a key when the code is not hex", () => {
-    expect(readInvitePage(`#i=javascript:alert(1)&o=${B}`)).toEqual({
-      state: "showingPageWithoutKey",
-    });
-  });
-});
-
-describe("readInvitePage, each field", () => {
-  it("refuses an owner that is not hex", () => {
-    expect(readInvitePage(`#i=${A}&o=zz`)).toEqual({ state: "showingPageWithoutKey" });
-  });
-  it("names an album with no name", () => {
-    expect(readInvitePage(`#i=${A}&o=${B}`).album).toBe("this album");
-  });
-});
+/** Browsers for a phone, and for a computer without touch, as their own contexts. */
+const IPHONE: BrowserContextOptions = {
+  userAgent:
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+  hasTouch: true,
+};
+const ANDROID: BrowserContextOptions = {
+  userAgent:
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36",
+  hasTouch: true,
+};
+const TOUCH_WINDOWS: BrowserContextOptions = {
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+  hasTouch: true,
+};
+const COMPUTER: BrowserContextOptions = {
+  userAgent:
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+  hasTouch: false,
+};
 
 interface PackOptions {
   end?: number;
@@ -77,6 +73,150 @@ function packLink(names: string | Uint8Array = "", options: PackOptions = {}): s
 function hashOf(link: string): string {
   return link.slice(link.indexOf("#"));
 }
+
+function queryOf(fields: Record<string, string>): string {
+  return new URLSearchParams(fields).toString();
+}
+
+/** One Chromium for the describe that calls it: launched before its tests, closed after them. */
+function shareBrowser(): () => Browser {
+  let browser: Browser | undefined;
+  beforeAll(async () => {
+    browser = await chromium.launch();
+  }, 30_000);
+  afterAll(async () => {
+    await browser?.close();
+  });
+  return () => {
+    if (!browser) throw new Error("the browser is not up yet");
+    return browser;
+  };
+}
+
+/**
+ * Opens the invite page at the hash in its own context, with the given device. The page records
+ * the requests it makes, the content-security violations and the dialogs. Contexts close after each test.
+ */
+function openers(getBrowser: () => Browser) {
+  const contexts: BrowserContext[] = [];
+  afterEach(async () => {
+    await Promise.all(contexts.splice(0).map((context) => context.close()));
+  });
+  return open;
+
+  async function open(hash: string, options: BrowserContextOptions = {}) {
+    const context = await getBrowser().newContext(options);
+    contexts.push(context);
+    const page = await context.newPage();
+    const requests: { url: string; headers: string }[] = [];
+    const violations: string[] = [];
+    await page.exposeFunction("recordViolation", (v: string) => violations.push(v));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) =>
+        (window as any).recordViolation(e.violatedDirective),
+      );
+    });
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      requests.push({ url: request.url(), headers: JSON.stringify(request.headers()) });
+      if (!request.url().startsWith(ORIGIN)) return route.abort();
+      const path = new URL(request.url()).pathname.replace(/^\/justus\//, "");
+      const file = join(publicDir, path.endsWith("/") ? `${path}index.html` : path);
+      const type = file.endsWith(".js") ? "text/javascript" : "text/html";
+      try {
+        return await route.fulfill({ body: readFileSync(file), contentType: type });
+      } catch {
+        return route.fulfill({ status: 404, body: "" });
+      }
+    });
+    await page.goto(`${ORIGIN}join/#${hash}`);
+    await page.waitForLoadState("networkidle");
+    return { page, requests, violations, dialogs };
+  }
+}
+
+describe("readInvitePage", () => {
+  it("reads a valid link", () => {
+    const page = readInvitePage(`#i=${A}&o=${B}&n=Garden&a=Tom`);
+    expect(page).toEqual({
+      state: "showingInvitePage",
+      target: `justus://join?i=${A}&o=${B}&n=Garden&a=Tom`,
+      album: "Garden",
+      owner: "Tom",
+    });
+  });
+  it("shows the page without a key when there is no #", () => {
+    expect(readInvitePage("")).toEqual({ state: "showingPageWithoutKey" });
+  });
+  it("shows the page without a key when the code is not hex", () => {
+    expect(readInvitePage(`#i=javascript:alert(1)&o=${B}`)).toEqual({
+      state: "showingPageWithoutKey",
+    });
+  });
+});
+
+describe("readInvitePage, each field", () => {
+  it("refuses an owner that is not hex", () => {
+    expect(readInvitePage(`#i=${A}&o=zz`)).toEqual({ state: "showingPageWithoutKey" });
+  });
+  it("gives an album with no name the empty name", () => {
+    expect(readInvitePage(`#i=${A}&o=${B}`).album).toBe("");
+  });
+});
+
+describe("deviceOf", () => {
+  it.each([
+    {
+      device: "an iPhone with touch",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      maxTouchPoints: 5,
+      expected: "iphone",
+    },
+    {
+      device: "an iPad, which says it is a Mac, with touch",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      maxTouchPoints: 5,
+      expected: "iphone",
+    },
+    {
+      device: "a Mac without touch",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      maxTouchPoints: 0,
+      expected: "computer",
+    },
+    {
+      device: "an Android phone with touch",
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8)",
+      maxTouchPoints: 5,
+      expected: "android",
+    },
+    {
+      device: "a Chromebook (CrOS) without touch",
+      userAgent: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)",
+      maxTouchPoints: 0,
+      expected: "android",
+    },
+    {
+      device: "a Windows PC with touch",
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+      maxTouchPoints: 10,
+      expected: "unknown",
+    },
+    {
+      device: "a Linux computer without touch",
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+      maxTouchPoints: 0,
+      expected: "computer",
+    },
+  ])("tells $device", ({ userAgent, maxTouchPoints, expected }) => {
+    expect(deviceOf({ userAgent, maxTouchPoints })).toBe(expected);
+  });
+});
 
 describe("readInvitePage, packed links", () => {
   it("reads the fixed link", () => {
@@ -125,9 +265,9 @@ describe("readInvitePage, packed links", () => {
       target: expect.stringContaining(`i=${A}&o=${B}`),
     });
   });
-  it("names the album when both names are empty or missing", () => {
-    expect(readInvitePage(hashOf(packLink("\0"))).album).toBe("this album");
-    expect(readInvitePage(hashOf(packLink(""))).album).toBe("this album");
+  it("gives the album the empty name when both names are empty or missing", () => {
+    expect(readInvitePage(hashOf(packLink("\0"))).album).toBe("");
+    expect(readInvitePage(hashOf(packLink(""))).album).toBe("");
   });
   it("gives the app the same invite as the packed link", () => {
     const link = packLink("Garden\0Tom", { end: 1_900_000_000 });
@@ -174,7 +314,7 @@ describe("page and app read the same link", () => {
       const parsed = parseInviteLink(link);
       expect(parseInviteLink(page.target)).toEqual(parsed);
       if (parsed.kind !== "invite") throw new Error("not an invite");
-      expect(page.album).toBe(inv.album.trim() || "this album");
+      expect(page.album).toBe(inv.album.trim());
       expect(page.owner).toBe(inv.ownerName.trim());
     });
   }
@@ -200,8 +340,11 @@ describe("the link of a computer", () => {
     expect(page).toMatchObject({ state: "showingComputerPage", name });
     expect(parseComputerLink(page.target)).toEqual(code);
   });
-  it("shows the page without a key when it is damaged", () => {
-    expect(readInvitePage(`#c=zz&m=${B}&n=Mac`)).toEqual({ state: "showingPageWithoutKey" });
+  it("shows the page without a key, for the own computer, when it is damaged", () => {
+    expect(readInvitePage(`#c=zz&m=${B}&n=Mac`)).toEqual({
+      state: "showingPageWithoutKey",
+      isOwnComputer: true,
+    });
   });
 });
 
@@ -212,8 +355,11 @@ describe("the new-phone link of a computer", () => {
     expect(page).toMatchObject({ state: "showingNewPhonePage", name });
     expect(parseNewPhoneLink(page.target)).toEqual(code);
   });
-  it("shows the page without a key when it is damaged", () => {
-    expect(readInvitePage(`#b=zz&m=${B}&n=Mac`)).toEqual({ state: "showingPageWithoutKey" });
+  it("shows the page without a key, for the own computer, when it is damaged", () => {
+    expect(readInvitePage(`#b=zz&m=${B}&n=Mac`)).toEqual({
+      state: "showingPageWithoutKey",
+      isOwnComputer: true,
+    });
   });
   it("is not the link of a computer, and the other way round", () => {
     const newPhone = readInvitePage(
@@ -227,20 +373,244 @@ describe("the new-phone link of a computer", () => {
   });
 });
 
-describe("a name in a link", () => {
-  const TRICK = `Call +47 000 \u202Eevil\u0007\n${"x".repeat(3000)}`;
+describe("invite page in a browser", () => {
+  const getBrowser = shareBrowser();
+  const open = openers(getBrowser);
 
-  /** The words on the page for the link, without a browser. */
-  function wordsOn(fields: Record<string, string>): { heading: string; line: string } {
-    const ids = ["heading", "open", "after-open", "accept-line"];
-    const parts = new Map(ids.map((id) => [id, { textContent: "", setAttribute() {} }]));
-    const page = readInvitePage(`#${new URLSearchParams(fields).toString()}`);
-    showInvitePage({ getElementById: (id: string) => parts.get(id) }, page);
-    const [heading = "", line = ""] = ["heading", "accept-line"].map((id) => {
-      return parts.get(id)?.textContent;
-    });
-    return { heading, line };
-  }
+  const LINKS = [
+    ["album", `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, "album"],
+    ["friend", `f=${A}&o=${B}&a=Tom`, "friend"],
+    ["computer", `c=${A}&m=${B}&n=Mac`, "computer"],
+    ["newPhone", `b=${A}&m=${B}&n=Mac`, "new-phone"],
+    ["broken", `i=javascript:alert(1)&o=${B}`, "broken"],
+  ] as const;
+
+  it.each(LINKS.map(([link, hash, scene]) => ({ link, hash, scene })))(
+    "a $link link shows exactly its own scene",
+    async ({ link, hash, scene }) => {
+      const { page } = await open(hash, IPHONE);
+      expect(await page.locator("#page").getAttribute("data-link")).toBe(link);
+      const shown = await page.evaluate(() =>
+        [...document.querySelectorAll("svg.scene")]
+          .filter((svg) => getComputedStyle(svg).display !== "none")
+          .map((svg) => svg.getAttribute("class")),
+      );
+      expect(shown).toEqual([`scene ${scene}`]);
+    },
+  );
+
+  it("shows the album, both sections, and connects nowhere", async () => {
+    const { page, requests, violations, dialogs } = await open(
+      `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`,
+      IPHONE,
+    );
+    await expect(page.locator("#heading").textContent()).resolves.toBe(
+      "Tom invited you to “Garden”",
+    );
+    const button = page.locator("#open");
+    expect(await button.isVisible()).toBe(true);
+    expect(await button.getAttribute("href")).toMatch(
+      new RegExp(`^justus://join\\?i=${A}&o=${B}&e=\\d+&n=Garden&a=Tom$`),
+    );
+    expect(await page.locator("#get").isVisible()).toBe(true);
+    expect(await page.locator("#next").textContent()).toBe(
+      "Tom has to accept before you see the album.",
+    );
+    expect(requests.map((r) => r.url).sort()).toEqual([`${ORIGIN}join/`, `${ORIGIN}join/join.js`]);
+    for (const r of requests) {
+      expect(r.url).not.toContain(A);
+      expect(r.headers).not.toContain(A);
+    }
+    expect(violations).toEqual([]);
+    expect(dialogs).toEqual([]);
+  });
+
+  it.each([
+    {
+      device: "an iPhone",
+      options: IPHONE,
+      appStore: true,
+      googlePlay: false,
+      openShown: true,
+    },
+    {
+      device: "an Android phone",
+      options: ANDROID,
+      appStore: false,
+      googlePlay: true,
+      openShown: true,
+    },
+    {
+      device: "a touch screen that is neither",
+      options: TOUCH_WINDOWS,
+      appStore: true,
+      googlePlay: true,
+      openShown: true,
+    },
+    {
+      device: "a computer without touch",
+      options: COMPUTER,
+      appStore: false,
+      googlePlay: false,
+      openShown: false,
+    },
+  ])(
+    "on $device shows the stores and the button it should",
+    async ({ options, appStore, googlePlay, openShown }) => {
+      const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, options);
+      expect(await page.locator("#app-store").isVisible()).toBe(appStore);
+      expect(await page.locator("#google-play").isVisible()).toBe(googlePlay);
+      expect(await page.locator("#open").isVisible()).toBe(openShown);
+    },
+  );
+
+  it("on a computer without touch hides the button and the stores, and says to open the link on the phone", async () => {
+    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, COMPUTER);
+    expect(await page.locator("#open").isVisible()).toBe(false);
+    expect(await page.locator("#get").isVisible()).toBe(false);
+    expect(await page.locator("#next").textContent()).toBe("Open this link on your phone.");
+  });
+
+  it.each([
+    {
+      link: "album",
+      hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`,
+      line: "Tom has to accept before you see the album.",
+    },
+    {
+      link: "album with no owner name",
+      hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=`,
+      line: "The person who invited you has to accept before you see the album.",
+    },
+    {
+      link: "computer",
+      hash: `c=${A}&m=${B}&n=Mac`,
+      line: "If you lose your phone, you can get back the albums your Mac has saved.",
+    },
+  ])("the line under the button for the $link link", async ({ hash, line }) => {
+    const { page } = await open(hash, IPHONE);
+    expect(await page.locator("#next").textContent()).toBe(line);
+    expect(await page.locator("#next").isVisible()).toBe(true);
+  });
+
+  it.each([
+    { link: "friend", hash: `f=${A}&o=${B}&a=Tom` },
+    { link: "new phone", hash: `b=${A}&m=${B}&n=Mac` },
+  ])("has no line under the button for the $link link", async ({ hash }) => {
+    const { page } = await open(hash, IPHONE);
+    expect(await page.locator("#next").isVisible()).toBe(false);
+  });
+
+  it.each([
+    { link: "album", hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, about: true },
+    { link: "friend", hash: `f=${A}&o=${B}&a=Tom`, about: true },
+    { link: "computer", hash: `c=${A}&m=${B}&n=Mac`, about: false },
+    { link: "new phone", hash: `b=${A}&m=${B}&n=Mac`, about: false },
+  ])("shows the about text for the $link link: $about", async ({ hash, about }) => {
+    const { page } = await open(hash, IPHONE);
+    expect(await page.locator("#about").isVisible()).toBe(about);
+  });
+
+  it("gives a broken link no button and no store", async () => {
+    const { page } = await open(`i=javascript:alert(1)&o=${B}`, IPHONE);
+    expect(await page.locator("#open").getAttribute("href")).toBeNull();
+    expect(await page.locator("#open").isVisible()).toBe(false);
+    expect(await page.locator("#get").isVisible()).toBe(false);
+  });
+
+  it("says different things for a link of a person and for the own computer's link", async () => {
+    const person = await open(`i=javascript:alert(1)&o=${B}`, IPHONE);
+    expect(await person.page.locator("#next").textContent()).toBe(
+      "Ask the person who sent it to send it again.",
+    );
+    const own = await open(`c=zz&m=${B}&n=Mac`, IPHONE);
+    expect(await own.page.locator("#next").textContent()).toBe("Show a new code on your computer.");
+  });
+
+  it.each([
+    { platform: "darwin", ending: "your Mac" },
+    { platform: "win32", ending: "your Windows PC" },
+    { platform: "linux", ending: "your Linux computer" },
+    { platform: "freebsd", ending: "your computer" },
+  ])("names an unnamed computer on $platform as $ending", async ({ platform, ending }) => {
+    const name = nameOfComputer(platform);
+    const { page } = await open(queryOf({ c: A, m: B, n: name }), IPHONE);
+    expect(await page.locator("#heading").textContent()).toBe(`Save your albums on ${ending}`);
+  });
+
+  it("names a computer with no name your computer, and keeps a given name", async () => {
+    const unnamed = await open(`c=${A}&m=${B}&n=`, IPHONE);
+    expect(await unnamed.page.locator("#heading").textContent()).toBe(
+      "Save your albums on your computer",
+    );
+    const named = await open(queryOf({ c: A, m: B, n: "Home Mac" }), IPHONE);
+    expect(await named.page.locator("#heading").textContent()).toBe("Save your albums on Home Mac");
+  });
+
+  it("says who invited you when the album has no name", async () => {
+    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=&a=Tom`, IPHONE);
+    expect(await page.locator("#heading").textContent()).toBe("Tom invited you to an album");
+  });
+
+  it("says who wants to be friends, and hands the link to the app", async () => {
+    const { page } = await open(`f=${A}&o=${B}&a=Tom`, IPHONE);
+    expect(await page.locator("#heading").textContent()).toBe("Tom wants to be friends");
+    expect(await page.locator("#open").getAttribute("href")).toBe(
+      `justus://join?f=${A}&o=${B}&a=Tom`,
+    );
+  });
+
+  it("says whose albums come back, and hands the new-phone link to the app", async () => {
+    const { page } = await open(`b=${A}&m=${B}&n=Mac`, IPHONE);
+    expect(await page.locator("#heading").textContent()).toBe("Get your albums back from your Mac");
+    expect(await page.locator("#open").getAttribute("href")).toBe(
+      `justus://join?b=${A}&m=${B}&n=Mac`,
+    );
+  });
+
+  it("writes names as text only", async () => {
+    const img = encodeURIComponent("<img src=x onerror=alert(1)>");
+    const { page, dialogs } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=${img}&a=${img}`, IPHONE);
+    expect(await page.locator("#heading").textContent()).toContain("<img src=x onerror=alert(1)>");
+    expect(await page.locator("#heading img").count()).toBe(0);
+    expect(await page.locator("#next").textContent()).toMatch(
+      /^<img src=x onerror=alert\(1\)> has to accept/,
+    );
+    expect(await page.locator("#next img").count()).toBe(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  it.each([320, 390])(
+    "has no sideways scroll at %i wide, with names of 80 characters and no spaces",
+    async (width) => {
+      const long = "B".repeat(80);
+      const hash = `i=${A}&o=${B}&e=${FUTURE}&n=${long}&a=${long}`;
+      const { page } = await open(hash, { ...IPHONE, viewport: { width, height: 640 } });
+      const fits = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+      expect(fits).toBe(true);
+    },
+  );
+
+  it("says Someone and the person who invited you when the names are missing", async () => {
+    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=`, IPHONE);
+    expect(await page.locator("#heading").textContent()).toBe("Someone invited you to “Garden”");
+    expect(await page.locator("#next").textContent()).toBe(
+      "The person who invited you has to accept before you see the album.",
+    );
+    const dollar = encodeURIComponent("$&");
+    const again = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=${dollar}`, IPHONE);
+    expect(await again.page.locator("#next").textContent()).toBe(
+      "$& has to accept before you see the album.",
+    );
+  });
+});
+
+describe("a name in a link, in a browser", () => {
+  const getBrowser = shareBrowser();
+  const open = openers(getBrowser);
+  const TRICK = `Call +47 000 \u202Eevil\u0007\n${"x".repeat(3000)}`;
 
   const tricks: Record<string, string>[] = [
     { f: A, o: B, a: TRICK },
@@ -248,8 +618,10 @@ describe("a name in a link", () => {
     { b: A, m: B, n: TRICK },
     { i: A, o: B, n: TRICK, a: TRICK },
   ];
-  it.each(tricks)("is cut and shown without hidden characters: %o", (fields) => {
-    const { heading, line } = wordsOn(fields);
+  it.each(tricks)("is cut and shown without hidden characters: %o", async (fields) => {
+    const { page } = await open(queryOf(fields), IPHONE);
+    const heading = (await page.locator("#heading").textContent()) ?? "";
+    const line = (await page.locator("#next").textContent()) ?? "";
     expect(heading).toContain("Call +47 000 evil xxx");
     // Two names of 80 and the sentence around them.
     expect(heading.length).toBeLessThan(200);
@@ -257,212 +629,12 @@ describe("a name in a link", () => {
     expect(heading + line).not.toMatch(/[\p{Cc}\p{Cf}]/u);
   });
 
-  it("keeps an emoji that is made of several, and a name of 80 emoji whole", () => {
-    expect(wordsOn({ f: A, o: B, a: "👨‍👩‍👧 Tom" }).heading).toBe("👨‍👩‍👧 Tom wants to be friends");
+  it("keeps an emoji that is made of several, and a name of 80 emoji whole", async () => {
+    const family = await open(queryOf({ f: A, o: B, a: "👨‍👩‍👧 Tom" }), IPHONE);
+    expect(await family.page.locator("#heading").textContent()).toBe("👨‍👩‍👧 Tom wants to be friends");
     const long = "🌴".repeat(80);
-    expect(wordsOn({ f: A, o: B, a: `${long}🌴` }).heading).toBe(`${long} wants to be friends`);
-  });
-});
-
-describe("invite page in a browser", () => {
-  // The first Chromium launch of the run is cold (binary load while other test files use the cores);
-  // it took over 5 s on CI while later launches took about 1 s. Pay it here, bounded at 30 s.
-  beforeAll(async () => {
-    const browser = await chromium.launch();
-    await browser.close();
-  }, 30_000);
-
-  async function open(hash: string) {
-    const browser = await chromium.launch();
-    const page = await browser.newPage();
-    const requests: { url: string; headers: string }[] = [];
-    const violations: string[] = [];
-    await page.exposeFunction("recordViolation", (v: string) => violations.push(v));
-    await page.addInitScript(() => {
-      document.addEventListener("securitypolicyviolation", (e) =>
-        (window as any).recordViolation(e.violatedDirective),
-      );
-    });
-    const dialogs: string[] = [];
-    page.on("dialog", (d) => {
-      dialogs.push(d.message());
-      void d.dismiss();
-    });
-    await page.route("**/*", async (route) => {
-      const request = route.request();
-      requests.push({ url: request.url(), headers: JSON.stringify(request.headers()) });
-      if (!request.url().startsWith(ORIGIN)) return route.abort();
-      const path = new URL(request.url()).pathname.replace(/^\/justus\//, "");
-      const file = join(publicDir, path.endsWith("/") ? `${path}index.html` : path);
-      const type = file.endsWith(".js") ? "text/javascript" : "text/html";
-      try {
-        return await route.fulfill({ body: readFileSync(file), contentType: type });
-      } catch {
-        return route.fulfill({ status: 404, body: "" });
-      }
-    });
-    await page.goto(`${ORIGIN}join/#${hash}`);
-    await page.waitForLoadState("networkidle");
-    return { browser, page, requests, violations, dialogs };
-  }
-
-  it("shows the album, both sections, and connects nowhere", async () => {
-    const { browser, page, requests, violations } = await open(
-      `i=${A}&o=${B}&e=${Math.floor(Date.now() / 1000) + 600}&n=Garden&a=Tom`,
-    );
-    try {
-      await expect(page.locator("#heading").textContent()).resolves.toBe(
-        "Tom invited you to “Garden”",
-      );
-      const button = page.getByRole("link", { name: "Open in Justus" });
-      expect(await button.isVisible()).toBe(true);
-      expect(await button.getAttribute("href")).toMatch(
-        new RegExp(`^justus://join\\?i=${A}&o=${B}&e=\\d+&n=Garden&a=Tom$`),
-      );
-      expect(await page.getByRole("heading", { name: "Get Justus" }).isVisible()).toBe(true);
-      expect(await page.locator("#after-open").textContent()).toBe(
-        "Nothing happened? Justus isn't on this phone yet. Get it below.",
-      );
-      const play = page.getByRole("link", { name: "Google Play" });
-      expect(await play.getAttribute("href")).toBe(PLAY_STORE_URL);
-      const appStore = page.getByRole("link", { name: "App Store" });
-      expect(await appStore.getAttribute("href")).toBe(APP_STORE_URL);
-      expect(await page.getByRole("listitem").last().textContent()).toBe(
-        "Open the link again and tap Open in Justus.",
-      );
-      expect(await page.locator("#open + #accept-line").count()).toBe(1);
-      expect(await page.locator("#accept-line").isVisible()).toBe(true);
-      expect(await page.locator("#accept-line").textContent()).toBe(
-        "Tom will get your request and has to accept it.",
-      );
-      expect(requests.map((r) => r.url).sort()).toEqual([
-        `${ORIGIN}join/`,
-        `${ORIGIN}join/join.js`,
-      ]);
-      for (const r of requests) {
-        expect(r.url).not.toContain(A);
-        expect(r.headers).not.toContain(A);
-      }
-      expect(violations).toEqual([]);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("says who wants to be friends, and hands the link to the app", async () => {
-    const { browser, page } = await open(`f=${A}&o=${B}&a=Tom`);
-    try {
-      expect(await page.locator("#heading").textContent()).toBe("Tom wants to be friends");
-      expect(await page.locator("#open").getAttribute("href")).toBe(
-        `justus://join?f=${A}&o=${B}&a=Tom`,
-      );
-      expect(await page.locator("#accept-line").isVisible()).toBe(false);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("says whose albums come back, and hands the new-phone link to the app", async () => {
-    const { browser, page } = await open(`b=${A}&m=${B}&n=Mac`);
-    try {
-      expect(await page.locator("#heading").textContent()).toBe("Get your albums back from Mac");
-      expect(await page.locator("#open").getAttribute("href")).toBe(
-        `justus://join?b=${A}&m=${B}&n=Mac`,
-      );
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("names no computer when it has no name", async () => {
-    const { browser, page } = await open(`b=${A}&m=${B}&n=`);
-    try {
-      expect(await page.locator("#heading").textContent()).toBe(
-        "Get your albums back from your computer",
-      );
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("writes names as text only", async () => {
-    const { browser, page, dialogs } = await open(
-      `i=${A}&o=${B}&n=${encodeURIComponent("<img src=x onerror=alert(1)>")}&a=${encodeURIComponent("<img src=x onerror=alert(1)>")}`,
-    );
-    try {
-      expect(await page.locator("#heading").textContent()).toContain(
-        "<img src=x onerror=alert(1)>",
-      );
-      expect(await page.locator("#heading img").count()).toBe(0);
-      expect(await page.locator("#accept-line").textContent()).toMatch(
-        /^<img src=x onerror=alert\(1\)> will get/,
-      );
-      expect(await page.locator("#accept-line img").count()).toBe(0);
-      expect(dialogs).toEqual([]);
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("wraps a long name inside the accept line", async () => {
-    const { browser, page } = await open(`i=${A}&o=${B}&n=Garden&a=${"Bartholomew".repeat(8)}`);
-    try {
-      await page.setViewportSize({ width: 390, height: 844 });
-      const sizes = await page.evaluate(() => {
-        const line = document.getElementById("accept-line")!;
-        return {
-          line: line.scrollWidth <= line.clientWidth,
-          page: document.documentElement.scrollWidth <= window.innerWidth,
-        };
-      });
-      expect(sizes).toEqual({ line: true, page: true });
-    } finally {
-      await browser.close();
-    }
-  });
-
-  it("hides the button when the key is missing", async () => {
-    const { browser, page } = await open(`i=javascript:alert(1)&o=${B}`);
-    try {
-      expect(await page.locator("#open").isVisible()).toBe(false);
-      expect(await page.locator("#open").getAttribute("href")).toBeNull();
-      expect(await page.locator("#after-open").textContent()).toContain("missing a part");
-      expect(await page.locator("#accept-line").isVisible()).toBe(false);
-      expect(await page.locator("#accept-line").textContent()).toBe("");
-    } finally {
-      await browser.close();
-    }
-  });
-});
-
-describe("invite page without a name", () => {
-  it("says Someone and the person who invited you", async () => {
-    const browser = await chromium.launch();
-    try {
-      const page = await browser.newPage();
-      await page.route("**/*", (route) => {
-        const path = new URL(route.request().url()).pathname.replace(/^\/justus\//, "");
-        const file = join(publicDir, path.endsWith("/") ? `${path}index.html` : path);
-        return route.fulfill({
-          body: readFileSync(file),
-          contentType: file.endsWith(".js") ? "text/javascript" : "text/html",
-        });
-      });
-      await page.goto(`${ORIGIN}join/#i=${A}&o=${B}&n=Garden&a=`);
-      await expect(page.locator("#heading").textContent()).resolves.toBe(
-        "Someone invited you to “Garden”",
-      );
-      expect(await page.locator("#accept-line").textContent()).toBe(
-        "The person who invited you will get your request and has to accept it.",
-      );
-      await page.goto(`${ORIGIN}join/#i=${A}&o=${B}&n=Garden&a=${encodeURIComponent("$&")}`);
-      await page.reload();
-      expect(await page.locator("#accept-line").textContent()).toBe(
-        "$& will get your request and has to accept it.",
-      );
-    } finally {
-      await browser.close();
-    }
+    const palms = await open(queryOf({ f: A, o: B, a: `${long}🌴` }), IPHONE);
+    expect(await palms.page.locator("#heading").textContent()).toBe(`${long} wants to be friends`);
   });
 });
 
@@ -471,16 +643,20 @@ describe("join page words", () => {
     readFileSync(join(import.meta.dirname, "../apps/web/src/copy/en.json"), "utf8"),
   );
   const source = readFileSync(join(publicDir, "join/join.js"), "utf8");
+  const html = readFileSync(join(publicDir, "join/index.html"), "utf8");
+  const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
   const ids = Object.keys(en).filter((id) => id.startsWith("join_page."));
   it("has at least one entry", () => {
     expect(ids.length).toBeGreaterThan(0);
   });
   for (const id of ids) {
-    it(`keeps ${id} equal in join.js`, () => {
+    it(`keeps ${id} equal in join.js or index.html`, () => {
       expect(["draft", "approved"]).toContain(en[id].status);
+      const inSource = source.includes(JSON.stringify(en[id].text));
+      const inPage = collapse(html).includes(collapse(en[id].text));
       expect(
-        source.includes(JSON.stringify(en[id].text)),
-        `join.js must hold the exact text of en.json ${id}; change both`,
+        inSource || inPage,
+        `join.js or index.html must hold the exact text of en.json ${id}; change both`,
       ).toBe(true);
     });
   }
@@ -495,6 +671,23 @@ describe("index.html", () => {
   });
   it("points at no other site than the two stores", () => {
     const links = [...html.matchAll(/(?:src|href)="((?:https?:)?\/\/[^"]*)"/g)].map((m) => m[1]);
-    expect(links).toEqual([PLAY_STORE_URL, APP_STORE_URL]);
+    expect(links).toEqual([APP_STORE_URL, PLAY_STORE_URL]);
+  });
+  it("names the preview picture at the page's own address", () => {
+    const image = html.match(/<meta\s+property="og:image"\s+content="([^"]*)"/)?.[1];
+    expect(image).toBe(`${ORIGIN}join/preview.png`);
+  });
+  it("has the preview picture, a PNG of 1200 by 630", () => {
+    const file = join(publicDir, "join/preview.png");
+    expect(existsSync(file)).toBe(true);
+    const png = readFileSync(file);
+    expect(png.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    expect(png.subarray(12, 16).toString("latin1")).toBe("IHDR");
+    expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }).toEqual({
+      width: 1200,
+      height: 630,
+    });
   });
 });
