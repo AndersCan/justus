@@ -48,8 +48,6 @@ overrides:
   domutils@<4.0.3: ^4.0.3
   parse5@<8.1.1: ^8.1.1
   "@parse5/tools@<0.7.0": ^0.7.0
-  # No TLS in this build: the patch makes bare-ws throw for secure sockets instead of opening plain ones.
-  "bare-ws>bare-https": "-"
 peerDependencyRules:
   allowAny:
     - vite
@@ -72,4 +70,3 @@ minimumReleaseAgeExclude:
 
 patchedDependencies:
   "@ekrooh/bare@0.7.0": patches/@ekrooh__bare@0.7.0.patch
-  "bare-ws@3.2.0": patches/bare-ws@3.2.0.patch
