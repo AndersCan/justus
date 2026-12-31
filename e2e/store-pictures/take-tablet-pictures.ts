@@ -154,12 +154,15 @@ async function takeFolder(options: TakeFolderOptions) {
   });
 
   // Seen once, the photos lose their New mark.
-  for (const path of [album, "/albums", album]) {
-    await page.goto(path);
-    if (path === album) {
-      for (const { file } of ADDED) await expectPicture(page, { file });
-    }
-  }
+  await page.goto(album);
+  for (const { file } of ADDED) await expectPicture(page, { file });
+  await page.goto("/albums");
+  // A status line leaves an empty row above the photos until the page is opened again.
+  await expect(async () => {
+    await page.goto(album);
+    for (const { file } of ADDED) await expectPicture(page, { file });
+    await expect(page.locator("[data-photo-status]")).toHaveCount(0, { timeout: 1_000 });
+  }).toPass(ARRIVES);
   await page.evaluate(() => {
     scrollTo(0, 0);
   });
