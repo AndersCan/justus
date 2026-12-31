@@ -7,6 +7,8 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workletBuildOptions } from "./build.ts";
 import { ensurePortFree } from "./port-utils.ts";
+import { bootstrapArgs } from "./dev-dht.ts";
+import { dhtPortIn } from "../../../e2e/hub/orchestrator.ts";
 
 const require = createRequire(import.meta.url);
 const bareExecutable: string = require("bare-runtime")();
@@ -55,6 +57,7 @@ const DEV_ARGS = ["mode=dev", "origin=http://localhost:5173", "origin=http://127
 
 let bareProcesses: ChildProcess[] = [];
 let dhtProcess: ChildProcess | undefined;
+let dhtPort = DHT_PORT;
 let restartTimer: NodeJS.Timeout | undefined;
 let shuttingDown = false;
 let restartChain: Promise<void> = Promise.resolve();
@@ -87,18 +90,41 @@ async function stopBare(): Promise<void> {
   await Promise.all(running.map(stopProcess));
 }
 
-function startDht(): void {
-  if (PEERS < 2 || dhtProcess) return;
-  dhtProcess = spawn(process.execPath, [join(root, "scripts", "local-dht.ts"), String(DHT_PORT)], {
-    stdio: "inherit",
+/** Starts the local DHT and resolves with the port it prints once bound: the worklets bootstrap to that port. */
+function startDht(): Promise<number | undefined> {
+  if (PEERS < 2) return Promise.resolve(undefined);
+  if (dhtProcess) return Promise.resolve(dhtPort);
+  const child = spawn(process.execPath, [join(root, "scripts", "local-dht.ts"), String(DHT_PORT)], {
+    stdio: ["inherit", "pipe", "inherit"],
   });
-  log(`Started local DHT on 127.0.0.1:${DHT_PORT} for ${PEERS} peers.`);
+  dhtProcess = child;
+  let output = "";
+  return new Promise((resolveBound) => {
+    child.stdout?.on("data", (chunk: Buffer) => {
+      process.stdout.write(chunk);
+      output += chunk.toString();
+      const bound = dhtPortIn(output);
+      if (bound === undefined) return;
+      dhtPort = bound;
+      log(`Started local DHT on 127.0.0.1:${bound} for ${PEERS} peers.`);
+      resolveBound(bound);
+    });
+    child.on("exit", () => {
+      // A dead DHT must not be reused: the next start spawns a fresh one.
+      if (dhtProcess === child) dhtProcess = undefined;
+      resolveBound(undefined);
+    });
+  });
 }
 
 async function startBare(): Promise<void> {
   await stopBare();
   if (shuttingDown) return;
-  startDht();
+  const [bootstrapError, bootstrapFlags] = bootstrapArgs({ peers: PEERS, port: await startDht() });
+  if (bootstrapError) {
+    log(`Not starting the peers: ${bootstrapError.message}.`);
+    return;
+  }
   for (const peer of peers) {
     const args = [
       outFile,
@@ -107,8 +133,8 @@ async function startBare(): Promise<void> {
       `cache=${peer.cache}`,
       `inbox=${peer.inbox}`,
       `port=${peer.port}`,
+      ...bootstrapFlags,
     ];
-    if (PEERS > 1) args.push(`bootstrap=127.0.0.1:${DHT_PORT}`);
     const child = spawn(bareExecutable, args, { stdio: "inherit" });
     bareProcesses.push(child);
     log(

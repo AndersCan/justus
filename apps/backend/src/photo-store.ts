@@ -120,6 +120,7 @@ import {
 import { askOnRow } from "./members/ask-on-row.ts";
 import { onePhonePerPerson } from "./members/one-phone-per-person.ts";
 import { wasRemoved } from "./members/was-removed.ts";
+import { identityOfRequester } from "./members/identity-of-requester.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -351,6 +352,7 @@ import {
   parseFolderKeyId,
   parseFolderKeyring,
   parseRegistry,
+  parseViewers,
 } from "./membership/records";
 import {
   clearSharedOut,
@@ -4073,15 +4075,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     roleChangePush(rt, "member", "reader", adminName);
   }
 
-  /** Re-reads the Admin's Viewer list. True when it changed. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
-  async function refreshViewers(rt: FolderRuntime): Promise<boolean> {
-    const file = await readViewers(rt.folderDrive, { log });
+  /** True when the list changed. A changed list must re-run presence, so new Viewers' drives open and dropped ones close. */
+  function setViewers(runtime: FolderRuntime, file: ViewersFile): boolean {
     const same =
       JSON.stringify(Object.entries(file.viewers).sort()) ===
-      JSON.stringify(Object.entries(rt.viewers).sort());
-    rt.viewers = file.viewers;
+      JSON.stringify(Object.entries(runtime.viewers).sort());
+    runtime.viewers = file.viewers;
     if (!same) refreshPresence();
     return !same;
+  }
+
+  /** Re-reads the Admin's Viewer list. True when it changed. */
+  async function refreshViewers(runtime: FolderRuntime): Promise<boolean> {
+    return setViewers(runtime, await readViewers(runtime.folderDrive, { log }));
   }
 
   /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again, with more time. */
@@ -5045,6 +5051,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       seatFor: (_identity, options: SeatForOptions) => {
         return { color: pickColor(takenColors(options.registry, rt.viewers), undefined) };
       },
+      identityOfRequester: (key) =>
+        identityOfRequester({
+          held: rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive,
+          open: () =>
+            openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }),
+          identityOfDrive,
+          release: (drive) => deps.drives.release(drive),
+        }),
       loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
         await loadMemberDrive(rt, key, options.name);
       },
@@ -5061,6 +5075,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       isRefusedReturn: (request) => isRefusedReturn(request, returnFacts(rt)),
       isAccepted: (identity) => rt.record.answers?.[identity] === "accepted",
       isInAnotherAlbum: (key) => isInAnotherAlbum(rt, { key }),
+      isBlocked: isTheirsBlocked,
+      // Their "in" can be signed and sent while their drive is read: its "out" is owed then.
+      dropSavedAccept: (identity) => {
+        endAccepts(rt, { ended: [identity] });
+        // Not awaited: it waits for the lock this runs in.
+        void learnRemoved().catch(answerErr("notes"));
+      },
       readRegistry: () => readRegistryIn(rt.folderDrive),
       requester: (key) => ({
         identity: requesterIdentity.get(key),
@@ -5652,7 +5673,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // This phone's copy of the Admin's list can trail the Admin's accept: look again before concluding the Admin does not list us.
         return listedWithin({
           isListed: async () => {
-            await refreshViewers(rt);
+            // Unread: the leave goes on as listed, so the left note is written.
+            const [unread, text] = await readNoteText(rt.folderDrive, {
+              path: DRIVE_PATH_VIEWERS,
+              timeoutMs: 5_000,
+            });
+            if (unread) return true;
+            setViewers(rt, parseViewers(text ?? null));
             return rt.viewers[selfKeyOf(rt)] !== undefined;
           },
           tries: 12,
@@ -16513,6 +16540,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isReplaced()) return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(identity) || identity === ownDrive.key)
         return err(PhotoError.INVALID_KEY, "Friend key must be a 64-char hex key");
+      if (isTheirsBlocked(identity)) return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
       const invite = rt.record.invite;
       if (!invite) return err(PhotoError.FOLDER_NOT_FOUND, `No invite for album ${folderId}`);
       openPeerOutbox(identity).catch((e) =>

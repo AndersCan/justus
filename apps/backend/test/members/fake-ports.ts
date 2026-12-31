@@ -32,6 +32,10 @@ export interface FakeWorld {
   found: FoundJoinRequest[];
   requesters: Record<string, { identity: string | undefined; viaInvite: boolean }>;
   seat: { color: number };
+  /** The identity each requester's drive proves, by drive key. */
+  proven: Record<string, string | undefined>;
+  /** Identities blocked on this phone. */
+  blocked: string[];
   /** What `identityOf` resolves to. */
   identity: string | undefined;
   leaving: Leaving | undefined;
@@ -88,6 +92,8 @@ function newWorld(): FakeWorld {
     registry: { version: 1, members: {} },
     found: [],
     requesters: {},
+    proven: {},
+    blocked: [],
     accepted: [],
     seat: { color: 7 },
     identity: undefined,
@@ -137,6 +143,7 @@ export async function fakePorts(): Promise<{
       log("seatFor", identity);
       return world.seat;
     },
+    identityOfRequester: (key) => Promise.resolve(world.proven[key]),
     loadMemberDrive: (key, options: LoadMemberDriveOptions) =>
       answer(undefined, "loadMemberDrive", key, options.name),
     forgetFormer: (identity) => answer(undefined, "forgetFormer", identity),
@@ -148,6 +155,8 @@ export async function fakePorts(): Promise<{
     isRefusedReturn: () => world.refusesReturns ?? false,
     isAccepted: (identity) => world.accepted.includes(identity),
     isInAnotherAlbum: () => world.isOfAnotherAlbum ?? false,
+    isBlocked: (identity) => world.blocked.includes(identity),
+    dropSavedAccept: (identity) => log("dropSavedAccept", identity),
     markMoveOwed: (key, removal) => log("markMoveOwed", key, removal.identity, removal.name),
     clearMoveOwed: (key) => log("clearMoveOwed", key),
     clearAnswer: (identity) => log("clearAnswer", identity),

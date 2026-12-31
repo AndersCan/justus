@@ -57,6 +57,8 @@ export interface AnswerPorts {
   denyForSession(requesterKey: string): void;
   /** The colour of a new seat. */
   seatFor(identity: string | undefined, options: SeatForOptions): { color: number };
+  /** The identity the requester's own drive proves in `/device.json`, undefined when it proves none. */
+  identityOfRequester(requesterKey: string): Promise<string | undefined>;
   /** Opens and watches a new Collaborator's drive. */
   loadMemberDrive(requesterKey: string, options: LoadMemberDriveOptions): Promise<void>;
   /** The person is back in the album with drive `key`: no longer listed as removed or former, and no unfinished Remove takes them off again. */

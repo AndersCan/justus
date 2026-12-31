@@ -202,3 +202,14 @@ it("a yes of v0.6.0 for a drive that nothing names yet stays held back, and thei
   expect([savedAlbum(admin.deps).shareKey ?? "", eveKey].map(gets)).toEqual([false, false]);
   await Promise.all([admin, who].map(({ store }) => store.close()));
 }, 60_000);
+
+it("an invite to the album is refused for somebody blocked, and no invite goes out to them", async () => {
+  const { ada, eveId, id } = await eveAccepted();
+  const admin = await turnOn(ada, { devices: true });
+  block(admin, { identity: eveId });
+  const [refused] = await admin.store.offerAlbum(id, eveId, "member");
+  expect(refused?.code).toBe("justus.photos/request-cancelled");
+  const [, after] = await admin.store.offerAlbum(id, eveId, "member");
+  expect(after).toBeNull();
+  await admin.store.close();
+}, 30_000);

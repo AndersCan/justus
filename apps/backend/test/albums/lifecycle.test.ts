@@ -16,6 +16,7 @@ import {
   parseLeftNote,
 } from "../../src/albums/lifecycle.ts";
 import { inviteTopic } from "../../src/membership/invite.ts";
+import { DRIVE_PATH_VIEWERS } from "../../src/membership/join.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyFor, createFakeHub } from "../fakes/fake-world.ts";
 import { fakeStoreDeps, joinThroughAsk, restarted } from "../fakes/fake-store-deps.ts";
@@ -466,6 +467,57 @@ describe("leave", () => {
     );
     expect(wrote).toBe(true);
   });
+
+  it("an unread Viewers list still leaves as listed, so the left note is written", async () => {
+    const { admin, album } = await albumWithPhoto("Hytta");
+    const member = device("Maya", admin.deps.hub);
+    await member.store.ready();
+    const code = (await admin.store.folders()).folders.find((f) => f.id === album.id)?.invite?.code;
+    if (!code) throw new Error("the album has no invite");
+    const owner = admin.store.debugState().identityDrive;
+    if (typeof owner !== "string") throw new Error("the Admin has no identity drive");
+    expect((await member.store.ask({ code, owner }))[0]).toBeNull();
+    await expect
+      .poll(async () => (await admin.store.requests()).requests.length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    const { requests } = await admin.store.requests();
+    const requesterKey = requests.find(
+      (r) => r.requesterIdentity === member.store.identity(),
+    )?.requesterKey;
+    if (!requesterKey) throw new Error("the Admin has no request from the Viewer");
+    expect((await admin.store.respond(album.id, requesterKey, true, "reader"))[0]).toBeNull();
+    await expect
+      .poll(async () => (await member.store.folders()).folders.length, { timeout: 10_000 })
+      .toBe(1);
+    const mine = (await member.store.folders()).folders.find((f) => f.shareKey === album.shareKey);
+    if (!mine) throw new Error("the Viewer has no folder for the album after joining");
+    await sleep(5);
+    const albumDrive = await driveOf(member.deps, album.shareKey);
+    const readSmall = albumDrive.readSmall.bind(albumDrive);
+    albumDrive.readSmall = (...asked: Parameters<Drive["readSmall"]>) =>
+      asked[0] === DRIVE_PATH_VIEWERS
+        ? Promise.reject(new Error("the disk does not answer"))
+        : readSmall(...asked);
+    const written: unknown[] = [];
+    const ownDrives = [
+      await member.deps.drives.openOwn(),
+      await member.deps.drives.openOwn(`ask/${code}`, {
+        albumKey: albumKeyFor(member.deps, { driveKey: album.shareKey }),
+      }),
+    ];
+    for (const drive of [...ownDrives, albumDrive]) {
+      const put = drive.put.bind(drive);
+      drive.put = (...asked: Parameters<Drive["put"]>) => {
+        written.push(asked[0]);
+        return put(...asked);
+      };
+    }
+    expect((await member.store.leaveAlbum(mine.id))[0]).toBeNull();
+    const gone = member.store.debugState().gone;
+    if (!Array.isArray(gone)) throw new Error("the Member has no gone list");
+    expect(gone.map((g: { kind: string }) => g.kind)).toEqual(["waitingForAdminToSeeYouLeft"]);
+    expect(written.filter((path) => path === "/left.json")).toEqual(["/left.json"]);
+  }, 30_000);
 
   it("a Member who leaves is kept as waiting, and the Admin is the only one who cannot leave", async () => {
     const { admin, album } = await albumWithPhoto("Hytta");
