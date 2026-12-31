@@ -1613,6 +1613,7 @@
             "sha256": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
             "folderId": "my0ehrgo-27b9d990",
             "mine": true,
+            "driveVersion": 8,
             "holders": {
               "kind": "inAlbum",
               "here": true,
@@ -2951,6 +2952,7 @@
           "sha256": "1414141414141414141414141414141414141414141414141414141414141414",
           "folderId": "my5lj586-bb6966e1",
           "mine": true,
+          "driveVersion": 7,
           "holders": {
             "kind": "inAlbum",
             "here": true,
