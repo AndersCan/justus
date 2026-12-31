@@ -26,6 +26,13 @@ final class KeyboardRuleTests: XCTestCase {
     XCTAssertEqual(covered(y: 805, height: 396), 69)
   }
 
+  func testOnAPhoneOnItsSideTheKeyboardCoversMoreThanHalfThePage() {
+    let side = CGRect(x: 0, y: 0, width: 874, height: 402)
+    let keyboard = CGRect(x: 0, y: 184, width: 874, height: 218)
+    let bar = CGRect(x: 0, y: 140, width: 874, height: 44)
+    XCTAssertEqual(coveredHeight(of: side, by: keyboard, bar: bar), 262)
+  }
+
   func testAKeyboardThatIsAwayCoversNothing() {
     XCTAssertEqual(covered(y: 874, height: 396), 0)
     XCTAssertEqual(coveredHeight(of: page, by: .zero, bar: nil), 0)

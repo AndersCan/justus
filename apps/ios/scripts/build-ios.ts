@@ -195,8 +195,8 @@ ${addonsBlock}
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/Frameworks"
-        # iPhone only: the app is portrait-only, which iPad multitasking rejects
-        # at upload, and an iPad build would need its own store screenshots.
+        # iPhone only: the app does not turn upside down, which iPad multitasking
+        # rejects at upload, and an iPad build would need its own store screenshots.
         TARGETED_DEVICE_FAMILY: "1"
         # Defaults for local builds. A release passes both on the xcodebuild
         # command line (apps/ios/fastlane/Fastfile); Info.plist reads them.
