@@ -4927,13 +4927,6 @@
     "who": "Everyone who opens Settings",
     "screen": "settings"
   },
-  "settings.photo_grid": {
-    "text": "Photo grid",
-    "status": "approved",
-    "where": "Settings › heading; Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": "settings"
-  },
   "settings.how_peer_to_peer_works": {
     "text": "How Justus works and who can see an album",
     "status": "approved",
@@ -5169,20 +5162,6 @@
     "text": "Theme",
     "status": "approved",
     "where": "Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": ""
-  },
-  "theme_toggle.comfortable": {
-    "text": "Comfortable",
-    "status": "approved",
-    "where": "Settings › Appearance › text",
-    "who": "Everyone who opens Settings",
-    "screen": ""
-  },
-  "theme_toggle.compact": {
-    "text": "Compact",
-    "status": "approved",
-    "where": "Settings › Appearance › text",
     "who": "Everyone who opens Settings",
     "screen": ""
   },

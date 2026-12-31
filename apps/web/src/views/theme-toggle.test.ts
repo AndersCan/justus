@@ -3,7 +3,7 @@ import { render } from "lit-html";
 import { expect, test } from "vite-plus/test";
 
 import { prefs } from "../machines/prefs-machine";
-import { densitySetting, themeSetting } from "./theme-toggle";
+import { themeSetting } from "./theme-toggle";
 
 const cards = (host: HTMLElement) =>
   Object.fromEntries(
@@ -19,13 +19,5 @@ test("only the chosen theme card looks chosen", () => {
     Light: "ui-radio-card",
     Dark: "ui-radio-card-checked",
   });
-  render(null, host);
-});
-
-test("only the chosen photo grid card looks chosen", () => {
-  prefs.setDensity("compact");
-  const host = document.createElement("div");
-  render(densitySetting(), host);
-  expect(cards(host)).toEqual({ Comfortable: "ui-radio-card", Compact: "ui-radio-card-checked" });
   render(null, host);
 });

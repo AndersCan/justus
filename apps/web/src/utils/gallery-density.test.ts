@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { gridColsFor } from "./gallery-density";
+import { densityAfter, gridColsFor } from "./gallery-density";
 
 describe("gridColsFor", () => {
   test("comfortable is the default, roomier grid", () => {
@@ -12,11 +12,21 @@ describe("gridColsFor", () => {
     expect(gridColsFor("compact")).toBe("grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7");
   });
 
-  test("both densities cover every breakpoint and are distinct", () => {
-    const a = gridColsFor("comfortable").split(" ");
-    const b = gridColsFor("compact").split(" ");
-    expect(a.length).toBe(b.length);
-    // No class is shared between the two densities.
-    expect(new Set([...a, ...b]).size).toBe(a.length + b.length);
+  test("dense packs the most: five in a row on a phone", () => {
+    expect(gridColsFor("dense")).toBe("grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 xl:grid-cols-12");
+  });
+});
+
+describe("densityAfter", () => {
+  test("smaller photos: 2, 3, then 5 in a row, and none after", () => {
+    expect(densityAfter("comfortable", "smaller")).toBe("compact");
+    expect(densityAfter("compact", "smaller")).toBe("dense");
+    expect(densityAfter("dense", "smaller")).toBeUndefined();
+  });
+
+  test("bigger photos: the same way back", () => {
+    expect(densityAfter("dense", "bigger")).toBe("compact");
+    expect(densityAfter("compact", "bigger")).toBe("comfortable");
+    expect(densityAfter("comfortable", "bigger")).toBeUndefined();
   });
 });

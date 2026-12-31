@@ -17,7 +17,7 @@ import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsRow } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
-import { densitySetting, themeSetting } from "./theme-toggle";
+import { themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
@@ -169,8 +169,6 @@ function appearanceSection() {
     <section class="ui-card p-5">
       <h2 class="ui-label mb-3">${t("settings.appearance")}</h2>
       ${themeSetting()}
-      <h3 class="ui-label mb-3 mt-5">${t("settings.photo_grid")}</h3>
-      ${densitySetting()}
     </section>
   `;
 }

@@ -49,7 +49,7 @@ rank, or remember. The reference for concrete screens is
 `docs/design/ui-ux-spec.md`; this section sets the direction.
 
 - **Timeline is the home view.** A reverse-chronological gallery grid with
-  month/year headers and a density toggle - the natural default over a Folder's
+  month/year headers and a pinch that changes the photo size - the natural default over a Folder's
   photos. This is the Gallery actor's primary rendering.
 - **Albums are the share unit.** An Album (code term: Folder, see `CONTEXT.md`)
   is a peer-synced share, started by an Admin and held on every member's
