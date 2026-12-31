@@ -88,7 +88,9 @@ android {
 
   packaging {
     jniLibs {
-      useLegacyPackaging = true
+      // Libs stay uncompressed in the APK and load from there. They are 16 KB
+      // aligned and minSdk is 29, so the phone no longer keeps a second, extracted copy.
+      useLegacyPackaging = false
     }
   }
 }
