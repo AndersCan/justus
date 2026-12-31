@@ -46,8 +46,7 @@ function reportPart(context: PeersContext, options: PageOptions) {
           >
         </p>`
       : peerList(report, shared);
-  return html`${offline} ${peerField(report, shared)} ${people}
-    <p class="mt-6 text-sm text-muted">${t("peers.dots_explained")}</p>`;
+  return html`${offline} ${peerField(report, shared)} ${people}`;
 }
 
 function couldNotReadLine() {

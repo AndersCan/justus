@@ -9,7 +9,6 @@ import "./peers.css";
 import { brokenLine } from "./broken-line";
 import {
   FACE_RADIUS,
-  type Field,
   FIELD_HEIGHT,
   FIELD_WIDTH,
   fieldOf,
@@ -28,9 +27,9 @@ export interface FieldOptions {
 }
 
 /**
- * The drawing on top of the page: this phone in the middle of the computers it knows, and a line to each peer. The line
- * shows how far it got; an open one is wider and runs while photos move. Screen readers skip it, as the list below says
- * the same.
+ * The drawing on top of the page: this phone in the middle, the peers that are drawn around it, and on the outer ring
+ * every computer it knows. A line to each drawn peer shows how far it got; an open one is wider and its dashes run while
+ * data moves. A peer not drawn is only in the list below, which screen readers read instead.
  */
 export function peerField(report: PeersReport, options: FieldOptions): TemplateResult {
   const field = fieldOf(report);
@@ -41,7 +40,6 @@ export function peerField(report: PeersReport, options: FieldOptions): TemplateR
     (spot) => spotPart(spot, spotOptions),
   );
   return html`<svg class="peer-drawing peer-field" viewBox="0 0 ${FIELD_WIDTH} ${FIELD_HEIGHT}" aria-hidden="true">
-    ${searchLinesOf(field)}
     ${repeat(field.dots, nodeOf, dotPart)}
     ${spotParts}
     ${youPart(field.you)}
@@ -55,11 +53,16 @@ const HIT_RADIUS = 28;
 /** Distance from a face's centre down to its name. */
 const NAME_BELOW = 30;
 /** The longest name drawn in full, in letters. */
-const NAME_LETTERS = 12;
-/** An open line is this wide, plus the faster direction in MB/s. */
-const OPEN_WIDTH = 2;
+const NAME_LETTERS = 10;
+/** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
+const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */
-const MOST_OPEN_WIDTH = 7;
+const MOST_OPEN_WIDTH = 9;
+/**
+ * Below this many bytes a second the speed is keep-alive chatter, not a transfer, so an open line shows no moving
+ * dashes for it.
+ */
+const MOVING_BYTES_PER_SECOND = 20_000;
 const NO_SPEED: PeerSpeed = { received: 0, sent: 0 };
 
 interface SpotOptions extends FieldOptions {
@@ -111,11 +114,6 @@ function lineFrom(start: Point, options: LineOptions): SVGTemplateResult {
   />`;
 }
 
-function searchLinesOf(field: Field): SVGTemplateResult[] {
-  const options = { className: "peer-line-search", width: 1 };
-  return field.asked.map((point) => lineFrom(field.you, { ...options, end: point }));
-}
-
 function fastestOf(speed: PeerSpeed): number {
   return Math.max(speed.received, speed.sent);
 }
@@ -125,10 +123,9 @@ function flowClassOf(speed: PeerSpeed): string {
   return "peer-line-flow";
 }
 
-/** The dashes on top of an open line; none when the speed gives no number. */
+/** The dashes on top of an open line; none while the speed is below `MOVING_BYTES_PER_SECOND`. */
 function flowOf(spot: PeerSpot, options: FlowOptions): LinePart {
-  const megabytes = speedMegabytes(fastestOf(options.speed));
-  if (megabytes === undefined) return nothing;
+  if (fastestOf(options.speed) < MOVING_BYTES_PER_SECOND) return nothing;
   const className = flowClassOf(options.speed);
   return lineFrom(spot, { className, width: 2, end: options.you });
 }
@@ -149,16 +146,16 @@ function lineOf(spot: PeerSpot, options: SpotOptions): LinePart {
   if (reach.isTrying && reach.done >= 2) {
     return lineFrom(options.you, { className: "peer-line-trying", width: 2, end: spot });
   }
-  if (reach.trouble !== undefined && !reach.isTrying) {
-    return brokenLine(options.you, { to: spot, side: reach.side });
-  }
+  // Without a side nothing says where it broke: the field draws no line for it, only the face.
+  const isBrokenWithSide =
+    reach.trouble !== undefined && !reach.isTrying && reach.side !== undefined;
+  if (isBrokenWithSide) return brokenLine(options.you, { to: spot, side: reach.side });
   return nothing;
 }
 
-/** Without internet nothing is known of them, so no face is red for it. */
-function faceClassOf(spot: PeerSpot, options: SpotOptions): string {
-  const state = options.isOnline ? spot.peer.link.state : "looking";
-  return `peer-face peer-face-${state}`;
+/** A face takes the class of its link's state. */
+function faceClassOf(spot: PeerSpot): string {
+  return `peer-face peer-face-${spot.peer.link.state}`;
 }
 
 /** Shortens a name to `NAME_LETTERS` letters, with "…" when it was longer. */
@@ -179,7 +176,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
   const name = peerName(spot.peer, { friends: options.friends });
   const onClick = openerOf(spot.peer.id, options);
   const line = lineOf(spot, options);
-  const face = faceClassOf(spot, options);
+  const face = faceClassOf(spot);
   const initials = initialsOf(name);
   const label = shortNameOf(name);
   const nameY = spot.y + NAME_BELOW;

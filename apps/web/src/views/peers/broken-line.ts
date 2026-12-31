@@ -8,12 +8,23 @@ export interface BrokenLineOptions {
   side: Side | undefined;
 }
 
-/** How far from this phone the line breaks, as a part of its length. Unknown: in the middle. */
+/** How far from this phone the line breaks, as a part of its length. */
 export const BREAK_AT: Record<Side, number> = { yours: 0.3, between: 0.5, theirs: 0.7 };
 
-/** A line that stops at a cross where the trouble is, as SVG parts to put inside an `svg`. */
+/**
+ * A line that stops at a cross where the trouble is, as SVG parts to put inside an `svg`. When the side is unknown,
+ * nothing says where it broke: one muted dashed line runs the whole way, with no cross.
+ */
 export function brokenLine(from: Point, options: BrokenLineOptions): SVGTemplateResult {
-  const fraction = BREAK_AT[options.side ?? "between"];
+  if (options.side === undefined) {
+    return svg`<line
+    class="peer-line-missed"
+    x1="${from.x}"
+    y1="${from.y}"
+    x2="${options.to.x}"
+    y2="${options.to.y}"></line>`;
+  }
+  const fraction = BREAK_AT[options.side];
   const deltaX = options.to.x - from.x;
   const deltaY = options.to.y - from.y;
   const length = Math.hypot(deltaX, deltaY);

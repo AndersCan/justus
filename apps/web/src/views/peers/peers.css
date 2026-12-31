@@ -1,7 +1,6 @@
 /* The lines and dots of the Peers page. Colours come from the theme's tokens. */
 
 .peer-drawing {
-  ---peer-run: calc(var(--duration-normal) * 6);
   ---peer-flow: calc(var(--duration-normal) * 4);
   display: block;
   width: 100%;
@@ -26,36 +25,10 @@
   transition-duration: var(--duration-fast);
 }
 
-/* A search: thin accent line that fades in. */
-.peer-line-search {
-  stroke: rgb(var(--accent));
-  opacity: 0.35;
-  animation: peer-search-in var(--duration-normal) var(--easing-standard) both;
-}
-
-@keyframes peer-search-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.35;
-  }
-}
-
-/* Trying: dashed accent, the dashes run slowly from you to the peer. */
+/* Trying: dashed accent, standing still while the try is under way. */
 .peer-line-trying {
   stroke: rgb(var(--accent));
   stroke-dasharray: 5 5;
-  animation: peer-run-to-peer var(---peer-run) linear infinite;
-}
-
-@keyframes peer-run-to-peer {
-  from {
-    stroke-dashoffset: 0px;
-  }
-  to {
-    stroke-dashoffset: -10px;
-  }
 }
 
 /* Open: solid ok-coloured line. */
@@ -101,7 +74,7 @@
   stroke-width: 2.5px;
 }
 
-/* Missed: muted dashed part past the break. */
+/* Missed: muted dashed part past the break, or the whole line when nothing says where it broke. */
 .peer-line-missed {
   stroke: rgb(var(--muted));
   stroke-width: 1.5px;
@@ -124,7 +97,7 @@
   fill: transparent;
 }
 
-/* Faces: a surface fill and a coloured ring; connected is filled. */
+/* Faces: a surface fill and a coloured ring, by the link's state. */
 .peer-face {
   stroke-width: 2px;
 }

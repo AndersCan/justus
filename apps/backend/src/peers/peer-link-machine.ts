@@ -6,7 +6,7 @@ import { Actor, type Clock, event, machine, state } from "@mantaq/core";
 import { withTimeout } from "@mantaq/sugar";
 import type { PeerLink, PeerTrouble } from "@justus/core";
 
-/** A try says how it ended well before this. Longer means that no try is under way: the network lets it wait. */
+/** A try says how it ended well before this. Longer means that nothing will be heard of it. */
 export const TRY_LIMIT_MS = 20_000;
 
 interface LinkMemory {
@@ -143,11 +143,11 @@ export const peerLinkMachine = machine("peerLink", {
             sends: [tryWentQuiet],
             fn: (input) => withTimeout(TRY_LIMIT_MS, { input, event: () => tryWentQuiet.create() }),
           })
-          /** The phone is there, but no try ended: the network makes it wait. */
+          /** No try ended, and nothing says why. How an earlier one ended still counts. */
           .on(tryWentQuiet, {
             to: [stuck],
             handler: (_e, { context }) => {
-              const { trouble = "mustWait" } = context.get();
+              const { trouble = "unclear" } = context.get();
               context.set({ trouble });
               return { state: stuck };
             },

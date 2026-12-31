@@ -48,10 +48,11 @@ test("the cross at the break is an X of two lines, 5 units out in each direction
   ]);
 });
 
-test("with no side the line breaks in the middle", () => {
+test("with no side one muted line runs the whole way, with no cross and no reached part", () => {
   const host = renderLine(phone, { to: peerEnd, side: undefined });
-  expect(coordsOf({ host, selector: ".peer-line-reached" })).toEqual([0, 0, 42, 0]);
-  expect(coordsOf({ host, selector: ".peer-line-missed" })).toEqual([58, 0, 100, 0]);
+  expect(host.querySelectorAll("line")).toHaveLength(1);
+  expect(coordsOf({ host, selector: ".peer-line-missed" })).toEqual([0, 0, 100, 0]);
+  expect(host.querySelectorAll(".peer-line-reached, .peer-line-cross")).toHaveLength(0);
 });
 
 test("a side breaks the line at its part of the length in BREAK_AT", () => {
