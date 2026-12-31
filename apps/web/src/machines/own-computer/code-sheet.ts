@@ -1,6 +1,7 @@
 import type { ComputerCode } from "@justus/core";
 import { isAnswer } from "../../utils/is-answer";
 import { codeOf } from "../actor-utils";
+import { readId } from "../device-ids/device-ids";
 import {
   agreeToCode,
   bringCodeMachine,
@@ -39,6 +40,8 @@ export function codeSheet(options: CodeSheetOptions) {
 
   /** The link was opened. */
   function follow(code: ComputerCode): void {
+    // Of the identity the backend is given, never of the name beside it.
+    void readId(code.computer);
     actor.send(codeRead.create({ code, isInUse: isInUse?.() }));
   }
 

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { addFakeNode, createFakeDriveStore, createFakeHub } from "../../test/fakes/fake-world";
 import { decideServing } from "../albums/serve-rule";
+import { checkCode } from "../membership/check-code";
 import type { Signed } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import {
@@ -195,6 +196,11 @@ afterEach(() => {
 
 async function timePasses(ms = CLAIM_AGAIN_MS): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
+}
+
+/** What a person reads. */
+function idOf(identity: string): string {
+  return checkCode(identity, { createHash } as unknown as Parameters<typeof checkCode>[1]);
 }
 
 function codeOf(computer: Device) {
@@ -508,6 +514,16 @@ describe("somebody who only knows the computer's identity", () => {
     await timePasses();
     expect(ben.heard).toEqual([]);
     expect(anders.computers.read().adding?.state).toBe("reaching");
+  });
+
+  it("cannot be put in the link unseen: its ID is another one, and the computer that shows the code is not added", async () => {
+    mac.computers.showCode();
+    const swapped = { ...codeOf(mac), computer: ben.identity };
+    expect(idOf(swapped.computer)).not.toBe(idOf(mac.identity));
+    anders.computers.add(swapped);
+    await timePasses();
+    expect(anders.computers.read().computers).toEqual([]);
+    expect(mac.computers.read().owner).toBeUndefined();
   });
 });
 

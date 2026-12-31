@@ -14,6 +14,10 @@ export interface StatusFacts {
   saved: SavedAlbums;
   /** How the person typed the program. */
   program: string;
+  /** The ID of this computer; unset while its identity is not known. */
+  id?: string;
+  /** The ID of the phone it belongs to; unset for a computer that is nobody's. */
+  ownerId?: string;
 }
 
 export interface SavedTotals {
@@ -65,6 +69,22 @@ export function ownerLine(owner: Owner): string {
     : `This is ${name}'s computer. It saves every album ${name} is in.`;
 }
 
+interface OwnerIdLineOptions {
+  /** The six words. */
+  id: string;
+}
+
+/** The ID of the phone this computer belongs to: anybody can use the name it says. */
+export function ownerIdLine(owner: Owner, options: OwnerIdLineOptions): string {
+  const { id } = options;
+  return owner.name === "" ? `ID of the phone: ${id}` : `${owner.name}'s ID: ${id}`;
+}
+
+/** The ID the phone shows too before it adds this computer. */
+export function ownIdLine(id: string): string {
+  return `This computer's ID: ${id}`;
+}
+
 type ConnectionOptions = Pick<SavedAlbums, "isPersonConnected">;
 
 function connectionLine(owner: Owner, options: ConnectionOptions): string {
@@ -88,14 +108,18 @@ function leftLines(totals: SavedTotals, options: ConnectionOptions): string[] {
 }
 
 export function statusLines(facts: StatusFacts): string[] {
-  const { version, hasWindow, summary, saved, program } = facts;
+  const { version, hasWindow, summary, saved, program, id, ownerId } = facts;
   const { owner, deletedPhotos = 0 } = summary;
   const totals = totalsOf(saved.albums);
   const running = `Justus ${version} is running`;
   const lines = [hasWindow ? `${running}.` : `${running} without a window.`];
+  if (id !== undefined) lines.push(ownIdLine(id));
   if (owner === undefined)
     lines.push(`No phone has added this computer. To add it: ${program} pair`);
-  else lines.push(ownerLine(owner));
+  else {
+    lines.push(ownerLine(owner));
+    if (ownerId !== undefined) lines.push(ownerIdLine(owner, { id: ownerId }));
+  }
   if (owner?.willStartOver)
     lines.push("The next time Justus starts, it deletes everything it saved here.");
   const isSaving = owner !== undefined && !owner.isShutOut;

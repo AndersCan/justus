@@ -11,6 +11,9 @@ const CODE = {
   endsAt: Date.UTC(2027, 0, 27, 12, 15),
 };
 
+/** This computer's own identity: nothing above is its own. */
+const OWN = "b".repeat(64);
+
 const NEEDS_SCREEN =
   "To get the albums on a new phone or to start over, open Justus here. That needs a screen.";
 
@@ -29,10 +32,18 @@ interface SetUp {
   isPersonConnected?: boolean;
   isClosing?: boolean;
   activity?: ComputerActivity;
+  /** Until the store has read its identity, nothing says what this computer is known by. */
+  unknownIdentity?: boolean;
 }
 
 function setUp(options: SetUp = {}) {
-  const { albums = [], hasWindow = false, isPersonConnected = false, isClosing = false } = options;
+  const {
+    albums = [],
+    hasWindow = false,
+    isPersonConnected = false,
+    isClosing = false,
+    unknownIdentity = false,
+  } = options;
   let summary: ComputersSummary = { isComputer: true, computers: [], ...options.summary };
   const listeners = new Set<() => void>();
   const said: string[] = [];
@@ -66,6 +77,9 @@ function setUp(options: SetUp = {}) {
     },
     isClosing: () => isClosing,
     giveWay: () => (wayGiven += 1),
+    ownIdentity: () => (unknownIdentity ? undefined : OWN),
+    // Each identity has its own words, so that a mix-up of two identities fails.
+    idOf: (identity) => `words of ${identity[0]}`,
   };
   const run = createCommands(ports);
   return {
@@ -97,7 +111,9 @@ test("status says whose computer it is and what is left to save", async () => {
   expect(await justus.ask("status")).toBe(0);
   expect(justus.said).toEqual([
     "Justus 2.0.0 is running without a window.",
+    "This computer's ID: words of b",
     "This is Anders's computer. It saves every album Anders is in.",
+    "Anders's ID: words of a",
     "Anders's phone is connected.",
     "2 albums, 121 photos.",
     "3 photos left to save.",
@@ -109,7 +125,7 @@ test("status says whose computer it is and what is left to save", async () => {
 test("status says when everything is saved, and when the computer is full", async () => {
   const done = setUp({ summary: { owner: ANDERS }, albums: [album({ name: "Trip" })] });
   await done.ask("status");
-  expect(done.said.slice(2)).toEqual([
+  expect(done.said.slice(4)).toEqual([
     "Anders's phone isn't connected.",
     "1 album, 1 photo.",
     "Had everything when last connected.",
@@ -122,7 +138,7 @@ test("status says when everything is saved, and when the computer is full", asyn
   ];
   const full = setUp({ summary: { owner: ANDERS }, albums });
   await full.ask("status");
-  expect(full.said.slice(4)).toEqual([
+  expect(full.said.slice(6)).toEqual([
     "1 photo left to save.",
     "1 album left to save.",
     "This computer is full. Free up space to save the rest.",
@@ -160,6 +176,8 @@ test("status --json has what the computer did", async () => {
   const justus = setUp({ summary: { owner: ANDERS }, activity: DID });
   await justus.ask("status --json");
   expect(JSON.parse(justus.said.join("\n"))).toMatchObject({
+    id: "words of b",
+    owner: { id: "words of a" },
     freeBytes: 1000,
     activity: {
       photosHere: 1,
@@ -177,6 +195,7 @@ test("status of a computer that no phone added says how to add it", async () => 
   await justus.ask("status");
   expect(justus.said).toEqual([
     "Justus 2.0.0 is running.",
+    "This computer's ID: words of b",
     "No phone has added this computer. To add it: bin/justus pair",
     "No albums yet.",
   ]);
@@ -186,11 +205,41 @@ test("status of a computer that was removed does not wait for the phone", async 
   const owner = { ...ANDERS, name: "", isShutOut: true, willStartOver: true } as const;
   const justus = setUp({ summary: { owner } });
   await justus.ask("status");
-  expect(justus.said.slice(1)).toEqual([
+  expect(justus.said.slice(2)).toEqual([
     "The phone that added this computer removed this computer. It keeps what it has saved and gets nothing new.",
+    "ID of the phone: words of a",
     "The next time Justus starts, it deletes everything it saved here.",
     "No albums yet.",
   ]);
+});
+
+test("status and pair leave out the owner's ID when the owner is this computer", async () => {
+  const owner = { ...ANDERS, identity: OWN };
+  const justus = setUp({ summary: { owner } });
+  await justus.ask("status");
+  expect(justus.said.slice(0, 3)).toEqual([
+    "Justus 2.0.0 is running without a window.",
+    "This computer's ID: words of b",
+    "This is Anders's computer. It saves every album Anders is in.",
+  ]);
+  await justus.ask("status --json");
+  expect(JSON.parse(justus.said.at(-1) ?? "").owner).not.toHaveProperty("id");
+  await justus.ask("pair --json");
+  expect(JSON.parse(justus.said.at(-1) ?? "")).toEqual({ added: false, owner: "Anders" });
+});
+
+test("status without this computer's identity leaves its own words out, and keeps the owner's", async () => {
+  const justus = setUp({ summary: { owner: ANDERS }, unknownIdentity: true });
+  await justus.ask("status");
+  expect(justus.said.slice(0, 3)).toEqual([
+    "Justus 2.0.0 is running without a window.",
+    "This is Anders's computer. It saves every album Anders is in.",
+    "Anders's ID: words of a",
+  ]);
+  await justus.ask("status --json");
+  const facts = JSON.parse(justus.said.at(-1) ?? "");
+  expect(facts).not.toHaveProperty("id");
+  expect(facts.owner).toMatchObject({ id: "words of a" });
 });
 
 test("status as JSON is one line with the same facts", async () => {
@@ -205,7 +254,14 @@ test("status as JSON is one line with the same facts", async () => {
     running: true,
     window: false,
     version: "2.0.0",
-    owner: { name: "Anders", connected: false, removed: false, startsOver: false },
+    id: "words of b",
+    owner: {
+      name: "Anders",
+      id: "words of a",
+      connected: false,
+      removed: false,
+      startsOver: false,
+    },
     albums: 2,
     photos: 121,
     photosLeft: 3,
@@ -266,16 +322,20 @@ test("a name cannot steer the terminal", async () => {
   expect(justus.said.filter((line) => /[\u0000-\u001F\u007F-\u009F]/.test(line))).toEqual([]);
 });
 
-test("pair shows a link and a QR code, and ends when a phone has added the computer", async () => {
+test("pair shows the words of the code, a link and a QR code, and ends when a phone has added the computer", async () => {
   const justus = setUp();
   const answer = justus.ask("pair", { isTerminal: true });
   await codeShows(justus);
   const link = `https://anderscan.github.io/justus/join/#c=${CODE.secret}&m=${CODE.computer}&n=Home%20Mac&v=1`;
-  expect(justus.said.slice(0, 2)).toEqual([
+  // The words are those of the computer in the link, not of this computer's own identity.
+  expect(justus.said.slice(0, 5)).toEqual([
+    "This computer's ID: words of c",
+    "Your phone shows it too before you add this computer. Not the same? Don't add it.",
+    "",
     "Open this link on your phone within 15 minutes:",
     link,
   ]);
-  const qr = justus.said.slice(4);
+  const qr = justus.said.slice(7);
   // 80 characters is how wide a terminal opens. Colours take no room.
   // oxlint-disable-next-line no-control-regex
   const widths = qr.map((line) => line.replace(/\u001B\[[\d;]*m/g, "").length);
@@ -292,6 +352,7 @@ test("pair shows a link and a QR code, and ends when a phone has added the compu
   expect(justus.said.slice(2)).toEqual([
     "Added this computer.",
     "This is Anders's computer. It saves every album Anders is in.",
+    "Anders's ID: words of a",
     "Keep Justus running here and open on the phone.",
     "To see how much is saved: bin/justus status",
   ]);
@@ -302,20 +363,25 @@ test("pair into a file shows no QR code", async () => {
   const justus = setUp();
   void justus.ask("pair");
   await codeShows(justus);
-  expect(justus.said).toHaveLength(2);
+  expect(justus.said).toHaveLength(5);
 });
 
-test("pair as JSON says the link, then how it ended", async () => {
+test("pair as JSON says the link and its words, then how it ended", async () => {
   const justus = setUp();
   const answer = justus.ask("pair --json", { isTerminal: true });
   await codeShows(justus);
   expect(JSON.parse(justus.said[0])).toEqual({
     link: expect.stringContaining(CODE.secret),
+    id: "words of c",
     endsAt: "2027-01-27T12:15:00.000Z",
   });
   justus.change({ owner: ANDERS, code: undefined });
   await answer;
-  expect(JSON.parse(justus.said[1])).toEqual({ added: true, owner: "Anders" });
+  expect(JSON.parse(justus.said[1])).toEqual({
+    added: true,
+    owner: "Anders",
+    ownerId: "words of a",
+  });
 });
 
 test("pair goes on while something else about the computers changes, and ends with the code", async () => {
@@ -345,7 +411,7 @@ test("the code ends when nobody waits any more, but not a newer one", async () =
 test("without a window, pair on somebody's computer says what needs a screen, and what to do without", async () => {
   const justus = setUp({ summary: { owner: ANDERS }, hasWindow: false });
   expect(await justus.ask("pair")).toBe(1);
-  expect(justus.said.slice(3)).toEqual([
+  expect(justus.said.slice(4)).toEqual([
     "",
     "To get the albums on a new phone, choose Show code there. A computer",
     "without a screen can't show that code: connect a screen first.",
@@ -364,12 +430,17 @@ test("pair on somebody's computer shows no code", async () => {
   expect(await justus.ask("pair")).toBe(1);
   expect(justus.said).toEqual([
     "This is Anders's computer. It saves every album Anders is in.",
+    "Anders's ID: words of a",
     "To add it to a phone again, open Justus here and choose",
     "Settings › Your computers › Delete albums from this computer.",
   ]);
   expect(justus.summary().code).toBeUndefined();
   await justus.ask("pair --json");
-  expect(JSON.parse(justus.said.at(-1) ?? "")).toEqual({ added: false, owner: "Anders" });
+  expect(JSON.parse(justus.said.at(-1) ?? "")).toEqual({
+    added: false,
+    owner: "Anders",
+    ownerId: "words of a",
+  });
 });
 
 test("a word it does not know is refused", async () => {

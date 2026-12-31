@@ -20,6 +20,7 @@ import { modalDialog } from "../modal-dialog";
 import { showSaveOnceChanged } from "../save-name-button";
 import { closeButton, sheet } from "../titled-sheet";
 import { computerAlbumRows } from "./computer-album-rows";
+import { deviceId } from "./device-id";
 
 const modal = modalDialog();
 
@@ -78,7 +79,7 @@ function progressPart(computer: OwnComputer) {
 }
 
 function computerBody(computer: OwnComputer): TemplateResult {
-  const { name } = computer;
+  const { identity, name } = computer;
   return html`${progressPart(computer)}
     <form class="mt-4" @submit=${(event: SubmitEvent) => saveName(event, computer)}>
       <label class="block text-sm font-medium text-fg" for="computer-name">
@@ -104,6 +105,7 @@ function computerBody(computer: OwnComputer): TemplateResult {
         </button>
       </div>
     </form>
+    ${deviceId({ identity, label: t("own_computers.id_of_computer"), how: t("own_computers.where_id") })}
     ${requestsPart(computer)}
     <button
       class="ui-btn-ghost mt-6 text-danger-fg"

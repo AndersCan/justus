@@ -101,7 +101,7 @@ The Admin's answer to one ask, signed, so the helper can hand it to the asker an
 _Avoid_: message, note (a membership note is something else)
 
 **Check code**:
-Six words from a 2048-word list, worked out from a phone's identity drive key. The asker's waiting screen and the Admin's request row show the same words, so the Admin can ask which words a person sees before accepting. It proves nothing alone. People see it as an "ID": "Your ID" in Settings, "Ben's ID" on Ben's sheet.
+Six words from a 2048-word list, worked out from a phone's identity drive key. The asker's waiting screen and the Admin's request row show the same words, so the Admin can ask which words a person sees before accepting. It proves nothing alone. People see it as an "ID": "Your ID" in Settings, "Ben's ID" on Ben's sheet. A computer has one too: it shows it beside its code, and the phone shows the ID of the computer in the link before it adds it.
 _Avoid_: PIN, password, safety number; "check code", "six words" or "public words" as its name in anything a person reads
 
 **Delete note**:
@@ -168,7 +168,7 @@ The code terms above are precise; the UI uses plainer ones. Never show the left 
 | Archive (album)   | **Archive**                               | This phone only; Restore from Archived.                                                                                                                                            |
 | Leave (album)     | **Leave album**                           | Member or Viewer; needs a new invite to come back.                                                                                                                                 |
 | Delete (album)    | **Delete album**                          | Admin only; gone from every phone; no undo.                                                                                                                                        |
-| Check code        | **ID**                                    | In Settings, on the intro, on a person's sheet, on the request and the waiting screen. Six words; never "check code" on screen.                                                    |
+| Check code        | **ID**                                    | In Settings, on the intro, on a person's or computer's sheet, on the request and the waiting screen, and beside a computer's code. Six words; never "check code" on screen.        |
 | Share key         | **Invite link**                           | Copyable link or QR. Opens nothing; the person asks and the Admin accepts.                                                                                                         |
 | Registry          | _(hidden)_                                |                                                                                                                                                                                    |
 | Profile           | **Profile**                               | Display name (required) + auto colour/initials. Local; shared only with albums you join.                                                                                           |

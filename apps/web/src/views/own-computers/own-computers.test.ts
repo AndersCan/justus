@@ -2,6 +2,7 @@
 import type { ComputersSummary, DeletedPhotoKept, OwnComputer } from "@justus/core";
 import { html, render } from "lit-html";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
+import { copy } from "../../copy/copy";
 
 const CODE = { secret: "c0".repeat(32), computer: "0c".repeat(32), name: "Home Mac" };
 const HOME_MAC: OwnComputer = {
@@ -62,6 +63,13 @@ vi.mock("../../gateway", () => ({
     list: () => Promise.resolve([null, { photos: [] }]),
     lock: {
       confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
+    },
+    friends: {
+      words: (identity: string) => {
+        const head = identity.slice(0, 2);
+        return Promise.resolve([undefined, { words: { theirs: `id of ${head}`, yours: "" } }]);
+      },
+      ownWords: () => Promise.resolve([undefined, { words: "own words" }]),
     },
     computers: {
       read() {
@@ -156,6 +164,7 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   await backendSays({});
   openLinkFromOutside(buildComputerLink(CODE));
   expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  await settled();
   backend.summary = {
     isComputer: false,
     computers: [],
@@ -647,4 +656,78 @@ test("the page asks once a second, and reads the longer lists only when they cha
   backend.isGone = false;
   vi.useRealTimers();
   await backendSays({});
+});
+
+const OTHER = "0d".repeat(32);
+
+test("the phone shows the ID of the computer in the link before anything is added", async () => {
+  await backendSays({});
+  // No test before this one read it.
+  openLinkFromOutside(buildComputerLink({ ...CODE, computer: "1c".repeat(32) }));
+  expect(document.querySelector("dialog [data-id-wait]")).not.toBeNull();
+  expect(document.querySelector("dialog [data-id-words]")).toBeNull();
+  tap("Add Home Mac");
+  await settled();
+  expect(textOf("dialog [data-id-words]")).toBe("id of 1c");
+  expect(textOf("dialog [data-device-id]")).toContain(copy("own_computers.compare_id"));
+  // Nobody could agree while there was nothing to compare.
+  expect(backend.calls).toEqual([]);
+  tap("Cancel");
+});
+
+test("a link with another key shows another ID, whatever name it has, and the backend gets that key", async () => {
+  await backendSays({});
+  const forged = { ...CODE, computer: OTHER };
+  openLinkFromOutside(buildComputerLink(forged));
+  await settled();
+  expect(textOf("dialog h3")).toBe("Add Home Mac?");
+  expect(textOf("dialog [data-id-words]")).toBe("id of 0d");
+  openLinkFromOutside(buildComputerLink(CODE));
+  await settled();
+  expect(textOf("dialog [data-id-words]")).toBe("id of 0c");
+  openLinkFromOutside(buildComputerLink(forged));
+  await settled();
+  backend.summary = { isComputer: false, computers: [], adding: { ...forged, state: "reaching" } };
+  tap("Add Home Mac");
+  await settled();
+  expect(backend.calls).toEqual([["add", forged]]);
+  tap("Stop looking");
+  await settled();
+});
+
+test("the sheet of a computer shows its ID, also under another name", async () => {
+  await backendSays({ computers: [HOME_MAC] });
+  document.querySelector<HTMLElement>("[data-own-computer]")?.click();
+  await settled();
+  expect(textOf("dialog [data-id-words]")).toBe("id of 0c");
+  await backendSays({ computers: [{ ...HOME_MAC, name: "Attic" }] });
+  expect(textOf("dialog h3")).toBe("Attic");
+  expect(textOf("dialog [data-id-words]")).toBe("id of 0c");
+  tap("Close");
+});
+
+function shownIds(): string[] {
+  const all = [...document.querySelectorAll("main [data-device-id]")];
+  return all.map((each) => each.textContent?.replace(/\s+/g, " ").trim() ?? "");
+}
+
+test("a computer shows its ID beside its code, and then its person's as well", async () => {
+  await backendSays({ isComputer: true });
+  expect(shownIds()).toEqual([]);
+  const code = { ...CODE, endsAt: Date.now() + 60_000 };
+  backend.summary = { isComputer: true, computers: [], code };
+  document.querySelector<HTMLElement>("[data-show-code]")?.click();
+  await settled();
+  expect(shownIds()).toEqual([`${copy("own_computers.this_id")} own words`]);
+  await backendSays({ isComputer: true, owner: ANDERS });
+  await settled();
+  const howTo = copy("own_computers.owner_id_is_for");
+  expect(shownIds()).toEqual([
+    `Anders's ID id of 0a ${howTo}`,
+    `${copy("own_computers.this_id")} own words`,
+  ]);
+  await backendSays({ isComputer: true, owner: { ...ANDERS, name: "" } });
+  expect(shownIds()[0]).toBe(`${copy("album.check_code")} id of 0a ${howTo}`);
+  await backendSays({ isComputer: true, owner: { ...ANDERS, willStartOver: true } });
+  expect(shownIds()).toEqual([]);
 });

@@ -12,6 +12,8 @@ import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import type { Reply } from "../actor-utils";
+import { readId } from "../device-ids/device-ids";
+import { friends } from "../friends-machine";
 import { askLast } from "./ask-last";
 import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
@@ -55,7 +57,10 @@ export const computerCode = shownCode<ComputersSummary>({
 export const computerCodeActor = computerCode.actor;
 
 export const ownComputers = {
-  open: (identity: string) => ownComputersActor.send(openComputer.create({ identity })),
+  open(identity: string): void {
+    void readId(identity);
+    ownComputersActor.send(openComputer.create({ identity }));
+  },
   close: () => ownComputersActor.send(closeComputer.create()),
 };
 
@@ -97,6 +102,8 @@ function tellMachines(summary: ComputersSummary, options: TellOptions = {}): voi
   lastTold = told;
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
+  if (summary.isComputer) void friends.readOwnId();
+  if (owner !== undefined) void readId(owner.identity);
   ownComputersActor.send(computersRead.create({ summary }));
   for (const listener of computersListeners) listener();
   addComputerActor.send(attemptRead.create({ attempt: adding }));

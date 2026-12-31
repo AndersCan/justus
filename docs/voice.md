@@ -62,7 +62,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | computer                                  | your own, which saves your albums or takes join requests                                     | helper, relay, server, device                                  |
 | connected / not connected                 | whether two phones reach each other now                                                      | online, reachable, nearby, phone off, syncing                  |
 | WiFi                                      | wireless internet                                                                            | Wi-Fi, wireless                                                |
-| ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"                                   | public words, six words (as its name), code, account, password |
+| ID                                        | the six words that identify a phone or computer: "Your ID", "Ben's ID"                       | public words, six words (as its name), code, account, password |
 | small copy                                | what a phone has before the full photo arrives                                               | preview                                                        |
 | Cover photo                               | the photo or video the Admin marks for the album's card                                      | poster, thumbnail, album picture                               |
 

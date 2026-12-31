@@ -37,6 +37,13 @@ vi.mock("../../gateway", () => ({
     folders: () => answerWith("folders", []),
     status: () => answerWith("status", []),
     lock: { confirm: () => Promise.reject(new Error("not a phone app")) },
+    friends: {
+      words: (identity: string) => {
+        const head = identity.slice(0, 2);
+        return Promise.resolve([undefined, { words: { theirs: `id of ${head}`, yours: "" } }]);
+      },
+      ownWords: () => Promise.resolve([undefined, { words: "own words" }]),
+    },
     newPhone: {
       read: () => Promise.resolve([null, backend.summary]),
       showCode: () => answerWith("showCode", []),
@@ -386,7 +393,7 @@ test("a code that ran out offers a new one", async () => {
   mount(app.code.newPhoneCodePart());
   await settled();
   expect(document.querySelector("[data-computer-code]")).not.toBeNull();
-  backend.summary = {};
+  backend.summary = { questions: [] };
   await app.started.readNewPhone();
   await settled();
   expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.code_ran_out"));
@@ -514,6 +521,7 @@ test("albums that are refused after the sheet was closed say so", async () => {
   const app = await load();
   mount(app.sheet.newPhoneSheet());
   app.started.bringBack.follow(CODE);
+  await settled();
   let refuse = () => {};
   backend.replies.bring = new Promise((resolve) => {
     refuse = () => resolve([{ code: NewPhoneError.NOT_NEW, message: "" }, null]);
@@ -534,4 +542,22 @@ test("each answer says in its own button what it does, and none of them is the l
   );
   expect(textOf("[data-not-mine]")).toMatch(/^No, it isn't mine That phone gets nothing new/);
   expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
+});
+
+test("a new phone shows the ID of the computer in the link before it takes anything", async () => {
+  const app = await load();
+  mount(app.sheet.newPhoneSheet());
+  app.started.bringBack.follow(CODE);
+  await settled();
+  expect(textOf("dialog [data-id-words]")).toBe(`id of ${CODE.computer.slice(0, 2)}`);
+  expect(textOf("dialog [data-device-id]")).toContain(copy("own_computers.compare_id"));
+  expect(backend.calls).toEqual([]);
+});
+
+test("the old phone shows the ID of the new one, not only that it came", async () => {
+  const app = await load({ summary: { questions: [ASKED] } });
+  mount(app.place.newPhoneQuestionSheet());
+  await settled();
+  expect(textOf("dialog [data-id-words]")).toBe(`id of ${ASKED.phone.slice(0, 2)}`);
+  expect(textOf("dialog [data-device-id]")).toContain(copy("new_phone.its_id"));
 });

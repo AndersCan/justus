@@ -28,7 +28,7 @@ While Home Mac is off, the phone says "Had everything when last connected": it c
 
 Home Mac shows his albums and nothing to start, join, add to or leave: he does that on his phone. An album he left says until when Home Mac keeps it.
 
-The phone asks before it adds a computer because anybody can send a link: the computer behind it could belong to somebody else.
+The phone asks before it adds a computer because anybody can send a link: the computer behind it could belong to somebody else, and call itself Home Mac as well. So both show the ID of Home Mac, six words that only that computer has: Home Mac beside its code, the phone before Anders agrees. The words on the phone are made from the key in the link, and the phone adds only a computer that proves it has that key. Home Mac also says whose computer it is with the ID of the phone that added it, which Anders finds in Settings on his phone.
 
 - [Anders adds Home Mac with its code, and it starts saving all his albums](?machine=bringCode&machine=shownCode&run=Anders%20adds%20Home%20Mac%20with%20its%20code%2C%20and%20it%20starts%20saving%20all%20his%20albums)
 - [The code on Home Mac ran out, and Anders uses a new one](?machine=bringCode&machine=shownCode&run=The%20code%20on%20Home%20Mac%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
@@ -43,13 +43,13 @@ The phone asks before it adds a computer because anybody can send a link: the co
 
 Home Mac can also save his albums with no window open. In a terminal, Anders types the program and then one of these words. On a Mac the program is `/Applications/Justus.app/Contents/MacOS/justus`, on Linux `bin/justus`.
 
-| Word     | What it does                                                                                               |
-| -------- | ---------------------------------------------------------------------------------------------------------- |
-| `start`  | Runs Justus without a window until he presses Ctrl+C                                                       |
-| `pair`   | Shows the QR code and the link, and says when it found his phone and when the phone has added the computer |
-| `status` | Whose computer it is, whether his phone is connected, and how many photos are left to save                 |
-| `albums` | Each album, with how many photos it has and how many are left to save                                      |
-| `help`   | This list                                                                                                  |
+| Word     | What it does                                                                                             |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| `start`  | Runs Justus without a window until he presses Ctrl+C                                                     |
+| `pair`   | Shows the computer's ID, the link and the QR code, and says when it found his phone and when it is added |
+| `status` | Whose computer it is, both IDs, whether his phone is connected, and how many photos are left to save     |
+| `albums` | Each album, with how many photos it has and how many are left to save                                    |
+| `help`   | This list                                                                                                |
 
 `pair`, `status` and `albums` ask the Justus that runs, with or without a window. After `start` he types them in a second terminal. With `--json` they answer in JSON. They return 0 when it went well, 1 when it didn't and 2 for a word they don't know. They ask over a socket in Justus's own folder, which only the person logged in on Home Mac can open.
 
@@ -105,7 +105,7 @@ Home Mac has all his albums, so it can show them on a new phone.
 | Nobody uses the code in time   | It says so, with a way to a new one `shownCode.codeRanOut`                  | The code is too old `bringCode.codeRefused`                                                                | Nothing                                                                                                        |
 | Home Mac doesn't answer        | Nothing                                                                     | What to check, after 30 seconds. The phone keeps looking `bringCode.computerNotReached`                    | Nothing                                                                                                        |
 
-The new phone must be new: one that is in an album or has a computer is refused as soon as it opens the link `bringCode.codeRefused`. It asks first because anybody can send a link.
+The new phone must be new: one that is in an album or has a computer is refused as soon as it opens the link `bringCode.codeRefused`. It asks first because anybody can send a link, and shows the ID of the computer to compare. The question on the old phone shows the ID of the new phone.
 
 Every device in the albums waits the 24 hours by itself, from when it first heard of the new phone and by its own clock. When two of his computers name different phones, silence decides for neither, and Anders has to answer. He can put the question away and answer later `phonePlace.answeringLater`.
 

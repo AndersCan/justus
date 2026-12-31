@@ -1,5 +1,5 @@
 /** Steps on and with somebody's own computer, for the specs that use one. */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "../hub/fixtures.ts";
@@ -36,6 +36,18 @@ export async function newPhoneLink(mac: Page): Promise<string> {
   return linkUnder(mac, { code: "new_phone.qr_code" });
 }
 
+interface SameIdOptions {
+  /** The page of the computer. */
+  mac: Page;
+}
+
+/** Before the person agrees, the phone and the computer show the same ID for the computer. */
+async function expectSameId(sheet: Locator, options: SameIdOptions): Promise<void> {
+  const shown = sheet.locator("[data-id-words]");
+  await expect(shown).toHaveText(/^[a-z]+( [a-z]+){5}$/);
+  await expect(options.mac.locator("[data-id-words]")).toHaveText(await shown.innerText());
+}
+
 /** The address the join page hands the app for a link: the same fields in this form. */
 export function appAddress(link: string): string {
   return `/join?${link.slice(link.indexOf("#") + 1)}`;
@@ -49,6 +61,7 @@ export async function addComputer(ada: Page, options: AddComputerOptions): Promi
   const { mac } = options;
   await ada.goto(appAddress(await computerLink(mac)));
   const sheet = ada.locator("dialog[open]");
+  await expectSameId(sheet, { mac });
   await sheet.getByRole("button", { name: /^Add / }).click();
   await expect(sheet.locator("[data-add-steps]")).toContainText(
     words("own_computers.is_added", { name: "" }),

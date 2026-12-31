@@ -7930,6 +7930,27 @@
     "who": "People adding their computer",
     "screen": ""
   },
+  "own_computers.id_of_computer": {
+    "text": "ID of the computer",
+    "status": "draft",
+    "where": "Opened computer link, and a computer's sheet › label",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.compare_id": {
+    "text": "Compare it with the ID on your computer's screen. Not the same? Tap Cancel.",
+    "status": "draft",
+    "where": "Opened computer link › text under the ID",
+    "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.where_id": {
+    "text": "On the computer, it's in Settings › Your computers.",
+    "status": "draft",
+    "where": "Settings › Your computers › a computer › text under the ID",
+    "who": "People with a computer",
+    "screen": ""
+  },
   "own_computers.looking_for": {
     "text": "Looking for {name}",
     "status": "approved",
@@ -8427,6 +8448,20 @@
     "who": "People at a computer",
     "screen": ""
   },
+  "own_computers.this_id": {
+    "text": "This computer's ID",
+    "status": "draft",
+    "where": "Settings › Your computers › label on a computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "own_computers.owner_id_is_for": {
+    "text": "Compare it with “Your ID” in Settings on your phone. Not the same? Then another phone added this computer.",
+    "status": "draft",
+    "where": "Settings › Your computers › text on a computer, under the owner's ID",
+    "who": "People at a computer",
+    "screen": ""
+  },
   "own_computers.of_a_phone": {
     "text": "This computer saves every album on the phone that added it.",
     "status": "approved",
@@ -8725,6 +8760,20 @@
     "text": "A new phone got your albums from {name} and replaced this phone.",
     "status": "approved",
     "where": "Question on the old phone › text",
+    "who": "Person with their old phone",
+    "screen": ""
+  },
+  "new_phone.its_id": {
+    "text": "ID of the new phone",
+    "status": "draft",
+    "where": "Question on the old phone › label",
+    "who": "Person with their old phone",
+    "screen": ""
+  },
+  "new_phone.compare_id": {
+    "text": "Compare it with “Your ID” in Settings on your new phone. Not the same? Then it isn't yours.",
+    "status": "draft",
+    "where": "Question on the old phone › text under the ID",
     "who": "Person with their old phone",
     "screen": ""
   },
