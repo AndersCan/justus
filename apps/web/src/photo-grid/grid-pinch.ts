@@ -55,6 +55,8 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
   const { signal } = pinch;
   /** The distance between the two fingers at the last step; undefined while no touch pinch runs. */
   let touchBase: number | undefined;
+  /** An iPhone sends gesture events for the same fingers; they count only for a trackpad. */
+  let isTouched = false;
   /** The scale at the last step of a trackpad pinch. */
   let gestureBase = 1;
   /** The ctrl+scroll sum in px, and the timeStamp of the last event counted into it. */
@@ -90,18 +92,20 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
 
   /** Heard on the touched tile, as a grid drawn again may have taken it off the page. */
   function followPinchesTouchEnd(event: TouchEvent) {
+    isTouched = event.touches.length > 0;
     if (followPinchesZoomed()) return;
     if (event.touches.length < 2) followPinchesEndPinch();
   }
 
   function followPinchesTouchStart(event: TouchEvent) {
-    if (followPinchesZoomed()) return;
     const { target } = event;
     if (!(target instanceof Element)) return;
+    isTouched = true;
     const endOptions = { passive: true, signal };
     const tile = target.closest<HTMLElement>("[data-photo-tile]") ?? grid;
     tile.addEventListener("touchend", followPinchesTouchEnd, endOptions);
     tile.addEventListener("touchcancel", followPinchesTouchEnd, endOptions);
+    if (followPinchesZoomed()) return;
     const { touches } = event;
     if (touches.length === 2) {
       if (event.cancelable) event.preventDefault();
@@ -142,13 +146,13 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
   function followPinchesGestureStart(event: Event) {
     if (followPinchesZoomed() || !followPinchesIsGesture(event)) return;
     event.preventDefault();
-    if (touchBase === undefined) gestureBase = 1;
+    gestureBase = 1;
   }
 
   function followPinchesGestureChange(event: Event) {
     if (followPinchesZoomed() || !followPinchesIsGesture(event)) return;
     event.preventDefault();
-    if (touchBase !== undefined) return;
+    if (isTouched) return;
     const step = stepOfSpread(event.scale / gestureBase);
     if (step === undefined) return;
     if (pinch.stepGrid({ grid, step, at: { x: event.clientX, y: event.clientY } })) {

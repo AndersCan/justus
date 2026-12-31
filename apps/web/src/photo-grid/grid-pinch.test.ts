@@ -301,6 +301,24 @@ describe("followPinches", () => {
     expect(fake.asks).toEqual([]);
   });
 
+  it("Safari gesture: one finger of a pinch still down is not a trackpad", () => {
+    touch({
+      type: "touchstart",
+      points: [
+        [100, 100],
+        [200, 100],
+      ],
+    });
+    touch({ type: "touchend", points: [[100, 100]] });
+    expect(gesture({ type: "gesturechange", scale: 2 })).toBe(false);
+    expect(fake.asks).toEqual([]);
+
+    touch({ type: "touchend", points: [] });
+    gesture({ type: "gesturestart", scale: 1 });
+    gesture({ type: "gesturechange", scale: 2 });
+    expect(fake.asks.map((ask) => ask.step)).toEqual(["bigger"]);
+  });
+
   it("page zoomed in: nothing for touch, wheel or gesture, and nothing is prevented", () => {
     Object.defineProperty(window, "visualViewport", { value: { scale: 2 }, configurable: true });
 
