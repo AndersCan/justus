@@ -1,8 +1,9 @@
-/** Ada reads in Ben's friend sheet (Settings > Friends) that they share Summer, adds him to Winter from there, and Ben's Sharing tab shows the invite: `pnpm test:e2e-p2p -g "friend's sheet lists"`. */
+/** Ada reads in Ben's friend sheet (Peers) that they share Summer, adds him to Winter from there, and Ben's Sharing tab shows the invite: `pnpm test:e2e-p2p -g "friend's sheet lists"`. */
 import {
   askToJoin,
   copyInviteLink,
   createAlbum,
+  openFriend,
   removeAllFriends,
   setName,
   skipIntro,
@@ -48,8 +49,7 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   await a.getByRole("button", { name: words("friend_sheet.save"), exact: true }).click();
   await expect(a.getByText(words("friend_sheet.saved_as_a_friend", { name: ben }))).toBeVisible();
 
-  await a.goto("/settings");
-  await a.locator("[data-friend-open]").filter({ hasText: ben }).click();
+  await openFriend(a, { name: ben });
   const sheet = a.getByRole("dialog", { name: ben, exact: true });
   await expect(
     sheet.locator("[data-friend-shared]").getByText(summer, { exact: true }),
@@ -86,7 +86,7 @@ test("A friend's sheet lists the albums you share and adds them to another", asy
   ).toBeVisible({ timeout: 60_000 });
 
   // A presence push does not refresh the sheet: reopen it.
-  await a.locator("[data-friend-open]").filter({ hasText: ben }).click();
+  await openFriend(a, { name: ben });
   await expect(add(winter), "Winter is not offered twice").toHaveCount(0);
 
   await removeAllFriends(a);

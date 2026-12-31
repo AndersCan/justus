@@ -1,5 +1,5 @@
 /** Ada and Ben share no album. Ben opens Ada's friend link and accepts, both see it, and Ada's album invite then reaches Ben: `pnpm test:e2e-p2p -g "friend link"`. */
-import { createAlbum, removeAllFriends, setName, skipIntro, words } from "./steps.ts";
+import { createAlbum, openFriend, removeAllFriends, setName, skipIntro, words } from "./steps.ts";
 import { expect, test } from "../hub/fixtures.ts";
 
 test("A friend link makes two people friends without an album", async ({ instancePages }) => {
@@ -13,7 +13,7 @@ test("A friend link makes two people friends without an album", async ({ instanc
   await setName(b, { name: "Ben" });
   await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 
-  await a.goto("/settings");
+  await a.goto("/peers");
   await a.getByRole("button", { name: words("friend_link.add_a_friend"), exact: true }).click();
   const share = a.getByRole("dialog", { name: words("friend_link.add_a_friend"), exact: true });
   await expect(share.getByRole("img", { name: words("friend_link.qr_code") })).toBeVisible();
@@ -45,16 +45,17 @@ test("A friend link makes two people friends without an album", async ({ instanc
   await expect(b.locator("[data-own-words]"), "Ada was shown Ben's own ID").toHaveText(
     idOnAda ?? "",
   );
-  await expect(b.locator("[data-friend-open]").filter({ hasText: "Ada" })).toBeVisible();
+  await b.goto("/peers");
+  await expect(b.getByRole("listitem").filter({ hasText: "Ada" })).toBeVisible();
 
+  await a.goto("/settings");
   await expect(a.locator("[data-own-words]"), "Ben was shown Ada's own ID").toHaveText(
     idOnBen ?? "",
   );
 
   const winter = `Winter ${run}`;
   await createAlbum(a, { name: winter, file: `winter-${run}.png`, colour: 41 });
-  await a.goto("/settings");
-  await a.locator("[data-friend-open]").filter({ hasText: "Ben" }).click();
+  await openFriend(a, { name: "Ben" });
   await a
     .getByRole("dialog", { name: "Ben", exact: true })
     .getByRole("button", {

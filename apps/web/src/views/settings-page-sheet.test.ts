@@ -28,22 +28,6 @@ vi.mock("../gateway", () => {
   return { gateway: new Proxy({}, { get: (_t, k) => (k === "friends" ? friends : any()) }) };
 });
 
-test("Settings page: tapping a friend opens the sheet with the words", async () => {
-  const { settingsView } = await import("./settings");
-  const { friendsActor } = await import("../machines/friends-machine");
-  await friendsActor.settled();
-  const host = document.createElement("div");
-  document.body.append(host);
-  render(settingsView(), host);
-  await vi.waitFor(() => expect(host.querySelector("[data-friend-open]")).not.toBeNull());
-  host.querySelector<HTMLButtonElement>("[data-friend-open]")!.click();
-  await vi.waitFor(() =>
-    expect(host.querySelector("[data-friend-words]")?.textContent).toBe(
-      "early steel produce clap ocean lamp",
-    ),
-  );
-});
-
 test("Settings: the Profile card shows this phone's ID and what it is for", async () => {
   const { settingsView } = await import("./settings");
   const { copy } = await import("../copy/copy");

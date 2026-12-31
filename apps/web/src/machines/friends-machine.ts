@@ -526,7 +526,7 @@ export const friends = {
   save: () => friendsActor.send(save.create()),
   close: () => friendsActor.send(close.create()),
   listRead: (people: readonly Friend[]) => friendsActor.send(listRead.create({ friends: people })),
-  /** Without an answer Settings says of nobody that they are out of reach. */
+  /** Without an answer Peers says of nobody that they are out of reach. */
   readMet: async () => {
     const [, result] = await gateway.friends.met();
     if (result) friendsActor.send(metRead.create(result));

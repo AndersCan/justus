@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { render } from "lit-html";
+import { html, render } from "lit-html";
 import type { FolderSummary } from "@justus/core";
+import type { PeersPart } from "./friend-sheet";
 
 const hoisted = vi.hoisted(() => ({
   list: vi.fn(),
@@ -438,5 +439,63 @@ describe("friend sheet albums", () => {
     ]);
     host.remove();
     addHost.remove();
+  });
+});
+
+describe("friend sheet Peers page part", () => {
+  function must<T>(value: T | null | undefined): T {
+    if (value === undefined || value === null) throw new Error("expected an element");
+    return value;
+  }
+
+  function peersPart(): PeersPart {
+    return {
+      connection: html`<p data-peers-connection></p>`,
+      remove: html`<button data-peers-remove type="button"></button>`,
+    };
+  }
+
+  async function openOnPeers(part: () => PeersPart) {
+    hoisted.list.mockResolvedValue([null, { friends: [{ identity: BEN, name: "Ben B" }] }]);
+    vi.resetModules();
+    const { friendSheetView } = await import("./friend-sheet");
+    const { friendsActor, friends } = await import("../machines/friends-machine");
+    await friendsActor.settled();
+    friends.open({ identity: BEN, ownName: "Someone" });
+    const host = document.createElement("div");
+    render(friendSheetView({ peersPart: part }), host);
+    return { host, friendsActor, friends };
+  }
+
+  test("the connection sits under the title, above the rows, and the remove row shows", async () => {
+    const { host } = await openOnPeers(peersPart);
+    const title = must(host.querySelector("h3"));
+    const connection = must(host.querySelector("[data-peers-connection]"));
+    const primary = must(host.querySelector("[data-friend-primary]"));
+    const remove = must(host.querySelector("[data-peers-remove]"));
+    expect(
+      title.compareDocumentPosition(connection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeGreaterThan(0);
+    expect(
+      connection.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeGreaterThan(0);
+    expect(host.contains(remove)).toBe(true);
+    host.remove();
+  });
+
+  test("without peersPart, neither the connection nor the remove row shows", async () => {
+    const { host } = await open(BEN);
+    expect(host.querySelectorAll("[data-peers-connection], [data-peers-remove]")).toHaveLength(0);
+    host.remove();
+  });
+
+  test("while naming the friend, neither the connection nor the remove row shows", async () => {
+    const { host, friendsActor, friends } = await openOnPeers(peersPart);
+    expect(host.querySelectorAll("[data-peers-connection]")).toHaveLength(1);
+    friends.rename();
+    await friendsActor.settled();
+    expect(host.querySelectorAll("input")).not.toHaveLength(0);
+    expect(host.querySelectorAll("[data-peers-connection], [data-peers-remove]")).toHaveLength(0);
+    host.remove();
   });
 });

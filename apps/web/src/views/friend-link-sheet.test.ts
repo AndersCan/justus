@@ -57,7 +57,7 @@ const { blocks, blocksActor } = await import("../machines/blocks-machine");
 const { buildFriendLink } = await import("../utils/friend-link");
 
 startFriendLinks();
-render(html`${addFriendRows()} ${friendLinkSheets()}`, document.body);
+render(html`${addFriendRows({ isMain: true })} ${friendLinkSheets()}`, document.body);
 
 beforeEach(() => {
   backend.calls.length = 0;

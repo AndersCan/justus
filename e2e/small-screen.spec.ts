@@ -155,10 +155,10 @@ test.describe("in a phone's browser", () => {
       await actAsPhoneApp(page, { "friends.list": () => ({ friends: FRIENDS }) });
       await startAlbum(page, { name: NAME });
       for (const { css, letters } of TWICE_AS_LARGE) {
-        await page.goto("/settings");
+        await page.goto("/peers");
         await page.addStyleTag({ content: css });
         for (const { name } of FRIENDS) {
-          const shown = page.locator("[data-friend-open]").getByText(name, { exact: true });
+          const shown = page.getByRole("listitem").getByText(name, { exact: true });
           await expect(shown).toBeVisible();
           expect(await brokenWords(shown), css).toEqual([]);
         }

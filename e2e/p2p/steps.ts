@@ -195,27 +195,54 @@ export function pattern(id: string): RegExp {
   );
 }
 
+interface FriendRowOfOptions {
+  name: string;
+}
+
+/** The row of a friend on the Peers page, by name: a peer row when they share an album, else a friend row. */
+export function friendRowOf(page: Page, options: FriendRowOfOptions): Locator {
+  const rows = page.getByRole("listitem").filter({ hasText: options.name });
+  return rows.getByRole("button").first();
+}
+
+interface OpenFriendOptions {
+  name: string;
+}
+
+/** Opens a friend's sheet on the Peers page. */
+export async function openFriend(page: Page, options: OpenFriendOptions) {
+  await page.goto("/peers");
+  await friendRowOf(page, { name: options.name }).click();
+  await expect(page.getByRole("dialog", { name: options.name, exact: true })).toBeVisible();
+}
+
 /** Ada may keep a friend from an earlier test (the old Ben saved as "Sam"); a saved friend hides the same-name line. */
 export async function removeAllFriends(page: Page) {
-  await page.goto("/settings");
-  // The friends card shows only once the saved friends are read; a count before that is always 0.
-  await expect(
-    page.getByRole("heading", { name: words("settings_friends.friends"), exact: true }),
-    "the saved friends are read",
-  ).toBeVisible();
   const remove = page.getByRole("button", {
     name: new RegExp(`^${pattern("settings_friends.remove_label").source}$`),
   });
-  for (let left = await remove.count(); left > 0; left--) {
+  // Rows are read again after each removal, since a removal redraws the page. A row that is no friend is skipped.
+  let index = 0;
+  for (;;) {
+    await page.goto("/peers");
+    const rows = page.getByRole("listitem").getByRole("button");
+    const nobody = page.getByText(words("peers.none_yet"));
+    await expect(rows.first().or(nobody), "the list was read").toBeVisible({ timeout: 30_000 });
+    if (index >= (await rows.count())) break;
+    await rows.nth(index).click();
+    await expect(page.getByRole("dialog").first()).toBeVisible();
+    if ((await remove.count()) === 0) {
+      index++;
+      continue;
+    }
     await remove.first().click();
     const confirm = page.getByRole("button", {
       name: words("settings_friends.remove"),
       exact: true,
     });
     await confirm.last().click();
-    await expect(remove, "a friend is removed").toHaveCount(left - 1);
+    await expect(confirm, "a friend is removed").toHaveCount(0, { timeout: 60_000 });
   }
-  await expect(remove, "Ada has no saved friends").toHaveCount(0);
 }
 
 const paused = new Set<number>();
