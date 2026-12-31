@@ -4075,19 +4075,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     roleChangePush(rt, "member", "reader", adminName);
   }
 
-  /** Sets the Viewer list this runtime holds. True when it changed. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
-  function setViewers(rt: FolderRuntime, file: { viewers: FolderRuntime["viewers"] }): boolean {
+  /** True when the list changed. A changed list must re-run presence, so new Viewers' drives open and dropped ones close. */
+  function setViewers(runtime: FolderRuntime, file: ViewersFile): boolean {
     const same =
       JSON.stringify(Object.entries(file.viewers).sort()) ===
-      JSON.stringify(Object.entries(rt.viewers).sort());
-    rt.viewers = file.viewers;
+      JSON.stringify(Object.entries(runtime.viewers).sort());
+    runtime.viewers = file.viewers;
     if (!same) refreshPresence();
     return !same;
   }
 
   /** Re-reads the Admin's Viewer list. True when it changed. */
-  async function refreshViewers(rt: FolderRuntime): Promise<boolean> {
-    return setViewers(rt, await readViewers(rt.folderDrive, { log }));
+  async function refreshViewers(runtime: FolderRuntime): Promise<boolean> {
+    return setViewers(runtime, await readViewers(runtime.folderDrive, { log }));
   }
 
   /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again, with more time. */
