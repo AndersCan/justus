@@ -19,7 +19,7 @@ interface StartPhoneOptions {
   pace?: ReturnType<typeof createSlowLink>;
 }
 
-function startPhone(store: Corestore, options: StartPhoneOptions) {
+function startPhone(store: InstanceType<typeof Corestore>, options: StartPhoneOptions) {
   const network = createHyperPeerNetwork({
     bootstrap: options.bootstrap,
     replicate: (conn) => store.replicate(conn),
