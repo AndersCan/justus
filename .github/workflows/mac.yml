@@ -114,6 +114,33 @@ jobs:
           test "$(plutil -extract CFBundleVersion raw "$plist")" = 42
           test "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]"
 
+      # scripts/strip-frameworks.sh strips the prebuilt frameworks in Release. A local
+      # symbol is one `nm -a` lists with a lowercase type (or a debug `-`). Before the
+      # strip there are about 38,000 per framework; the linker keeps only a handful.
+      - name: Check the Release frameworks have no local symbols
+        run: |
+          frameworks=apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app/Frameworks
+          test -d "$frameworks" || { echo "$frameworks missing"; exit 1; }
+          failed=0
+          for fw in "$frameworks"/*.framework; do
+            name=$(basename "$fw" .framework)
+            bin="$fw/$name"
+            test -f "$bin" || { echo "$bin missing"; exit 1; }
+            locals=$(nm -a "$bin" | awk 'NF == 3 && ($2 ~ /^[a-z]$/ || $2 == "-")' | wc -l | tr -d ' ')
+            echo "$name: $locals local symbols"
+            if [ "$locals" -gt 100 ]; then
+              echo "$name still has $locals local symbols (the strip phase did not run?). First ones:"
+              nm -a "$bin" | awk 'NF == 3 && ($2 ~ /^[a-z]$/ || $2 == "-")' | head -40
+              failed=1
+            fi
+          done
+          test "$failed" = 0
+
+      # The strip script's branches, with stubbed xcrun and codesign (it writes temp files, so
+      # it is an e2e test, not a unit test).
+      - name: Check the strip script branches
+        run: pnpm exec vp test run apps/ios/scripts/strip-frameworks.e2e.test.ts
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:

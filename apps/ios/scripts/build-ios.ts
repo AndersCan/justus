@@ -28,6 +28,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setMinimumOSVersion } from "./framework-minimum-os.ts";
+import { generateProjectYml } from "./project-yml.ts";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, "../../..");
@@ -96,7 +97,13 @@ for (const entry of readdirSync(webBuildOut)) {
 }
 
 console.log("Generating apps/ios/project.yml + justus.xcodeproj...");
-writeFileSync(path.join(iosDir, "project.yml"), generateProjectYml());
+const addonFiles = readdirSync(addonsDir);
+const addons = addonFiles.filter((f) => f.endsWith(".xcframework"));
+addons.sort();
+writeFileSync(
+  path.join(iosDir, "project.yml"),
+  generateProjectYml({ addons, ekroohVersion, bundleId, developmentTeam, iosDeploymentTarget }),
+);
 
 execFileSync("xcodegen", ["generate"], { cwd: iosDir, stdio: "inherit" });
 
@@ -138,107 +145,4 @@ function exitOnError(result: { ok: true } | { ok: false; error: string }): void 
     console.error(result.error);
     process.exit(1);
   }
-}
-
-/** Everything the xcodeproj needs, freshly resolved so addon version bumps in
- * apps/backend's dependency graph cannot silently break the app build.
- * `app/Logic`, `app/Video`, `app/Convert`, the staging files, `PageView` and `ScreenshotBlock` do not need BareHost,
- * so they are compiled into the JustusTests bundle too. */
-function generateProjectYml(): string {
-  const addons = readdirSync(addonsDir)
-    .filter((f) => f.endsWith(".xcframework"))
-    .sort()
-    .map((f) => `      - framework: addons/${f}\n        embed: true`)
-    .join("\n");
-
-  const addonsBlock = addons;
-  return `name: justus
-options:
-  bundleIdPrefix: no.cankode
-  deploymentTarget:
-    iOS: "${iosDeploymentTarget}"
-  createIntermediateGroups: true
-packages:
-  # The ekrooh root package exports both BareHost and BareKit (Worklet/IPC);
-  # xcodegen links every library product, and SwiftPM embeds the binary
-  # BareKit.framework.
-  BareHost:
-    url: https://github.com/AndersCan/ekrooh
-    exactVersion: ${ekroohVersion}
-targets:
-  Justus:
-    type: application
-    platform: iOS
-    deploymentTarget: "${iosDeploymentTarget}"
-    sources:
-      - path: app
-      - path: Resources/main.core.bundle
-        buildPhase: resources
-      - path: Resources/WebAssets
-        type: folder
-        buildPhase: resources
-    dependencies:
-      - package: BareHost
-      # Native addons produced by \`bare-link --preset ios\` (gitignored; see
-      # apps/ios/scripts/build-ios.ts). Keep in sync with that output; the
-      # script rewrites this file so the list always matches.
-${addonsBlock}
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
-        INFOPLIST_FILE: app/Info.plist
-        SWIFT_VERSION: "5.0"
-        # The bare-link addons sit on the framework search path.
-        FRAMEWORK_SEARCH_PATHS:
-          - "$(inherited)"
-          - addons
-        LD_RUNPATH_SEARCH_PATHS:
-          - "$(inherited)"
-          - "@executable_path/Frameworks"
-        # iPhone only: the app does not turn upside down, which iPad multitasking
-        # rejects at upload, and an iPad build would need its own store screenshots.
-        TARGETED_DEVICE_FAMILY: "1"
-        # Defaults for local builds. A release passes both on the xcodebuild
-        # command line (apps/ios/fastlane/Fastfile); Info.plist reads them.
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        # app/Assets.xcassets, rendered by scripts/render-app-icons.mjs.
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon${
-          developmentTeam
-            ? `\n        DEVELOPMENT_TEAM: ${developmentTeam}\n        CODE_SIGN_STYLE: Automatic`
-            : ""
-        }
-  JustusTests:
-    type: bundle.unit-test
-    platform: iOS
-    deploymentTarget: "${iosDeploymentTarget}"
-    sources:
-      - path: Tests
-      - path: app/Logic
-      - path: app/Video
-      - path: app/Convert
-      - path: app/SharedCopies.swift
-      - path: app/PhotoStaging.swift
-      - path: app/OriginalStaging.swift
-      - path: app/PageView.swift
-      - path: app/ScreenshotBlock.swift
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.tests
-        GENERATE_INFOPLIST_FILE: YES
-        SWIFT_VERSION: "5.0"
-schemes:
-  justus:
-    build:
-      targets:
-        Justus: all
-    run:
-      config: Debug
-    test:
-      config: Debug
-      targets:
-        - JustusTests
-    archive:
-      config: Release
-`;
 }
