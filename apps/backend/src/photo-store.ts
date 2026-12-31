@@ -5045,6 +5045,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       seatFor: (_identity, options: SeatForOptions) => {
         return { color: pickColor(takenColors(options.registry, rt.viewers), undefined) };
       },
+      identityOfRequester: async (key) => {
+        // Opened only to read its identity: a refused requester is never a member, so the drive is let go again.
+        const drive = await openDriveWithTopic(key, {
+          server: false,
+          albumKey: driveAlbumKey(rt.record, key),
+        }).catch(() => undefined);
+        if (!drive) return undefined;
+        const proven = await identityOfDrive(drive);
+        await deps.drives.release(drive);
+        return proven;
+      },
       loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
         await loadMemberDrive(rt, key, options.name);
       },
@@ -12440,6 +12451,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const asked = await askedThrough(identity);
     const deleted = new Set(state.gone.flatMap((g) => g.inviteCodes ?? []));
     const unhandedRuntimes = [...runtimes.values()].filter((rt) => !isReplaced());
+    // A blocked person, or a yes that may have to end, gets no key: the accepted waits as `owed()` holds it.
+    const isKeyHeldBack = (record: { unsureYeses?: string[] }) =>
+      isTheirsBlocked(identity) || (record.unsureYeses?.includes(identity) ?? false);
     const sealing = keysSealedFor(
       {
         deviceText: deviceTextOf,
@@ -12458,6 +12472,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             if (record?.answers?.[identity] !== "accepted") {
               return [new Error("no longer in the album"), null];
             }
+            if (isKeyHeldBack(record)) return [new Error("held back"), null];
             const keys = record.albumKeys ?? [];
             const written = await writeKeyEntry(
               { keyring: await adminKeyring(albumId), drives: deps.drives },
@@ -12476,7 +12491,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           }),
       },
       {
-        albums: unhandedRuntimes.map((rt) => rt.record),
+        albums: isTheirsBlocked(identity)
+          ? []
+          : unhandedRuntimes.map((rt) => rt.record).filter((record) => !isKeyHeldBack(record)),
         identity,
         log,
       },
@@ -16490,6 +16507,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (isReplaced()) return err(PhotoError.HANDOVER_REFUSED, "The album has been handed over");
       if (!isHexKey(identity) || identity === ownDrive.key)
         return err(PhotoError.INVALID_KEY, "Friend key must be a 64-char hex key");
+      if (isTheirsBlocked(identity)) return err(PhotoError.REQUEST_CANCELLED, "They are blocked");
       const invite = rt.record.invite;
       if (!invite) return err(PhotoError.FOLDER_NOT_FOUND, `No invite for album ${folderId}`);
       openPeerOutbox(identity).catch((e) =>
