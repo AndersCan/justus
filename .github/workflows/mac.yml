@@ -21,7 +21,7 @@ jobs:
     name: ios (simulator build + unit tests)
     # Swift unit tests need an iOS Simulator (macOS runner); no physical device is used.
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
@@ -136,108 +136,6 @@ jobs:
           done
           test "$failed" = 0
 
-      # Launch proof: a Release build on the simulator runs the strip phase again, then
-      # the app must start. The worklet is up once it writes handoff.json (BareRuntime.swift).
-      # TEMPORARY control: the same build with SKIP_STRIP=YES, launched the same way, to
-      # tell a strip or signing fault from a Release build that cannot run here at all.
-      - name: Build Release for the simulator, launch it, check the worklet boots
-        timeout-minutes: 40
-        run: |
-          set -uo pipefail
-          # check_launch <label> <app>: fresh install, launch with stdout/stderr logs, wait for
-          # handoff.json. On failure print the logs and the newest Justus crash report's cause.
-          check_launch() {
-            local label=$1 app=$2 rc=0 id data pid out err report
-            id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-            out="$RUNNER_TEMP/$label-stdout.log"
-            err="$RUNNER_TEMP/$label-stderr.log"
-            touch "$RUNNER_TEMP/$label.start"
-            xcrun simctl terminate "$UDID" "$id" 2>/dev/null || true
-            xcrun simctl uninstall "$UDID" "$id" 2>/dev/null || true
-            xcrun simctl install "$UDID" "$app" || { echo "$label: install failed"; return 1; }
-            pid=$(xcrun simctl launch --stdout="$out" --stderr="$err" "$UDID" "$id" | awk -F': ' '{print $2}')
-            if [ -z "$pid" ]; then
-              echo "$label: launch gave no pid"
-              rc=1
-            else
-              data=$(xcrun simctl get_app_container "$UDID" "$id" data)
-              for _ in $(seq 1 90); do
-                test -f "$data/Documents/bare/handoff.json" && break
-                kill -0 "$pid" 2>/dev/null || { echo "$label: Justus exited before the worklet booted"; rc=1; break; }
-                sleep 1
-              done
-              if [ "$rc" = 0 ] && ! test -f "$data/Documents/bare/handoff.json"; then
-                echo "$label: worklet did not write handoff.json in 90 s"; rc=1
-              fi
-              if [ "$rc" = 0 ]; then
-                sleep 10
-                kill -0 "$pid" 2>/dev/null || { echo "$label: Justus exited after the worklet booted"; rc=1; }
-              fi
-              if [ "$rc" = 0 ]; then
-                echo "$label: Release build launched (pid $pid); worklet handoff written; still running after 10 s"
-              fi
-            fi
-            xcrun simctl terminate "$UDID" "$id" 2>/dev/null || true
-            if [ "$rc" != 0 ]; then
-              sleep 5
-              echo "--- $label stdout (tail)"; tail -40 "$out" 2>/dev/null || true
-              echo "--- $label stderr (tail)"; tail -40 "$err" 2>/dev/null || true
-              report=$(find ~/Library/Logs/DiagnosticReports -maxdepth 1 -name 'Justus*' -newer "$RUNNER_TEMP/$label.start" 2>/dev/null | head -1)
-              if [ -z "$report" ]; then
-                echo "$label: no new Justus crash report"
-              else
-                echo "--- $label crash report: $report"
-                python3 - "$report" <<'PY'
-          import json, sys
-          raw = open(sys.argv[1], errors="replace").read()
-          parts = raw.split("\n", 1)
-          try:
-              body = json.loads(parts[1]) if len(parts) > 1 else {}
-          except ValueError:
-              body = {}
-          if not body:
-              print("\n".join(l for l in raw.splitlines() if any(k in l for k in ("Exception", "Termination", "Code Signature", "dyld", "Symbol not found", "abort")))[:3000])
-          else:
-              ex = body.get("exception", {})
-              term = body.get("termination", {})
-              print("exception:", json.dumps(ex))
-              print("termination:", json.dumps(term))
-              text = json.dumps(term) + json.dumps(ex)
-              if term.get("namespace") == "CODESIGNING" or "Code Signature" in text or "Invalid Page" in text:
-                  cause = "Code Signature Invalid"
-              elif term.get("namespace") == "DYLD" or "dyld" in text.lower() or "Symbol not found" in text:
-                  cause = "dyld symbol not found"
-              elif "ABRT" in text or "abort" in text.lower():
-                  cause = "abort (worklet or runtime)"
-              else:
-                  cause = "other, see termination above"
-              print("cause:", cause)
-          PY
-              fi
-            fi
-            return $rc
-          }
-
-          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Release \
-            -destination "id=$UDID" -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO \
-            | tee apps/ios/build/release-sim.log || { echo "stripped build failed"; exit 1; }
-          grep -E "strip-frameworks: [1-9][0-9]* framework\(s\) processed" apps/ios/build/release-sim.log \
-            || { echo "strip-frameworks did not run"; exit 1; }
-          app=apps/ios/build/dd/Build/Products/Release-iphonesimulator/Justus.app
-          test -d "$app" || { echo "$app missing"; exit 1; }
-          xcrun simctl bootstatus "$UDID" -b
-          rc=0
-          check_launch stripped "$app" || rc=1
-
-          xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -configuration Release \
-            -destination "id=$UDID" -derivedDataPath apps/ios/build/dd-control CODE_SIGNING_ALLOWED=NO SKIP_STRIP=YES \
-            > apps/ios/build/control-sim.log 2>&1 || { echo "control build failed"; tail -30 apps/ios/build/control-sim.log; exit 1; }
-          control="apps/ios/build/dd-control/Build/Products/Release-iphonesimulator/Justus.app"
-          test -d "$control" || { echo "$control missing"; exit 1; }
-          xcrun simctl bootstatus "$UDID" -b
-          check_launch control "$control" && echo "CONTROL (unstripped) launched" || echo "CONTROL (unstripped) also failed"
-          exit $rc
-
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
@@ -296,11 +194,17 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       # Before the simulator starts: that alone keeps this small Mac busy for minutes.
-      - name: Build the app
+      # STRIP_FRAMEWORKS=YES makes scripts/strip-frameworks.sh strip this Debug build's
+      # frameworks too, so the video plays on stripped frameworks. The grep fails the job
+      # if the strip phase did not run.
+      - name: Build the app (frameworks stripped)
         timeout-minutes: 15
         run: |
           xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO STRIP_FRAMEWORKS=YES \
+            | tee apps/ios/build/play-video-build.log || { echo "build failed"; exit 1; }
+          grep -E "strip-frameworks: [1-9][0-9]* framework\(s\) processed" apps/ios/build/play-video-build.log \
+            || { echo "strip-frameworks did not run"; exit 1; }
 
       - name: Play a video in the app
         timeout-minutes: 30
