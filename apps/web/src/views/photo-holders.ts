@@ -16,6 +16,7 @@ import { takenTime } from "../utils/photo-scope";
 import { formatDay, formatFullDate } from "../utils/time";
 import { isHeldHere, isHolderConnected, videoSize } from "../utils/video-words";
 import { memberBadge } from "./avatar";
+import { whileComing } from "./download-mark";
 import { personBadge } from "./person-badge";
 import { modalDialog } from "./modal-dialog";
 import { originalLine } from "./original-line";
@@ -47,7 +48,11 @@ export function notHereYet(photo: Photo, now: number) {
     return nothing;
   }
   const where = videoElsewhere(photo.holders, { now });
-  return html`<p class="mt-0.5 text-xs text-fg" data-not-here>${where}</p>`;
+  return html`<p class="mt-0.5 text-xs text-fg" data-not-here
+    >${whileComing(photo, (percent) =>
+      percent === undefined ? where : t("download.mark_coming", { percent }),
+    )}</p
+  >`;
 }
 
 function personRow(name: string, badge: TemplateResult, detail?: string) {

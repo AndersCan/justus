@@ -1,6 +1,6 @@
 import type { WireMessage } from "@ekrooh/bare/core";
 import { type LinkOffWhy, type OriginalChange, photoSpecs } from "@justus/core";
-import { guardClearing, guardPush, guardSpeed } from "./contract-guard";
+import { guardClearing, guardPush, guardProgress, guardSpeed } from "./contract-guard";
 import { flags } from "./machines/flags-machine";
 import { folders, foldersActor } from "./machines/folders-machine";
 import { photoList } from "./machines/paced-reload";
@@ -19,6 +19,7 @@ import {
 import { readNewPhone } from "./machines/own-computer/new-phones";
 import type { RequestAnswer } from "./machines/sharing/join-request-machine";
 import { sync, syncActor } from "./machines/sync-machine";
+import { downloadProgress } from "./machines/download-progress-machine";
 import { downloadSpeed } from "./machines/download-speed-machine";
 import { storage } from "./machines/storage/storage";
 import { originalTold } from "./views/full-photo";
@@ -102,7 +103,16 @@ export function handleMessage(msg: WireMessage) {
     downloadSpeed.seen(h.args);
     return;
   }
-  const { clearing } = photoSpecs;
+  const { progress, clearing } = photoSpecs;
+  const isProgressPush =
+    h.type === "DISPATCH" && h.pluginId === progress.pluginId && h.event === progress.name;
+  if (isProgressPush) {
+    if (!guardProgress(h.args)) return;
+    // As with the speed: several albums can come at once, and one is on screen.
+    if (h.args.folderId !== syncActor.snapshot().context.status?.folder.id) return;
+    downloadProgress.seen(h.args);
+    return;
+  }
   const isClearingPush =
     h.type === "DISPATCH" && h.pluginId === clearing.pluginId && h.event === clearing.name;
   if (isClearingPush) {

@@ -26,6 +26,7 @@ import type {
   Photo,
   ChangedRole,
   PhotoChanged,
+  DownloadProgress,
   DownloadSpeed,
   Role,
   SyncStatus,
@@ -541,6 +542,12 @@ export const photoSpecs = {
     pluginId: "justus.photos",
     name: "photos.speed",
     args: {} as DownloadSpeed,
+    result: {} as never,
+  },
+  progress: {
+    pluginId: "justus.photos",
+    name: "photos.progress",
+    args: {} as DownloadProgress,
     result: {} as never,
   },
   clearing: {

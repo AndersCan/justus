@@ -51,6 +51,8 @@ import { currentPage, isPeoplePage, open } from "../machines/router-machine";
 import { countItems, itemsText } from "../utils/items-text";
 import { photoWait, type PhotoWait } from "../utils/photo-wait";
 import { arrivalLine, type ArrivalLine, type SpeedLead } from "../utils/arrival-line";
+import { downloadCard, type DownloadCard } from "../utils/download-card";
+import { downloadProgressActor, shownProgress } from "../machines/download-progress-machine";
 import { downloadSpeedActor, shownSpeed } from "../machines/download-speed-machine";
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
 import { memberColor } from "../utils/palette";
@@ -101,7 +103,9 @@ import { archivedSection } from "./album-rows";
 import { answersLine } from "./answers-line";
 import { albumFromAlbumSheetView } from "./album-from-album-sheet";
 import { ledByLostPhonePart, newAlbumInstead } from "./own-computers/led-by-lost-phone";
-import { albumMenu, countSaved } from "./album-menu";
+import { albumMenu } from "./album-menu";
+import { downloadCardView } from "./download-card";
+import { downloadMark, downloadMarkSpoken } from "./download-mark";
 import { peopleLink } from "./album-people-link";
 import { avatarBadge } from "./avatar";
 import { allAlbumsLink } from "./back-links";
@@ -475,6 +479,7 @@ export function photoTile(
       role="button"
       tabindex="0"
       aria-label=${tileName(photo, { adder })}
+      aria-description=${downloadMarkSpoken(photo)}
       aria-pressed=${scope === "album" ? tilePressed(photo) : nothing}
       @click=${() => tapTile(photo, { open: () => openLightbox(photo, within) })}
       @keydown=${(e: KeyboardEvent) => {
@@ -486,6 +491,7 @@ export function photoTile(
     >
       ${tilePicture(photo)}
       ${adder === undefined ? nothing : adderDot(adder)}
+      ${downloadMark(photo)}
       ${watch(seenActor, (s) =>
         isNewPhoto(s.context, photo)
           ? html`<span class="ui-new pointer-events-none absolute left-1.5 top-1.5"
@@ -1147,6 +1153,7 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
       ${album.notice === undefined && status ? addAsksBlock(status) : null}
       ${slot} ${answersFor([album])} ${album.notice === undefined && status ? stillToDropLine(status) : null}
       ${albumAddRow(page, album)}
+      ${downloadCardPlace(page, { album, status })}
       ${watch(seenActor, (s) =>
         watch(downloadSpeedActor, (d) =>
           albumStatusBlock({ seen: s.context, page, album, status, speed: shownSpeed(d) }),
@@ -1155,6 +1162,59 @@ export function albumHeader(page: PhotosPage, album: FolderSummary) {
     </div>
   `;
 }
+
+interface DownloadCardPlaceOptions {
+  album: FolderSummary;
+  /** Unset while it is not known who is in the album. */
+  status: SyncStatus | undefined;
+}
+
+/** What comes now, or why nothing does, while this phone downloads all of the album. Only this redraws as it comes. */
+function downloadCardPlace(page: PhotosPage, options: DownloadCardPlaceOptions) {
+  const { album, status } = options;
+  if (album.notice !== undefined || status === undefined) return nothing;
+  const photos = photosInScope(page.photos, { kind: "album", id: album.id });
+  const others = status.members.slice(1);
+  const isAlone = !others.some((member) => member.connected);
+  return watch(downloadProgressActor, (coming) =>
+    watch(downloadSpeedActor, (arriving) =>
+      watch(presenceClockActor, ({ context: clock }) =>
+        watch(friendsActor, ({ context: { friends } }) => {
+          const card = downloadCard(photos, {
+            albumId: album.id,
+            keepAll: album.keepAll,
+            progress: shownProgress(coming),
+            speed: shownSpeed(arriving),
+            isConnecting: isAlone && !connectionGivenUp(clock),
+            isAlone,
+            friends,
+          });
+          return cardOfVisit({ album, card });
+        }),
+      ),
+    ),
+  );
+}
+
+interface CardOfVisitOptions {
+  album: FolderSummary;
+  card: DownloadCard | undefined;
+}
+
+/** How many are saved shows only to somebody who saw the download: the next visit of the album has no card for it. */
+class CardOfVisit extends Directive {
+  #albumId: string | undefined;
+  #sawDownload = false;
+  render(options: CardOfVisitOptions) {
+    const { album, card } = options;
+    if (album.id !== this.#albumId) this.#sawDownload = false;
+    this.#albumId = album.id;
+    if (card === undefined) return nothing;
+    this.#sawDownload ||= card.kind !== "saved";
+    return this.#sawDownload ? downloadCardView(card, { album }) : nothing;
+  }
+}
+const cardOfVisit = directive(CardOfVisit);
 
 /** One line for Ben: how many photos are new in this album and who added them, most first. */
 interface NewPhotosInput {
@@ -1224,13 +1284,12 @@ interface AlbumStatusInput {
 function albumStatusBlock(input: AlbumStatusInput) {
   const { seen, page, album, status, speed } = input;
   const photos = photosInScope(page.photos, { kind: "album", id: album.id });
-  const saved = album.keepAll ? countSaved(photos, album.keepAll) : undefined;
   const arrival =
     album.notice === undefined && status
       ? arrivalLine(photoWait(photos, status.members), {
           speed,
           albumId: album.id,
-          ...(saved ? { saved } : {}),
+          hasCard: album.keepAll !== undefined,
         })
       : undefined;
   const newLine = newPhotosLine({ seen, photos: page.photos, albumId: album.id });
@@ -1247,8 +1306,6 @@ function albumStatusBlock(input: AlbumStatusInput) {
 
 function speedLeadText(lead: SpeedLead) {
   switch (lead.kind) {
-    case "saved":
-      return t("gallery.saved_count", { here: lead.saved.here, total: lead.saved.total });
     case "coming":
       return t("gallery.photos_coming", { count: lead.count });
     case "downloading":

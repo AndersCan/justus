@@ -1161,20 +1161,6 @@
     "who": "People who keep everything in this album, while photos and videos arrive",
     "screen": ""
   },
-  "keep_all.saved_wifi": {
-    "text": "{here} of {total} saved. Waiting for WiFi.",
-    "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, while their phone is on mobile data",
-    "screen": ""
-  },
-  "keep_all.saved_no_space": {
-    "text": "{here} of {total} saved. This phone is out of space.",
-    "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, when their phone is nearly full",
-    "screen": ""
-  },
   "keep_all.mobile_data": {
     "text": "Use mobile data too",
     "status": "approved",
@@ -8678,5 +8664,96 @@
     "where": "Peers › a peer › step, screen reader only",
     "who": "People looking at who is not reached",
     "screen": "peers"
+  },
+  "download.video": {
+    "text": "Video, {length}",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › what comes now, a video",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.of_size": {
+    "text": "{here} of {size}",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how much of the video is here, as 118 of 190 MB",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.photos_of": {
+    "text": "{here} of {total} photos",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how many photos are here",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.percent": {
+    "text": "{percent}%",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how far the video, or all the photos, are",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.next": {
+    "text": "Next",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › before small pictures of what comes after",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.left": {
+    "text": "{n} left",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › photos and videos still to come; without the big ones that are left out",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.waiting_for_wifi": {
+    "text": "Waiting for WiFi",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is on mobile data",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.no_space": {
+    "text": "Out of space",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is full",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.free_up": {
+    "text": "{n} left. Free up space.",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is full",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.ask_to_open": {
+    "text": "{n} left. Ask {who} to open Justus.",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when nobody who has the rest is connected",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.someone_who_has_them": {
+    "text": "someone who has them",
+    "status": "approved",
+    "where": "Album › card under the name › in \"3 left. Ask … to open Justus.\", when several people have the rest",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.mark_not_here": {
+    "text": "Not downloaded",
+    "status": "approved",
+    "where": "Photos and albums › a video's picture, read aloud, when the video is not here",
+    "who": "Everyone who looks at videos",
+    "screen": ""
+  },
+  "download.mark_coming": {
+    "text": "Downloading, {percent}%",
+    "status": "approved",
+    "where": "Photos and albums › a video's picture, read aloud, while the video comes",
+    "who": "Everyone who looks at videos",
+    "screen": ""
   }
 }

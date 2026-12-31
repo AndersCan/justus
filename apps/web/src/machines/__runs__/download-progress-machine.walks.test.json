@@ -1,0 +1,51 @@
+{
+  "downloadProgress": [
+    {
+      "name": "a video comes, the next one follows, the bytes stop and the bar goes",
+      "end": "nothingComing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PROGRESS_SEEN",
+          "payload": {
+            "progress": {
+              "folderId": "trip",
+              "photoId": "beach",
+              "bytesHere": 118000000,
+              "bytes": 190000000,
+              "next": [
+                "cake"
+              ]
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 4999
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESS_SEEN",
+          "payload": {
+            "progress": {
+              "folderId": "trip",
+              "photoId": "cake",
+              "bytesHere": 0,
+              "bytes": 540000000,
+              "next": []
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "PROGRESS_TOO_OLD",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

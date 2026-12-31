@@ -134,6 +134,7 @@ export const KID_MODE_EVENTS = {
   // Only the backend sends these.
   "photos.changed": "refused",
   "photos.speed": "refused",
+  "photos.progress": "refused",
   "photos.clearing": "refused",
   // Only the backend asks the phone for this.
   "convert.toJpeg": "refused",

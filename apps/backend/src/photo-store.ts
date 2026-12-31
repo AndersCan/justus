@@ -43,6 +43,7 @@ import {
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import { createKeepProgress } from "./keep-all/keep-progress";
 import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
 import {
@@ -268,6 +269,7 @@ import type {
   AddedOriginal,
   AddOriginalArgs,
   ClearProgress,
+  DownloadProgress,
   OriginalFacts,
   OriginalState,
   PhotoHolders,
@@ -974,6 +976,8 @@ export type PhotoStoreDeps = {
   onChanged: (change: PhotoChanged) => void;
   /** Push a backend → web `photos.clearing` dispatch. */
   onClearing?: (progress: ClearProgress) => void;
+  /** Push a backend → web `photos.progress` dispatch. */
+  onProgress?: (progress: DownloadProgress) => void;
   /**
    * A computer without mobile data (`network=unmetered`): the network counts as "not mobile data" until a page
    * says otherwise, and albums kept in full are fetched with no page open.
@@ -7174,6 +7178,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       })
     : undefined;
 
+  const keepProgress = createKeepProgress({
+    onProgress: (progress) => deps.onProgress?.(progress),
+    now: Date.now,
+    schedule(task, delayMs) {
+      const timer = setTimeout(task, delayMs);
+      return () => clearTimeout(timer);
+    },
+  });
+
   /** The album may have photos to fetch now. A start needs no call: nothing can be fetched before somebody's phone is learned. */
   function keepSoon(rt: FolderRuntime) {
     if (rt.record.keepAll) listAgain?.soon(rt.record.id);
@@ -7198,8 +7211,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepsWaiting.set(id, { rt, files, driveByKey });
       return;
     }
-    if (whyStopKeeping(rt) === "ended") return;
+    const whyNot = whyStopKeeping(rt);
+    if (whyNot === "ended") return;
     keepRuns.add(id);
+    // A run can take long: the page does not wait for its end to hear that WiFi is back.
+    if (whyNot === undefined && rt.keepAllPaused === "mobileData") {
+      rt.keepAllPaused = undefined;
+      deps.onChanged({ cause: "enroll", folderId: id });
+    }
     const run = await keepFiles(files, {
       driveOf: (k) => driveByKey.get(k),
       whyStop: () => whyStopKeeping(rt),
@@ -7220,6 +7239,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         });
       },
       isUnwanted: (file) => isUnwantedOriginal(rt, file),
+      onRead(file, next) {
+        keepProgress.read({
+          folderId: id,
+          photoId: file.id,
+          bytes: file.size,
+          next,
+          bytesHere: async () => (await driveByKey.get(file.driveKey)?.bytesHere(file.path)) ?? 0,
+        });
+      },
       async landed(photoId) {
         const file = files.find((each) => each.id === photoId);
         const original = file && rt.originals?.get(`${file.driveKey}:${photoId}`);
@@ -17092,6 +17120,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const stop of waitingWatchers.values()) stop();
       saidYes.close();
       listAgain?.stop();
+      keepProgress.stop();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();

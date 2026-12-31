@@ -1,22 +1,23 @@
 /**
- * Ben downloads all of Ada's album: his row counts what is saved, with the live speed, until all is; Ada's page never shows a speed.
+ * Ben downloads all of Ada's album: his card counts the photos as they come, then says that all are saved.
+ * Ada's page never shows a card.
  */
 import { openAlbum } from "../album-pages.ts";
 import { askToJoin, copyInviteLink, createAlbum, resumeAll, setName, skipIntro } from "./steps.ts";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../hub/fixtures.ts";
 import { noisePng } from "../add-photos.ts";
 import { copyText } from "../copy.ts";
 
 const ALBUM = "Speed trip";
-/** Noise photos of this side stay several MB each, so the run is over the 5 MB a speed needs. */
+/** Noise photos of this side stay several MB each, so they take a moment to come. */
 const SIDE = 1600;
 const FILES = ["speed-1.png", "speed-2.png", "speed-3.png", "speed-4.png"];
-const SPEED = /^\s*\d of \d saved · \d+(\.\d)? MB\/s\s*$/;
 const LATER_FILES = FILES.slice(1);
 
 test.afterEach(() => resumeAll());
 
-test("Ben's album row counts what is saved with the speed, and Ada never sees one", async ({
+test("Ben's card counts the photos as they come, then says all are saved, and Ada never sees one", async ({
   instancePages,
 }) => {
   test.setTimeout(600_000);
@@ -37,18 +38,21 @@ test("Ben's album row counts what is saved with the speed, and Ada never sees on
   await b.getByRole("menuitemcheckbox", { name: copyText("keep_all.title") }).click();
   await b.keyboard.press("Escape");
 
-  // Notes on Ada's page whether a speed row ever showed.
-  await a.evaluate(() => {
-    const seen = document.body.dataset;
-    new MutationObserver(() => {
-      if (document.querySelector("[data-speed]") && !seen.speedShown) seen.speedShown = "yes";
-    }).observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
+  // Notes each kind of card a page showed: on this machine photos can come faster than a check looks.
+  for (const page of [a, b]) {
+    await page.evaluate(() => {
+      const { dataset } = document.body;
+      const note = () => {
+        const kind =
+          document.querySelector<HTMLElement>("[data-download-card]")?.dataset.downloadCard;
+        const seen = dataset.cardsSeen?.split(" ") ?? [];
+        if (kind !== undefined && !seen.includes(kind))
+          dataset.cardsSeen = [...seen, kind].join(" ");
+      };
+      new MutationObserver(note).observe(document.body, { subtree: true, childList: true });
     });
-  });
+  }
+  const cardsSeen = (page: Page) => page.evaluate(() => document.body.dataset.cardsSeen);
 
   const laterPictures = LATER_FILES.map((name) => ({
     name,
@@ -57,21 +61,13 @@ test("Ben's album row counts what is saved with the speed, and Ada never sees on
   }));
   await a.setInputFiles("input[type=file]", laterPictures);
 
-  const speed = b.locator("[data-speed]");
-  await expect(speed, "Ben's live speed shows").toBeVisible({ timeout: 120_000 });
-  await expect(speed).toHaveText(SPEED);
-  const box = await speed.boundingBox();
-  expect(box?.height ?? 99, "the speed row is one line").toBeLessThanOrEqual(24);
+  const card = b.locator("[data-download-card]");
+  const all = copyText("gallery.saved_count", { here: FILES.length, total: FILES.length });
+  await expect(card, "Ben's card says that all came").toContainText(all, { timeout: 180_000 });
+  await expect(card, "a finished album shows no speed").not.toContainText("MB/s");
 
-  await expect(speed, "Ben's row says that all came").toHaveText(
-    new RegExp(`${FILES.length} of ${FILES.length} saved · \\d`),
-    {
-      timeout: 180_000,
-    },
-  );
-
-  const adaSaw = await a.evaluate(() => document.body.dataset.speedShown);
-  expect(adaSaw, "Ada's page never shows a speed").toBeUndefined();
+  expect(await cardsSeen(b), "Ben's card counted the photos").toContain("photos");
+  expect(await cardsSeen(a), "Ada's page never shows a card").toBeUndefined();
   const viewButtons = FILES.map((name) =>
     b.getByRole("button", { name: copyText("gallery.view", { name }) }),
   );

@@ -16,7 +16,8 @@
     "apps/web/src/machines/requests-machine.ts",
     "apps/backend/src/albums/person-in-album-machine.ts",
     "apps/web/src/machines/sync-machine.ts",
-    "apps/web/src/machines/download-speed-machine.ts"
+    "apps/web/src/machines/download-speed-machine.ts",
+    "apps/web/src/machines/download-progress-machine.ts"
   ],
   "share-photos": [
     "apps/web/src/machines/gallery-machine.ts",

@@ -1,10 +1,4 @@
-import {
-  BIG_VIDEO_BYTES,
-  type FolderSummary,
-  type KeepAll,
-  type LastCopiesShown,
-  type Photo,
-} from "@justus/core";
+import { type FolderSummary, type KeepAll, type LastCopiesShown, type Photo } from "@justus/core";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { watch } from "@mantaq/lit";
@@ -31,6 +25,7 @@ import { leaverHolders, onNoOtherPhone } from "../utils/holders";
 import { type ItemCount, countItems, itemsText } from "../utils/items-text";
 import { buildPeople, nameList, type Person } from "../utils/people";
 import { photosInScope, type PhotoSort } from "../utils/photo-scope";
+import { lackingPhotos } from "../utils/lacking-photos";
 import { isHeldHere } from "../utils/video-words";
 import { peopleToAsk } from "./album-from-album-sheet";
 import { confirmAction } from "./confirm";
@@ -317,29 +312,21 @@ interface SavedCount {
 }
 
 type CountedPhoto = Pick<Photo, "mine" | "holders"> &
-  Partial<Pick<Photo, "video" | "size" | "original">>;
+  Partial<Pick<Photo, "video" | "size" | "original" | "originalState">>;
 
-/** How many of the album's photos and videos this phone has in full; big videos it leaves out are not counted. */
+/** How many of the album's photos and videos this phone has in full; big videos it leaves out, and what was cleared here, are not counted. */
 export function countSaved(photos: readonly CountedPhoto[], keepAll?: KeepAll): SavedCount {
-  const skipsBigVideos = keepAll?.skipsBigVideos === true;
-  const saved = photos.filter(isHeldHere);
-  const leftOut = photos.filter(
-    (photo) =>
-      skipsBigVideos &&
-      photo.video !== undefined &&
-      (photo.size ?? 0) > BIG_VIDEO_BYTES &&
-      !isHeldHere(photo),
-  );
-  return { here: saved.length, total: photos.length - leftOut.length };
+  const here = photos.filter(isHeldHere).length;
+  return { here, total: here + lackingPhotos(photos, keepAll).length };
 }
 
 /** What the line under "Download all" says while it is on. */
 export function savedText(keepAll: KeepAll, saved: SavedCount): string | undefined {
   const { here, total } = saved;
   if (!countToShow(saved)) return undefined;
-  if (here === total) return copy("gallery.saved_count", { here, total });
-  if (keepAll.paused === "mobileData") return copy("keep_all.saved_wifi", { here, total });
-  if (keepAll.paused === "noSpace") return copy("keep_all.saved_no_space", { here, total });
+  // Why it waits stands on the page behind the menu.
+  const isWaiting = here === total || keepAll.paused !== undefined;
+  if (isWaiting) return copy("gallery.saved_count", { here, total });
   return copy("keep_all.saved", { here, total });
 }
 

@@ -1,9 +1,11 @@
 import { createLoopbackPush, createWorkletRuntime } from "@ekrooh/bare/runtime";
 import {
   checkClearProgress,
+  checkDownloadProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
   type ClearProgress,
+  type DownloadProgress,
   type DownloadSpeed,
   photoSpecs,
   SHARED_IN_DIR,
@@ -158,6 +160,23 @@ function pushSpeed(speed: DownloadSpeed) {
   );
 }
 
+function pushProgress(progress: DownloadProgress) {
+  // Dev only, as for `pushChange`.
+  if (config.dev) {
+    const violation = checkDownloadProgress(progress);
+    if (violation) console.error(violation);
+  }
+  push(
+    {
+      type: "DISPATCH",
+      pluginId: photoSpecs.progress.pluginId,
+      event: photoSpecs.progress.name,
+      args: progress,
+    },
+    null,
+  );
+}
+
 function pushClearing(progress: ClearProgress) {
   // Dev only, as for `pushChange`.
   if (config.dev) {
@@ -264,6 +283,7 @@ const store: PhotoStore = createPhotoStore({
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,
   onChanged: pushChange,
   onClearing: pushClearing,
+  onProgress: pushProgress,
   seedOnEmpty: config.dev && config.seedSamples !== false,
   fs,
   path,

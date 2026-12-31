@@ -2537,8 +2537,8 @@ describe("album menu items", () => {
 
     test.each([
       [undefined, "120 of 340 saved. Keep Justus open."],
-      ["mobileData", "120 of 340 saved. Waiting for WiFi."],
-      ["noSpace", "120 of 340 saved. This phone is out of space."],
+      ["mobileData", "120 of 340 saved"],
+      ["noSpace", "120 of 340 saved"],
     ] as const)("on and paused by %s, it says %s", (paused, hint) => {
       expect(linesOf({ mobileData: false, paused })).toEqual([
         ["Download all", true, hint],
