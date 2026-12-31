@@ -351,6 +351,7 @@ import {
   parseFolderKeyId,
   parseFolderKeyring,
   parseRegistry,
+  parseViewers,
 } from "./membership/records";
 import {
   clearSharedOut,
@@ -4073,15 +4074,23 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     roleChangePush(rt, "member", "reader", adminName);
   }
 
-  /** Re-reads the Admin's Viewer list. True when it changed. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
-  async function refreshViewers(rt: FolderRuntime): Promise<boolean> {
-    const file = await readViewers(rt.folderDrive, { log });
+  /** Re-reads the Admin's Viewer list, for at most `timeoutMs` when given. True when it changed; undefined when the list could not be read. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
+  async function refreshViewers(
+    rt: FolderRuntime,
+    options: { timeoutMs?: number } = {},
+  ): Promise<boolean | undefined> {
+    const text = await readRecord(rt.folderDrive, {
+      path: DRIVE_PATH_VIEWERS,
+      log,
+      timeoutMs: options.timeoutMs,
+    });
+    const file = parseViewers(text);
     const same =
       JSON.stringify(Object.entries(file.viewers).sort()) ===
       JSON.stringify(Object.entries(rt.viewers).sort());
     rt.viewers = file.viewers;
     if (!same) refreshPresence();
-    return !same;
+    return text === null ? undefined : !same;
   }
 
   /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again, with more time. */
@@ -5661,14 +5670,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
         if (rt.record.role !== "reader" || isOnlyLookedAt(rt.record)) return false;
         // This phone's copy of the Admin's list can trail the Admin's accept: look again before concluding the Admin does not list us.
-        return listedWithin({
+        const listed = await listedWithin({
           isListed: async () => {
-            await refreshViewers(rt);
+            const changed = await refreshViewers(rt, { timeoutMs: 5_000 });
+            if (changed === undefined) return undefined;
             return rt.viewers[selfKeyOf(rt)] !== undefined;
           },
           tries: 12,
           waitMs: 250,
         });
+        // Unread on every look: leaving as "not listed" would drop the copy with no left note, so the leave fails instead.
+        if (listed === undefined) throw new Error("the Admin's list could not be read");
+        return listed;
       },
       writeLeftNote: async () => {
         // A locked album has no key to write its note with: the copy is still left.

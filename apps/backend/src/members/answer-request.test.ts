@@ -63,6 +63,43 @@ describe("acceptAsCollaborator edges", () => {
   });
 });
 
+describe("a yes checked against the drive of the phone that asked", () => {
+  const DRIVE_OF_ASKER = "f".repeat(64);
+  function askedBy(identity: string | undefined) {
+    return {
+      requesterKey: KEY,
+      identity,
+      learned: LEARNED,
+      registry: { version: 1 as const, members: {} },
+      found: [foundRequest({ requesterKey: KEY, identity: DRIVE_OF_ASKER, viaInvite: false })],
+    };
+  }
+
+  it("refuses and seats nobody when the drive proves another identity", async () => {
+    const { world, ports } = await fakePorts();
+    world.proven[KEY] = DRIVE_OF_ASKER;
+    const result = await acceptAsCollaborator(ports, askedBy(IDENTITY));
+    expect(result).toEqual(err(PhotoError.REQUEST_CANCELLED, "Their drive does not prove this identity"));
+    expect(world.calls).toEqual([]);
+  });
+
+  it("seats the asker when the drive proves the same identity", async () => {
+    const { world, ports } = await fakePorts();
+    world.proven[KEY] = IDENTITY;
+    const result = await acceptAsCollaborator(ports, askedBy(IDENTITY));
+    expect(result).toEqual(ok({ ok: true }));
+    expect(world.calls[0]).toBe("recordAnswer:" + IDENTITY + ":accepted");
+  });
+
+  it("seats the asker when the drive proves no identity", async () => {
+    const { world, ports } = await fakePorts();
+    world.proven[KEY] = undefined;
+    const result = await acceptAsCollaborator(ports, askedBy(IDENTITY));
+    expect(result).toEqual(ok({ ok: true }));
+    expect(world.calls[0]).toBe("recordAnswer:" + IDENTITY + ":accepted");
+  });
+});
+
 describe("acceptAsViewer edges", () => {
   it("takes the recorded answer back and reports the write failure in words", async () => {
     const { world, ports } = await fakePorts();
