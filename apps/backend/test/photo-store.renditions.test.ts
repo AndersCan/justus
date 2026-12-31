@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
-import { readTakenAt } from "@justus/core";
+import { readTakenAt } from "../../../packages/core/src/photos/exif-date.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 function buildStore() {
