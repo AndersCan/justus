@@ -12,6 +12,12 @@ const entries = Object.entries(en as Record<string, { text: string; status: stri
 const LET_IN = /\blet (you|them|\{\w+\}) in\b/i;
 const LET_IN_OK = "invite.ask_to_join_my_justus";
 
+/** The word of the Peers page: anywhere else the same person is one of the people. */
+const PEER = /\bpeers?\b/i;
+function isOfPeersPage(id: string): boolean {
+  return id.startsWith("peers.") || id === "app.peers";
+}
+
 /** Words the guide rules out, with the word to use. */
 const INSTEAD: [RegExp, string][] = [
   [/\bmembers?\b/i, "people / person"],
@@ -26,9 +32,10 @@ const INSTEAD: [RegExp, string][] = [
   [/\bdrops?\b(?! to add)/i, "delete / remove"],
   [/\bpreviews?\b/i, "small copy"],
   [
-    /\b(drive|share|peer) keys?\b|\bpeer[ -]to[ -]peer\b|\bpeers?\b|\bregistry\b/i,
+    /\b(drive|share|peer) keys?\b|\bpeer[ -]to[ -]peer\b|\bregistry\b/i,
     "say what the person can do",
   ],
+  [PEER, "people"],
   [/\b(images?|pictures? of)\b/i, "photo"],
   [/\bwi-fi\b/i, "WiFi"],
 ];
@@ -46,7 +53,7 @@ const KEPT = new Set([
 ]);
 
 /** The most words the app may hold. Cut a line before raising it; lower it when text goes. */
-const MOST_WORDS = 8031;
+const MOST_WORDS = 8139;
 const MOST_WORDS_IN_ONE = 32;
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -56,11 +63,14 @@ const checked = entries.filter(([id]) => !KEPT.has(id));
 
 describe("voice", () => {
   it("uses one word per thing", () => {
-    const found = checked.flatMap(([id, e]) =>
-      INSTEAD.filter(([rx]) => !(rx === LET_IN && id === LET_IN_OK) && rx.test(read(e.text))).map(
-        ([, say]) => `${id}: "${e.text}" → ${say}`,
-      ),
-    );
+    const found: string[] = [];
+    for (const [id, { text }] of checked) {
+      for (const [word, say] of INSTEAD) {
+        const isAllowed =
+          (word === LET_IN && id === LET_IN_OK) || (word === PEER && isOfPeersPage(id));
+        if (!isAllowed && word.test(read(text))) found.push(`${id}: "${text}" → ${say}`);
+      }
+    }
     expect(found).toEqual([]);
   });
 

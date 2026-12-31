@@ -69,7 +69,7 @@ test("fuzzing finds exactly the fourteen wires between the app's machines", asyn
     "sync → folders",
     "sync → presenceClock",
   ]);
-  expect(machine?.regions).toHaveLength(40);
+  expect(machine?.regions).toHaveLength(41);
 }, 60_000);
 
 const recorded = recordRuns(justusMachine);
@@ -214,6 +214,7 @@ test("every timed part runs on the clock the app is given", () => {
     bringCode: true,
     downloadSpeed: true,
     kidMode: true,
+    peers: true,
     listRefresh: true,
     join: true,
     friendOffer: true,

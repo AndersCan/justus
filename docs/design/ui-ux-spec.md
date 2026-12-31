@@ -137,9 +137,9 @@ to find each other; one device on WiFi usually fixes it. Sync happens only
 while two members both have Justus open and reachable.
 
 **Failed-connection hint:** after about 30s of trying to reach a member without
-success, the connection indicator shows a calm hint, not a modal: _"Can't reach
-Maya. If you're both on mobile data, ask one of you to switch to WiFi."_ It is
-time-based; the app does not try to detect the network type.
+success, the page shows a calm hint, not a modal: _"Can't reach Maya. See why"_.
+It guesses no reason. It opens the Peers page, which knows where the connection
+broke and says what helps, WiFi included.
 
 ### 2.6 One page per album, People and presence
 

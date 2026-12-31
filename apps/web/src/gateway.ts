@@ -5,6 +5,7 @@ import {
   type InvokeEnvelope,
 } from "@ekrooh/bare/core";
 import {
+  peerEvents,
   photoEvents,
   logEvents,
   type FriendLink,
@@ -385,6 +386,9 @@ export const gateway = {
     stopBringing: () => invoke(newPhoneEvents.stopBringing()),
     answer: (said: NewPhoneAnswer) => invoke(newPhoneEvents.answer(said.phone, said.isMine)),
     startOver: (isWanted: boolean) => invoke(newPhoneEvents.startOver(isWanted)),
+  },
+  peers: {
+    report: () => invoke(peerEvents.report()),
   },
   blocks: {
     list: () => invoke(blockEvents.list()),

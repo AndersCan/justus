@@ -28,7 +28,7 @@ Plain, calm, brief. Like a helpful friend reading over your shoulder: says the o
 
 - **Cut first.** If the screen still works without the line, the line goes. Never explain a control: fix its label.
 - One idea per sentence. One sentence per place; a second only when it stops a real mistake.
-- No internal terms. Not "drive key", "share key", "peer", "registry", "device code".
+- No internal terms. Not "drive key", "share key", "registry", "device code". "Peer" only on the Peers page.
 - Say what the person can do, not how it works. Bad: "Your key is stored locally." Good: "Only your devices can open these photos."
 - No hedging or reassurance. Not "Don't worry", "Something may have gone wrong", "Hopefully". State what happened and what to do next.
 - Say a fact once per screen.
@@ -41,29 +41,30 @@ Plain, calm, brief. Like a helpful friend reading over your shoulder: says the o
 
 Use the word on the left, for that thing only. New words need the owner.
 
-| Say                                       | For                                                            | Never                                                          |
-| ----------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| album                                     | a set of shared photos                                         | folder, gallery, group, collection                             |
-| people                                    | everyone in an album; the screen that lists them is **People** | members, devices, peers, users                                 |
-| friend                                    | someone saved under Friends                                    | contact                                                        |
-| Admin                                     | the person who runs the album; use their name when it is known | owner, creator, host, "started this album"                     |
-| can add photos and videos / can only look | what a person may do; "can look" by the switch for saving      | Collaborator, Viewer, role, access, permission                 |
-| invite link                               | what you send to let someone join                              | invite, share link, code, access code                          |
-| friend link                               | what you send to become friends, without an album              | invite, friend code                                            |
-| join / wants to join                      | what the person does with the link                             | ask to join, request, apply, enroll                            |
-| accept / decline                          | the Admin's answer                                             | approve, let in, put away, reject                              |
-| add                                       | put photos or videos into an album                             | upload, share, send, sync                                      |
-| delete                                    | a photo or an album, gone for everyone                         | remove, drop, take back                                        |
-| remove                                    | a person, by the Admin                                         | kick, delete, drop                                             |
-| leave                                     | go out of an album yourself                                    | exit, drop off                                                 |
-| turn off                                  | an invite link                                                 | end, take back, revoke, replace                                |
-| phone                                     | what Justus runs on                                            | device                                                         |
-| computer                                  | your own, which saves your albums or takes join requests       | helper, relay, server, device                                  |
-| connected / not connected                 | whether two phones reach each other now                        | online, reachable, nearby, phone off, syncing                  |
-| WiFi                                      | wireless internet                                              | Wi-Fi, wireless                                                |
-| ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"     | public words, six words (as its name), code, account, password |
-| small copy                                | what a phone has before the full photo arrives                 | preview                                                        |
-| Cover photo                               | the photo or video the Admin marks for the album's card        | poster, thumbnail, album picture                               |
+| Say                                       | For                                                                                          | Never                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| album                                     | a set of shared photos                                                                       | folder, gallery, group, collection                             |
+| people                                    | everyone in an album; the screen that lists them is **People**                               | members, devices, users; peers only on the Peers page          |
+| friend                                    | someone saved under Friends                                                                  | contact                                                        |
+| peer                                      | on the **Peers** page only: somebody you share an album with, as the phone yours connects to | node, host, connection                                         |
+| Admin                                     | the person who runs the album; use their name when it is known                               | owner, creator, host, "started this album"                     |
+| can add photos and videos / can only look | what a person may do; "can look" by the switch for saving                                    | Collaborator, Viewer, role, access, permission                 |
+| invite link                               | what you send to let someone join                                                            | invite, share link, code, access code                          |
+| friend link                               | what you send to become friends, without an album                                            | invite, friend code                                            |
+| join / wants to join                      | what the person does with the link                                                           | ask to join, request, apply, enroll                            |
+| accept / decline                          | the Admin's answer                                                                           | approve, let in, put away, reject                              |
+| add                                       | put photos or videos into an album                                                           | upload, share, send, sync                                      |
+| delete                                    | a photo or an album, gone for everyone                                                       | remove, drop, take back                                        |
+| remove                                    | a person, by the Admin                                                                       | kick, delete, drop                                             |
+| leave                                     | go out of an album yourself                                                                  | exit, drop off                                                 |
+| turn off                                  | an invite link                                                                               | end, take back, revoke, replace                                |
+| phone                                     | what Justus runs on                                                                          | device                                                         |
+| computer                                  | your own, which saves your albums or takes join requests                                     | helper, relay, server, device                                  |
+| connected / not connected                 | whether two phones reach each other now                                                      | online, reachable, nearby, phone off, syncing                  |
+| WiFi                                      | wireless internet                                                                            | Wi-Fi, wireless                                                |
+| ID                                        | the six words that identify a phone: "Your ID", "Ben's ID"                                   | public words, six words (as its name), code, account, password |
+| small copy                                | what a phone has before the full photo arrives                                               | preview                                                        |
+| Cover photo                               | the photo or video the Admin marks for the album's card                                      | poster, thumbnail, album picture                               |
 
 ## Set phrases
 
@@ -81,6 +82,7 @@ The same moment always gets the same words:
 
 ## From the owner's rewrites
 
+- Peers page (2026-12-31): "peer" is allowed there, "as it is the best to explain P2P". The page is there to take away the annoyance and confusion when somebody can't be reached: say where it broke and what helps.
 - Store listing (2026-12-12): never "love" ("the people you love" was rejected). Say what it means for the person, concretely: "Direct from your phone to theirs. No server in the middle that can look at your photos." beat "No server keeps a copy."
 - Store images: the first three are a drawn scene that says what Justus is for, not screenshots; screenshots alone give no context.
 - Originals (2026-12-30): name what goes along, not a hint at it: "Originals include their metadata, such as location, date taken, and other fields your camera adds." replaced "which can show where they were taken". "Metadata" is fine when examples follow it.

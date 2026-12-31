@@ -230,11 +230,11 @@
     "who": "Everyone, on every screen",
     "screen": ""
   },
-  "app.more_help": {
-    "text": "More help",
+  "app.see_why": {
+    "text": "See why",
     "status": "approved",
     "where": "App shell › link",
-    "who": "Everyone, on every screen",
+    "who": "Everyone who reaches nobody, on every screen but Peers",
     "screen": ""
   },
   "app.we_couldn_t_find_that": {
@@ -728,14 +728,14 @@
     "screen": ""
   },
   "reach_hint.can_t_reach_anyone_in": {
-    "text": "Can't reach anyone in this album yet. If you're on mobile data, try WiFi.",
+    "text": "Can't reach anyone in this album yet.",
     "status": "approved",
     "where": "Album › Connection hint › text",
     "who": "People waiting for a connection",
     "screen": ""
   },
   "reach_hint.can_t_reach_if_you": {
-    "text": "Can't reach {name}. If you're both on mobile data, ask one of you to switch to WiFi.",
+    "text": "Can't reach {name}.",
     "status": "approved",
     "where": "Album › Connection hint › text",
     "who": "People waiting for a connection",
@@ -8412,5 +8412,271 @@
     "where": "Album › toast on a new phone",
     "who": "Person whose phone was lost",
     "screen": ""
+  },
+  "app.peers": {
+    "text": "Peers",
+    "status": "approved",
+    "where": "App shell › tab and page title",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.dots_explained": {
+    "text": "The small dots are computers around the world that help find your peers. Your photos never pass through them.",
+    "status": "approved",
+    "where": "Peers › under the drawing",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.none_yet": {
+    "text": "No peers yet. People you share an album with show here.",
+    "status": "approved",
+    "where": "Peers › text",
+    "who": "People without a shared album",
+    "screen": "peers"
+  },
+  "peers.go_to_albums": {
+    "text": "Go to your albums",
+    "status": "approved",
+    "where": "Peers › link",
+    "who": "People without a shared album",
+    "screen": "peers"
+  },
+  "peers.could_not_read": {
+    "text": "Couldn't check. Justus tries again by itself.",
+    "status": "approved",
+    "where": "Peers › text",
+    "who": "Everyone, when the check fails",
+    "screen": "peers"
+  },
+  "peers.you": {
+    "text": "You",
+    "status": "approved",
+    "where": "Peers › in the drawing",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.somebody": {
+    "text": "Someone",
+    "status": "approved",
+    "where": "Peers › in place of a name",
+    "who": "Everyone, for a peer whose name is not known",
+    "screen": "peers"
+  },
+  "peers.looking": {
+    "text": "Looking for them",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.connecting": {
+    "text": "Connecting",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.connected": {
+    "text": "Connected",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.getting": {
+    "text": "Getting {speed} MB/s",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, while photos arrive",
+    "screen": "peers"
+  },
+  "peers.sending": {
+    "text": "Sending {speed} MB/s",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, while photos are sent",
+    "screen": "peers"
+  },
+  "peers.offline": {
+    "text": "No internet",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "People without internet",
+    "screen": "peers"
+  },
+  "peers.not_found": {
+    "text": "Phone not found",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, for a peer who is not reached",
+    "screen": "peers"
+  },
+  "peers.no_answer": {
+    "text": "No answer",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, for a peer who is not reached",
+    "screen": "peers"
+  },
+  "peers.blocked": {
+    "text": "Can't get through",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, for a peer who is not reached",
+    "screen": "peers"
+  },
+  "peers.must_wait": {
+    "text": "Not connected yet",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, for a peer who is not reached",
+    "screen": "peers"
+  },
+  "peers.unclear": {
+    "text": "Couldn't connect",
+    "status": "approved",
+    "where": "Peers › status",
+    "who": "Everyone, for a peer who is not reached",
+    "screen": "peers"
+  },
+  "peers.your_side": {
+    "text": "Your side",
+    "status": "approved",
+    "where": "Peers › a peer › under the line",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.in_between": {
+    "text": "In between",
+    "status": "approved",
+    "where": "Peers › a peer › under the line",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.their_side": {
+    "text": "{name}'s side",
+    "status": "approved",
+    "where": "Peers › a peer › under the line",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.offline_what": {
+    "text": "Justus can't reach the internet.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People without internet",
+    "screen": "peers"
+  },
+  "peers.offline_help": {
+    "text": "Check your WiFi or mobile data.",
+    "status": "approved",
+    "where": "Peers › a peer › what helps",
+    "who": "People without internet",
+    "screen": "peers"
+  },
+  "peers.not_found_what": {
+    "text": "Justus can't find {name}'s phone right now.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.no_answer_what": {
+    "text": "{name}'s phone was found, but it doesn't answer.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.open_justus_help": {
+    "text": "Ask {name} to open Justus. You both need Justus open.",
+    "status": "approved",
+    "where": "Peers › a peer › what helps",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.blocked_what": {
+    "text": "Both phones are there, but their networks keep them apart.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.blocked_help": {
+    "text": "Switch one phone to mobile data or another WiFi.",
+    "status": "approved",
+    "where": "Peers › a peer › what helps",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.must_wait_what": {
+    "text": "Both phones are there. Connecting takes longer than usual.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.unclear_what": {
+    "text": "Justus can't tell why.",
+    "status": "approved",
+    "where": "Peers › a peer",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.by_itself_help": {
+    "text": "Justus tries again by itself.",
+    "status": "approved",
+    "where": "Peers › a peer › what helps",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_online": {
+    "text": "Justus can reach the internet",
+    "status": "approved",
+    "where": "Peers › a peer › step",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_found": {
+    "text": "{name}'s phone is found",
+    "status": "approved",
+    "where": "Peers › a peer › step",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_answers": {
+    "text": "{name}'s phone answers",
+    "status": "approved",
+    "where": "Peers › a peer › step",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_linked": {
+    "text": "The phones connect",
+    "status": "approved",
+    "where": "Peers › a peer › step",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_done": {
+    "text": "Done",
+    "status": "approved",
+    "where": "Peers › a peer › step, screen reader only",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_stopped": {
+    "text": "Stopped here",
+    "status": "approved",
+    "where": "Peers › a peer › step, screen reader only",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
+  },
+  "peers.step_not_yet": {
+    "text": "Not yet",
+    "status": "approved",
+    "where": "Peers › a peer › step, screen reader only",
+    "who": "People looking at who is not reached",
+    "screen": "peers"
   }
 }

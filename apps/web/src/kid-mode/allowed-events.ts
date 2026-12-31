@@ -8,6 +8,7 @@ import type {
   logSpecs,
   mediaSpecs,
   networkSpecs,
+  peerSpecs,
   photoSpecs,
   prefsSpecs,
   seenSpecs,
@@ -27,6 +28,7 @@ export type CoreEventName =
   | NamesIn<typeof logSpecs>
   | NamesIn<typeof mediaSpecs>
   | NamesIn<typeof networkSpecs>
+  | NamesIn<typeof peerSpecs>
   | NamesIn<typeof photoSpecs>
   | NamesIn<typeof prefsSpecs>
   | NamesIn<typeof seenSpecs>
@@ -160,6 +162,7 @@ export const KID_MODE_EVENTS = {
   "friends.newcomerSeen": "refused",
   "friends.words": "refused",
   "friends.ownWords": "refused",
+  "peers.report": "refused",
   "blocks.add": "refused",
   "blocks.remove": "refused",
   "logs.view": "refused",

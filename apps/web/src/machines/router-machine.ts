@@ -17,6 +17,7 @@ export const ROUTES = {
   sharingJoin: "/join",
   album: "/sharing/:id",
   help: "/help",
+  peers: "/peers",
   settings: "/settings",
   comparePhoto: "/settings/compare",
   logs: "/settings/log",

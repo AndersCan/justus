@@ -27,6 +27,8 @@ export * from "./new-phone/types";
 export * from "./new-phone/events";
 export * from "./blocks/types";
 export * from "./blocks/events";
+export * from "./peers/types";
+export * from "./peers/events";
 export * from "./seen/types";
 export * from "./seen/events";
 export * from "./prefs/types";

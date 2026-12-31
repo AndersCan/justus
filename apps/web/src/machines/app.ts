@@ -17,6 +17,7 @@ import { kidModeMachine } from "./kid-mode-machine";
 import { downloadSpeedMachine } from "./download-speed-machine";
 import { logsMachine } from "./logs-machine";
 import { onboardingMachine, wireOnboardingToFolders } from "./onboarding-machine";
+import { peersMachine } from "./peers/peers-machine";
 import { peopleMachine } from "./people-machine";
 import { picturesMachine } from "./pictures-machine";
 import { newAlbumKindMachine } from "./new-album-kind-machine";
@@ -81,6 +82,7 @@ export const justusMachine = machine("justus", {
       logs: logsMachine.create(),
       onboarding,
       people: peopleMachine.create(),
+      peers: peersMachine.create({ clock }),
       pictures: picturesMachine.create(),
       prefs: prefsMachine.create(),
       newAlbumKind: newAlbumKindMachine.create(),

@@ -1,0 +1,194 @@
+/* The lines and dots of the Peers page. Colours come from the theme's tokens. */
+
+.peer-drawing {
+  ---peer-run: calc(var(--duration-normal) * 6);
+  ---peer-flow: calc(var(--duration-normal) * 4);
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Dots: small and muted at rest, accent and bigger while lit. Going back is slow. */
+.peer-dot {
+  fill: rgb(var(--muted));
+  opacity: 0.35;
+  transition:
+    r var(--duration-normal) var(--easing-standard),
+    fill var(--duration-normal) var(--easing-standard),
+    opacity var(--duration-normal) var(--easing-standard);
+}
+
+.peer-dot-lit {
+  r: 3.4px;
+  fill: rgb(var(--accent));
+  opacity: 1;
+  transition-duration: var(--duration-fast);
+}
+
+/* A search: thin accent line that fades in. */
+.peer-line-search {
+  stroke: rgb(var(--accent));
+  opacity: 0.35;
+  animation: peer-search-in var(--duration-normal) var(--easing-standard) both;
+}
+
+@keyframes peer-search-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* Trying: dashed accent, the dashes run slowly from you to the peer. */
+.peer-line-trying {
+  stroke: rgb(var(--accent));
+  stroke-dasharray: 5 5;
+  animation: peer-run-to-peer var(---peer-run) linear infinite;
+}
+
+@keyframes peer-run-to-peer {
+  from {
+    stroke-dashoffset: 0px;
+  }
+  to {
+    stroke-dashoffset: -10px;
+  }
+}
+
+/* Open: solid ok-coloured line. */
+.peer-line-open {
+  stroke: rgb(var(--ok));
+  stroke-linecap: round;
+}
+
+/* Flow: short light dashes on top of an open line, running towards the receiver. */
+.peer-line-flow {
+  stroke: rgb(var(--surface) / 0.85);
+  stroke-width: 2px;
+  stroke-dasharray: 2 14;
+  stroke-linecap: round;
+  animation: peer-flow var(---peer-flow) linear infinite;
+}
+
+.peer-line-flow-out {
+  animation-name: peer-flow-out;
+}
+
+@keyframes peer-flow {
+  from {
+    stroke-dashoffset: 0px;
+  }
+  to {
+    stroke-dashoffset: -16px;
+  }
+}
+
+@keyframes peer-flow-out {
+  from {
+    stroke-dashoffset: 0px;
+  }
+  to {
+    stroke-dashoffset: 16px;
+  }
+}
+
+/* Reached: how far it got, solid. */
+.peer-line-reached {
+  stroke: rgb(var(--accent));
+  stroke-width: 2.5px;
+}
+
+/* Missed: muted dashed part past the break. */
+.peer-line-missed {
+  stroke: rgb(var(--muted));
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 6;
+}
+
+/* Cross: the break itself, a danger X. */
+.peer-line-cross {
+  stroke: rgb(var(--danger));
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+
+/* Spot: a touch target, invisible, that takes clicks. */
+.peer-spot {
+  cursor: pointer;
+}
+
+.peer-hit {
+  fill: transparent;
+}
+
+/* Faces: a surface fill and a coloured ring; connected is filled. */
+.peer-face {
+  stroke-width: 2px;
+}
+
+/* Ring only: white letters on the green are too faint. */
+.peer-face-connected {
+  stroke-width: 4px;
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--ok));
+}
+
+.peer-face-looking {
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--muted));
+}
+
+.peer-face-trying {
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--accent));
+  stroke-dasharray: 4 3;
+}
+
+.peer-face-stuck {
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--danger));
+}
+
+.peer-initials {
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: rgb(var(--fg));
+}
+
+/* Names sit under the face; the surface-coloured stroke keeps lines off the letters. */
+.peer-name {
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: rgb(var(--fg));
+  stroke: rgb(var(--canvas));
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+/* You: the accent circle in the middle. */
+.peer-you-face {
+  fill: rgb(var(--accent));
+}
+
+.peer-you-text {
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: rgb(var(--on-fill));
+}
+
+/* Reduced motion: nothing moves or fades; the dashes stay. */
+@media (prefers-reduced-motion: reduce) {
+  .peer-drawing,
+  .peer-drawing * {
+    animation: none;
+    transition: none;
+  }
+}
