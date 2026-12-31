@@ -95,60 +95,64 @@ async function memberAddsClip(admin: Peer, options: MemberAddsClipOptions): Prom
   await listedAs(admin, { name: "clip.mov" });
 }
 
-describe("the owner's phone reads a member's video from the owner's computer", { timeout: 180_000 }, () => {
-  it("gets the asked bytes from the computer after the member goes offline", async () => {
-    const { admin, joiner, joinerFolderId } = await sharedAlbum(net, "Phone", "Desktop");
-    const mac = await net.peer("Mac", undefined, { isUnmetered: true });
-    await addComputer(admin, mac);
+describe(
+  "the owner's phone reads a member's video from the owner's computer",
+  { timeout: 180_000 },
+  () => {
+    it("gets the asked bytes from the computer after the member goes offline", async () => {
+      const { admin, joiner, joinerFolderId } = await sharedAlbum(net, "Phone", "Desktop");
+      const mac = await net.peer("Mac", undefined, { isUnmetered: true });
+      await addComputer(admin, mac);
 
-    await memberAddsClip(admin, { member: joiner, folderId: joinerFolderId });
-    await eventually(
-      () => mac.store.list({ all: true }),
-      (list) => list.some((photo) => photo.name === "clip.mov" && photo.holders?.here === true),
-      "the computer holds clip.mov",
-    );
-    await joiner.stop();
+      await memberAddsClip(admin, { member: joiner, folderId: joinerFolderId });
+      await eventually(
+        () => mac.store.list({ all: true }),
+        (list) => list.some((photo) => photo.name === "clip.mov" && photo.holders?.here === true),
+        "the computer holds clip.mov",
+      );
+      await joiner.stop();
 
-    const video = await listedAs(admin, { name: "clip.mov" });
-    expect(video.holders?.here).toBe(false);
-    const phoneServer = servers.get("Phone");
-    const answer = await phoneServer?.get(routeOf(video.url), {
-      range: `bytes=${RANGE.start}-${RANGE.end}`,
+      const video = await listedAs(admin, { name: "clip.mov" });
+      expect(video.holders?.here).toBe(false);
+      const phoneServer = servers.get("Phone");
+      const answer = await phoneServer?.get(routeOf(video.url), {
+        range: `bytes=${RANGE.start}-${RANGE.end}`,
+      });
+      const expected = MP4.subarray(RANGE.start, RANGE.end + 1);
+      expect({
+        status: answer?.status,
+        contentRange: answer?.headers["content-range"],
+        sameBytes: answer !== undefined && Buffer.from(answer.body).equals(Buffer.from(expected)),
+      }).toEqual({
+        status: 206,
+        contentRange: `bytes ${RANGE.start}-${RANGE.end}/${MP4.length}`,
+        sameBytes: true,
+      });
     });
-    const expected = MP4.subarray(RANGE.start, RANGE.end + 1);
-    expect({
-      status: answer?.status,
-      contentRange: answer?.headers["content-range"],
-      sameBytes: answer !== undefined && Buffer.from(answer.body).equals(Buffer.from(expected)),
-    }).toEqual({
-      status: 206,
-      contentRange: `bytes ${RANGE.start}-${RANGE.end}/${MP4.length}`,
-      sameBytes: true,
+
+    it("ends the request, and does not hang, when the computer never saved the clip", async () => {
+      const { admin, joiner, joinerFolderId } = await sharedAlbum(net, "Phone", "Desktop");
+      const mac = await net.peer("Mac", undefined, { isUnmetered: true });
+      await addComputer(admin, mac);
+      await mac.stop();
+
+      await memberAddsClip(admin, { member: joiner, folderId: joinerFolderId });
+      await joiner.stop();
+
+      const video = await listedAs(admin, { name: "clip.mov" });
+      expect(video.holders?.here).toBe(false);
+      const phoneServer = servers.get("Phone");
+      const started = Date.now();
+      const request = phoneServer?.get(routeOf(video.url), {
+        range: `bytes=${RANGE.start}-${RANGE.end}`,
+      });
+      const outcome = await Promise.race([
+        request?.then((answer) => ({ status: answer.status, end: answer.end })),
+        new Promise<"hang">((resolve) => setTimeout(() => resolve("hang"), HANG_MS)),
+      ]);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      process.stdout.write(`computer-never-saved: ${seconds}s ${JSON.stringify(outcome)}\n`);
+      expect(outcome).not.toBe("hang");
     });
-  });
-
-  it("ends the request, and does not hang, when the computer never saved the clip", async () => {
-    const { admin, joiner, joinerFolderId } = await sharedAlbum(net, "Phone", "Desktop");
-    const mac = await net.peer("Mac", undefined, { isUnmetered: true });
-    await addComputer(admin, mac);
-    await mac.stop();
-
-    await memberAddsClip(admin, { member: joiner, folderId: joinerFolderId });
-    await joiner.stop();
-
-    const video = await listedAs(admin, { name: "clip.mov" });
-    expect(video.holders?.here).toBe(false);
-    const phoneServer = servers.get("Phone");
-    const started = Date.now();
-    const request = phoneServer?.get(routeOf(video.url), {
-      range: `bytes=${RANGE.start}-${RANGE.end}`,
-    });
-    const outcome = await Promise.race([
-      request?.then((answer) => ({ status: answer.status, end: answer.end })),
-      new Promise<"hang">((resolve) => setTimeout(() => resolve("hang"), HANG_MS)),
-    ]);
-    const seconds = ((Date.now() - started) / 1000).toFixed(1);
-    process.stdout.write(`computer-never-saved: ${seconds}s ${JSON.stringify(outcome)}\n`);
-    expect(outcome).not.toBe("hang");
-  });
-});
+  },
+);
