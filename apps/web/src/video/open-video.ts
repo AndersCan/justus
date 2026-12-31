@@ -40,6 +40,10 @@ export interface VideoBrowser {
   mayFetchUnasked: (photo: Photo) => boolean;
   /** Calls back after each report of the connection. */
   onNetworkSeen: (listener: () => void) => unknown;
+  /** Whether one of this person's computers is connected now. */
+  isOwnComputerOnline: () => boolean;
+  /** Calls back after each read of this person's computers. */
+  onOwnComputersRead: (listener: () => void) => unknown;
 }
 
 export interface OpenVideos {
@@ -52,6 +56,10 @@ export interface OpenVideos {
 }
 
 interface CurrentVideo extends OpenVideo {
+  /** The photo as its holders were last read. */
+  photo: Photo;
+  /** Whether the last telling said a holder or computer is reachable. */
+  isReached: boolean;
   isHeld: boolean;
   /** Runs while the last phone with the video is gone, but for too short a time to say so. */
   dropTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,10 +92,16 @@ export function openVideos(browser: VideoBrowser): OpenVideos {
   }
   function photoRefreshed(photo: Photo): void {
     if (current?.key === photoKey(photo)) {
-      tellHolders(current, photo);
+      current.photo = photo;
+      tellHolders(current, { photo, browser });
     }
   }
   browser.onNetworkSeen(() => current?.stopIfUnasked());
+  // Told only when the photo's reachability changed: a read that changes nothing must not restart a wait.
+  browser.onOwnComputersRead(() => {
+    if (current === undefined || isReachable(current.photo, browser) === current.isReached) return;
+    tellHolders(current, { photo: current.photo, browser });
+  });
   return { openVideoFor, photoRefreshed, closeVideo };
 }
 
@@ -97,9 +111,10 @@ interface NewVideoOptions {
 
 function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   const { browser } = options;
+  const isReached = isReachable(photo, browser);
   const actor = videoPlayerMachine.create({
     held: isHeldHere(photo),
-    holderConnected: isHolderConnected(photo),
+    holderConnected: isReached,
     codecKnown: photo.video !== undefined && canPlayRecord(photo.video),
     canDecode: browser.canPlayType(SHARED_FORMAT) !== "",
   });
@@ -116,9 +131,9 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   function mayFetch(): boolean {
     return isAskedFor || actor.snapshot().context.held || browser.mayFetchUnasked(photo);
   }
-  const { held: isHeld, holderConnected } = actor.snapshot().context;
-  // Decided once, so nothing starts by surprise later. Holders not known yet are no connected phone.
-  const isInReach = isHeld || (photo.holders !== undefined && holderConnected);
+  const { held: isHeld } = actor.snapshot().context;
+  // Decided once, so nothing starts by surprise later. Only a connected phone with the video starts it by itself: a computer never does. Holders not known yet are no connected phone.
+  const isInReach = isHeld || (photo.holders !== undefined && isHolderConnected(photo));
   let canStartItself = !browser.isMotionReduced() && isInReach && mayFetch();
   function startItself(mine: JoinedVideo): void {
     canStartItself = false;
@@ -227,6 +242,8 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   }
   return {
     key: photoKey(photo),
+    photo,
+    isReached,
     actor,
     isHeld,
     dropTimer: undefined,
@@ -238,15 +255,30 @@ function newVideo(photo: Photo, options: NewVideoOptions): CurrentVideo {
   };
 }
 
+/** A phone with the video, or one of this person's computers, that is connected now. A removed video has no holder. */
+function isReachable(photo: Photo, browser: VideoBrowser): boolean {
+  if (isHolderConnected(photo)) return true;
+  return (
+    photo.holders !== undefined && photo.holders.kind !== "removed" && browser.isOwnComputerOnline()
+  );
+}
+
+interface TellHoldersOptions {
+  photo: Photo;
+  browser: VideoBrowser;
+}
+
 /** A connected holder is told each time, so a wait after a failed fetch tries again. A lost one is told once the drop has lasted. */
-function tellHolders(video: CurrentVideo, photo: Photo): void {
+function tellHolders(video: CurrentVideo, options: TellHoldersOptions): void {
+  const { photo, browser } = options;
   if (!video.isHeld && isHeldHere(photo)) {
     video.isHeld = true;
     video.actor.send(videoPlayerEvents.wholeVideoArrived.create());
   }
   // A phone that is back makes a waiting video load again.
   video.stopIfUnasked();
-  if (isHolderConnected(photo)) {
+  video.isReached = isReachable(photo, browser);
+  if (video.isReached) {
     clearTimeout(video.dropTimer);
     video.dropTimer = undefined;
     video.actor.send(videoPlayerEvents.holdersChanged.create({ connected: true }));
