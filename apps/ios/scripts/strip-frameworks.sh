@@ -11,15 +11,23 @@ if [ "${CONFIGURATION:-}" != "Release" ]; then
   exit 0
 fi
 
+# Control for a launch check: SKIP_STRIP=YES leaves the frameworks as the linker built them.
+if [ "${SKIP_STRIP:-NO}" = "YES" ]; then
+  echo "strip-frameworks: SKIP_STRIP=YES, frameworks left unstripped"
+  exit 0
+fi
+
 frameworks_dir="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
 if [ ! -d "$frameworks_dir" ]; then
   echo "strip-frameworks: no $frameworks_dir, nothing to strip"
   exit 0
 fi
 
-# Ad-hoc when the build has no identity (CODE_SIGNING_ALLOWED=NO).
+# Ad-hoc when the build has no identity. An unsigned build still signs ad hoc here:
+# the linker's signature is stale after a strip, and arm64 kills a process that
+# loads a page whose signature does not match.
 identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
-if [ -z "$identity" ]; then identity="-"; fi
+if [ -z "$identity" ] || [ "${CODE_SIGNING_ALLOWED:-YES}" = "NO" ]; then identity="-"; fi
 
 shopt -s nullglob
 count=0
@@ -38,14 +46,12 @@ for framework in "$frameworks_dir"/*.framework; do
   count=$((count + 1))
 
   # Stripping changes the binary, which breaks the framework's seal: sign again,
-  # keeping the bundle identifier, entitlements and flags.
-  if [ "${CODE_SIGNING_ALLOWED:-YES}" = "NO" ]; then
-    echo "strip-frameworks: $name not signed (CODE_SIGNING_ALLOWED=NO)"
-    continue
-  fi
+  # keeping the bundle identifier, entitlements and flags. A failed sign or
+  # verify exits the script (set -e), which fails the build.
   sign_args=(--force --sign "$identity" --preserve-metadata=identifier,entitlements,flags)
-  if [ "$identity" != "-" ]; then sign_args+=(--timestamp); fi
+  if [ "$identity" != "-" ]; then sign_args+=(--timestamp); else sign_args+=(--timestamp=none); fi
   codesign "${sign_args[@]}" "$framework"
+  codesign --verify --strict "$framework"
 done
 
 echo "strip-frameworks: $count framework(s) processed"
