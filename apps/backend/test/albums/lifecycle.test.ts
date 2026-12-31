@@ -16,6 +16,7 @@ import {
   parseLeftNote,
 } from "../../src/albums/lifecycle.ts";
 import { inviteTopic } from "../../src/membership/invite.ts";
+import { DRIVE_PATH_VIEWERS } from "../../src/membership/join.ts";
 import type { Drive } from "../../src/ports/drive-store.ts";
 import { albumKeyFor, createFakeHub } from "../fakes/fake-world.ts";
 import { fakeStoreDeps, joinThroughAsk, restarted } from "../fakes/fake-store-deps.ts";
@@ -465,6 +466,31 @@ describe("leave", () => {
       (c: unknown[]) => c[0] === "/left.json",
     );
     expect(wrote).toBe(true);
+  });
+
+  it("an unread Viewers list still leaves as listed, so the left note is written", async () => {
+    const { admin, album } = await albumWithPhoto("Hytta");
+    const { member, mine } = await memberOf(album, admin);
+    expect((await admin.store.makeViewer(album.id, mine.driveKey))[0]).toBeNull();
+    const albumDrive = await driveOf(member.deps, album.shareKey);
+    const readSmall = albumDrive.readSmall.bind(albumDrive);
+    albumDrive.readSmall = (...asked: Parameters<Drive["readSmall"]>) =>
+      asked[0] === DRIVE_PATH_VIEWERS
+        ? Promise.reject(new Error("the disk does not answer"))
+        : readSmall(...asked);
+    const written: unknown[] = [];
+    for (const drive of [await member.deps.drives.openOwn(), albumDrive]) {
+      const put = drive.put.bind(drive);
+      drive.put = (...asked: Parameters<Drive["put"]>) => {
+        written.push(asked[0]);
+        return put(...asked);
+      };
+    }
+    expect((await member.store.leaveAlbum(mine.id))[0]).toBeNull();
+    const gone = member.store.debugState().gone;
+    if (!Array.isArray(gone)) throw new Error("the Member has no gone list");
+    expect(gone.map((g: { kind: string }) => g.kind)).toEqual(["waitingForAdminToSeeYouLeft"]);
+    expect(written.filter((path) => path === "/left.json")).toEqual(["/left.json"]);
   });
 
   it("a Member who leaves is kept as waiting, and the Admin is the only one who cannot leave", async () => {

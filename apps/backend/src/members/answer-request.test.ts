@@ -93,6 +93,14 @@ describe("a yes checked against the drive of the phone that asked", () => {
     expect(world.calls[0]).toBe("recordAnswer:" + IDENTITY + ":accepted");
   });
 
+  it("does not ask the drive when the yes names no identity", async () => {
+    const { world, ports } = await fakePorts();
+    world.proven[KEY] = DRIVE_OF_ASKER;
+    const result = await acceptAsCollaborator(ports, askedBy(undefined));
+    expect(result).toEqual(ok({ ok: true }));
+    expect(world.calls.some((call) => call.startsWith("recordAnswer:"))).toBe(false);
+  });
+
   it("seats the asker when the drive proves no identity", async () => {
     const { world, ports } = await fakePorts();
     world.proven[KEY] = undefined;
