@@ -1,7 +1,7 @@
 /** Other people's drives of an album put away are cleared by its saved keys, and only then. */
 import { expect, it } from "vite-plus/test";
 import type { DriveStore, StoredDrive } from "../ports/drive-store.ts";
-import { clearGoneDrives, type GoneDrivesJob } from "./clear.ts";
+import { clearGoneDrives, type GoneDrivesJob, savedRecordFor } from "./clear.ts";
 
 type Drives = Pick<DriveStore, "drivesUnder" | "purge">;
 
@@ -83,4 +83,18 @@ it("reports a failed purge and clears the rest at the next start", async () => {
   expect(purged).toEqual(["dan"]);
   expect(await clearGoneDrives(drives, job())).toBe("cleared");
   expect(purged).toEqual(["dan", "cleo", "dan"]);
+});
+
+it("the saved record is the one with the same id and kind, even when it was replaced", () => {
+  const gone = { id: "a1", kind: "deletedByAdmin", at: 1 };
+  const replaced = { id: "a1", kind: "deletedByAdmin", at: 2 };
+  const saved = [{ id: "b2", kind: "deletedByAdmin", at: 3 }, replaced];
+  expect(savedRecordFor(saved, gone)).toBe(replaced);
+});
+
+it("no saved record when the one looked for was removed, or only its kind changed", () => {
+  const gone = { id: "a1", kind: "deletedByAdmin", at: 1 };
+  expect(savedRecordFor([{ id: "b2", kind: "deletedByAdmin", at: 3 }], gone)).toBeUndefined();
+  expect(savedRecordFor([{ id: "a1", kind: "deletedForEveryone", at: 4 }], gone)).toBeUndefined();
+  expect(savedRecordFor([], gone)).toBeUndefined();
 });

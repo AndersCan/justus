@@ -52,6 +52,14 @@ function savedGone(deps: FakeStoreDeps): SavedGone[] {
   return saved.map(({ id, kind, drivesCleared }) => ({ id, kind, drivesCleared }));
 }
 
+/** Rewrites the saved state of a stopped phone. */
+function editSaved(deps: FakeStoreDeps, edit: (saved: any) => void): void {
+  const file = join(deps.storageDir, "justus.json");
+  const saved = JSON.parse(String(deps.fs.readFileSync(file, "utf8")));
+  edit(saved);
+  deps.fs.writeFileSync(file, JSON.stringify(saved));
+}
+
 async function othersOnDisk(who: Phone, albumKey: Uint8Array): Promise<string[]> {
   const drives: StoredDrive[] = await who.deps.drives.drivesUnder(albumKey);
   return drives.flatMap(({ key, isOwn }) => (isOwn ? [] : key));
@@ -132,7 +140,9 @@ it("a join while the start purges waits for the purge in flight and keeps its al
   await expect.poll(() => photosOn(again), WAIT).toEqual(["cleo.jpg"]);
   expect(purging).toEqual([cleoKey]);
   // Dora is in the album again: Cleo's drive, which the start did not purge, stays.
-  expect((await othersOnDisk(again, albumKey)).sort()).toEqual([cleoKey, shareKey].sort());
+  expect((await othersOnDisk(again, albumKey)).sort((x, y) => x.localeCompare(y))).toEqual(
+    [cleoKey, shareKey].sort((x, y) => x.localeCompare(y)),
+  );
   await Promise.all([adaAgain, cleo, again].map(turnOff));
 }, 60_000);
 
@@ -153,5 +163,47 @@ it("a start whose own drive key cannot be read clears nothing and keeps the reco
     { id: expect.any(String), kind: "waitingForAdminToSeeYouLeft" },
   ]);
   expect((await othersOnDisk(again, albumKey)).length).toBeGreaterThan(0);
+  await Promise.all([ada, cleo, again].map(turnOff));
+}, 60_000);
+
+it("a record of an album this phone is in again is not scanned, and its drives stay", async () => {
+  const { ada, dora, cleo, id, shareKey, cleoKey, albumKey } = await withCleo();
+  await Promise.all([ada, dora, cleo].map(turnOff));
+  // A notice left behind under another share key, with the album keys of a folder Dora is in again.
+  editSaved(dora.deps, (saved) => {
+    const [folder] = saved.folders;
+    saved.gone = [
+      {
+        id: "ab".repeat(16),
+        name: folder?.name,
+        shareKey: "cd".repeat(32),
+        kind: "waitingForAdminToSeeYouLeft",
+        people: [],
+        albumKeys: folder?.albumKeys,
+        at: Date.now(),
+      },
+    ];
+  });
+  const scanned: string[] = [];
+  const purging: string[] = [];
+  const again = await turnOn(dora, {
+    devices: true,
+    beforeScan: (key: Uint8Array) => {
+      scanned.push(Buffer.from(key).toString("hex"));
+      return Promise.resolve();
+    },
+    beforePurge: (key: string) => {
+      purging.push(key);
+      return Promise.resolve();
+    },
+  });
+  await again.store.ready();
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(scanned).toEqual([]);
+  expect(purging).toEqual([]);
+  expect(savedGone(again.deps).some((g) => g.drivesCleared)).toBe(false);
+  expect((await othersOnDisk(again, albumKey)).sort((x, y) => x.localeCompare(y))).toEqual(
+    [cleoKey, shareKey].sort((x, y) => x.localeCompare(y)),
+  );
   await Promise.all([ada, cleo, again].map(turnOff));
 }, 60_000);

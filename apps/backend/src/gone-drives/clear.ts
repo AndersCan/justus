@@ -12,6 +12,17 @@ export interface GoneDrivesJob {
 
 export type GoneDrivesOutcome = "cleared" | "joined" | "failed";
 
+/**
+ * The saved record to flag once its drives are cleared: the one with the same id and kind as `gone`, which the pass
+ * may have replaced (a pass-on rewrite) or removed meanwhile (dismissed, left, or joined). None when removed.
+ */
+export function savedRecordFor<T extends { id: string; kind: string }>(
+  saved: readonly T[],
+  gone: T,
+): T | undefined {
+  return saved.find((g) => g.id === gone.id && g.kind === gone.kind);
+}
+
 type Listed = { ok: true; drives: StoredDrive[] } | { ok: false };
 type Purged = { ok: true } | { ok: false };
 

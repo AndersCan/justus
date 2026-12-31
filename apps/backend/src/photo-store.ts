@@ -183,7 +183,7 @@ import {
   tellPerson,
 } from "./albums/album-standings";
 import { gonePeopleOnDisk } from "./albums/gone-people";
-import { clearGoneDrives } from "./gone-drives/clear";
+import { clearGoneDrives, savedRecordFor } from "./gone-drives/clear";
 import { isOldAlbum, onlyToLookAt } from "./albums/old-album";
 import {
   claimOwed,
@@ -2351,7 +2351,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(g.kind === "deletedForEveryone" && isTextJSON(g.toDrop)
           ? { toDrop: parseToDrop(g.toDrop) }
           : {}),
-        ...(g.drivesCleared === true ? { drivesCleared: true as const } : {}),
+        ...(g.drivesCleared === true ? { drivesCleared: true } : {}),
         at: typeof g.at === "number" ? g.at : 0,
       });
     }
@@ -6232,7 +6232,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       });
       if (outcome !== "cleared") continue;
       // Looked for again: the record can have been replaced meanwhile, as the pass-on loop does.
-      const saved = state.gone.find((g) => g.id === gone.id && g.kind === gone.kind);
+      const saved = savedRecordFor(state.gone, gone);
       if (!saved) continue;
       saved.drivesCleared = true;
       saveState();
