@@ -79,7 +79,7 @@ export function pickBar(sharing: SharingNow): TemplateResult | typeof nothing {
     sendButton(aim, { isDisabled: noneLeft, isLast: aim === aims.at(-1) }),
   );
   return html`<div
-    class="fixed inset-x-0 bottom-[calc(3.5rem+min(env(safe-area-inset-bottom),3.5rem))] z-20 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3 md:bottom-0"
+    class="fixed inset-x-0 bottom-[calc(3.5rem+min(env(safe-area-inset-bottom),3.5rem))] z-20 flex items-center justify-between gap-3 border-t border-line bg-surface pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] py-3 md:bottom-0 md:pb-[calc(0.75rem+min(env(safe-area-inset-bottom),3.5rem))]"
     data-share-bar
     ${ref(roomUnderToasts)}
   >

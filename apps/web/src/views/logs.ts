@@ -246,7 +246,7 @@ function logsBody(context: LogsContext & { c: LogsController }) {
   const whyEmpty = error && technicalCount === 0 ? errorLine : emptyText(technicalCount);
   return html`
     <div
-      class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,calc(env(safe-area-inset-top)+0.75rem)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem)]"
+      class="mx-auto flex h-[calc(100dvh-7rem-max(1.5rem,calc(env(safe-area-inset-top)+0.75rem)))] min-h-[36rem] max-w-2xl flex-col gap-3 md:h-[calc(100dvh-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]"
     >
       <div>${settingsLink()}</div>
       <div class="flex min-h-11 flex-wrap items-center justify-between gap-2">

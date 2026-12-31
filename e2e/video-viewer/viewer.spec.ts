@@ -1,4 +1,11 @@
-import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
+import {
+  type BrowserContext,
+  expect,
+  type JSHandle,
+  type Locator,
+  type Page,
+  test,
+} from "@playwright/test";
 import { pickViewerItem } from "../album-pages.ts";
 import { closeFrom } from "../closing-start.ts";
 import type { Photo } from "../../packages/core/src/photos/types.ts";
@@ -53,24 +60,47 @@ const onAPhoneThatLeft: Partial<Photo> = {
   },
 };
 
-/** A photo to make a video, and where it is. */
+/** A width and a height, in CSS pixels. */
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** The safe-area insets of a phone: a notch at each side, and a home bar below. */
+interface Insets {
+  left: number;
+  right: number;
+  bottom: number;
+}
+
+/** A phone's CDP session; the insets it sets last only while it stays open. */
+type Phone = Awaited<ReturnType<BrowserContext["newCDPSession"]>>;
+
+/** A photo to make a video, and where it is. The shape is what the viewer is told; the file stays the 16:9 clip. */
 interface ClipOptions {
   name: string;
   where: Partial<Photo>;
+  shape?: Size;
 }
 
 /** Makes each named photo in the album a video, and says where it is. */
 async function showClips(page: Page, options: { clips: ClipOptions[] }): Promise<void> {
   const { durationMs, width, height, bytes } = clip;
   await changePhotosInList(page, {
-    photos: options.clips.map(({ name, where }) => ({
+    photos: options.clips.map(({ name, where, shape }) => ({
       name,
       change: {
         ...where,
         url: media.url,
         thumbUrl: media.posterUrl,
         size: bytes,
-        video: { codec: "h264", durationMs, width, height, quality: "default" },
+        video: {
+          codec: "h264",
+          durationMs,
+          width: shape?.width ?? width,
+          height: shape?.height ?? height,
+          quality: "default",
+        },
       },
     })),
   });
@@ -212,6 +242,145 @@ async function frameOf(page: Page): Promise<Frame> {
   const box = await page.locator("[data-video-frame]").boundingBox();
   if (box === null) throw new Error("The video has no place on the page");
   return { middle: box.y + box.height / 2, bottom: box.y + box.height };
+}
+
+const PORTRAIT: Size = { width: 720, height: 1280 };
+const WIDE: Size = { width: 1280, height: 720 };
+const UPRIGHT: Size = { width: 390, height: 844 };
+/** A phone on its side. */
+const SIDE: Size = { width: 844, height: 390 };
+const SIDE_INSETS: Insets = { left: 59, right: 59, bottom: 21 };
+const NO_INSETS: Insets = { left: 0, right: 0, bottom: 0 };
+
+/** A box on the page, as the page reports it. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Where an element is on the page; the test fails if it has no place there. */
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error("The element has no place on the page");
+  return box;
+}
+
+/** Whether two boxes share any of their area. */
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** The length to be within 2 px of. */
+interface ExpectWithin2Options {
+  expected: number;
+}
+
+/** Expects a length to be within 2 px of the expected one. */
+function expectWithin2(actual: number, options: ExpectWithin2Options): void {
+  expect(actual).toBeGreaterThanOrEqual(options.expected - 2);
+  expect(actual).toBeLessThanOrEqual(options.expected + 2);
+}
+
+/** What the phone turns to: its session, the new size, and the insets it reports there. */
+interface TurnPhoneOptions {
+  phone: Phone;
+  size: Size;
+  insets: Insets;
+}
+
+/** Turns the phone to the given size, with the insets it reports at that size. */
+async function turnPhone(page: Page, options: TurnPhoneOptions): Promise<void> {
+  await page.setViewportSize(options.size);
+  await options.phone.send("Emulation.setSafeAreaInsetsOverride", { insets: options.insets });
+}
+
+/** The box of the video element itself, as the screen draws it. */
+function boxOfVideo(video: JSHandle<HTMLVideoElement>): Promise<Box> {
+  return video.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+}
+
+/** Whether the element is still the one the page shows, and not a copy the viewer drew since. */
+function isOnPage(video: JSHandle<HTMLVideoElement>): Promise<boolean> {
+  return video.evaluate(
+    (element) => element.isConnected && document.querySelector("video") === element,
+  );
+}
+
+function isMuted(video: JSHandle<HTMLVideoElement>): Promise<boolean> {
+  return video.evaluate((element) => element.muted);
+}
+
+/** Whether the picture, and not a bar, is what a finger meets at the middle of the bottom edge. */
+function pictureAtBottomMiddle(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const met = document.elementFromPoint(innerWidth / 2, innerHeight - 1);
+    return Boolean(met?.closest("[data-part=photo]"));
+  });
+}
+
+/** Makes the clip the given shape, and plays it from the upright phone. */
+async function playShape(page: Page, shape: Size): Promise<JSHandle<HTMLVideoElement>> {
+  await showClips(page, { clips: [{ name: NAME, where: onAnotherPhone, shape }] });
+  return playIt(page);
+}
+
+/** The clip's shape as the viewer is told it, and the box it should fill on its side. */
+interface PlayingThroughTurnOptions {
+  shape: Size;
+  fit: Size;
+}
+
+/**
+ * A video of the given shape plays upright, then the phone turns on its side with a notch. The same
+ * element keeps playing with its sound, fills as much as fits, and Close and the steps lie clear of
+ * it. Turned back, it is full width again, and one swipe moves on to the next photo.
+ */
+async function playingThroughTurn(page: Page, options: PlayingThroughTurnOptions): Promise<void> {
+  const { shape, fit } = options;
+  const phone = await page.context().newCDPSession(page);
+  const video = await playShape(page, shape);
+  const muted = await isMuted(video);
+  const uprightTime = await timeOf(video);
+
+  await turnPhone(page, { phone, size: SIDE, insets: SIDE_INSETS });
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(uprightTime);
+  const sideTime = await timeOf(video);
+  expect(await isPaused(video)).toBe(false);
+  expect(await isOnPage(video)).toBe(true);
+  expect(await isMuted(video)).toBe(muted);
+
+  const box = await boxOfVideo(video);
+  expectWithin2(box.width, { expected: fit.width });
+  expectWithin2(box.height, { expected: fit.height });
+  const viewer = viewerOf(page);
+  const previous = viewer.getByRole("button", {
+    name: copyText("lightbox.previous_photo"),
+    exact: true,
+  });
+  const next = viewer.getByRole("button", { name: copyText("welcome.next"), exact: true });
+  for (const control of [closeButton(page), previous, next]) {
+    const at = await boxOf(control);
+    expect(at.x).toBeGreaterThanOrEqual(SIDE_INSETS.left);
+    expect(at.x + at.width).toBeLessThanOrEqual(SIDE.width - SIDE_INSETS.right);
+    expect(overlaps(at, box)).toBe(false);
+  }
+
+  await turnPhone(page, { phone, size: UPRIGHT, insets: NO_INSETS });
+  expectWithin2((await boxOfVideo(video)).width, { expected: UPRIGHT.width });
+  await expect.poll(() => timeOf(video)).toBeGreaterThan(sideTime);
+  expect(await isPaused(video)).toBe(false);
+  expect(await isOnPage(video)).toBe(true);
+
+  const { middle } = await frameOf(page);
+  await swipeLeft(page, middle - 40);
+  expect(await isOnPage(video)).toBe(false);
+  await expect(viewerOf(page)).toHaveAccessibleName(new RegExp(SUNSET));
+  await expectStopped(video);
 }
 
 test("closing shrinks the video itself, without the black around it", async ({ page }) => {
@@ -740,10 +909,10 @@ test.describe("on a phone screen", () => {
     expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
     const close = closeButton(page);
     await expect(close).toBeInViewport({ ratio: 1 });
-    // The camera notch of an iPhone lies at the side now: Close moves clear of it.
+    // An Android phone keeps its status bar on its side: the video and its speaker button begin below it.
     const phone = await page.context().newCDPSession(page);
-    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47 } });
-    await expect.poll(async () => (await close.boundingBox())?.x).toBeGreaterThanOrEqual(47);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 24 } });
+    await expect.poll(async () => (await video.boundingBox())?.y).toBeGreaterThanOrEqual(24);
     // Close comes after the video's own controls, however many of those the browser has.
     await expect(async () => {
       await page.keyboard.press("Tab");
@@ -751,6 +920,49 @@ test.describe("on a phone screen", () => {
     }).toPass();
     await page.keyboard.press("Enter");
     await expect(video).toHaveCount(0);
+  });
+
+  test("a portrait video goes on playing while the phone turns to its side and back, and fits both ways", async ({
+    page,
+  }) => {
+    // 9:16, as high as the screen.
+    await playingThroughTurn(page, { shape: PORTRAIT, fit: { width: 219, height: 390 } });
+  });
+
+  test("a wide video goes on playing while the phone turns to its side and back, and fits both ways", async ({
+    page,
+  }) => {
+    // 16:9, as wide as the room between Close and the steps.
+    await playingThroughTurn(page, { shape: WIDE, fit: { width: 614, height: 345 } });
+  });
+
+  test("on a phone on its side the bar leaves the middle of a photo free, and its ends clear of the camera", async ({
+    page,
+  }) => {
+    const phone = await page.context().newCDPSession(page);
+    await turnPhone(page, { phone, size: SIDE, insets: SIDE_INSETS });
+    await page.getByRole("button", { name: new RegExp(SUNSET) }).click();
+    const more = page.getByRole("button", { name: copyText("lightbox.more_options") });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => pictureAtBottomMiddle(page)).toBe(true);
+    const { x, width } = await boxOf(more);
+    expect(x + width).toBeLessThanOrEqual(SIDE.width - SIDE_INSETS.right);
+    const adder = await boxOf(page.locator("[data-viewer-facts] > :first-child"));
+    expect(adder.x).toBeGreaterThanOrEqual(SIDE_INSETS.left);
+
+    /**
+     * No real share runs in this test, so a button is put in by hand where viewerBar
+     * renders Cancel while a file is made ready. The info bar must then keep its background.
+     */
+    const background = await page.evaluate(() => {
+      const share = document.querySelector("[data-lightbox] [data-viewer-share]");
+      if (!share) throw new Error("the viewer has no share bar");
+      share.append(document.createElement("button"));
+      const info = share.closest("[data-part=info]");
+      return info ? getComputedStyle(info).backgroundColor : "";
+    });
+    expect(background).not.toBe("rgba(0, 0, 0, 0)");
+    await expect.poll(() => pictureAtBottomMiddle(page)).toBe(false);
   });
 });
 
