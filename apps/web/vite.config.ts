@@ -2,12 +2,14 @@ import { defineConfig } from "vite-plus";
 import { buildVersion } from "../../scripts/build-version/build-version.ts";
 import { fileURLToPath } from "node:url";
 import UnoCSS from "unocss/vite";
+import { phoneBuild } from "./phone-build.ts";
 
 export default defineConfig({
   root: ".",
   base: "/",
   define: { __JUSTUS_VERSION__: JSON.stringify(buildVersion()) },
-  plugins: [UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url)))],
+  // The phone build (`--mode phone`) leaves out the browser video encoder; see phone-build.ts.
+  plugins: [UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url))), phoneBuild()],
   server: {
     // The dev worklet admits exactly this page origin (`origin=` in
     // apps/backend/scripts/dev.ts), so the port must not drift.
