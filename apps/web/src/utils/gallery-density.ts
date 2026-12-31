@@ -1,21 +1,38 @@
 import { keepOnPhone } from "./device-prefs";
 
-export type Density = "comfortable" | "compact";
+/** From the fewest photos in a row to the most: 2, 3 and 5 on a phone. */
+const DENSITIES = ["comfortable", "compact", "dense"] as const;
+
+export type Density = (typeof DENSITIES)[number];
+
+/** What a pinch asks for: `bigger` photos, fewer in a row, or `smaller` ones. */
+export type GridStep = "bigger" | "smaller";
 
 const STORAGE_KEY = "justus:gallery-density";
 
+const GRID_COLS: Record<Density, string> = {
+  comfortable: "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5",
+  compact: "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7",
+  dense: "grid-cols-5 sm:grid-cols-7 lg:grid-cols-10 xl:grid-cols-12",
+};
+
 /** Tailwind grid-column classes for the gallery timeline at a given density. */
 export function gridColsFor(density: Density): string {
-  return density === "compact"
-    ? "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7"
-    : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+  return GRID_COLS[density];
+}
+
+/** The density one step from this one; none past either end. */
+export function densityAfter(density: Density, step: GridStep): Density | undefined {
+  const at = DENSITIES.indexOf(density);
+  return DENSITIES[step === "smaller" ? at + 1 : at - 1];
 }
 
 /** Read the persisted density preference. Falls back to "comfortable". */
 export function readDensity(): Density {
   try {
     if (typeof localStorage === "undefined") return "comfortable";
-    return localStorage.getItem(STORAGE_KEY) === "compact" ? "compact" : "comfortable";
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return DENSITIES.find((density) => density === saved) ?? "comfortable";
   } catch {
     return "comfortable";
   }

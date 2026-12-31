@@ -1,7 +1,7 @@
 /** What `<html>` says while two pages change places; the styles hang off it. */
 const MOVE = "data-vt-page";
 
-export type PageMove = "left" | "right" | "album-open" | "album-close";
+export type PageMove = "left" | "right" | "album-open" | "album-close" | "photo-grid";
 
 /** The change running now; one it replaced must not clear what the newer one set. */
 let running: ViewTransition | undefined;
@@ -45,7 +45,7 @@ interface PageChange {
 }
 
 /** Runs `apply` with the pages moving as `move` says. Call only when `canMove()`. */
-export function movePages(move: PageMove, { apply, done }: PageChange): void {
+export function movePages(move: PageMove, { apply, done }: PageChange): ViewTransition {
   const root = document.documentElement;
   root.setAttribute(MOVE, move);
   const transition = document.startViewTransition(apply);
@@ -60,4 +60,5 @@ export function movePages(move: PageMove, { apply, done }: PageChange): void {
       root.removeAttribute(MOVE);
       done?.();
     });
+  return transition;
 }

@@ -58,6 +58,9 @@ import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/
 import { memberColor } from "../utils/palette";
 import { newPhotosFrom } from "../utils/new-photos-from";
 import { gridColsFor, type Density } from "../utils/gallery-density";
+import { gridPinch } from "../photo-grid/grid-pinch";
+import { stepGrid } from "../photo-grid/grid-resize";
+import "../photo-grid/grid-resize.css";
 import {
   addTargets,
   albumCards,
@@ -619,6 +622,7 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
       tabindex="-1"
       data-album-photos
       ${gridMotion({ keys, settle, hold: holdAnchor })}
+      ${gridPinch(stepGrid)}
     >
       ${shown}
     </div>`;

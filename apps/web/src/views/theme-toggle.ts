@@ -1,7 +1,6 @@
 import { html } from "lit-html";
 import { watch } from "@mantaq/lit";
 import { prefs, prefsActor } from "../machines/prefs-machine";
-import type { Density } from "../utils/gallery-density";
 import type { Theme } from "../utils/theme";
 
 import { copy } from "../copy/copy";
@@ -33,37 +32,6 @@ export function themeSetting() {
           class=${o.value === theme ? "ui-radio-card-checked" : "ui-radio-card"}
           @click=${() => {
             prefs.setTheme(o.value);
-          }}
-        >
-          ${o.label}
-        </button>`,
-      )}
-    </div>`,
-  );
-}
-
-const DENSITIES: { value: Density; label: string }[] = [
-  { value: "comfortable", label: copy("theme_toggle.comfortable") },
-  { value: "compact", label: copy("theme_toggle.compact") },
-];
-
-/** Gallery grid density: Comfortable / Compact. Persists via `prefs.setDensity`. */
-export function densitySetting() {
-  return watch(
-    prefsActor,
-    ({ context: { density } }) => html`<div
-      class="grid grid-cols-2 gap-2"
-      role="radiogroup"
-      aria-label=${copy("settings.photo_grid")}
-    >
-      ${DENSITIES.map(
-        (o) => html`<button
-          type="button"
-          role="radio"
-          aria-checked=${o.value === density ? "true" : "false"}
-          class=${o.value === density ? "ui-radio-card-checked" : "ui-radio-card"}
-          @click=${() => {
-            prefs.setDensity(o.value);
           }}
         >
           ${o.label}
