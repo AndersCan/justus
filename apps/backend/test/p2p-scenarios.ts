@@ -105,6 +105,8 @@ export type Net = {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       isUnmetered?: boolean;
+      /** Lets bytes through this slowly, for what shows while they come. Node only. */
+      kbitPerSecond?: number;
       pictures?: boolean;
       /** The phone's own code that makes JPEGs; without it the phone converts nothing. */
       convert?: HostConvert;

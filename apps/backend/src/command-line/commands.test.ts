@@ -284,11 +284,16 @@ test("pair shows a link and a QR code, and ends when a phone has added the compu
   expect(qr.length).toBe(Math.ceil(widths[0] / 2));
 
   justus.said.length = 0;
+  justus.change({ code: { ...CODE, isFound: true } });
+  justus.change({ deletedPhotos: 1 });
+  expect(justus.said).toEqual(["Found your phone.", "Adding this computer."]);
   justus.change({ owner: ANDERS, code: undefined });
   expect(await answer).toBe(0);
-  expect(justus.said).toEqual([
+  expect(justus.said.slice(2)).toEqual([
+    "Added this computer.",
     "This is Anders's computer. It saves every album Anders is in.",
-    "Keep Justus open on the phone while the albums are saved.",
+    "Keep Justus running here and open on the phone.",
+    "To see how much is saved: bin/justus status",
   ]);
   expect(justus.listeners()).toBe(0);
 });

@@ -6,15 +6,17 @@ import { copy, t } from "../copy/copy";
 import { foldersActor } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { galleryActor } from "../machines/gallery-machine";
-import { savesNow } from "../machines/own-computer/album-on-computer";
+import { type PhotosOptions, savesOf, savingStage } from "../machines/computer-saving/saving-count";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { pathFor } from "../machines/router-machine";
 import { presenceWords } from "../utils/people";
 import { presenceOf, type PresenceClock } from "../utils/presence";
 import { homeComputers, type HomeComputer } from "../utils/home-computers";
-import type { ComputerProgress, ComputersSummary, OwnComputer, Photo } from "@justus/core";
+import type { ComputerProgress, ComputerSaving, ComputersSummary, OwnComputer } from "@justus/core";
 import {
   addComputer,
+  addComputerActor,
+  computerCodeActor,
   ownComputers,
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
@@ -26,6 +28,10 @@ import {
   ownerPart,
   startOverPart,
 } from "./own-computers/computer-code-part";
+import { stepsOnComputer } from "./computer-saving/add-steps";
+import { savingHint, savingPart } from "./computer-saving/saving-part";
+import { isSending, sendingBar } from "./computer-saving/sending-bar";
+import { CHECK_ICON } from "./own-computers/album-on-computers";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/progress-words";
@@ -104,19 +110,6 @@ function isConnectedWords(computer: OwnComputer): string {
   return computer.isOnline ? copy("home_computers.connected") : copy("home_computers.unreachable");
 }
 
-interface PhotosOptions {
-  /** The photos of every album: a computer that is off knows nothing of new ones. Undefined until they are listed. */
-  photos: readonly Photo[] | undefined;
-}
-
-/** What is left to save there. Undefined while "everything" could be said too soon. */
-function savesOf(computer: OwnComputer, options: PhotosOptions): ComputerProgress | undefined {
-  const { photos } = options;
-  if (photos !== undefined) return savesNow(computer, { photos });
-  const { saves } = computer;
-  return saves && saves.photosLeft + saves.albumsLeft > 0 ? saves : undefined;
-}
-
 /** How far one of the person's computers is, and whether this phone reaches it: first what is wrong. */
 function ownStatusLine(computer: OwnComputer, options: PhotosOptions): string {
   const words = isConnectedWords(computer);
@@ -181,17 +174,31 @@ export function homeComputersRow() {
   );
 }
 
+function hasAll(saves: ComputerProgress): boolean {
+  const { photosLeft, albumsLeft, notKept = 0 } = saves;
+  return photosLeft + albumsLeft + notKept === 0;
+}
+
 function ownRow(computer: OwnComputer, options: PhotosOptions) {
   const { identity, name, isOnline } = computer;
   const saves = savesOf(computer, options);
   const words = isConnectedWords(computer);
   const statusColor = isOnline ? "text-muted" : "text-warn-fg";
   const isStuck = !isOnline && saves !== undefined && saves.photosLeft + saves.albumsLeft > 0;
-  const progressColor = isStuck ? "text-warn-fg" : "text-muted";
-  const progress =
+  const isDone = isOnline && saves !== undefined && hasAll(saves);
+  const calm = isDone ? "text-ok-fg" : "text-muted";
+  const progressColor = isStuck ? "text-warn-fg" : calm;
+  const icon = isDone ? CHECK_ICON : nothing;
+  const stand =
     saves === undefined
       ? nothing
-      : html`<span class="block text-xs ${progressColor}">${progressWords(saves, computer)}</span>`;
+      : html`<span class="flex items-center gap-1 text-xs ${progressColor}">
+          ${icon}<span>${progressWords(saves, computer)}</span>
+        </span>`;
+  const saving = sendingBar(computer, options);
+  // Beside the button, not in it: a screen reader says nothing of a bar in a button.
+  const bar = saving && html`<div class="-mt-2 pb-3 pl-12 pr-5">${saving}</div>`;
+  const progress = bar === undefined ? stand : nothing;
   const dot = presenceDot({
     tone: isOnline ? "success" : "warning",
     label: words,
@@ -217,6 +224,7 @@ function ownRow(computer: OwnComputer, options: PhotosOptions) {
       </span>
       <span class="text-muted" aria-hidden="true">›</span>
     </button>
+    ${bar}
   </li>`;
 }
 
@@ -225,12 +233,17 @@ function addingRow(summary: ComputersSummary | undefined) {
   const { adding } = summary ?? {};
   if (adding?.state !== "reaching") return nothing;
   const name = adding.name === "" ? copy("own_computers.the_computer") : adding.name;
+  const isFound = adding.isFound === true;
+  const words = isFound
+    ? t("own_computers.adding_name", { name })
+    : t("own_computers.looking_for", { name });
+  const stop = isFound ? t("own_computers.stop_adding") : t("own_computers.stop");
   return html`<li class="flex items-center justify-between gap-3 py-3" data-adding-computer>
     <span class="min-w-0 flex-1 text-sm text-muted [overflow-wrap:anywhere]">
-      ${t("own_computers.looking_for", { name })}
+      ${words}
     </span>
     <button class="ui-btn-ghost" type="button" @click=${addComputer.stop}>
-      ${t("own_computers.stop")}
+      ${stop}
     </button>
   </li>`;
 }
@@ -258,24 +271,44 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
   // One at a time: the phone looks for one computer.
   if (adding !== nothing) return list;
+  const isSaving = own.some((computer) => isSending(computer, options));
+  const hint = watch(addComputerActor, ({ path: [state] }) => {
+    // The sheet over the page says it until then.
+    if (!isSaving || state === "codeWorked") return nothing;
+    return html`<p class="text-sm text-muted">${t("own_computers.keep_both_open")}</p>`;
+  });
   // The first one is what the page is for; after that it is an extra.
   const look = isEmpty ? "ui-btn-primary" : "ui-btn-ghost";
-  return html`${list}
+  return html`${list} ${hint}
     <button class=${look} type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}
     </button>`;
 }
 
-/** What the page shows on somebody's computer: whose it is. */
+/** On somebody's computer: the last steps of adding it, then how much it has saved. */
+function savingHerePart(saving: ComputerSaving | undefined) {
+  const part = watch(computerCodeActor, ({ path: [state] }) => {
+    if (state !== "codeUsed") return saving === undefined ? nothing : savingPart(saving);
+    return html`<div class="flex flex-col gap-3 text-sm">
+      ${stepsOnComputer("getting")} ${savingHint({})}
+    </div>`;
+  });
+  return html`${part}`;
+}
+
+/** What the page shows on somebody's computer: whose it is, how much it has saved and what it did. */
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
   if (summary?.owner !== undefined) {
-    const { owner } = summary;
+    const { owner, saving } = summary;
     // A computer that was removed, or is about to be empty, has no albums to give.
     const isSaving = personHere(summary) !== undefined;
     const newPhone = isSaving ? newPhoneCodePart() : nothing;
-    const did = isSaving ? activityPart(owner) : nothing;
+    const progress = isSaving ? savingHerePart(saving) : nothing;
+    // The bar counts the photos that are here.
+    const hidesPhotos = savingStage(saving) === "saving";
+    const did = isSaving ? activityPart(owner, { hidesPhotos }) : nothing;
     const startOver = owner.willStartOver ? nothing : startOverPart();
-    return html`${ownerPart(owner)} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
+    return html`${ownerPart(owner)} ${progress} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
   }
   return computerList(summary, options);
 }

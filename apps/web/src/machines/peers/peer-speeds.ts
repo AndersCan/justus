@@ -1,4 +1,4 @@
-import type { PeersReport, PeerTraffic } from "@justus/core";
+import type { Peer, PeerTraffic } from "@justus/core";
 
 /** How many reports the speed is taken over: at one a second, a jump settles and a stop still shows soon. */
 export const REPORTS_KEPT = 4;
@@ -6,11 +6,17 @@ export const REPORTS_KEPT = 4;
 /** Bytes per second in each direction. */
 export type PeerSpeed = PeerTraffic;
 
+/** What a speed is taken from: who carried how much at `now` (ms). */
+export interface TrafficReport {
+  now: number;
+  peers: readonly Pick<Peer, "id" | "traffic">[];
+}
+
 /**
  * How fast each connected peer is now, by peer id, from the last reports, oldest first. Empty until two reports are in.
  * Bytes that were there when a peer first shows up are not counted, as they may be old.
  */
-export function speedsOf(reports: readonly PeersReport[]): ReadonlyMap<string, PeerSpeed> {
+export function speedsOf(reports: readonly TrafficReport[]): ReadonlyMap<string, PeerSpeed> {
   const speeds = new Map<string, PeerSpeed>();
   if (reports.length < 2) return speeds;
   const first = reports[0];
@@ -33,7 +39,7 @@ export function speedsOf(reports: readonly PeersReport[]): ReadonlyMap<string, P
 }
 
 interface TrafficOf {
-  report: PeersReport;
+  report: TrafficReport;
   id: string;
 }
 

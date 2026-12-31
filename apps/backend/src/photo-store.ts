@@ -67,6 +67,7 @@ import {
   isSha256Hex,
   readTakenAt,
   TAKEN_AT_RE,
+  type ComputerSaving,
   type DeletedPhotoKept,
   type SavedPhotos,
 } from "@justus/core";
@@ -101,6 +102,7 @@ import { runClearUnread } from "./photos/clear-unread.ts";
 import { copiesOf } from "./photos/member-copies.ts";
 import type { Files, Paths } from "./ports/files";
 import type { PeerEvent, PeerNetwork } from "./ports/peer-network";
+import type { PeerWatch } from "./ports/peer-watch";
 import type { PictureStore } from "./profile-pictures/picture-store";
 import type { ProfilePictures } from "@justus/core";
 import { createPictureCalls } from "./profile-pictures/picture-calls";
@@ -1037,7 +1039,7 @@ export type PhotoStoreDeps = {
   /** How long `offerAlbum` waits for the friend's phone. Defaults to {@link OFFER_REACH_MS}. */
   offerReachMs?: number;
   /** Peers: topics, connections, and the identity, version and answer channels. */
-  network: PeerNetwork;
+  network: PeerNetwork & Partial<Pick<PeerWatch, "traffic">>;
   /** Max ms to wait for a remote drive to become ready before giving up on it
    * (e.g. when reading a peer's join-request outbox in `requests()`). Defaults
    * to 45_000. Test seams lower it so latency regressions surface quickly. */
@@ -7418,6 +7420,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const isCounted = file && rt.lacking?.delete(`${file.driveKey}:${photoId}`);
         if (givenAs && isNew) activity.happened({ kind: "saved", album: id, count: 1 });
         if (givenAs && isCounted && !rt.isUncounted) tellLacking(rt);
+        // Somebody made space: the page does not wait for the end of the run to hear it.
+        if (isNew && rt.keepAllPaused === "noSpace") {
+          rt.keepAllPaused = undefined;
+          deps.onChanged({ cause: "enroll", folderId: id });
+        }
       },
       log,
     });
@@ -11674,6 +11681,51 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log,
   });
 
+  /** Whose a connection is was signed as it opened. The proof that comes later is for what they ask. */
+  function isPhoneConnected(owner: string | undefined): boolean {
+    const phone = owner && newPhones.phoneNow(owner);
+    return [...conns.values()].some((each) => {
+      return !each.refused && each.signedAs !== undefined && each.signedAs === phone;
+    });
+  }
+
+  /** Computer: how far it is with its person's albums, from what it counted last. */
+  function savingNow(): ComputerSaving | undefined {
+    const given = computerAlbums.given();
+    if (given.length === 0 && !computerAlbums.isToldAll()) return undefined;
+    const saving = { albums: given.length, albumsLeft: 0, photos: 0, photosLeft: 0 };
+    let notKept = 0;
+    let isFull = false;
+    for (const album of given) {
+      const runtime = runtimeGivenAs(album);
+      // The person is out of it, so there is nothing left to save.
+      if (runtime && isOnlyLookedAt(runtime.record)) continue;
+      // Uncounted, it can lack photos that nobody listed yet.
+      const isUnsure = runtime?.isUncounted === true && runtime.lacking?.size === 0;
+      if (isUnsure) saving.albumsLeft += 1;
+      if (runtime?.lacking === undefined) {
+        saving.albumsLeft += 1;
+        continue;
+      }
+      saving.photos += runtime.toKeep ?? 0;
+      saving.photosLeft += runtime.lacking.size;
+      notKept += runtime.notKept ?? 0;
+      isFull ||= runtime.keepAllPaused === "noSpace";
+    }
+    return {
+      ...saving,
+      ...(notKept > 0 && { notKept }),
+      ...(isFull && { isFull }),
+      isPhoneConnected: isPhoneConnected(devices.whose(ownDrive.key).person),
+    };
+  }
+
+  function sentTo(identity: string): number | undefined {
+    const theirs = (network.traffic?.() ?? []).filter((each) => each.identity === identity);
+    if (theirs.length === 0) return undefined;
+    return theirs.reduce((sum, { sent }) => sum + sent, 0);
+  }
+
   const computers = createComputerCodes({
     ...peers,
     ownName: () => deps.computerName ?? "Computer",
@@ -11698,6 +11750,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     },
     progressOf: (computer) => computerAlbums.progressOf(computer),
     albumsOf: (computer) => computerAlbums.albumsOf(computer),
+    sentTo,
+    saving: savingNow,
     isMetByNaming,
     isLeftOut: () => newPhones.isLeftOut(ownDrive.key),
     startsOverAsComputer,
@@ -16458,12 +16512,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const { id, name } = album;
         albums.push({ id, name, photos: 0, here: 0, left: "unread", isFull: false });
       }
-      const phone = owner && newPhones.phoneNow(owner);
-      // Whose a connection is was signed as it opened. The proof that comes later is for what they ask.
-      const isPersonConnected = [...conns.values()].some((each) => {
-        return !each.refused && each.signedAs !== undefined && each.signedAs === phone;
-      });
-      return { albums, isPersonConnected };
+      return { albums, isPersonConnected: isPhoneConnected(owner) };
     },
 
     async deletedPhotos() {

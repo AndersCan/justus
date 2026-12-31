@@ -25,9 +25,11 @@ interface CodeSheetOptions {
   effect: () => TemplateResult;
   agree: (name: string) => TemplateResult;
   worked: (name: string) => string;
-  /** What to do once it worked. */
-  next: () => TemplateResult;
+  /** What to do once it worked, and how far it is. */
+  next: (code: ComputerCode) => TemplateResult;
   couldNot: (name: string) => string;
+  /** What shows while the computer is found and did not answer yet. Without it the sheet says that it looks. */
+  found?: (name: string) => TemplateResult;
   /** What it says when the code was used before. */
   used: () => TemplateResult;
 }
@@ -121,6 +123,13 @@ function lookingBody(line: TemplateResult, codes: CodeSheet): TemplateResult {
     </div>`;
 }
 
+/** The computer was found, and its answer is on its way. The row on the page has the way to stop. */
+function foundBody(steps: TemplateResult, codes: CodeSheet): TemplateResult {
+  return html`${steps}
+    <p class="mt-3 text-sm text-muted">${t("own_computers.keep_both_open")}</p>
+    ${closeButton({ close: codes.close })}`;
+}
+
 function whyNot(why: RefusedWhy, options: CodeSheetOptions): TemplateResult {
   switch (why) {
     case "tooOld":
@@ -163,7 +172,10 @@ export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
       return sheet(options.title(), { modal, body, startsOnTitle: true });
     }
     if (state === "noCodeSheet" || context.asked === undefined) return nothing;
-    const name = computerNameIn(context.asked);
+    const { asked, attempt } = context;
+    const name = computerNameIn(asked);
+    const isFound = attempt?.isFound === true && attempt.secret === asked.secret;
+    const found = isFound ? options.found : undefined;
     switch (state) {
       case "confirmingComputer":
       case "unlockingPhone": {
@@ -176,16 +188,22 @@ export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
             ${buttons}`;
         return sheet(options.question(name), { modal, body });
       }
-      case "reachingComputer": {
+      case "reachingComputer":
+      case "computerNotReached": {
+        const isLate = state === "computerNotReached";
+        if (found) {
+          const body = foundBody(found(name), codes);
+          return sheet(options.title(), { modal, body });
+        }
+        if (isLate) {
+          const body = lookingBody(t("own_computers.check_the_computer"), codes);
+          return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
+        }
         const body = lookingBody(t("own_computers.keep_both_open"), codes);
         return sheet(copy("own_computers.looking_for", { name }), { modal, body });
       }
-      case "computerNotReached": {
-        const body = lookingBody(t("own_computers.check_the_computer"), codes);
-        return sheet(copy("own_computers.not_found_yet", { name }), { modal, body });
-      }
       case "codeWorked": {
-        const body = html`<p class="mt-3 text-sm text-fg">${options.next()}</p>
+        const body = html`${options.next(asked)}
           ${closeButton({ close: codes.close })}`;
         return sheet(options.worked(name), { modal, body });
       }

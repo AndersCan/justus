@@ -25,8 +25,26 @@
           "kind": "event",
           "event": "shownCodeRead",
           "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1,
+              "isFound": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
             "isUsed": true
           }
+        },
+        {
+          "kind": "event",
+          "event": "albumsCame",
+          "payload": {}
         }
       ]
     },
@@ -150,7 +168,7 @@
     },
     {
       "name": "The code on Home Mac ran out, and Anders uses a new one",
-      "end": "noCode",
+      "end": "codeUsed",
       "steps": [
         {
           "kind": "event",
@@ -209,6 +227,72 @@
           "payload": {
             "isUsed": true
           }
+        }
+      ]
+    },
+    {
+      "name": "The phone came with the code and went away before it added Home Mac, and the code shows again",
+      "end": "codeRanOut",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "showCode",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "codeMade",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1,
+              "isFound": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {
+            "code": {
+              "secret": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+              "computer": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "name": "Home Mac",
+              "endsAt": 1,
+              "isFound": true
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "shownCodeRead",
+          "payload": {}
         }
       ]
     },

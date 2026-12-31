@@ -39,7 +39,7 @@ test("Anders lost his phone, and a new one shows his albums through Home Mac", a
   const { actor, end } = await showing();
   expect(end()).toEqual({ state: "showingCode", payload: { code: shown }, told: [] });
   actor.send(shownCodeRead.create({ isUsed: true }));
-  expect(end()).toEqual({ state: "noCode", payload: undefined, told: [] });
+  expect(end()).toEqual({ state: "codeUsed", payload: undefined, told: [] });
 });
 
 test("The code for the new phone ran out, and Anders uses a new one", async () => {
@@ -50,7 +50,7 @@ test("The code for the new phone ran out, and Anders uses a new one", async () =
   actor.send(showCode.create());
   await actor.settled();
   actor.send(shownCodeRead.create({ isUsed: true }));
-  expect(end()).toEqual({ state: "noCode", payload: undefined, told: [] });
+  expect(end()).toEqual({ state: "codeUsed", payload: undefined, told: [] });
 });
 
 test("Anders's new phone breaks at once, and the code for the next one runs out", async () => {
@@ -63,7 +63,7 @@ test("A thief brings in a phone with the stolen Home Mac, and Anders says it isn
   const { actor, end } = await showing();
   actor.send(shownCodeRead.create({ isUsed: true }));
   actor.send(shownCodeRead.create({ isUsed: false }));
-  expect(end()).toEqual({ state: "noCode", payload: undefined, told: [] });
+  expect(end()).toEqual({ state: "codeUsed", payload: undefined, told: [] });
 });
 
 test("Somebody at Home Mac puts the code for a new phone away, and it works no longer", async () => {

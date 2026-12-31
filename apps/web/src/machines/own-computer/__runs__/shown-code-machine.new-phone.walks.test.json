@@ -2,7 +2,7 @@
   "shownCode": [
     {
       "name": "A thief brings in a phone with the stolen Home Mac, and Anders says it isn't his",
-      "end": "noCode",
+      "end": "codeUsed",
       "steps": [
         {
           "kind": "event",
@@ -39,7 +39,7 @@
     },
     {
       "name": "Anders lost his phone, and a new one shows his albums through Home Mac",
-      "end": "noCode",
+      "end": "codeUsed",
       "steps": [
         {
           "kind": "event",
@@ -183,7 +183,7 @@
     },
     {
       "name": "The code for the new phone ran out, and Anders uses a new one",
-      "end": "noCode",
+      "end": "codeUsed",
       "steps": [
         {
           "kind": "event",

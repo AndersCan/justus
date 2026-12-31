@@ -28,7 +28,7 @@ function sentence(item: ActivityItem): string {
 /** The rendered activity list, in a host of its own. */
 function listOf(activity: ComputerActivity, owner: ComputerOwner = BEN): HTMLElement {
   const host = document.createElement("div");
-  render(activityList(activity, owner), host);
+  render(activityList(activity, { owner }), host);
   return host;
 }
 

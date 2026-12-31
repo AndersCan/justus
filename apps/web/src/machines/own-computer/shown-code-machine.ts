@@ -23,6 +23,10 @@ const noCode = state("noCode")();
 const makingCode = state("makingCode")();
 /** The code shows as a QR code and as a link. */
 const showingCode = state("showingCode")<{ code: ShownComputerCode }>();
+/** A phone came with the code. It did not add this computer yet. */
+const phoneFound = state("phoneFound")<{ code: ShownComputerCode }>();
+/** Somebody used the code while this window showed it. */
+const codeUsed = state("codeUsed")();
 /** Nobody used the code in time. */
 const codeRanOut = state("codeRanOut")();
 /** No code could be made. */
@@ -38,6 +42,9 @@ export const shownCodeRead = event("shownCodeRead")<{
   isUsed?: boolean;
 }>();
 
+/** This computer knows its person's albums, so the page says how far it is with them. */
+export const albumsCame = event("albumsCame")();
+
 /** The backend made a code. Without one the computer is not free to show any. */
 const codeMade = event("codeMade")<{ code?: ShownComputerCode }>();
 /** The backend made no code. */
@@ -48,17 +55,36 @@ const codeEnded = event("codeEnded")();
 /** Tells the app to end the code. */
 export const endCode = event("endCode")();
 
+function showing(code: ShownComputerCode) {
+  return code.isFound ? phoneFound.create({ code }) : showingCode.create({ code });
+}
+
+interface WatchedCode {
+  signal: AbortSignal;
+  state: { payload: { code: ShownComputerCode } };
+  emit: (ended: ReturnType<typeof codeEnded.create>) => void;
+}
+
+function watchCodeEnd(options: WatchedCode): void {
+  const { signal, emit, state: current } = options;
+  const { endsAt } = current.payload.code;
+  const timer = setInterval(() => {
+    if (Date.now() >= endsAt) emit(codeEnded.create());
+  }, LOOK_AGAIN_MS);
+  signal.addEventListener("abort", () => clearInterval(timer));
+}
+
 export const shownCodeMachine = machine("shownCode", {
   create: (options: { port?: ShownCodePort }) => {
     const { port = gateway.computers } = options;
     return Actor({
-      inputs: [showCode, hideCode, shownCodeRead],
+      inputs: [showCode, hideCode, shownCodeRead, albumsCame],
       internal: [codeMade, codeFailed, codeEnded],
       outputs: [endCode],
-      states: [noCode, makingCode, showingCode, codeRanOut, codeNotMade],
+      states: [noCode, makingCode, showingCode, phoneFound, codeUsed, codeRanOut, codeNotMade],
       initial: noCode,
       setup: (m) => {
-        for (const from of [noCode, showingCode, codeRanOut, codeNotMade]) {
+        for (const from of [noCode, showingCode, phoneFound, codeUsed, codeRanOut, codeNotMade]) {
           m.state(from)
             /** A code is made. The one before works no longer. */
             .on(showCode, { to: [makingCode], handler: () => ({ state: makingCode }) });
@@ -87,40 +113,47 @@ export const shownCodeMachine = machine("shownCode", {
           /** The page says so, with a button to try again. */
           .on(codeFailed, { to: [codeNotMade], handler: () => ({ state: codeNotMade }) });
 
-        m.state(noCode)
-          /** The computer shows a code since before this window opened. */
-          .on(shownCodeRead, {
-            to: [showingCode],
-            handler: (e) => {
-              const { code } = e.payload;
-              return code ? { state: showingCode.create({ code }) } : {};
-            },
-          });
+        for (const from of [noCode, codeUsed]) {
+          m.state(from)
+            /** The computer shows a code since before this window opened, or another window asked for one. */
+            .on(shownCodeRead, {
+              to: [showingCode, phoneFound],
+              handler: (e) => {
+                const { code } = e.payload;
+                return code ? { state: showing(code) } : {};
+              },
+            });
+        }
+
+        m.state(codeUsed)
+          /** The steps make place for how much is saved. */
+          .on(albumsCame, { to: [noCode], handler: () => ({ state: noCode }) });
+
+        for (const from of [showingCode, phoneFound]) {
+          m.state(from)
+            /** The code is refused from now on, so it goes. */
+            .on(codeEnded, { to: [codeRanOut], handler: () => ({ state: codeRanOut }) })
+            /** A phone came with the code, somebody used it, or nobody did within 15 minutes. */
+            .on(shownCodeRead, {
+              to: [showingCode, phoneFound, codeUsed, codeRanOut],
+              handler: (e, { state: current }) => {
+                const { code, isUsed } = e.payload;
+                if (!code) return { state: isUsed ? codeUsed : codeRanOut };
+                const isSame =
+                  code.secret === current.payload.code.secret &&
+                  (code.isFound === true) === (from === phoneFound);
+                return isSame ? {} : { state: showing(code) };
+              },
+            });
+        }
+
+        m.state(phoneFound)
+          /** The phone can take long, or never add this computer. */
+          .effect({ name: "watchingCodeEnd", sends: [codeEnded], fn: watchCodeEnd });
 
         m.state(showingCode)
           /** The backend can be late to say so when the computer slept. */
-          .effect({
-            name: "watchingCodeEnd",
-            sends: [codeEnded],
-            fn: ({ signal, emit, state: current }) => {
-              const { endsAt } = current.payload.code;
-              const timer = setInterval(() => {
-                if (Date.now() >= endsAt) emit(codeEnded.create());
-              }, LOOK_AGAIN_MS);
-              signal.addEventListener("abort", () => clearInterval(timer));
-            },
-          })
-          /** The code is refused from now on, so it goes. */
-          .on(codeEnded, { to: [codeRanOut], handler: () => ({ state: codeRanOut }) })
-          /** Somebody used the code, or nobody came within 15 minutes. */
-          .on(shownCodeRead, {
-            to: [noCode, codeRanOut],
-            handler: (e) => {
-              const { code, isUsed } = e.payload;
-              if (code) return {};
-              return { state: isUsed ? noCode : codeRanOut };
-            },
-          })
+          .effect({ name: "watchingCodeEnd", sends: [codeEnded], fn: watchCodeEnd })
           /** The code goes, and nobody can use it any more. */
           .on(hideCode, {
             to: [noCode],

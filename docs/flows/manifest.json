@@ -55,6 +55,8 @@
     "apps/web/src/machines/own-computer/bring-code-machine.ts",
     "apps/web/src/machines/own-computer/shown-code-machine.ts",
     "apps/web/src/machines/own-computer/own-computers-machine.ts",
+    "apps/web/src/machines/computer-saving/computers-watch-machine.ts",
+    "apps/web/src/machines/computer-saving/saving-file-machine.ts",
     "apps/web/src/machines/deleted-photos/deleted-photos-machine.ts",
     "apps/web/src/machines/own-computer/phone-place-machine.ts"
   ],

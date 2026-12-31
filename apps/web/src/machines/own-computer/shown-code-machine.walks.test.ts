@@ -3,6 +3,7 @@ import type { ComputerCode } from "@justus/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
+  albumsCame,
   shownCodeMachine,
   type ShownCodePort,
   hideCode,
@@ -34,7 +35,12 @@ async function showing() {
 test("Anders adds Home Mac with its code, and it starts saving all his albums", async () => {
   const { actor, end } = await showing();
   expect(end().payload).toEqual({ code: shown });
+  const found = { ...shown, isFound: true as const };
+  actor.send(shownCodeRead.create({ code: found }));
+  expect(end()).toEqual({ state: "phoneFound", payload: { code: found }, told: [] });
   actor.send(shownCodeRead.create({ isUsed: true }));
+  expect(actor.state.name).toBe("codeUsed");
+  actor.send(albumsCame.create());
   expect(end()).toEqual({ state: "noCode", payload: undefined, told: [] });
 });
 
@@ -46,13 +52,23 @@ test("The code on Home Mac ran out, and Anders uses a new one", async () => {
   actor.send(showCode.create());
   await actor.settled();
   actor.send(shownCodeRead.create({ isUsed: true }));
-  expect(end().state).toBe("noCode");
+  expect(end().state).toBe("codeUsed");
 });
 
 test("Anders starts Home Mac over after he shut it out, and it shows a new code once it opened again", async () => {
   const { actor, end } = await showing();
   actor.send(shownCodeRead.create({ code: shown }));
   expect(end()).toEqual({ state: "showingCode", payload: { code: shown }, told: [] });
+});
+
+test("The phone came with the code and went away before it added Home Mac, and the code shows again", async () => {
+  const { actor, end } = await showing();
+  actor.send(shownCodeRead.create({ code: { ...shown, isFound: true } }));
+  actor.send(shownCodeRead.create({ code: shown }));
+  expect(end()).toEqual({ state: "showingCode", payload: { code: shown }, told: [] });
+  actor.send(shownCodeRead.create({ code: { ...shown, isFound: true } }));
+  actor.send(shownCodeRead.create({}));
+  expect(actor.state.name).toBe("codeRanOut");
 });
 
 test("Somebody at Home Mac puts the code away, and it works no longer", async () => {

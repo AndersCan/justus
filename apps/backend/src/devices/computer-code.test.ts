@@ -10,6 +10,7 @@ import {
   type ComputerCodeMessage,
   type ComputerCodes,
   createComputerCodes,
+  PHONE_AWAY_MS,
 } from "./computer-code";
 import { createDeviceMessages, type DeviceMessages, type DevicesMessage } from "./device-messages";
 import {
@@ -223,6 +224,53 @@ describe("adding a computer with the code it shows", () => {
     });
   });
 
+  it("says on both when they found each other, and not again once it is added", async () => {
+    mac.computers.showCode();
+    const { hear } = anders.computers;
+    anders.computers.hear = () => Promise.resolve();
+    on = [anders];
+    anders.computers.add(codeOf(mac));
+    expect(anders.computers.read().adding?.isFound).toBeUndefined();
+    on = [anders, mac];
+    await timePasses();
+    expect(anders.computers.read().adding).toMatchObject({ state: "reaching", isFound: true });
+    expect(mac.computers.read()).toMatchObject({ code: { isFound: true } });
+    expect(mac.computers.read().owner).toBeUndefined();
+    on = [anders];
+    expect(anders.computers.read().adding?.isFound).toBeUndefined();
+    on = [anders, mac];
+    anders.computers.hear = hear;
+    await timePasses();
+    expect(anders.computers.read().adding?.state).toBe("added");
+    expect(anders.computers.read().adding?.isFound).toBeUndefined();
+  });
+
+  it("shows the code again a moment after its phone went away, and that phone can still use it", async () => {
+    mac.computers.showCode();
+    const code = codeOf(mac);
+    const { hear } = anders.computers;
+    anders.computers.hear = () => Promise.resolve();
+    anders.computers.add(code);
+    await timePasses();
+    anders.computers.stopAdding();
+    expect(peersOf(mac)).toEqual([]);
+    expect(mac.computers.read().code?.isFound).toBe(true);
+    await timePasses(PHONE_AWAY_MS);
+    expect(mac.computers.read().code).toMatchObject(code);
+    expect(mac.computers.read().code?.isFound).toBeUndefined();
+    anders.computers.hear = hear;
+    anders.computers.add(code);
+    await timePasses();
+    expect(mac.computers.read().owner?.identity).toBe(anders.identity);
+  });
+
+  it("does not take the code of a computer for found because somebody who guessed came", async () => {
+    mac.computers.showCode();
+    anders.computers.add({ ...codeOf(mac), secret: random() });
+    await timePasses();
+    expect(mac.computers.read().code?.isFound).toBeUndefined();
+  });
+
   it("lets the two meet on a topic of their own from then on", async () => {
     await added();
     expect(anders.meetings()[mac.identity]?.secret).toBe(mac.meetings()[anders.identity]?.secret);
@@ -384,6 +432,8 @@ describe("when something goes wrong", () => {
     anders.computers.add(code);
     await timePasses();
     expect(mac.meetings()).toEqual({});
+    expect(mac.computers.read().code).toMatchObject(code);
+    expect(mac.computers.read().code?.isFound).toBeUndefined();
     expect(anders.computers.read().adding?.state).toBe("reaching");
     fullDisks.delete("Mac");
     await timePasses();
