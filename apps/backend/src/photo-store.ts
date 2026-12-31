@@ -184,6 +184,7 @@ import {
 } from "./albums/album-standings";
 import { gonePeopleOnDisk } from "./albums/gone-people";
 import { clearGoneDrives, savedRecordFor } from "./gone-drives/clear";
+import { oneRun, peopleUnknown, purgeBlocked } from "./gone-drives/pass";
 import { isOldAlbum, onlyToLookAt } from "./albums/old-album";
 import {
   claimOwed,
@@ -1723,6 +1724,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     fromJson: stateFromJson,
     toJson: stateToJson,
   });
+  /** True when a saved folder record could not be read at load: the start's purge does not run while one is dropped.
+   * Declared before the load that sets it. */
+  let folderDroppedAtLoad = false;
   let state: PersistedState = loadState();
   /** The device's identity drive: `/device.json` and the join-request outbox.
    * It holds no photos: every album has a drive of its own, so a photo only
@@ -1933,6 +1937,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     for (const f of rawFolders) {
       const folder = loadFolder(f);
       if (folder) folders.push(folder);
+      else folderDroppedAtLoad = true;
     }
     const state = {
       name,
@@ -6186,7 +6191,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Joins running now, and the start's purge in flight (if any). */
+  /** Joins running now, and the start's purge in flight. */
   let joinsRunning = 0;
   let purging: Promise<void> | undefined;
 
@@ -6195,9 +6200,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * a record whose album is on this phone again is skipped, and it is flagged only when every purge succeeded.
    */
   async function clearGoneDrivesPass(): Promise<void> {
+    const albums = state.folders.map((f) => ({
+      encrypted: albumEncrypted(f),
+      keyHeld: (f.albumKeys?.length ?? 0) > 0,
+      damaged: Boolean(f.damagedAlbumKeys),
+    }));
+    if (purgeBlocked(albums, { droppedAtLoad: folderDroppedAtLoad })) {
+      log("gone.drives.blocked");
+      return;
+    }
     for (const gone of [...state.gone]) {
       if (closed) return;
-      if (!gone.albumKeys?.length || gone.drivesCleared) continue;
+      if (!gone.albumKeys?.length || gone.drivesCleared || peopleUnknown(gone)) continue;
       const keys = new Set(gone.albumKeys.map(({ key }) => key));
       const joinedAgain = () =>
         joinsRunning > 0 ||
@@ -6221,8 +6235,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const drives = {
         drivesUnder: deps.drives.drivesUnder.bind(deps.drives),
         purge(key: string, options: { albumKey: Uint8Array }) {
-          purging = deps.drives.purge(key, options);
-          return purging;
+          const purge = deps.drives.purge(key, options).finally(() => {
+            purging = undefined;
+          });
+          purging = purge;
+          return purge;
         },
       };
       const outcome = await clearGoneDrives(drives, {
@@ -6238,7 +6255,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       saveState();
       log("gone.drives", { album: short(gone.id) });
     }
+    log("gone.drives.end");
   }
+
+  /** The folders open again when the identity drive was not clean at first, and the pass of the first time can still run. */
+  const goneDrivesPass = oneRun(clearGoneDrivesPass);
 
   /** Nothing of a left album is on this phone any more: its saved records go. */
   function finishLeave(id: string) {
@@ -10522,7 +10543,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isPageWaiting = false;
     void fillGonePeople()
       .catch((e) => log("error", { where: "gone.people", err: errText(e) }))
-      .then(() => clearGoneDrivesPass())
+      .then(() => {
+        log("gone.drives.start");
+        return goneDrivesPass();
+      })
       .catch((e) => log("error", { where: "gone.drives", err: errText(e) }));
     // An album this phone deleted is still offered to members who were away.
     let passOnEnded = false;
@@ -15410,8 +15434,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     given?: GivenVia;
   }
 
+  /** False when the start's purge in flight is not over in time. No other one starts while a join runs. */
+  async function purgeOver(): Promise<boolean> {
+    if (!purging) return true;
+    log("join.waitsForPurge");
+    const over = purging.then(
+      () => true,
+      () => true,
+    );
+    return (await withTimeout(over, deps.driveOpenTimeoutMs ?? 45_000)) === true;
+  }
+
   /** Joins the album with `key`. While a join runs, the start's purge of gone drives stops; a purge already
-   * in flight is waited for first, so the join never opens a drive that purge is deleting. */
+   * in flight is waited for first, so the join never opens a drive that purge is deleting. A purge that does not
+   * end in time fails the join, as a drive that does not open does. */
   async function joinAlbum(
     key: string,
     nameHint?: string,
@@ -15419,7 +15455,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   ): Promise<EitherResult<SyncStatus>> {
     joinsRunning += 1;
     try {
-      await purging?.catch(() => {});
+      if (!(await purgeOver())) {
+        return err(PhotoError.INVALID_KEY, "Cannot open album: an old copy is still being deleted");
+      }
       return await joinAlbumNow(key, nameHint, via);
     } finally {
       joinsRunning -= 1;

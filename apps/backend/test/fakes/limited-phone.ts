@@ -63,6 +63,8 @@ export interface Reach {
   beforeScan?: (albumKey: Uint8Array) => Promise<void>;
   /** This phone cannot read the key of its own drives. */
   noOwnKey?: boolean;
+  /** The first check of what this phone's identity drive holds fails, and the next one does not: its albums open twice. */
+  identityFailsOnce?: boolean;
   /** What another phone has now arrives on this one only once this is done. */
   updateAfter?: Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
@@ -138,8 +140,9 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     await reach.beforeRelease?.(drive.key);
     await release(drive);
   };
-  if (reach.noOwnKey)
-    deps.drives.keyOf = () => new Promise((_, fail) => fail(new Error("no own key")));
+  if (reach.noOwnKey) {
+    deps.drives.keyOf = () => Promise.reject(new Error("no own key"));
+  }
   const drivesUnder = deps.drives.drivesUnder.bind(deps.drives);
   deps.drives.drivesUnder = async (...args: Parameters<DriveStore["drivesUnder"]>) => {
     await reach.beforeScan?.(args[0]);
@@ -155,6 +158,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
     await reach.beforeOwnOpen?.(args[0]);
     const drive = await openOwn(...args);
     breakReads(drive, reach);
+    if (reach.identityFailsOnce && args[0] === undefined) failFirstCheck(drive);
     const copyTo = drive.copyTo.bind(drive);
     drive.copyTo = async (...asked: Parameters<Drive["copyTo"]>) => {
       const [path] = asked;
@@ -218,6 +222,17 @@ function breakReads(drive: Drive, options: Pick<Reach, "broken">): void {
   drive.readSmall = async (...asked: Parameters<Drive["readSmall"]>) => {
     if (options.broken?.has(asked[0])) throw new Error("the disk does not answer");
     return readSmall(...asked);
+  };
+}
+
+/** One check lists the drive two times: for an old album, whose failure is only logged, and for files left on it. */
+function failFirstCheck(drive: Drive): void {
+  const list = drive.list.bind(drive);
+  let failuresLeft = 2;
+  drive.list = (...asked: Parameters<Drive["list"]>) => {
+    if (failuresLeft === 0) return list(...asked);
+    failuresLeft -= 1;
+    throw new Error("the disk does not answer");
   };
 }
 
