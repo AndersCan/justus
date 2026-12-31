@@ -5803,7 +5803,7 @@
     "screen": ""
   },
   "join_page.app_store": {
-    "text": "App Store",
+    "text": "Get Justus for iPhone",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",
@@ -5831,7 +5831,7 @@
     "screen": ""
   },
   "join_page.come_back": {
-    "text": "Then come back to this page and tap Open in Justus.",
+    "text": "Then come back to this page",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",
@@ -5851,6 +5851,20 @@
     "who": "People opening a link from Justus",
     "screen": ""
   },
+  "join_page.footer_app_store": {
+    "text": "App Store",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.footer_google_play": {
+    "text": "Google Play",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
   "join_page.friend_heading": {
     "text": "{name} wants to be friends",
     "status": "approved",
@@ -5866,17 +5880,10 @@
     "screen": ""
   },
   "join_page.google_play": {
-    "text": "Google Play",
+    "text": "Get Justus for Android",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",
-    "screen": ""
-  },
-  "join_page.has_to_accept": {
-    "text": "{owner} has to accept before you see the album.",
-    "status": "approved",
-    "where": "Join page (site) › text",
-    "who": "People opening an invite link",
     "screen": ""
   },
   "join_page.new_phone_heading": {
@@ -5916,13 +5923,6 @@
   },
   "join_page.someone": {
     "text": "Someone",
-    "status": "approved",
-    "where": "Join page (site) › text",
-    "who": "People opening a link from Justus",
-    "screen": ""
-  },
-  "join_page.the_person_who_invited_you": {
-    "text": "The person who invited you",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",

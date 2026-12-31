@@ -3,7 +3,6 @@
 // build it and scripts/join-page.test.ts pins the two together: change one, change the other.
 // The words are pinned to en.json join_page.* by the same test.
 
-const ACCEPT_LINE = "{owner} has to accept before you see the album.";
 const ALBUM_HEADING = "{owner} invited you to “{album}”";
 const UNNAMED_ALBUM_HEADING = "{owner} invited you to an album";
 const FRIEND_HEADING = "{name} wants to be friends";
@@ -250,7 +249,7 @@ function wordsOf(page) {
     link: "album",
     lead: heading.slice(0, albumAt).replace("{owner}", () => owner || "Someone"),
     title: heading.slice(albumAt).replace("{album}", () => album),
-    line: ACCEPT_LINE.replace("{owner}", () => owner || "The person who invited you"),
+    line: "",
   };
 }
 
@@ -262,6 +261,11 @@ function wordsOf(page) {
 
 /** A longer title than this is set smaller, so the button stays on the first screen. */
 const LONG_TITLE = 40;
+
+/** Most who get a link of a person never had Justus: they get it first, and open the link second. */
+const ORDER_FOR_NEW = ["heading", "about", "next", "get-heading", "stores", "come-back", "open"];
+/** Whoever has a computer in Justus has the app too. */
+const ORDER_FOR_OWN = ["heading", "about", "open", "next", "get-heading", "stores", "come-back"];
 
 /**
  * Fills the page for its link and the device it is open on. Sets every part each time: a second link opened in the
@@ -282,20 +286,24 @@ export function showInvitePage(doc, options) {
   const target = page.state === "showingPageWithoutKey" ? undefined : page.target;
   const canOpen = target !== undefined && device !== "computer";
   const line = target !== undefined && device === "computer" ? ON_COMPUTER_LINE : words.line;
+  const isFromPerson = words.link === "album" || words.link === "friend";
   part("lead").textContent = words.lead;
   part("title").textContent = words.title;
   part("title").classList.toggle("long", words.title.length > LONG_TITLE);
+  part("about").hidden = !isFromPerson;
   part("next").textContent = line;
   part("next").hidden = line === "";
   if (target === undefined) part("open").removeAttribute("href");
   else part("open").setAttribute("href", target);
   part("open").hidden = !canOpen;
-  part("get").hidden = !canOpen;
+  part("get-heading").hidden = !canOpen || isFromPerson;
+  part("stores").hidden = !canOpen;
   part("app-store").hidden = device === "android";
   part("google-play").hidden = device === "iphone";
-  part("come-back").hidden = false;
-  // Whoever has a computer in Justus knows the app.
-  part("about").hidden = words.link === "computer" || words.link === "newPhone";
+  part("come-back").hidden = !canOpen;
+  part("words").replaceChildren(...(isFromPerson ? ORDER_FOR_NEW : ORDER_FOR_OWN).map(part));
+  part("words").classList.toggle("isNew", isFromPerson);
+  part("page").dataset.step = isFromPerson ? "get" : "open";
   part("page").dataset.link = words.link;
 }
 
@@ -306,12 +314,21 @@ function showCurrentLink() {
   });
 }
 
+/** Whoever went to the store comes back for the second step, so that one is the filled button now. */
+function showOpenAsNextStep() {
+  /** @type {HTMLElement} */ (document.getElementById("page")).dataset.step = "open";
+}
+
 function main() {
   // The test reads links without a browser.
   if (typeof document === "undefined") return;
   showCurrentLink();
   // A second link in the same tab loads nothing: only the part after the "#" changes.
   addEventListener("hashchange", showCurrentLink);
+  // The stores are the only web links here, in the first step and in the footer.
+  for (const store of document.querySelectorAll('a[href^="https:"]')) {
+    store.addEventListener("click", showOpenAsNextStep);
+  }
 }
 
 main();
