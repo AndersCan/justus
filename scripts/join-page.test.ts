@@ -442,10 +442,7 @@ describe("invite page in a browser", () => {
     expect(await button.getAttribute("href")).toMatch(
       new RegExp(`^justus://join\\?i=${A}&o=${B}&e=\\d+&n=Garden&a=Tom$`),
     );
-    expect(await page.locator("#get").isVisible()).toBe(true);
-    expect(await page.locator("#next").textContent()).toBe(
-      "Tom has to accept before you see the album.",
-    );
+    expect(await page.locator("#stores").isVisible()).toBe(true);
     expect(requests.map((r) => r.url).sort()).toEqual([`${ORIGIN}join/`, `${ORIGIN}join/join.js`]);
     for (const r of requests) {
       expect(r.url).not.toContain(A);
@@ -495,40 +492,93 @@ describe("invite page in a browser", () => {
   );
 
   it("on a computer without touch hides the button and the stores, and says to open the link on the phone", async () => {
-    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, COMPUTER);
+    const { page } = await open(`c=${A}&m=${B}&n=Mac`, COMPUTER);
     expect(await page.locator("#open").isVisible()).toBe(false);
-    expect(await page.locator("#get").isVisible()).toBe(false);
+    expect(await page.locator("#stores").isVisible()).toBe(false);
     expect(await page.locator("#next").textContent()).toBe("Open this link on your phone.");
+  });
+
+  it("on a computer an album link shows its about text and the line to open it on the phone, and no button, store or come-back", async () => {
+    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, COMPUTER);
+    expect(await page.locator("#about").isVisible()).toBe(true);
+    expect(await page.locator("#next").textContent()).toBe("Open this link on your phone.");
+    expect(await page.locator("#open").isVisible()).toBe(false);
+    expect(await page.locator("#stores").isVisible()).toBe(false);
+    expect(await page.locator("#come-back").isVisible()).toBe(false);
+  });
+
+  it("shows the line under the button for a computer link", async () => {
+    const { page } = await open(`c=${A}&m=${B}&n=Mac`, IPHONE);
+    expect(await page.locator("#next").textContent()).toBe(
+      "If you lose your phone, you can get back the albums your Mac has saved.",
+    );
+    expect(await page.locator("#next").isVisible()).toBe(true);
+  });
+
+  it.each([
+    { link: "album", hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom` },
+    { link: "album with no owner name", hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=` },
+    { link: "friend", hash: `f=${A}&o=${B}&a=Tom` },
+    { link: "new phone", hash: `b=${A}&m=${B}&n=Mac` },
+  ])("has no line under the button for the $link link", async ({ hash }) => {
+    const { page } = await open(hash, IPHONE);
+    expect(await page.locator("#next").isVisible()).toBe(false);
   });
 
   it.each([
     {
       link: "album",
       hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`,
-      line: "Tom has to accept before you see the album.",
+      order: ["heading", "about", "stores", "come-back", "open"],
     },
     {
-      link: "album with no owner name",
-      hash: `i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=`,
-      line: "The person who invited you has to accept before you see the album.",
+      link: "friend",
+      hash: `f=${A}&o=${B}&a=Tom`,
+      order: ["heading", "about", "stores", "come-back", "open"],
     },
     {
       link: "computer",
       hash: `c=${A}&m=${B}&n=Mac`,
-      line: "If you lose your phone, you can get back the albums your Mac has saved.",
+      order: ["heading", "open", "next", "get-heading", "stores", "come-back"],
     },
-  ])("the line under the button for the $link link", async ({ hash, line }) => {
-    const { page } = await open(hash, IPHONE);
-    expect(await page.locator("#next").textContent()).toBe(line);
-    expect(await page.locator("#next").isVisible()).toBe(true);
-  });
+    {
+      link: "new phone",
+      hash: `b=${A}&m=${B}&n=Mac`,
+      order: ["heading", "open", "get-heading", "stores", "come-back"],
+    },
+  ])(
+    "on an iPhone shows the parts of the $link link in order, top to bottom",
+    async ({ hash, order }) => {
+      const { page } = await open(hash, IPHONE);
+      const parts = page.locator("#words > *");
+      const shown: string[] = [];
+      let top = -Infinity;
+      for (let i = 0; i < (await parts.count()); i++) {
+        const part = parts.nth(i);
+        if (!(await part.isVisible())) continue;
+        const box = await part.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThan(top);
+        top = box!.y;
+        shown.push((await part.getAttribute("id")) ?? "");
+      }
+      expect(shown).toEqual(order);
+    },
+  );
 
-  it.each([
-    { link: "friend", hash: `f=${A}&o=${B}&a=Tom` },
-    { link: "new phone", hash: `b=${A}&m=${B}&n=Mac` },
-  ])("has no line under the button for the $link link", async ({ hash }) => {
-    const { page } = await open(hash, IPHONE);
-    expect(await page.locator("#next").isVisible()).toBe(false);
+  it("sets the step to get for an album, to open once its store is tapped, and to get again for a friend link opened next", async () => {
+    const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=Tom`, IPHONE);
+    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
+    // The store link would leave the page: stop the navigation, the step still changes.
+    await page.evaluate(() =>
+      document.addEventListener("click", (e) => e.preventDefault(), { capture: true }),
+    );
+    await page.locator("#app-store").click();
+    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("open");
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, `f=${A}&o=${B}&a=Tom`);
+    await expect.poll(() => page.locator("#page").getAttribute("data-step")).toBe("get");
   });
 
   it.each([
@@ -545,7 +595,7 @@ describe("invite page in a browser", () => {
     const { page } = await open(`i=javascript:alert(1)&o=${B}`, IPHONE);
     expect(await page.locator("#open").getAttribute("href")).toBeNull();
     expect(await page.locator("#open").isVisible()).toBe(false);
-    expect(await page.locator("#get").isVisible()).toBe(false);
+    expect(await page.locator("#stores").isVisible()).toBe(false);
   });
 
   it("says different things for a link of a person and for the own computer's link", async () => {
@@ -603,10 +653,6 @@ describe("invite page in a browser", () => {
     const { page, dialogs } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=${img}&a=${img}`, IPHONE);
     expect(await page.locator("#heading").textContent()).toContain("<img src=x onerror=alert(1)>");
     expect(await page.locator("#heading img").count()).toBe(0);
-    expect(await page.locator("#next").textContent()).toMatch(
-      /^<img src=x onerror=alert\(1\)> has to accept/,
-    );
-    expect(await page.locator("#next img").count()).toBe(0);
     expect(dialogs).toEqual([]);
   });
 
@@ -626,14 +672,9 @@ describe("invite page in a browser", () => {
   it("says Someone and the person who invited you when the names are missing", async () => {
     const { page } = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=`, IPHONE);
     expect(await page.locator("#heading").textContent()).toBe("Someone invited you to “Garden”");
-    expect(await page.locator("#next").textContent()).toBe(
-      "The person who invited you has to accept before you see the album.",
-    );
     const dollar = encodeURIComponent("$&");
     const again = await open(`i=${A}&o=${B}&e=${FUTURE}&n=Garden&a=${dollar}`, IPHONE);
-    expect(await again.page.locator("#next").textContent()).toBe(
-      "$& has to accept before you see the album.",
-    );
+    expect(await again.page.locator("#heading").textContent()).toBe("$& invited you to “Garden”");
   });
 });
 
