@@ -1,0 +1,12 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -1,5 +1,3 @@
+-try {
+-  module.exports = require('simdle-native')
+-} catch {
+-  module.exports = require('./fallback')
+-}
++// This build has no simdle-native (see pnpm-workspace.yaml): quickbit-native
++// does this work, so only its JavaScript stand-in would ever get here.
++module.exports = require('./fallback')

@@ -290,10 +290,13 @@ overrides:
   parse5@<8.1.1: ^8.1.1
   '@parse5/tools@<0.7.0': ^0.7.0
   bare-ws>bare-https: '-'
+  '@ekrooh/bare>simdle-native': '-'
+  simdle-universal>simdle-native: '-'
 
 patchedDependencies:
   '@ekrooh/bare@0.7.0': 3991ab38330755b95f8b3f0523dc78ffe9d8ff7f25675a85cccdba7e55d3f296
   bare-ws@3.2.0: b1aada33de65e44274bfd9dfdd68f947ee2ab958de63803e360d3c08a3925eaa
+  simdle-universal@1.1.2: 534a181cc50eae9b403e16a298781d331f1813f4a6f85f64ab195d1e9a18d16f
 
 importers:
 
@@ -3956,9 +3959,6 @@ packages:
   signed-varint@2.0.1:
     resolution: {integrity: sha512-abgDPg1106vuZZOvw7cFwdCABddfJRz5akcCcchzTbhyhYnsG31y4AlZEgp315T7W3nQq5P4xeOm186ZiPVFzw==}
 
-  simdle-native@1.3.9:
-    resolution: {integrity: sha512-Isc8sP4OiiIU0mpslD4GHEnR0VQWvR/54WN7YtwEDkNdTJVWtpmvsSvsgRlw5BNGxdYXlVRegdnrSu10H/PhvA==}
-
   simdle-universal@1.1.2:
     resolution: {integrity: sha512-3n3w1bs+uwgHKQjt6arez83EywNlhZzYvNOhvAASTl/8KqNIcqr6aHyGt3JRlfuUC7iB0tomJRPlJ2cRGIpBzA==}
 
@@ -4742,7 +4742,6 @@ snapshots:
       quickbit-native: 2.4.8(bare-url@2.5.2)
       rabin-native: 2.0.0(bare-url@2.5.2)
       rocksdb-native: 3.19.1(bare-url@2.5.2)
-      simdle-native: 1.3.9(bare-url@2.5.2)
       sodium-native: 5.1.0(bare-buffer@3.7.0)(bare-events@2.9.1)(bare-url@2.5.2)
       udx-native: 1.21.0(bare-url@2.5.2)
     transitivePeerDependencies:
@@ -8277,7 +8276,7 @@ snapshots:
   quickbit-universal@2.2.0(bare-url@2.5.2):
     dependencies:
       b4a: 1.8.1
-      simdle-universal: 1.1.2(bare-url@2.5.2)
+      simdle-universal: 1.1.2(patch_hash=534a181cc50eae9b403e16a298781d331f1813f4a6f85f64ab195d1e9a18d16f)
     optionalDependencies:
       quickbit-native: 2.4.8(bare-url@2.5.2)
     transitivePeerDependencies:
@@ -8555,21 +8554,10 @@ snapshots:
     dependencies:
       varint: 5.0.0
 
-  simdle-native@1.3.9(bare-url@2.5.2):
+  simdle-universal@1.1.2(patch_hash=534a181cc50eae9b403e16a298781d331f1813f4a6f85f64ab195d1e9a18d16f):
     dependencies:
       b4a: 1.8.1
-      require-addon: 1.2.0(bare-url@2.5.2)
     transitivePeerDependencies:
-      - bare-url
-      - react-native-b4a
-
-  simdle-universal@1.1.2(bare-url@2.5.2):
-    dependencies:
-      b4a: 1.8.1
-    optionalDependencies:
-      simdle-native: 1.3.9(bare-url@2.5.2)
-    transitivePeerDependencies:
-      - bare-url
       - react-native-b4a
 
   sirv@3.0.2:

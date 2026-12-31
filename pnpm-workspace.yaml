@@ -50,6 +50,10 @@ overrides:
   "@parse5/tools@<0.7.0": ^0.7.0
   # No TLS in this build: the patch makes bare-ws throw for secure sockets instead of opening plain ones.
   "bare-ws>bare-https": "-"
+  # Only a fallback for a phone without quickbit-native calls simdle, and simdle-universal
+  # has a plain JavaScript version for that. Left in, its native library ships unused.
+  "@ekrooh/bare>simdle-native": "-"
+  "simdle-universal>simdle-native": "-"
 peerDependencyRules:
   allowAny:
     - vite
@@ -73,3 +77,4 @@ minimumReleaseAgeExclude:
 patchedDependencies:
   "@ekrooh/bare@0.7.0": patches/@ekrooh__bare@0.7.0.patch
   "bare-ws@3.2.0": patches/bare-ws@3.2.0.patch
+  "simdle-universal@1.1.2": patches/simdle-universal@1.1.2.patch
