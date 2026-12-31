@@ -22,7 +22,7 @@ test("after Ben's link drops, the line goes from connected to Nobody connected w
       { key: "k1", name: "Ben", admin: false, connected: false, lastSeenAt: t0 },
     ],
   };
-  presenceClock.send(membersChanged.create({ someoneNotConnected: true, unreachable: "Ben" }));
+  presenceClock.send(membersChanged.create({ someoneNotConnected: true, unreachable: true }));
   const seen: string[] = [];
   for (let s = 0; s <= 120; s++) {
     await presenceClock.settled();

@@ -117,7 +117,8 @@
           "kind": "event",
           "event": "MEMBERS_CHANGED",
           "payload": {
-            "someoneNotConnected": false
+            "someoneNotConnected": false,
+            "unreachable": false
           },
           "actor": {
             "region": "presenceClock"
@@ -229,7 +230,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Maya"
+            "unreachable": true
           },
           "actor": {
             "region": "presenceClock"
@@ -272,7 +273,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Maya"
+            "unreachable": true
           },
           "actor": {
             "region": "presenceClock"
@@ -344,7 +345,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Maya"
+            "unreachable": true
           },
           "actor": {
             "region": "presenceClock"
@@ -384,7 +385,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Maya"
+            "unreachable": true
           },
           "actor": {
             "region": "presenceClock"

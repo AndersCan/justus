@@ -136,10 +136,10 @@ randomise network addresses (NAT), so two devices both on mobile data may fail
 to find each other; one device on WiFi usually fixes it. Sync happens only
 while two members both have Justus open and reachable.
 
-**Failed-connection hint:** after about 30s of trying to reach a member without
-success, the page shows a calm hint, not a modal: _"Can't reach Maya. See why"_.
-It guesses no reason. It opens the Peers page, which knows where the connection
-broke and says what helps, WiFi included.
+**Failed connection:** after about 15s of trying to reach the other members
+without success, the album header says _"Nobody connected right now"_. It guesses
+no reason and shows no banner. The Peers tab says who cannot be reached and why,
+and what helps, WiFi included.
 
 ### 2.6 One page per album, People and presence
 

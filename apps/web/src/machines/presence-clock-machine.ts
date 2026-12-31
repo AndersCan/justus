@@ -1,6 +1,6 @@
 import { Actor, event, state, machine, type Clock } from "@mantaq/core";
 import { PRESENCE_TICK_MS } from "../utils/presence";
-import { type ReachClock, reachHintOf, unreachableMember } from "../utils/reach-hint";
+import { givenUpHolds, type ReachClock, unreachableMember } from "../utils/reach-hint";
 import { foldersActor, type FoldersActor } from "./folders-machine";
 import { galleryActor, type GalleryActor } from "./gallery-machine";
 import { syncActor, type SyncActor } from "./sync-machine";
@@ -9,8 +9,8 @@ import { syncActor, type SyncActor } from "./sync-machine";
  * The clock behind "last seen ...": while some friend's phone is not connected it
  * moves `now` on every 15 seconds, so the words and the 30 second off rule stay true.
  * It also keeps since when nobody else in the open album can be reached, for "Connecting to ..."
- * and the WiFi hint (`utils/reach-hint.ts`). That count starts again when the app comes back,
- * unless the hint already shows.
+ * and "Nobody connected" (`utils/reach-hint.ts`). That count starts again when the app comes back,
+ * unless nobody has been reachable for the hold already.
  */
 
 /** Every other member's phone is connected, and no listed photo waits for a phone that is not. Nothing counts time. */
@@ -20,8 +20,8 @@ const someoneNotConnected = state("someoneNotConnected")();
 
 interface MembersNews {
   someoneNotConnected: boolean;
-  /** Who to mention when nobody else in the open album can be reached; absent when somebody can. */
-  unreachable?: string | undefined;
+  /** True when nobody else in the open album can be reached; absent or false when somebody can. */
+  unreachable?: boolean | undefined;
 }
 
 /** A new sync status or photo list arrived. */
@@ -40,21 +40,18 @@ function movedTo(before: ReachClock, now: number): ReachClock {
   return hasSlept ? countedFrom(before, now) : { ...before, now };
 }
 
-/** The clock at `now`, with the time nobody could be reached counted from then. A hint that already shows stays: still nobody was reached. */
+/** The clock at `now`, with the time nobody could be reached counted from then. A count that already held the hold stays: still nobody was reached. */
 function countedFrom(before: ReachClock, now: number): ReachClock {
   const { unreached } = before;
-  if (reachHintOf(before) !== null) return { now, unreached };
-  return { now, unreached: unreached && { ...unreached, since: now } };
+  if (givenUpHolds(before)) return { now, unreached };
+  return { now, unreached: unreached && { since: now } };
 }
 
-/** The clock at this news. While nobody can be reached the count goes on from the first time, also when the name changes. */
+/** The clock at this news. While nobody can be reached the count goes on from the first time. */
 function withNews(before: ReachClock, news: MembersNews & { now: number }): ReachClock {
   const { now, unreachable } = news;
-  if (unreachable === undefined) return { now };
-  return {
-    now,
-    unreached: { name: unreachable, since: movedTo(before, now).unreached?.since ?? now },
-  };
+  if (!unreachable) return { now };
+  return { now, unreached: { since: movedTo(before, now).unreached?.since ?? now } };
 }
 
 /** The tick runs on `clock`, so tests and the flow inspector can drive it. */
@@ -151,7 +148,7 @@ export function wirePresenceClock(clock: PresenceClockActor, from: PresenceSourc
     clock.send(
       membersChanged.create({
         someoneNotConnected: isSomeoneAway,
-        unreachable: unreachableMember(status) ?? undefined,
+        unreachable: unreachableMember(status) !== null,
       }),
     );
   }

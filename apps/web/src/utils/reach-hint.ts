@@ -1,16 +1,13 @@
 import type { SyncStatus } from "@justus/core";
-import { copy } from "../copy/copy";
 import type { PresenceClock } from "./presence";
 
 /** How long an album says it is connecting, with nobody reachable, before it says nobody is connected. */
 export const CONNECTING_FOR_MS = 15_000;
-/** How long every other member must stay unreachable before the hint shows. */
-export const REACH_HINT_AFTER_MS = 30_000;
+/** How long nobody reachable must last before a return to the app keeps "nobody is connected" instead of connecting again. */
+export const GIVEN_UP_HOLDS_MS = 30_000;
 
-/** Nobody else in the open album can be reached. */
+/** Nobody else in the open album can be reached, since this time. */
 interface Unreached {
-  /** Who to mention, or "" when no name is known. */
-  name: string;
   since: number;
 }
 
@@ -26,11 +23,9 @@ export function connectionGivenUp(clock: ReachClock): boolean {
   return hasPassed(clock, CONNECTING_FOR_MS);
 }
 
-/** The calm line that says who is not reached, or null while there is nothing to say. */
-export function reachHintOf(clock: ReachClock): string | null {
-  return clock.unreached && hasPassed(clock, REACH_HINT_AFTER_MS)
-    ? reachHintText(clock.unreached.name)
-    : null;
+/** True once nobody has been reachable for the hold, so a return to the app keeps the count going. */
+export function givenUpHolds(clock: ReachClock): boolean {
+  return hasPassed(clock, GIVEN_UP_HOLDS_MS);
 }
 
 /**
@@ -44,9 +39,4 @@ export function unreachableMember(status: SyncStatus | null): string | null {
   if (others.length === 0 || others.some((m) => m.connected)) return null;
   const target = others.find((m) => m.admin) ?? others[0];
   return target.name && target.name !== "Unknown device" ? target.name : "";
-}
-
-export function reachHintText(name: string): string {
-  if (!name) return copy("reach_hint.can_t_reach_anyone_in");
-  return copy("reach_hint.can_t_reach_if_you", { name });
 }
