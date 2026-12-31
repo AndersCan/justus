@@ -1,7 +1,7 @@
 {
   "presenceClock": [
     {
-      "name": "Anna comes back to the app with nobody reachable yet: connecting again first, then the WiFi hint",
+      "name": "Anna comes back to the app with nobody reachable yet: the give-up holds only after the hold again",
       "end": "someoneNotConnected",
       "steps": [
         {
@@ -9,7 +9,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Nils"
+            "unreachable": true
           }
         },
         {
@@ -85,7 +85,7 @@
       ]
     },
     {
-      "name": "Nobody in Trip can be reached, and after a while Anna sees the WiFi hint",
+      "name": "Nobody in Trip can be reached, and after a while the give-up holds",
       "end": "someoneNotConnected",
       "steps": [
         {
@@ -93,7 +93,7 @@
           "event": "MEMBERS_CHANGED",
           "payload": {
             "someoneNotConnected": true,
-            "unreachable": "Nils"
+            "unreachable": true
           }
         },
         {

@@ -2,7 +2,7 @@ import { VirtualClock } from "@mantaq/core";
 import type { FolderSummary, Photo, SyncStatus } from "@justus/core";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { PRESENCE_TICK_MS } from "../utils/presence";
-import { CONNECTING_FOR_MS, connectionGivenUp, reachHintOf } from "../utils/reach-hint";
+import { CONNECTING_FOR_MS, connectionGivenUp, givenUpHolds } from "../utils/reach-hint";
 import { membersChanged, presenceClockMachine, wirePresenceClock } from "./presence-clock-machine";
 import { foldersMachine } from "./folders-machine";
 import { galleryMachine } from "./gallery-machine";
@@ -67,52 +67,55 @@ describe("since when nobody can be reached", () => {
   function setup() {
     const clock = VirtualClock();
     const actor = presenceClockMachine.create({ clock });
-    const cannotReach = (name: string) =>
-      actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: name }));
-    const hint = () => reachHintOf(actor.snapshot().context);
-    return { clock, actor, cannotReach, hint };
+    function cannotReach() {
+      actor.send(membersChanged.create({ someoneNotConnected: true, unreachable: true }));
+    }
+    return { clock, actor, cannotReach };
   }
 
-  test("connecting lasts 15 seconds, and the hint comes after 30", () => {
-    const { clock, actor, cannotReach, hint } = setup();
-    cannotReach("Maya");
+  test("connecting lasts 15 seconds, and the give-up holds from 30", () => {
+    const { clock, actor, cannotReach } = setup();
+    cannotReach();
     clock.advance(CONNECTING_FOR_MS - 1);
     expect(connectionGivenUp(actor.snapshot().context)).toBe(false);
     clock.advance(1);
-    expect([connectionGivenUp(actor.snapshot().context), hint()]).toEqual([true, null]);
+    expect([
+      connectionGivenUp(actor.snapshot().context),
+      givenUpHolds(actor.snapshot().context),
+    ]).toEqual([true, false]);
     clock.advance(PRESENCE_TICK_MS);
-    expect(hint()).toMatch(/Can't reach Maya/);
+    expect(givenUpHolds(actor.snapshot().context)).toBe(true);
   });
 
-  test("the same news again does not delay the hint, and the name follows it", () => {
-    const { clock, cannotReach, hint } = setup();
+  test("the same news again does not restart the count", () => {
+    const { clock, actor, cannotReach } = setup();
     for (let passed = 0; passed < 30_000; passed += 5_000) {
-      cannotReach("Maya");
+      cannotReach();
       clock.advance(5_000);
     }
-    cannotReach("Ola");
-    expect(hint()).toMatch(/Can't reach Ola/);
+    cannotReach();
+    expect(givenUpHolds(actor.snapshot().context)).toBe(true);
   });
 
-  test("reaching somebody clears the hint, and the next time counts afresh", () => {
-    const { clock, actor, cannotReach, hint } = setup();
-    cannotReach("Maya");
+  test("reaching somebody clears the give-up, and the next time counts afresh", () => {
+    const { clock, actor, cannotReach } = setup();
+    cannotReach();
     clock.advance(30_000);
     actor.send(away);
-    expect(hint()).toBeNull();
+    expect(givenUpHolds(actor.snapshot().context)).toBe(false);
     clock.advance(30_000);
-    expect(hint()).toBeNull();
-    cannotReach("Maya");
-    expect(hint()).toBeNull();
+    expect(givenUpHolds(actor.snapshot().context)).toBe(false);
+    cannotReach();
+    expect(givenUpHolds(actor.snapshot().context)).toBe(false);
   });
 
-  test("when the clock runs already for someone else, the hint comes at the next tick", () => {
-    const { clock, actor, cannotReach, hint } = setup();
+  test("when the clock runs already for someone else, the give-up holds at the next tick", () => {
+    const { clock, actor, cannotReach } = setup();
     actor.send(away);
     clock.advance(1_000);
-    cannotReach("Maya");
+    cannotReach();
     clock.advance(44_000);
-    expect(hint()).toMatch(/Can't reach Maya/);
+    expect(givenUpHolds(actor.snapshot().context)).toBe(true);
   });
 });
 
@@ -174,9 +177,9 @@ describe("wirePresenceClock", () => {
 
   test("nobody else connected is news of who cannot be reached, one connected is not", () => {
     const { sync, actor, gallery } = wired(status([false, false]));
-    expect(actor.snapshot().context.unreached).toEqual({ name: "F0", since: 0 });
+    expect(actor.snapshot().context.unreached).toEqual({ since: 0 });
     gallery.inject(listed([photoWaiting(false)]));
-    expect(actor.snapshot().context.unreached).toEqual({ name: "F0", since: 0 });
+    expect(actor.snapshot().context.unreached).toEqual({ since: 0 });
     sync.send(statusSeen.create({ status: status([true, false]) }));
     expect(actor.snapshot().context.unreached).toBeUndefined();
   });

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import { albumHeader } from "./gallery";
-import { CONNECTING_FOR_MS, REACH_HINT_AFTER_MS, reachHintOf } from "../utils/reach-hint";
+import { CONNECTING_FOR_MS, connectionGivenUp, GIVEN_UP_HOLDS_MS } from "../utils/reach-hint";
 import { PRESENCE_TICK_MS } from "../utils/presence";
 import {
   membersChanged,
@@ -23,15 +23,15 @@ const status = {
   ],
 };
 
-function cannotReach(name: string) {
-  presenceClockActor.send(membersChanged.create({ someoneNotConnected: true, unreachable: name }));
+function cannotReach() {
+  presenceClockActor.send(membersChanged.create({ someoneNotConnected: true, unreachable: true }));
 }
 
 afterEach(() => presenceClockActor.send(membersChanged.create({ someoneNotConnected: false })));
 
 describe("album header presence while connecting", () => {
   test("albumHeader reads the presence clock: Connecting to Ada…", () => {
-    cannotReach("Ada");
+    cannotReach();
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
     render(albumHeader(page as never, album as never), host);
@@ -49,7 +49,7 @@ describe("album header presence while connecting", () => {
 
   test("after the first wait the header says Nobody connected", () => {
     vi.useFakeTimers();
-    cannotReach("Ada");
+    cannotReach();
     vi.advanceTimersByTime(CONNECTING_FOR_MS + 1);
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
@@ -85,10 +85,10 @@ describe("album header presence while connecting", () => {
     }
   });
 
-  test("once the WiFi hint shows, the header says Nobody connected", () => {
+  test("after the hold, the header still says Nobody connected", () => {
     vi.useFakeTimers();
-    cannotReach("Maya");
-    vi.advanceTimersByTime(REACH_HINT_AFTER_MS + 1);
+    cannotReach();
+    vi.advanceTimersByTime(GIVEN_UP_HOLDS_MS + 1);
     const text = textFor("Maya");
     vi.useRealTimers();
     expect(text).toContain("Nobody connected right now");
@@ -99,7 +99,7 @@ describe("album header presence while connecting", () => {
 describe("coming back with nobody reachable yet", () => {
   const HOUR_MS = 3_600_000;
 
-  /** What the album says, and the hint. */
+  /** What the album says, and whether the first wait is over. */
   function shown() {
     const host = document.createElement("div");
     const page = { status, folders: [album], requests: [], photos: [] };
@@ -107,12 +107,12 @@ describe("coming back with nobody reachable yet", () => {
     const text = host.textContent ?? "";
     return {
       isConnecting: text.includes("Connecting to Ada…"),
-      hint: reachHintOf(presenceClockActor.snapshot().context),
+      givenUp: connectionGivenUp(presenceClockActor.snapshot().context),
     };
   }
 
-  const connecting = { isConnecting: true, hint: null };
-  const hinting = { isConnecting: false, hint: expect.stringMatching(/Can't reach Ada/) };
+  const connecting = { isConnecting: true, givenUp: false };
+  const nobody = { isConnecting: false, givenUp: true };
 
   /** Each is a time away from the app, up to the first thing the page does on return. */
   const returns = {
@@ -122,7 +122,7 @@ describe("coming back with nobody reachable yet", () => {
     },
     "the device slept, and a new status comes first": () => {
       vi.setSystemTime(Date.now() + HOUR_MS);
-      cannotReach("Ada");
+      cannotReach();
     },
     "a moment in another app": () => {
       document.dispatchEvent(new Event("visibilitychange"));
@@ -132,26 +132,29 @@ describe("coming back with nobody reachable yet", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     wirePresenceClockToPage(presenceClockActor, document);
-    cannotReach("Ada");
+    cannotReach();
   });
   afterEach(() => void vi.useRealTimers());
 
-  test.each(Object.entries(returns))("%s before the hint: connecting, then it", (_name, back) => {
-    vi.advanceTimersByTime(CONNECTING_FOR_MS);
-    expect(shown()).toEqual({ ...connecting, isConnecting: false });
-    back();
-    expect(shown()).toEqual(connecting);
-    vi.advanceTimersByTime(CONNECTING_FOR_MS - 1);
-    expect(shown()).toEqual(connecting);
-    vi.advanceTimersByTime(REACH_HINT_AFTER_MS - CONNECTING_FOR_MS + 1 + PRESENCE_TICK_MS);
-    expect(shown()).toEqual(hinting);
-  });
+  test.each(Object.entries(returns))(
+    "%s before the hold: connecting, then nobody again",
+    (_name, back) => {
+      vi.advanceTimersByTime(CONNECTING_FOR_MS);
+      expect(shown()).toEqual(nobody);
+      back();
+      expect(shown()).toEqual(connecting);
+      vi.advanceTimersByTime(CONNECTING_FOR_MS - 1);
+      expect(shown()).toEqual(connecting);
+      vi.advanceTimersByTime(PRESENCE_TICK_MS);
+      expect(shown()).toEqual(nobody);
+    },
+  );
 
-  test.each(Object.entries(returns))("%s with the hint on screen: it stays", (_name, back) => {
-    vi.advanceTimersByTime(REACH_HINT_AFTER_MS);
-    expect(shown()).toEqual(hinting);
+  test.each(Object.entries(returns))("%s past the hold: nobody stays", (_name, back) => {
+    vi.advanceTimersByTime(GIVEN_UP_HOLDS_MS);
+    expect(shown()).toEqual(nobody);
     back();
-    expect(shown()).toEqual(hinting);
+    expect(shown()).toEqual(nobody);
   });
 });
 

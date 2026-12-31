@@ -230,13 +230,6 @@
     "who": "Everyone, on every screen",
     "screen": ""
   },
-  "app.see_why": {
-    "text": "See why",
-    "status": "approved",
-    "where": "App shell › link",
-    "who": "Everyone who reaches nobody, on every screen but Peers",
-    "screen": ""
-  },
   "app.we_couldn_t_find_that": {
     "text": "We couldn't find that page.",
     "status": "approved",
@@ -725,20 +718,6 @@
     "status": "approved",
     "where": "Photos › Filter › text",
     "who": "Everyone",
-    "screen": ""
-  },
-  "reach_hint.can_t_reach_anyone_in": {
-    "text": "Can't reach anyone in this album yet.",
-    "status": "approved",
-    "where": "Album › Connection hint › text",
-    "who": "People waiting for a connection",
-    "screen": ""
-  },
-  "reach_hint.can_t_reach_if_you": {
-    "text": "Can't reach {name}.",
-    "status": "approved",
-    "where": "Album › Connection hint › text",
-    "who": "People waiting for a connection",
     "screen": ""
   },
   "time.just_now": {
