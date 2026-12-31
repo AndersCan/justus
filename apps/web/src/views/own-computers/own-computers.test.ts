@@ -668,8 +668,10 @@ test("the phone shows the ID of the computer in the link before anything is adde
   expect(document.querySelector("dialog [data-id-words]")).toBeNull();
   tap("Add Home Mac");
   await settled();
-  expect(textOf("dialog [data-id-words]")).toBe("id of 1c");
-  expect(textOf("dialog [data-device-id]")).toContain(copy("own_computers.compare_id"));
+  const label = copy("own_computers.id_of_computer");
+  expect(textOf("dialog [data-device-id]")).toBe(
+    `${label} id of 1c ${copy("own_computers.compare_id")}`,
+  );
   // Nobody could agree while there was nothing to compare.
   expect(backend.calls).toEqual([]);
   tap("Cancel");

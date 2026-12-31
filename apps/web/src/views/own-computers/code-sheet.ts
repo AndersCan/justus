@@ -126,8 +126,8 @@ function confirmBody(options: ConfirmBodyOptions): TemplateResult {
   const { codes, asked, isUnlocking, agree, effect } = options;
   const label = t("own_computers.id_of_computer");
 
-  function draw({ context }: ReturnType<typeof deviceIdsActor.snapshot>): TemplateResult {
-    const id = idIn(context, { identity: asked.computer });
+  function draw(snapshot: ReturnType<typeof deviceIdsActor.snapshot>): TemplateResult {
+    const id = idIn(snapshot.context, { identity: asked.computer });
     const shown =
       id === undefined
         ? idWait({ label })

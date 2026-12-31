@@ -549,8 +549,10 @@ test("a new phone shows the ID of the computer in the link before it takes anyth
   mount(app.sheet.newPhoneSheet());
   app.started.bringBack.follow(CODE);
   await settled();
-  expect(textOf("dialog [data-id-words]")).toBe(`id of ${CODE.computer.slice(0, 2)}`);
-  expect(textOf("dialog [data-device-id]")).toContain(copy("own_computers.compare_id"));
+  const head = CODE.computer.slice(0, 2);
+  expect(textOf("dialog [data-device-id]")).toBe(
+    `${copy("own_computers.id_of_computer")} id of ${head} ${copy("own_computers.compare_id")}`,
+  );
   expect(backend.calls).toEqual([]);
 });
 
@@ -558,6 +560,8 @@ test("the old phone shows the ID of the new one, not only that it came", async (
   const app = await load({ summary: { questions: [ASKED] } });
   mount(app.place.newPhoneQuestionSheet());
   await settled();
-  expect(textOf("dialog [data-id-words]")).toBe(`id of ${ASKED.phone.slice(0, 2)}`);
-  expect(textOf("dialog [data-device-id]")).toContain(copy("new_phone.its_id"));
+  const head = ASKED.phone.slice(0, 2);
+  expect(textOf("dialog [data-device-id]")).toBe(
+    `${copy("new_phone.its_id")} id of ${head} ${copy("new_phone.compare_id")}`,
+  );
 });
