@@ -183,6 +183,7 @@ import {
   tellPerson,
 } from "./albums/album-standings";
 import { gonePeopleOnDisk } from "./albums/gone-people";
+import { clearGoneDrives } from "./gone-drives/clear";
 import { isOldAlbum, onlyToLookAt } from "./albums/old-album";
 import {
   claimOwed,
@@ -698,6 +699,8 @@ type GoneRecord = {
   inviteCodes?: string[];
   /** `deletedForEveryone`: see `ToDrop`. */
   toDrop?: ToDrop;
+  /** Set once the other people's drives under `albumKeys` are all purged: a later start does not look again. */
+  drivesCleared?: true;
   at: number;
 };
 
@@ -2348,6 +2351,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(g.kind === "deletedForEveryone" && isTextJSON(g.toDrop)
           ? { toDrop: parseToDrop(g.toDrop) }
           : {}),
+        ...(g.drivesCleared === true ? { drivesCleared: true as const } : {}),
         at: typeof g.at === "number" ? g.at : 0,
       });
     }
@@ -6179,6 +6183,48 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       saveState();
       log("gone.people", { album: short(id), n: people.length });
       servingMayHaveChanged();
+    }
+  }
+
+  /**
+   * Other people's drives of albums put away, found by the album keys saved with them. Only what those keys prove:
+   * a record whose album is on this phone again is skipped, and it is flagged only when every purge succeeded.
+   */
+  async function clearGoneDrivesPass(): Promise<void> {
+    for (const gone of [...state.gone]) {
+      if (closed) return;
+      if (!gone.albumKeys?.length || gone.drivesCleared) continue;
+      const keys = new Set(gone.albumKeys.map(({ key }) => key));
+      const joinedAgain = () =>
+        state.folders.some(
+          (f) => f.shareKey === gone.shareKey || (f.albumKeys ?? []).some((k) => keys.has(k.key)),
+        );
+      const keep = new Set<string>([
+        gone.shareKey,
+        ...state.folders.map((f) => f.shareKey),
+        ...[...runtimes.values()].flatMap((r) => [r.folderDrive.key, r.record.shareKey]),
+      ]);
+      if (gone.kind === "waitingForAdminToSeeYouLeft") {
+        const selfNs = gone.selfNs ?? `member/${gone.shareKey}`;
+        const selfKey = await deps.drives.keyOf(selfNs).then(
+          (key) => key,
+          () => undefined,
+        );
+        if (selfKey === undefined) continue;
+        keep.add(selfKey);
+      }
+      const outcome = await clearGoneDrives(deps.drives, {
+        albumKeys: [...keys],
+        keep,
+        joinedAgain,
+      });
+      if (outcome !== "cleared") continue;
+      // Looked for again: the record can have been replaced meanwhile, as the pass-on loop does.
+      const saved = state.gone.find((g) => g.id === gone.id && g.kind === gone.kind);
+      if (!saved) continue;
+      saved.drivesCleared = true;
+      saveState();
+      log("gone.drives", { album: short(gone.id) });
     }
   }
 
@@ -10462,7 +10508,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // A refresh can need what no phone online has. It ends when that comes.
     await withTimeout(Promise.all(refreshes), START_WAIT_MS);
     isPageWaiting = false;
-    void fillGonePeople().catch((e) => log("error", { where: "gone.people", err: errText(e) }));
+    void fillGonePeople()
+      .catch((e) => log("error", { where: "gone.people", err: errText(e) }))
+      .then(() => clearGoneDrivesPass())
+      .catch((e) => log("error", { where: "gone.drives", err: errText(e) }));
     // An album this phone deleted is still offered to members who were away.
     let passOnEnded = false;
     for (const gone of [...state.gone]) {
