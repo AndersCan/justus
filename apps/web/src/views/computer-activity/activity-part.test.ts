@@ -126,15 +126,16 @@ test("with no totals and no latest things there is no heading at all", () => {
   expect(textsOf(listOf(QUIET), { selector: "h2" })).toEqual([]);
 });
 
-test("a request to join says that this computer saved it, and for whom", () => {
+test("a request to join in Latest shows its time and the words, nothing more", () => {
   const asked: ActivityItem = { at: NOW, kind: "asked", album: "Garden", person: "Dan" };
   const saved: ActivityItem = { at: NOW, kind: "saved", album: "Garden", count: 2 };
   const did = { ...QUIET, latest: [asked, saved] };
   const time = whenText(NOW, { now: Date.now() });
   const selector = "li p:first-child";
-  expect(textsOf(listOf(did), { selector })).toEqual([
-    `${time} · This computer saved it for Ben`,
-    time,
+  expect(textsOf(listOf(did), { selector })).toEqual([time, time]);
+  expect(textsOf(listOf(did, UNNAMED), { selector })).toEqual([time, time]);
+  expect(textsOf(listOf(did), { selector: "li p:last-child" })).toEqual([
+    "Dan wanted to join Garden",
+    "Saved 2 photos and videos from Garden",
   ]);
-  expect(textsOf(listOf(did, UNNAMED), { selector })[0]).toBe(time);
 });

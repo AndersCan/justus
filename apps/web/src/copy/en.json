@@ -7993,13 +7993,6 @@
     "who": "People at a computer",
     "screen": ""
   },
-  "computer_activity.saved_request": {
-    "text": "This computer saved it for {name}",
-    "status": "draft",
-    "where": "Settings › Your computers › what this computer did",
-    "who": "People at a computer",
-    "screen": ""
-  },
   "computer_activity.asked": {
     "text": "Wanted to join while {name}'s phone wasn't connected",
     "status": "approved",

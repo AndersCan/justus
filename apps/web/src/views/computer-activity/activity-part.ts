@@ -162,26 +162,17 @@ function rowList(rows: readonly TemplateResult[], options: RowListOptions = {}):
   </div>`;
 }
 
-/** When it was. This computer is not told how a request to join ended, so it only says what it did with it. */
-function whenLine(done: ActivityItem, options: PhoneLineOptions): string {
-  const { name } = options;
-  const time = whenText(done.at, { now: Date.now() });
-  if (done.kind !== "asked" || name === "") return time;
-  const saved = copy("computer_activity.saved_request", { name });
-  return `${time} · ${saved}`;
-}
-
-function latestRow(done: ActivityItem, options: PhoneLineOptions): TemplateResult {
-  const when = whenLine(done, options);
+function latestRow(done: ActivityItem): TemplateResult {
+  const when = whenText(done.at, { now: Date.now() });
   return html`<li class="py-2">
     <p class="text-xs text-muted">${when}</p>
     <p class="text-sm text-fg [overflow-wrap:anywhere]">${itemText(done)}</p>
   </li>`;
 }
 
-function latestList(latest: readonly ActivityItem[], options: PhoneLineOptions): TemplateResult {
+function latestList(latest: readonly ActivityItem[]): TemplateResult {
   if (latest.length === 0) return html``;
-  const rows = latest.map((done) => latestRow(done, options));
+  const rows = latest.map((done) => latestRow(done));
   return html`<div>
     <h2 class="text-base font-semibold text-fg">${t("computer_activity.latest")}</h2>
     <ul class="divide-y divide-line">
@@ -203,7 +194,7 @@ export function activityList(activity: ComputerActivity, owner: ComputerOwner): 
     <div class="space-y-1">
       ${phoneLine(isPhoneConnected, { name })} ${rowList(rowsNow(activity))}
     </div>
-    ${rowList(totalRows(activity, { name }), { heading })} ${latestList(latest, { name })}
+    ${rowList(totalRows(activity, { name }), { heading })} ${latestList(latest)}
   </section>`;
 }
 
