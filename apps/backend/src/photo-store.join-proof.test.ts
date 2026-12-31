@@ -1,4 +1,4 @@
-/** A yes names the phone that asked: a drive that proves another identity seats nobody. */
+/** A yes that names an asker other than the one the Admin sees is cancelled and seats nobody. */
 import { expect, it } from "vite-plus/test";
 import { createPhotoStore } from "./photo-store.ts";
 import { createFakeHub } from "../test/fakes/fake-world.ts";
@@ -13,7 +13,7 @@ function device(name: string, options: DeviceOptions = {}) {
   return { deps, store: createPhotoStore(deps) };
 }
 
-it("a yes whose asker's drive proves another identity seats nobody", async () => {
+it("a yes naming an asker other than the one shown is cancelled and seats nobody", async () => {
   const admin = device("Nils");
   await admin.store.ready();
   const created = await admin.store.createFolder("Hytta");

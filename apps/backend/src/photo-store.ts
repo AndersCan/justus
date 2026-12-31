@@ -120,6 +120,7 @@ import {
 import { askOnRow } from "./members/ask-on-row.ts";
 import { onePhonePerPerson } from "./members/one-phone-per-person.ts";
 import { wasRemoved } from "./members/was-removed.ts";
+import { identityOfRequester } from "./members/identity-of-requester.ts";
 import { parseSpoolName, spoolNameFor } from "./spool-name";
 import type { LoopbackServer } from "@ekrooh/bare/runtime";
 import { CoreError, ErrorCode, err, ok } from "@ekrooh/bare/core";
@@ -5050,22 +5051,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       seatFor: (_identity, options: SeatForOptions) => {
         return { color: pickColor(takenColors(options.registry, rt.viewers), undefined) };
       },
-      identityOfRequester: async (key) => {
-        // Reads the identity only. A drive already in use stays open: only one this opens is let go again.
-        const held = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
-        const drive =
-          held ??
-          (await openDriveWithTopic(key, {
-            server: false,
-            albumKey: driveAlbumKey(rt.record, key),
-          }).catch(() => undefined));
-        if (!drive) return undefined;
-        try {
-          return await identityOfDrive(drive);
-        } finally {
-          if (!held) await deps.drives.release(drive).catch(() => {});
-        }
-      },
+      identityOfRequester: (key) =>
+        identityOfRequester({
+          held: rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive,
+          open: () =>
+            openDriveWithTopic(key, { server: false, albumKey: driveAlbumKey(rt.record, key) }),
+          identityOfDrive,
+          release: (drive) => deps.drives.release(drive),
+        }),
       loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
         await loadMemberDrive(rt, key, options.name);
       },

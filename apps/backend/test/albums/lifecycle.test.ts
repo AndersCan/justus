@@ -481,8 +481,9 @@ describe("leave", () => {
       .poll(async () => (await admin.store.requests()).requests.length, { timeout: 10_000 })
       .toBeGreaterThan(0);
     const { requests } = await admin.store.requests();
-    const requesterKey = requests.find((r) => r.requesterIdentity === member.store.identity())
-      ?.requesterKey;
+    const requesterKey = requests.find(
+      (r) => r.requesterIdentity === member.store.identity(),
+    )?.requesterKey;
     if (!requesterKey) throw new Error("the Admin has no request from the Viewer");
     expect((await admin.store.respond(album.id, requesterKey, true, "reader"))[0]).toBeNull();
     await expect
