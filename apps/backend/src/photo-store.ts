@@ -4074,23 +4074,19 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     roleChangePush(rt, "member", "reader", adminName);
   }
 
-  /** Re-reads the Admin's Viewer list, for at most `timeoutMs` when given. True when it changed; undefined when the list could not be read. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
-  async function refreshViewers(
-    rt: FolderRuntime,
-    options: { timeoutMs?: number } = {},
-  ): Promise<boolean | undefined> {
-    const text = await readRecord(rt.folderDrive, {
-      path: DRIVE_PATH_VIEWERS,
-      log,
-      timeoutMs: options.timeoutMs,
-    });
-    const file = parseViewers(text);
+  /** Sets the Viewer list this runtime holds. True when it changed. A changed list re-runs presence, which opens each new Viewer's drive (their name, swarm key and holding record) and lets go of drives of people no longer listed. */
+  function setViewers(rt: FolderRuntime, file: { viewers: FolderRuntime["viewers"] }): boolean {
     const same =
       JSON.stringify(Object.entries(file.viewers).sort()) ===
       JSON.stringify(Object.entries(rt.viewers).sort());
     rt.viewers = file.viewers;
     if (!same) refreshPresence();
-    return text === null ? undefined : !same;
+    return !same;
+  }
+
+  /** Re-reads the Admin's Viewer list. True when it changed. */
+  async function refreshViewers(rt: FolderRuntime): Promise<boolean> {
+    return setViewers(rt, await readViewers(rt.folderDrive, { log }));
   }
 
   /** Admin: reads whether a drive says that its person left. One that could not be read is looked at again, with more time. */
@@ -5055,15 +5051,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         return { color: pickColor(takenColors(options.registry, rt.viewers), undefined) };
       },
       identityOfRequester: async (key) => {
-        // Opened only to read its identity: a refused requester is never a member, so the drive is let go again.
-        const drive = await openDriveWithTopic(key, {
-          server: false,
-          albumKey: driveAlbumKey(rt.record, key),
-        }).catch(() => undefined);
+        // Reads the identity only. A drive already in use stays open: only one this opens is let go again.
+        const held = rt.memberDrives.get(key) ?? viewerDeviceDrives.get(key)?.drive;
+        const drive =
+          held ??
+          (await openDriveWithTopic(key, {
+            server: false,
+            albumKey: driveAlbumKey(rt.record, key),
+          }).catch(() => undefined));
         if (!drive) return undefined;
-        const proven = await identityOfDrive(drive);
-        await deps.drives.release(drive);
-        return proven;
+        try {
+          return await identityOfDrive(drive);
+        } finally {
+          if (!held) await deps.drives.release(drive).catch(() => {});
+        }
       },
       loadMemberDrive: async (key, options: LoadMemberDriveOptions) => {
         await loadMemberDrive(rt, key, options.name);
@@ -5670,18 +5671,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         }
         if (rt.record.role !== "reader" || isOnlyLookedAt(rt.record)) return false;
         // This phone's copy of the Admin's list can trail the Admin's accept: look again before concluding the Admin does not list us.
-        const listed = await listedWithin({
+        return listedWithin({
           isListed: async () => {
-            const changed = await refreshViewers(rt, { timeoutMs: 5_000 });
-            if (changed === undefined) return undefined;
+            // Unread: the leave goes on as listed, so the left note is written.
+            const [unread, text] = await readNoteText(rt.folderDrive, {
+              path: DRIVE_PATH_VIEWERS,
+              timeoutMs: 5_000,
+            });
+            if (unread) return true;
+            setViewers(rt, parseViewers(text ?? null));
             return rt.viewers[selfKeyOf(rt)] !== undefined;
           },
           tries: 12,
           waitMs: 250,
         });
-        // Unread on every look: leaving as "not listed" would drop the copy with no left note, so the leave fails instead.
-        if (listed === undefined) throw new Error("the Admin's list could not be read");
-        return listed;
       },
       writeLeftNote: async () => {
         // A locked album has no key to write its note with: the copy is still left.
@@ -12464,9 +12467,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const asked = await askedThrough(identity);
     const deleted = new Set(state.gone.flatMap((g) => g.inviteCodes ?? []));
     const unhandedRuntimes = [...runtimes.values()].filter((rt) => !isReplaced());
-    // A blocked person, or a yes that may have to end, gets no key: the accepted waits as `owed()` holds it.
-    const isKeyHeldBack = (record: { unsureYeses?: string[] }) =>
-      isTheirsBlocked(identity) || (record.unsureYeses?.includes(identity) ?? false);
     const sealing = keysSealedFor(
       {
         deviceText: deviceTextOf,
@@ -12485,7 +12485,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
             if (record?.answers?.[identity] !== "accepted") {
               return [new Error("no longer in the album"), null];
             }
-            if (isKeyHeldBack(record)) return [new Error("held back"), null];
             const keys = record.albumKeys ?? [];
             const written = await writeKeyEntry(
               { keyring: await adminKeyring(albumId), drives: deps.drives },
@@ -12504,9 +12503,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           }),
       },
       {
-        albums: isTheirsBlocked(identity)
-          ? []
-          : unhandedRuntimes.map((rt) => rt.record).filter((record) => !isKeyHeldBack(record)),
+        albums: unhandedRuntimes.map((rt) => rt.record),
         identity,
         log,
       },

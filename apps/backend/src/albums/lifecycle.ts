@@ -235,24 +235,17 @@ export async function clearDeletedAlbum(
   }
 }
 
-/**
- * True once `isListed` says so, looking again up to `tries` times, `waitMs` apart: a phone's copy of the Admin's list can trail the Admin's accept.
- * `isListed` answers `undefined` when the list could not be read. Then the result is `false` only if some look read the list without naming us,
- * and `undefined` when no look read it: unread is not the same as not listed.
- */
+/** True once `isListed` says so, looking again up to `tries` times, `waitMs` apart: a phone's copy of the Admin's list can trail the Admin's accept. */
 export async function listedWithin(options: {
-  isListed: () => Promise<boolean | undefined>;
+  isListed: () => Promise<boolean>;
   tries: number;
   waitMs: number;
   sleep?: (ms: number) => Promise<void>;
-}): Promise<boolean | undefined> {
+}): Promise<boolean> {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  let notListed = false;
   for (let attempt = 0; attempt < options.tries; attempt++) {
-    const listed = await options.isListed();
-    if (listed) return true;
-    if (listed === false) notListed = true;
+    if (await options.isListed()) return true;
     if (attempt < options.tries - 1) await sleep(options.waitMs);
   }
-  return notListed ? false : undefined;
+  return false;
 }

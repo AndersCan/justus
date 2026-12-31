@@ -119,17 +119,8 @@ export async function readRegistry(
   );
 }
 
-export async function readViewers(
-  drive: Drive,
-  options: { log: JoinLog; timeoutMs?: number },
-): Promise<ViewersFile> {
-  return parseViewers(
-    await readRecord(drive, {
-      path: DRIVE_PATH_VIEWERS,
-      log: options.log,
-      timeoutMs: options.timeoutMs,
-    }),
-  );
+export async function readViewers(drive: Drive, options: { log: JoinLog }): Promise<ViewersFile> {
+  return parseViewers(await readRecord(drive, { path: DRIVE_PATH_VIEWERS, log: options.log }));
 }
 
 /** The drive {@link openWithTopic} opens. `albumKey` is the album key the drive is opened with, when it has one. */
