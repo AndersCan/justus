@@ -62,17 +62,22 @@ export async function writeDeleteNote(
   }
 }
 
+interface ReadDeleteNoteOptions {
+  log: LifecycleLog;
+  timeoutMs?: number;
+  /** Asks no other phone, see `ReadSmallOptions`. */
+  wait?: false;
+}
+
 /** The delete note in the album's own drive, or undefined when there is none (or it cannot be read yet). */
 export async function readDeleteNote(
   drive: Drive,
-  options: { log: LifecycleLog; timeoutMs?: number },
+  options: ReadDeleteNoteOptions,
 ): Promise<{ adminName: string } | undefined> {
   try {
-    const text = await drive.readSmall(
-      DRIVE_PATH_DELETED,
-      MAX_NOTE_BYTES,
-      options.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs },
-    );
+    const { timeoutMs, wait } = options;
+    const limits = timeoutMs === undefined ? undefined : { timeoutMs, wait };
+    const text = await drive.readSmall(DRIVE_PATH_DELETED, MAX_NOTE_BYTES, limits);
     return parseDeleteNote(text ?? null);
   } catch (thrown: unknown) {
     options.log("error", { where: "readDeleteNote", err: reasonOf(thrown) });

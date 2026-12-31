@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createPhotoStore } from "../src/photo-store.ts";
 import { addFakeNode, createFakeHub, setFakeNodeConnected } from "./fakes/fake-world.ts";
+import { makeLate } from "./fakes/late-files.ts";
 import { fakeStoreDeps, joinThroughAsk, restarted } from "./fakes/fake-store-deps.ts";
 
 interface PhoneOptions {
@@ -35,23 +36,12 @@ describe("start-up with an Admin drive whose member list never reads", () => {
     await ben.store.close();
 
     const deps = restarted(ben.deps);
-    const open = deps.drives.open.bind(deps.drives);
-    deps.drives.open = async (...args: Parameters<typeof open>) => {
-      const [err, drive] = await open(...args);
-      if (args[0] === shareKey && drive) {
-        const readSmall = drive.readSmall.bind(drive);
-        drive.readSmall = (...read: Parameters<typeof readSmall>): ReturnType<typeof readSmall> =>
-          read[0] === "/members.json"
-            ? (new Promise(() => {}) as ReturnType<typeof readSmall>)
-            : readSmall(...read);
-      }
-      return [err, drive];
-    };
+    makeLate(deps, { paths: ["/members.json"], until: new Promise(() => {}) });
     const reopened = createPhotoStore(deps);
 
     const started = Date.now();
     await reopened.ready();
-    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(Date.now() - started).toBeLessThan(3_000);
     const folders = (await reopened.folders()).folders;
     expect(folders.find((f) => f.id === benFolderId)?.role).toBe("member");
     await reopened.close();
