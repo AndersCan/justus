@@ -136,9 +136,7 @@ export function parseArgs(argv: string[]): HubOptions {
     const kbit = match ? Number(match[2]) : 0;
     const isValid = match !== null && index < opts.count && kbit >= 1;
     if (!isValid) {
-      throw new RangeError(
-        `--slow-link needs <index>=<kbit/s> with index < count and kbit/s a whole number >= 1, got "${entry}"`,
-      );
+      throw new RangeError(`--slow-link needs <index>=<kbit/s>, got "${entry}"`);
     }
     Object.assign(opts.slowLinks, { [index]: kbit });
   }

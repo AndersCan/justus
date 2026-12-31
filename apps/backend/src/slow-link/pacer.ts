@@ -1,10 +1,4 @@
-/**
- * Dev only (`slowlink=<kbit/s>`, set by the e2e hub's `--slow-link`): paces the bytes this
- * instance exchanges with its peers, so a test can give one phone a slow link. The bytes
- * really arrive later; nothing reports progress that did not happen. One pacer per
- * direction is shared by every connection, so the connections share the link.
- * Shipped apps never set it.
- */
+/** Dev only (`slowlink=`): delays bytes to a rate. The bytes really arrive later; no progress is faked. */
 
 export interface PacerOptions {
   kbitPerSecond: number;

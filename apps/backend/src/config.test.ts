@@ -94,3 +94,20 @@ describe("device=phone start argument", () => {
     expect(startWith(["handoff=3", "auth=on", "device=phone"]).isPhone).toBeUndefined();
   });
 });
+
+describe("slowlink= start argument", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "Bare");
+  });
+
+  it("is read from a dev start as kbit/s", () => {
+    expect(startWith(["mode=dev", "slowlink=1024"]).slowLinkKbps).toBe(1024);
+  });
+
+  it("an invalid value is ignored with a message", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(startWith(["mode=dev", "slowlink=0"]).slowLinkKbps).toBeUndefined();
+    expect(error).toHaveBeenCalledWith("slowlink=0 ignored: not a whole number >= 1");
+    error.mockRestore();
+  });
+});

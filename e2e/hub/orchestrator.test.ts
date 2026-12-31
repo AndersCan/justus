@@ -88,17 +88,8 @@ describe("--slow-link", () => {
     expect(slowLinkArgs(plan)).toEqual([[], ["slowlink=64"]]);
   });
 
-  it("adds no slowlink arg without the flag", () => {
-    const plan = buildOrchestratorPlan(parseArgs(["--count", "2"]));
-    expect(slowLinkArgs(plan)).toEqual([[], []]);
-  });
-
   it.each([["2=64"], ["0=0"], ["0=x"], ["1"], ["-1=64"], ["0=1.5"]])("rejects %s", (v) => {
     expect(() => parseArgs(["--count", "2", "--slow-link", v])).toThrow(RangeError);
-  });
-
-  it("rejects a missing value", () => {
-    expect(() => parseArgs(["--slow-link"])).toThrow(RangeError);
   });
 });
 

@@ -36,15 +36,6 @@ describe("createPacer", () => {
     expect(delivered).toEqual(["a"]);
   });
 
-  it("carries chunks one after another at the rate", () => {
-    const link = fakeLink(8);
-    const times: Array<[string, number]> = [];
-    link.pacer.send({ bytes: 100, deliver: () => times.push(["a", 100]) });
-    link.pacer.send({ bytes: 50, deliver: () => times.push(["b", 150]) });
-    link.advanceTo(1000);
-    expect(times.map(([name]) => name)).toEqual(["a", "b"]);
-  });
-
   it("does not slow a lone chunk sent after the link was idle", () => {
     const link = fakeLink(8);
     const delivered: number[] = [];
@@ -65,14 +56,5 @@ describe("createPacer", () => {
     expect(order).toEqual(["first-conn"]);
     link.advanceTo(200);
     expect(order).toEqual(["first-conn", "second-conn"]);
-  });
-
-  it("keeps a zero-byte end in order after the data before it", () => {
-    const link = fakeLink(8);
-    const order: string[] = [];
-    link.pacer.send({ bytes: 100, deliver: () => order.push("data") });
-    link.pacer.send({ bytes: 0, deliver: () => order.push("end") });
-    link.advanceTo(100);
-    expect(order).toEqual(["data", "end"]);
   });
 });

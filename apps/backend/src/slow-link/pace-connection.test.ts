@@ -45,13 +45,21 @@ describe("paceConnection", () => {
     expect({ wrote, pushed }).toEqual({ wrote: ["w1", "w2"], pushed: ["p1"] });
   });
 
-  it("drops what is still waiting once the connection is destroyed", async () => {
+  it("drops a write still waiting once the connection is destroyed, delivers received bytes", async () => {
     const { conn, wrote, pushed } = fakeConn();
     paceConnection(conn, fastPacers());
     conn.write("late");
-    conn.push("late-in");
+    conn.push("received");
     conn.destroyed = true;
     await tick();
-    expect({ wrote, pushed }).toEqual({ wrote: [], pushed: [] });
+    expect({ wrote, pushed }).toEqual({ wrote: [], pushed: ["received"] });
+  });
+
+  it("sends a chunk with no byte length at once, even on a slow link", async () => {
+    const { conn, pushed } = fakeConn();
+    paceConnection(conn, { out: fastPacers().out, in: createPacer({ kbitPerSecond: 1 }) });
+    conn.push({ notBytes: true });
+    await tick();
+    expect(pushed).toEqual([{ notBytes: true }]);
   });
 });
