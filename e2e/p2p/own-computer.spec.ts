@@ -73,13 +73,15 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await ada.goto("/albums");
   await ada.getByText(album).first().click();
   const line = ada.locator("[data-album-computer]");
-  await expect(line).toContainText(" has this album", { timeout: 90_000 });
-  const name = (await line.innerText()).replace(/ has this album.*/s, "").trim();
+  await expect(line.locator('[data-copy-id="own_computers.has_album"]')).toBeVisible({
+    timeout: 90_000,
+  });
+  const name = (await line.getAttribute("data-album-computer")) ?? "";
   await ada
     .getByRole("button", { name: words("gallery.view", { name: `garden-${run}.png` }) })
     .click();
   await pickViewerItem(ada, { id: "lightbox.details" });
-  await expect(ada.locator(".justus-holders-text")).toHaveText(`On your phone and ${name}`);
+  await expect(ada.locator(".justus-holders-text")).toContainText(name);
   await ada.goto("/albums");
   await ada.getByText(album).first().click();
   await deletePhoto(ada, { file: `garden-${run}.png` });

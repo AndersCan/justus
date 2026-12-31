@@ -98,8 +98,29 @@ const CHEVRON = html`<span class="text-muted" aria-hidden="true">›</span>`;
 /** As high as a finger needs, without pushing the photos down. */
 const LINE = "ui-focus -my-2.5 flex min-h-11 items-center gap-2 text-left text-sm";
 
+/** How that computer stands with the album, as words that carry their copy id. Same cases as `albumLine`. */
+function albumWords(state: AlbumOnComputer) {
+  const { computer, kind, photosLeft, notKept: n } = state;
+  const { name } = computer;
+  switch (kind) {
+    case "unread":
+      return nothing;
+    case "left":
+      return t("own_computers.photos_left", { n: photosLeft, name });
+    case "has":
+      return n === 0
+        ? t("own_computers.has_album", { name })
+        : t("own_computers.has_album_except", { name, n });
+    case "had":
+      return n === 0
+        ? t("own_computers.had_album", { name })
+        : t("own_computers.had_album_except", { name, n });
+  }
+}
+
 function computerLine(state: AlbumOnComputer) {
-  const { identity } = state.computer;
+  const { identity, name } = state.computer;
+  const words = albumWords(state);
   const isDone = isAllThere(state);
   const calm = isDone ? "text-fg" : "text-muted";
   const color = isStuck(state) ? "text-warn-fg" : calm;
@@ -110,11 +131,11 @@ function computerLine(state: AlbumOnComputer) {
   return html`<div><button
     class="${LINE} ${color}"
     type="button"
-    data-album-computer
+    data-album-computer=${name}
     @click=${open}
   >
     ${icon}
-    <span class="min-w-0 [overflow-wrap:anywhere]">${albumLine(state)}</span>
+    <span class="min-w-0 [overflow-wrap:anywhere]">${words}</span>
     ${CHEVRON}
   </button></div>`;
 }
