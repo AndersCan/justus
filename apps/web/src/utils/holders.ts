@@ -20,7 +20,7 @@ interface HoldersNoteOptions {
   onComputers?: readonly AlbumOnComputer[];
 }
 
-type NotePhoto = Pick<Photo, "holders" | "video" | "mine" | "addedAt">;
+type NotePhoto = Pick<Photo, "holders" | "video" | "mine" | "driveVersion">;
 
 /** The names of the computers that have the photo now. */
 function computersWithPhoto(photo: NotePhoto, options: Required<HoldersNoteOptions>): string[] {
@@ -33,6 +33,7 @@ function computersWithPhoto(photo: NotePhoto, options: Required<HoldersNoteOptio
 function notOnComputerNow(photo: NotePhoto, options: Required<HoldersNoteOptions>) {
   for (const state of options.onComputers) {
     const { name } = state.computer;
+    if (state.kind === "needsUpdate") return copy("holders.computer_needs_update", { name });
     const stands = photoOnComputer(photo, state);
     if (stands === "had") return copy("holders.computer_had_it", { name });
     if (stands === "notYet") return copy("holders.not_on_computer_yet", { name });

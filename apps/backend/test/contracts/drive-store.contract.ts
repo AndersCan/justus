@@ -60,6 +60,12 @@ async function paths(drive: Drive): Promise<string[]> {
   return found;
 }
 
+async function listedVersions(drive: Drive): Promise<[string, number | undefined][]> {
+  const found: [string, number | undefined][] = [];
+  for await (const { path, version } of drive.list("/")) found.push([path, version]);
+  return found;
+}
+
 /** Rejects when `p` takes longer than `ms`: reads of cleared versions hang on real drives. */
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -232,6 +238,7 @@ export const cases: DriveCase[] = [
     async run(world, t) {
       const { store } = await world.node();
       const drive = await store.openOwn();
+      const before = drive.version();
       await drive.put("/photos/b.jpg", bytes("abc"));
       await drive.put("/photos/a.jpg", bytes("hello"), { metadata: { name: "a.jpg", n: 1 } });
       await drive.put("/other/c.jpg", bytes("zz"));
@@ -241,8 +248,13 @@ export const cases: DriveCase[] = [
       t.eq(
         found,
         [
-          { path: "/photos/a.jpg", size: 5, metadata: { name: "a.jpg", n: 1 } },
-          { path: "/photos/b.jpg", size: 3, metadata: {} },
+          {
+            path: "/photos/a.jpg",
+            size: 5,
+            metadata: { name: "a.jpg", n: 1 },
+            version: before + 2,
+          },
+          { path: "/photos/b.jpg", size: 3, metadata: {}, version: before + 1 },
         ],
         "entries",
       );
@@ -777,6 +789,11 @@ export const cases: DriveCase[] = [
       await own.put("/list", bytes("3"));
       const after = own.version();
       t.eq(await own.writtenAt("/list"), after, "written again");
+      const versions: [string, number | undefined][] = [
+        ["/list", after],
+        ["/photo", before + 1],
+      ];
+      t.eq(await listedVersions(own), versions, "a list says the same of each file");
       await b.connect();
       await eventually(
         async () => remote.version(),
@@ -785,6 +802,7 @@ export const cases: DriveCase[] = [
       );
       await remote.fetchIndex({ timeoutMs: 10_000 });
       t.eq(await remote.writtenAt("/list"), after, "the same on the other phone");
+      t.eq(await listedVersions(remote), versions, "its list too");
     },
   },
   {

@@ -59,6 +59,8 @@ export interface DerivedPhoto {
   mime: string;
   size: number;
   addedAt: number;
+  /** The version of the drive that it came with. */
+  driveVersion?: number;
   takenAt?: string;
   sha256?: string;
   /** The photo has a thumbnail at `/thumbs/<id>.jpg`. */
@@ -133,6 +135,7 @@ export function deriveGallery(
         mime: typeof meta.mime === "string" ? meta.mime : guessMime(ext),
         size: entry.size,
         addedAt: typeof meta.addedAt === "number" ? meta.addedAt : 0,
+        ...(entry.version === undefined ? {} : { driveVersion: entry.version }),
         ...(typeof meta.sha256 === "string" ? { sha256: meta.sha256 } : {}),
         // Metadata comes from other members' drives: surface only a well-formed date.
         ...(typeof meta.takenAt === "string" && TAKEN_AT_RE.test(meta.takenAt)

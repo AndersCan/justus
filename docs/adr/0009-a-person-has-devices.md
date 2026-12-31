@@ -61,7 +61,8 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    at most. A clock that was wrong or jumps ends nothing at once, and a computer that is often off keeps things longer.
 8. **The computer has a role of its own, `ownComputer`**: no drive in the album, no ask, on no list, and shown
    under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
-   photos are left to save.
+   photos are left to save. With each count it says up to which version of the phone's own drive in the album it
+   listed, so the phone knows which of its photos the count is without.
 
 ### Adding a computer
 

@@ -162,4 +162,11 @@ describe("stepsOnPhone", () => {
       ["done", "own_computers.has_everything_here"],
     ]);
   });
+
+  test("has no step for the albums when what it has can't be said", () => {
+    expect(idsOf(mount(stepsOnPhone("Home Mac", { stage: "added" })))).toEqual([
+      ["done", "own_computers.found_name"],
+      ["done", "own_computers.is_added"],
+    ]);
+  });
 });

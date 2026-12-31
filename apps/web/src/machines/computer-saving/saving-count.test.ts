@@ -18,7 +18,10 @@ function savingOf(overrides: Partial<ComputerSaving> = {}): ComputerSaving {
   };
 }
 
-const PHOTOS = ["a", "a", "b", "c"].map((folderId) => ({ folderId, addedAt: 100 }));
+const PHOTOS = ["a", "a", "b", "c"].map((folderId) => ({
+  folderId,
+  mine: false,
+}));
 
 test("savedThere is undefined without saves or without albums", () => {
   const albums: OwnComputer["albums"] = [albumOf("a")];
@@ -101,15 +104,15 @@ test("savedHere saved never goes below 0", () => {
   expect(savedHere(savingOf({ photos: 2, photosLeft: 5 }))).toEqual({ saved: 0, total: 2 });
 });
 
-test("photos that came since the computer counted never make the bar go back", () => {
-  const added = { folderId: "a", addedAt: 300 };
-  const photos = [...PHOTOS, added, added];
+test("a photo of this phone that the count is without is left, until a count is with it", () => {
+  const added = { folderId: "a", mine: true, driveVersion: 5 };
+  const photos = [...PHOTOS, { ...added, driveVersion: 4 }, added];
   function savedWith(count: Partial<ComputerAlbumCount>) {
-    const albums = [albumOf("a", { coversUntil: 200, ...count })];
-    const saves = { photosLeft: count.photosLeft || 2, albumsLeft: 0 };
-    return savedThere({ albums }, { photos, saves });
+    const saves = { photosLeft: 1, albumsLeft: 0 };
+    return savedThere({ albums: [albumOf("a", count)] }, { photos, saves })?.saved;
   }
-  // It had both others. Then it counts the new ones too, and saves them, and its count is not settled yet.
-  expect([0, 2, 1, 0].map((photosLeft) => savedWith({ photosLeft })?.saved)).toEqual([2, 2, 2, 2]);
-  expect(savedWith({ photosLeft: 1, coversUntil: 400 })).toEqual({ saved: 3, total: 4 });
+  const none = { photosLeft: 0, readTo: 3 };
+  const one = { photosLeft: 1, readTo: 4 };
+  const all = { photosLeft: 1, readTo: 5 };
+  expect([none, one, all].map(savedWith)).toEqual([2, 2, 3]);
 });

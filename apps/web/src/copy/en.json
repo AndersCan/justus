@@ -636,6 +636,13 @@
     "who": "People whose computer is not connected and had the photo",
     "screen": ""
   },
+  "holders.computer_needs_update": {
+    "text": "On your phone. To see if {name} has it, update Justus there.",
+    "status": "approved",
+    "where": "Photo detail › Details",
+    "who": "People whose computer has a version of Justus that can't say which photos it counted",
+    "screen": ""
+  },
   "holders.not_on_computer_yet": {
     "text": "On your phone. Not on {name} yet.",
     "status": "approved",
@@ -7802,6 +7809,13 @@
     "status": "approved",
     "where": "Album › line under the name; Photo detail › Details",
     "who": "People whose computer is not connected and lacked only originals somebody cleared there",
+    "screen": ""
+  },
+  "own_computers.update_to_see": {
+    "text": "Update Justus on {name} to see what it has",
+    "status": "approved",
+    "where": "Album › line under the name; Settings › Your computers › under a computer and in its sheet, over the albums",
+    "who": "People whose computer has a version of Justus that can't say which photos it counted",
     "screen": ""
   },
   "own_computers.photos_left_here": {

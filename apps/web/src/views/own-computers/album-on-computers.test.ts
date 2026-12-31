@@ -57,6 +57,7 @@ function photoIn(folderId: string, options: PhotoInOptions): Photo {
     addedAt: 1,
     folderId,
     mine: true,
+    driveVersion: 1,
     member: { key: "anders", name: "Anders" },
     holders: options.holders,
   };
@@ -80,7 +81,7 @@ function computerWith(options: ComputerWithOptions): OwnComputer {
 }
 
 const HAS_ALBUM = computerWith({
-  albums: [{ id: "garden", photosLeft: 0, coversUntil: 1, isNow: true }],
+  albums: [{ id: "garden", photosLeft: 0, readTo: 1, isNow: true }],
 });
 
 interface PhoneSummaryOptions {
@@ -193,7 +194,7 @@ describe("albumBackupLine", () => {
 
   test("names the originals a computer does not keep", () => {
     const computer = computerWith({
-      albums: [{ id: "garden", photosLeft: 0, coversUntil: 1, isNow: true, notKept: 2 }],
+      albums: [{ id: "garden", photosLeft: 0, readTo: 1, isNow: true, notKept: 2 }],
     });
     const summary = phoneSummary({ computers: [computer] });
     const photos = [photoIn("garden", { holders: ONLY_YOURS })];
@@ -236,7 +237,7 @@ describe("albumBackupLine", () => {
     const left = computerWith({
       identity: "2c".repeat(32),
       name: "Laptop",
-      albums: [{ id: "garden", photosLeft: 3, coversUntil: 1, isNow: true }],
+      albums: [{ id: "garden", photosLeft: 3, readTo: 1, isNow: true }],
     });
     const summary = phoneSummary({ computers: [unread, left] });
     const photos = [photoIn("garden", { holders: ONLY_YOURS })];
@@ -254,5 +255,27 @@ describe("albumBackupLine", () => {
   test("is nothing when no computer has a line and this phone is not the only holder", () => {
     const photos = [photoIn("garden", { holders: BEN_HAS_IT })];
     expect(lineFor({ summary: phoneSummary(), photos }).innerHTML).toBe(NOTHING);
+  });
+
+  test.each([{ isOnline: true }, { isOnline: false }])(
+    "asks to update a computer that is too old to say what it has, and opens nothing: $isOnline",
+    ({ isOnline }) => {
+      const albums = [{ id: "garden", photosLeft: 0, isOld: true as const, isNow: true as const }];
+      const summary = phoneSummary({ computers: [computerWith({ isOnline, albums })] });
+      const photos = [photoIn("garden", { holders: ONLY_YOURS })];
+      const line = lineFor({ summary, photos });
+      expect({ ...lineShape(line), buttons: line.querySelectorAll("button").length }).toEqual({
+        text: "Update Justus on Home Mac to see what it has",
+        isTicked: false,
+        buttons: 0,
+      });
+    },
+  );
+
+  test("shows no line for a computer that is off and has a count from before this start", () => {
+    const off = computerWith({ isOnline: false, albums: [{ id: "garden", photosLeft: 0 }] });
+    const photos = [photoIn("garden", { holders: ONLY_YOURS })];
+    const line = lineFor({ summary: phoneSummary({ computers: [off] }), photos });
+    expect(line.innerHTML).toBe(NOTHING);
   });
 });

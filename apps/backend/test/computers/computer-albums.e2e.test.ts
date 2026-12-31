@@ -211,42 +211,49 @@ async function albumOnComputer(phone: Peer, options: AlbumOptions) {
     isOnline,
     photosLeft: count?.photosLeft,
     isNow: count?.isNow,
-    coversUntil: count?.coversUntil ?? 0,
+    readTo: count?.readTo,
   };
 }
 
-async function addedAt(phone: Peer, options: NamedOptions): Promise<number> {
+interface InAlbumOptions extends AlbumOptions, NamedOptions {}
+
+/** Whether the computer's count is with that photo, by the version of the phone's drive that the photo came with. */
+async function isCounted(phone: Peer, options: InAlbumOptions): Promise<boolean> {
+  const { id, name } = options;
   const photos = await phone.store.list({ all: true });
-  const photo = photos.find(({ name }) => name === options.name);
-  if (!photo) throw new Error(`no ${options.name}`);
-  return photo.addedAt;
+  const driveVersion = photos.find((each) => each.name === name)?.driveVersion;
+  if (driveVersion === undefined) throw new Error(`no version of ${name}`);
+  const { readTo } = await albumOnComputer(phone, { id });
+  return readTo !== undefined && driveVersion <= readTo;
 }
 
-/** A count is trusted a minute after it, and one that goes before it takes as long. */
-const TRUSTED = { timeout: 90_000, interval: 500 };
-
-it("counts each album again after every photo, and the phone knows which photos a count is too old for", async () => {
+it("says with each count which of the phone's photos it is made from, also after the phone restarts", async () => {
   const { net, ben, mac, joinerFolderId: id } = await savedOnMac();
-  async function isCounted(name: string): Promise<boolean> {
-    const added = await addedAt(ben, { name });
-    const { photosLeft, isNow, coversUntil } = await albumOnComputer(ben, { id });
-    return photosLeft === 0 && isNow === true && coversUntil > added;
-  }
-  await expect.poll(() => isCounted("ben.jpg"), TRUSTED).toBe(true);
+  const allThere = { isOnline: true, photosLeft: 0, isNow: true };
+  await expect.poll(() => isCounted(ben, { id, name: "ben.jpg" }), WAIT).toBe(true);
   await addPhoto(ben, { name: "later.jpg", folderId: id, content: 11 });
-  await expect.poll(() => isCounted("later.jpg"), TRUSTED).toBe(true);
+  await expect.poll(() => isCounted(ben, { id, name: "later.jpg" }), WAIT).toBe(true);
+  await expect.poll(() => albumOnComputer(ben, { id }), WAIT).toMatchObject(allThere);
   expect(await photosOn(mac)).toEqual(["a.jpg", "ben.jpg", "later.jpg"]);
 
   await mac.stop();
   await expect.poll(async () => (await albumOnComputer(ben, { id })).isOnline, WAIT).toBe(false);
-  await addPhoto(ben, { name: "off.jpg", folderId: id, content: 13 });
-  expect((await albumOnComputer(ben, { id })).photosLeft).toBe(0);
-  expect(await isCounted("off.jpg")).toBe(false);
+  const added = ["off 1.jpg", "off 2.jpg", "off 3.jpg"];
+  for (const [index, name] of added.entries()) {
+    await addPhoto(ben, { name, folderId: id, content: 13 + index });
+  }
+  await ben.stop();
+  const phone = await net.peer("Ben", ben.storageDir);
+  const counted = await Promise.all(
+    ["later.jpg", ...added].map((name) => isCounted(phone, { id, name })),
+  );
+  expect(counted).toEqual([true, false, false, false]);
 
   const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });
-  await expect.poll(() => isCounted("off.jpg"), TRUSTED).toBe(true);
-  expect(await photosOn(restarted)).toEqual(["a.jpg", "ben.jpg", "later.jpg", "off.jpg"]);
-}, 400_000);
+  await expect.poll(() => isCounted(phone, { id, name: "off 3.jpg" }), WAIT).toBe(true);
+  await expect.poll(() => albumOnComputer(phone, { id }), WAIT).toMatchObject(allThere);
+  expect(await photosOn(restarted)).toEqual(["a.jpg", "ben.jpg", "later.jpg", ...added]);
+}, 180_000);
 
 async function deletedOn(computer: Peer): Promise<string[]> {
   const { photos } = await computer.store.deletedPhotos();

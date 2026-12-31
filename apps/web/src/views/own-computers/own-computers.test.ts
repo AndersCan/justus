@@ -204,7 +204,7 @@ test("a computer that was found is ticked off, step by step, until it has everyt
   );
   expect(textOf("dialog")).toContain("Keep Justus open");
   const nothingLeft = { photosLeft: 0, albumsLeft: 0 };
-  const has = [{ id: "summer", photosLeft: 0, isNow: true as const }];
+  const has = [{ id: "summer", photosLeft: 0, readTo: 0, isNow: true as const }];
   const all = { ...HOME_MAC, albums: has, saves: nothingLeft };
   await backendSays({ computers: [all], adding: { ...CODE, state: "added" } });
   expect(textOf("dialog [data-add-steps]")).toBe("Found Home Mac Added Home Mac Has everything");
@@ -243,6 +243,32 @@ test("each step of adding a computer gets focus when the button before it goes",
   await settled();
 });
 
+test("the steps of a computer that is too old to say what it has end without saying it", async () => {
+  await backendSays({});
+  tap("Add a computer");
+  const input = document.querySelector<HTMLInputElement>("#computer-link");
+  if (input === null) throw new Error("no link field");
+  input.value = buildComputerLink(CODE);
+  input.dispatchEvent(new Event("input"));
+  await settled();
+  backend.summary = { isComputer: false, computers: [], adding: { ...CODE, state: "reaching" } };
+  tap("Add Home Mac");
+  await settled();
+  function lacking(photosLeft: number): OwnComputer {
+    const garden = { id: "garden", photosLeft, isOld: true as const, isNow: true as const };
+    return { ...HOME_MAC, albums: [garden], saves: { photosLeft, albumsLeft: 0 } };
+  }
+  await backendSays({ computers: [lacking(2)], adding: { ...CODE, state: "added" } });
+  expect(textOf("dialog")).toContain("Keep Justus open");
+  await backendSays({ computers: [lacking(0)], adding: { ...CODE, state: "added" } });
+  expect(textOf("dialog")).toBe(
+    "Add a computer Found Home Mac Added Home Mac Update Justus on Home Mac to see what it has Close",
+  );
+  backend.summary = { isComputer: false, computers: [HOME_MAC] };
+  tap("Close");
+  await settled();
+});
+
 test("the row and the page say how much is left", async () => {
   await backendSays({ computers: [HOME_MAC] });
   await settled();
@@ -271,6 +297,16 @@ test.each([
   await backendSays({ computers: [{ ...HOME_MAC, saves: { ...saves, photosLeft: 2 } }] });
   await settled();
   expect(textOf("nav a")).toContain("2 photos left to save to Home Mac");
+});
+
+test("a computer that is too old to say what it has is to be updated, and does not have everything", async () => {
+  const counts = [{ id: "garden", photosLeft: 0, isOld: true as const, isNow: true as const }];
+  const computer = { ...HOME_MAC, saves: { photosLeft: 0, albumsLeft: 0 }, albums: counts };
+  await backendSays({ computers: [computer] });
+  await settled();
+  const words = "Connected Update Justus on Home Mac to see what it has";
+  expect(textOf("[data-own-computer]")).toContain(`Home Mac ${words}`);
+  expect(textOf("nav a")).toContain(words.replace("Connected", "Connected ·"));
 });
 
 test("a whole link pasted into the box is asked about without another tap", async () => {

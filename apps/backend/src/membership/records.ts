@@ -776,10 +776,19 @@ export type FriendMessage =
   | { kind: "yourAlbumGone"; id: string; shareKey: string }
   /** What the person calls themselves and their friends, says their phone. `removed`: friends they took off their list. */
   | { kind: "yourPeople"; name: string; friends: NamedPerson[]; removed: string[] }
-  /** The computer has the album, and lacks this many of its photos. `notKept`: originals it does not fetch again, unset for none. */
-  | { kind: "albumKept"; id: string; photosLeft: number; notKept?: number }
+  /**
+   * The computer has the album, and lacks this many of its photos. `notKept`: originals it does not fetch again, unset
+   * for none. `readTo`: unset when it can't say, as v2.0.0 does.
+   */
+  | { kind: "albumKept"; id: string; photosLeft: number; notKept?: number; readTo?: ReadTo }
   /** The computer heard that the album is gone. */
   | { kind: "albumGoneHeard"; id: string };
+
+/**
+ * How much of a phone's own drive in an album a count is made from: every photo written up to version `length` of it.
+ * The key is with it because a new drive starts at a low version again.
+ */
+export type ReadTo = { drive: string; length: number };
 
 /** A friend, by the name the person gave them. */
 export type NamedPerson = { identity: string; name: string };
@@ -1056,6 +1065,15 @@ function readCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+/** From the wire or from this phone's own file; undefined for any other shape. */
+export function parseReadTo(value: unknown): ReadTo | undefined {
+  if (!isTextJSON(value)) return undefined;
+  const { drive, length } = value;
+  const count = readCount(length);
+  if (!isHexOf(drive, 64) || count === undefined) return undefined;
+  return { drive: drive.toLowerCase(), length: count };
+}
+
 function readComputerAlbumMessage(
   kind: ComputerAlbumKind,
   entry: Entry,
@@ -1073,7 +1091,8 @@ function readComputerAlbumMessage(
       const photosLeft = readCount(entry.photosLeft);
       if (photosLeft === undefined) return undefined;
       const notKept = readCount(entry.notKept) || undefined;
-      return { kind, id, photosLeft, ...(notKept && { notKept }) };
+      const readTo = parseReadTo(entry.readTo);
+      return { kind, id, photosLeft, ...(notKept && { notKept }), ...(readTo && { readTo }) };
     }
     case "yourAlbumGone": {
       const { shareKey } = entry;

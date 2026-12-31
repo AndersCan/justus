@@ -10,6 +10,7 @@ import {
   keepFiles,
   type KeepFilesOptions,
   PIECE_BYTES,
+  readToOf,
 } from "./keep-files";
 import { createKeepProgress, PROGRESS_EVERY_MS } from "./keep-progress";
 
@@ -471,5 +472,26 @@ describe("fetching the files", () => {
     const { run, reads } = setup({ good: { size: 1 } }, { driveOf: () => undefined });
     expect(await run("good")).toEqual({ kept: 0, gaveUp: 0 });
     expect(reads).toEqual([]);
+  });
+});
+
+describe("how much of the phone's own drive was read", () => {
+  const drive = "ab".repeat(32);
+
+  test.each([
+    ["no file of the drive", [{ driveKey: "cd".repeat(32), driveVersion: 9 }], 0],
+    ["a file of the drive without driveVersion", [{ driveKey: drive, driveVersion: undefined }], 0],
+    [
+      "the highest driveVersion of the drive's files",
+      [
+        { driveKey: drive, driveVersion: 3 },
+        { driveKey: drive, driveVersion: 7 },
+        { driveKey: drive, driveVersion: 5 },
+        { driveKey: "cd".repeat(32), driveVersion: 9 },
+      ],
+      7,
+    ],
+  ])("readToOf for %s", (_name, files, length) => {
+    expect(readToOf(files, { drive })).toEqual({ drive, length });
   });
 });

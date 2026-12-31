@@ -1,4 +1,4 @@
-import type { ComputerCode } from "@justus/core";
+import type { ComputerCode, ComputerProgress, OwnComputer } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { copy, t } from "../../copy/copy";
@@ -6,10 +6,36 @@ import { galleryActor } from "../../machines/gallery-machine";
 import { addComputer, ownComputersActor } from "../../machines/own-computer/own-computers";
 import { computerIn } from "../../machines/own-computer/own-computers-machine";
 import { savesOf } from "../../machines/computer-saving/saving-count";
+import { needsUpdate } from "../../machines/own-computer/album-on-computer";
 import { parseComputerLink } from "../../utils/computer-link";
-import { stepsOnPhone } from "../computer-saving/add-steps";
+import { type AddStage, stepsOnPhone } from "../computer-saving/add-steps";
 import { sendingBar } from "../computer-saving/sending-bar";
 import { computerNameIn, drawCodeSheet } from "./code-sheet";
+
+interface LineUnderOptions {
+  name: string;
+}
+
+/** Under the steps, while more is to come or to do. */
+function lineUnder(stage: AddStage, options: LineUnderOptions) {
+  const { name } = options;
+  if (stage === "done") return nothing;
+  const words =
+    stage === "added" ? t("own_computers.update_to_see", { name }) : t("own_computers.saving_now");
+  return html`<p class="mt-3 text-sm text-muted">${words}</p>`;
+}
+
+interface StageOptions {
+  saves: ComputerProgress | undefined;
+}
+
+/** How far a computer that was added is. */
+function stageOf(computer: OwnComputer | undefined, options: StageOptions): AddStage {
+  const { saves } = options;
+  if (saves !== undefined) return saves.photosLeft + saves.albumsLeft === 0 ? "done" : "getting";
+  // Its count got to 0, but its version can't say of which photos that is.
+  return computer !== undefined && needsUpdate(computer) ? "added" : "getting";
+}
 
 /** The steps of a computer that was added: they go on while the sheet is open. */
 function savingSteps(code: ComputerCode): TemplateResult {
@@ -19,14 +45,11 @@ function savingSteps(code: ComputerCode): TemplateResult {
       const listed = hasList ? photos : undefined;
       const saves = computer && savesOf(computer, { photos: listed });
       const bar = computer && sendingBar(computer, { photos: listed });
-      const isDone = saves !== undefined && saves.photosLeft + saves.albumsLeft === 0;
-      const line = isDone
-        ? nothing
-        : html`<p class="mt-3 text-sm text-muted">${t("own_computers.saving_now")}</p>`;
-      const stage = isDone ? "done" : "getting";
-      return html`${stepsOnPhone(computerNameIn(code), { stage })}
+      const stage = stageOf(computer, { saves });
+      const name = computerNameIn(code);
+      return html`${stepsOnPhone(name, { stage })}
         ${bar && html`<div class="mt-3">${bar}</div>`}
-        ${line}`;
+        ${lineUnder(stage, { name })}`;
     }),
   );
   return html`${steps}`;

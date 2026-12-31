@@ -7,6 +7,7 @@ import { foldersActor } from "../machines/folders-machine";
 import { friendsActor } from "../machines/friends-machine";
 import { galleryActor } from "../machines/gallery-machine";
 import { type PhotosOptions, savesOf, savingStage } from "../machines/computer-saving/saving-count";
+import { needsUpdate } from "../machines/own-computer/album-on-computer";
 import { presenceClockActor } from "../machines/presence-clock-machine";
 import { pathFor } from "../machines/router-machine";
 import { presenceWords } from "../utils/people";
@@ -113,7 +114,12 @@ function isConnectedWords(computer: OwnComputer): string {
 /** How far one of the person's computers is, and whether this phone reaches it: first what is wrong. */
 function ownStatusLine(computer: OwnComputer, options: PhotosOptions): string {
   const words = isConnectedWords(computer);
-  const progress = namedProgress({ ...computer, saves: savesOf(computer, options) });
+  const saves = savesOf(computer, options);
+  if (saves === undefined && needsUpdate(computer)) {
+    const update = copy("own_computers.update_to_see", { name: computer.name });
+    return `${words} · ${update}`;
+  }
+  const progress = namedProgress({ ...computer, saves });
   if (progress === undefined) return words;
   return computer.isOnline ? `${progress} · ${words}` : `${words} · ${progress}`;
 }
@@ -189,9 +195,12 @@ function ownRow(computer: OwnComputer, options: PhotosOptions) {
   const calm = isDone ? "text-ok-fg" : "text-muted";
   const progressColor = isStuck ? "text-warn-fg" : calm;
   const icon = isDone ? CHECK_ICON : nothing;
+  const update = needsUpdate(computer)
+    ? html`<span class="block text-xs text-muted">${t("own_computers.update_to_see", { name })}</span>`
+    : nothing;
   const stand =
     saves === undefined
-      ? nothing
+      ? update
       : html`<span class="flex items-center gap-1 text-xs ${progressColor}">
           ${icon}<span>${progressWords(saves, computer)}</span>
         </span>`;

@@ -89,6 +89,8 @@ export type Photo = {
   folderId?: string;
   /** True when this device added the photo (it lives on our own drive). */
   mine?: boolean;
+  /** Set when `mine`: the version of this phone's drive in the album that the photo came with. A computer's count says up to which one it goes. */
+  driveVersion?: number;
   /** Set when the same person added it on the phone that this one replaced. */
   fromOldPhone?: true;
   /** Set while Sharing is off for this device's person, on what they added with any of their devices. */

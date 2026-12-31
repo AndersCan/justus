@@ -53,7 +53,7 @@ test("Ada's own computer saves her albums, and can be added again after it start
   instancePages,
   instances,
 }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(240_000);
   const [ada] = instancePages;
   // The hub runs the last one as a computer, the others as phones.
   const mac = instancePages.at(-1);
@@ -74,7 +74,7 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await ada.getByText(album).first().click();
   const line = ada.locator("[data-album-computer]");
   await expect(line.locator('[data-copy-id="own_computers.has_album"]')).toBeVisible({
-    timeout: 90_000,
+    timeout: 60_000,
   });
   const name = (await line.getAttribute("data-album-computer")) ?? "";
   await ada

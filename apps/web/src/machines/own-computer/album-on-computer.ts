@@ -10,27 +10,30 @@ import { copy } from "../../copy/copy";
 /**
  * How one of the person's computers stands with an album.
  * "has": connected now, and it lacks nothing. "had": it lacked nothing when it was last connected.
- * "left": photos are left to save. "unread": it said nothing about the album yet, or is connected and its count is too new to trust.
+ * "left": photos are left to save. "needsUpdate": it lacks nothing it knows of, but its version of Justus can't say
+ * which photos of this phone it counted. "unread": it said nothing about the album yet, or not enough.
  */
 export type AlbumOnComputer = {
   computer: Pick<OwnComputer, "identity" | "name" | "isOnline">;
-  kind: "has" | "had" | "left" | "unread";
-  /** How many are left to save. 0 for "has" and "had". */
+  kind: "has" | "had" | "left" | "needsUpdate" | "unread";
+  /** How many are left to save. 0 for every kind but "left". */
   photosLeft: number;
   /** Originals it does not keep. */
   notKept: number;
-  /** Set when it lacked nothing at its last count: it has each photo this phone added until then. */
-  hadAllUntil?: number;
-  /** Set when it lacked nothing at its last count: that is without each photo added later. */
-  lacksAfter?: number;
+  /** Its last count is with each photo of this phone whose `driveVersion` is not higher. Unset when it can't say. */
+  readTo?: number;
+  /** Set when it lacked nothing at its last count, and keeps every original. */
+  hadAll?: boolean;
   /** It said so on the connection of now. */
   isNow?: boolean;
 };
 
+type CountedPhoto = Pick<Photo, "mine" | "driveVersion">;
+
 interface AlbumOptions {
   albumId: string;
   /** The photos of every album, as this phone lists them. */
-  photos: readonly Pick<Photo, "folderId" | "mine" | "addedAt">[];
+  photos: readonly (CountedPhoto & Pick<Photo, "folderId">)[];
 }
 
 /** The computers that save this phone's albums. None on a computer: there `saves` is not set. */
@@ -38,23 +41,38 @@ export function savingComputers(summary: ComputersSummary | undefined): OwnCompu
   return (summary?.computers ?? []).filter(({ saves }) => saves !== undefined);
 }
 
-interface AddedAfterOptions extends AlbumOptions {
-  countedUntil: number;
+interface CountedOptions {
+  readTo: number;
 }
 
-/** What the count can be without. Others add by their own clocks: near enough, and one that is ahead only makes this wait longer. */
-function addedAfter(options: AddedAfterOptions): number {
-  const { albumId, photos, countedUntil } = options;
-  const added = photos.filter(({ folderId, addedAt }) => {
-    return folderId === albumId && addedAt > countedUntil;
-  });
-  return added.length;
+/** Whether a count that goes up to `readTo` is with the photo. Of a photo of somebody else nothing says so: it is taken as counted. */
+function isCounted(photo: CountedPhoto, options: CountedOptions): boolean {
+  if (!photo.mine) return true;
+  return photo.driveVersion !== undefined && photo.driveVersion <= options.readTo;
 }
 
-/** Photos added later may not be in the count. After a start only what was added since is known to be later. */
-export function countedUntilOf(album: ComputerAlbumCount): number {
-  const { coversUntil, uncountedFrom = Infinity } = album;
-  return coversUntil ?? uncountedFrom - 1;
+/** How many of the album's photos the computer said nothing of when it counted. */
+export function uncountedIn(
+  album: ComputerAlbumCount,
+  options: Pick<AlbumOptions, "photos">,
+): number {
+  const { id, readTo } = album;
+  if (readTo === undefined) return 0;
+  const inAlbum = options.photos.filter(({ folderId }) => folderId === id);
+  return inAlbum.filter((photo) => !isCounted(photo, { readTo })).length;
+}
+
+interface KindOptions extends Pick<AlbumOnComputer, "photosLeft" | "isNow"> {
+  computer: Pick<OwnComputer, "isOnline">;
+}
+
+function kindOf(album: ComputerAlbumCount, options: KindOptions): AlbumOnComputer["kind"] {
+  const { photosLeft, isNow, computer } = options;
+  if (photosLeft > 0) return "left";
+  // Connected again, it did not list the album yet, and can be updated since.
+  if (computer.isOnline && !isNow) return "unread";
+  if (album.readTo === undefined) return album.isOld ? "needsUpdate" : "unread";
+  return isNow ? "has" : "had";
 }
 
 /** How `computer` stands with the album; undefined for one that the phone does not give it. */
@@ -64,23 +82,22 @@ export function albumOnComputer(
 ): AlbumOnComputer | undefined {
   const album = computer.albums?.find(({ id }) => id === options.albumId);
   if (album === undefined) return undefined;
-  const { photosLeft: leftThen, notKept = 0, coversUntil } = album;
+  const { photosLeft: leftThen, notKept = 0, readTo } = album;
   if (leftThen === undefined) return { computer, kind: "unread", photosLeft: 0, notKept };
-  const countedUntil = countedUntilOf(album);
-  const addedSince = addedAfter({ ...options, countedUntil });
-  // A count over 0 has some of those in it already.
-  const photosLeft = leftThen || addedSince;
+  const photosLeft = leftThen + uncountedIn(album, options);
   const isNow = computer.isOnline && album.isNow === true;
-  const hadAllUntil = leftThen + notKept === 0 ? coversUntil : undefined;
-  const lacksAfter = leftThen === 0 ? countedUntil : undefined;
-  const state = { computer, photosLeft, notKept, hadAllUntil, lacksAfter, isNow };
-  if (photosLeft > 0) return { ...state, kind: "left" };
-  if (isNow) return { ...state, kind: "has" };
-  // A count that is not trusted yet says nothing.
-  return { ...state, kind: computer.isOnline ? "unread" : "had" };
+  const hadAll = leftThen + notKept === 0;
+  const kind = kindOf(album, { photosLeft, isNow, computer });
+  return { computer, kind, photosLeft, notKept, readTo, hadAll, isNow };
 }
 
-const FURTHEST_FIRST: readonly AlbumOnComputer["kind"][] = ["has", "had", "left", "unread"];
+const FURTHEST_FIRST: readonly AlbumOnComputer["kind"][] = [
+  "has",
+  "had",
+  "left",
+  "needsUpdate",
+  "unread",
+];
 
 /** How each of the person's computers stands with the album, the one that is furthest first. */
 export function albumOnComputers(
@@ -103,33 +120,44 @@ export function isAllThere(state: AlbumOnComputer): boolean {
 export type PhotoOnComputer = "has" | "had" | "notYet" | "unsure";
 
 /** What a computer's count of the album says of one of its photos. */
-export function photoOnComputer(
-  photo: Pick<Photo, "mine" | "addedAt">,
-  state: AlbumOnComputer,
-): PhotoOnComputer {
-  const { computer, hadAllUntil, lacksAfter, isNow } = state;
+export function photoOnComputer(photo: CountedPhoto, state: AlbumOnComputer): PhotoOnComputer {
+  const { computer, readTo, hadAll, isNow } = state;
   if (isAllThere(state)) return "has";
-  if (lacksAfter !== undefined && photo.addedAt > lacksAfter) return "notYet";
   // A photo of somebody else can come here long after they added it.
-  if (hadAllUntil === undefined || !photo.mine) return "unsure";
+  if (!photo.mine || readTo === undefined) return "unsure";
+  if (!isCounted(photo, { readTo })) return "notYet";
+  // It can be one of those that are left.
+  if (!hadAll) return "unsure";
   if (isNow) return "has";
   return computer.isOnline ? "unsure" : "had";
 }
 
-/** What is left to save everywhere, with what this phone added since the computer counted. Undefined while nothing is known to be left, and a computer that just connected did not count every album again. */
+/**
+ * What is left to save everywhere, with what this phone added since the computer counted. Undefined while nothing is
+ * known to be left and "everything" can't be said: it did not list every album again, or can't say what it counted.
+ */
 export function savesNow(
   computer: OwnComputer,
   options: Pick<AlbumOptions, "photos">,
 ): ComputerProgress | undefined {
   const { saves, albums = [], isOnline } = computer;
   if (saves === undefined) return undefined;
-  const added = albums.map((album) => {
-    const state = albumOnComputer(computer, { ...options, albumId: album.id });
-    return album.photosLeft === 0 && state?.kind === "left" ? state.photosLeft : 0;
+  // An album it said nothing of is in `albumsLeft`.
+  const counted = albums.filter((album) => album.photosLeft !== undefined);
+  const added = counted.reduce((sum, album) => sum + uncountedIn(album, options), 0);
+  const photosLeft = saves.photosLeft + added;
+  const isSure = albums.every(({ readTo, isNow }) => {
+    return readTo !== undefined && (isNow || !isOnline);
   });
-  const photosLeft = added.reduce((sum, count) => sum + count, saves.photosLeft);
-  const isCounted = !isOnline || albums.every(({ isNow }) => isNow);
-  return photosLeft + saves.albumsLeft > 0 || isCounted ? { ...saves, photosLeft } : undefined;
+  return photosLeft + saves.albumsLeft > 0 || isSure ? { ...saves, photosLeft } : undefined;
+}
+
+/** Whether its version of Justus is too old to say which photos it has. */
+export function needsUpdate(computer: OwnComputer): boolean {
+  const { albums = [] } = computer;
+  return albums.some(({ id }) => {
+    return albumOnComputer(computer, { albumId: id, photos: [] })?.kind === "needsUpdate";
+  });
 }
 
 /** Whether photos wait for a computer that is not connected: nothing saves them now. */
@@ -144,6 +172,8 @@ export function albumLine(state: AlbumOnComputer): string | undefined {
   switch (kind) {
     case "unread":
       return undefined;
+    case "needsUpdate":
+      return copy("own_computers.update_to_see", { name });
     case "left":
       return copy("own_computers.photos_left", { n: photosLeft, name });
     case "has":
