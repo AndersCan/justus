@@ -33,10 +33,8 @@ interface WithTakenAtOptions {
 }
 
 /**
- * A re-encoded JPEG with `takenAt` as its only EXIF, as `readTakenAt` reads it back. An encoder's own EXIF block
- * (Apple's writes one: orientation, colour space, size) makes room for it; every other byte stays.
- * Returns `jpeg` itself when the date is not a valid `takenAt`, the file is no JPEG or a broken one, its EXIF has a
- * date already or cannot be read, or that EXIF turns the picture.
+ * A re-encoded JPEG with the camera's clock time as its only EXIF. The offset stays out: in a file sent on, it hints
+ * at the place. Returns `jpeg` itself when its own EXIF has a date or turns the picture, or either argument is not valid.
  */
 export function withTakenAt(jpeg: Uint8Array, options: WithTakenAtOptions): Uint8Array {
   const { takenAt } = options;
@@ -49,8 +47,6 @@ export function withTakenAt(jpeg: Uint8Array, options: WithTakenAtOptions): Uint
   const day = takenAt.slice(0, 10).replaceAll("-", ":");
   const clock = takenAt.slice(11, 19);
   const tags: Array<[number, string]> = [[TAG_DATETIME_ORIGINAL, `${day} ${clock}\0`]];
-  const zone = takenAt.slice(19);
-  if (zone) tags.push([TAG_OFFSET_TIME_ORIGINAL, `${zone}\0`]);
 
   // TIFF: header (8) | IFD0 with one pointer to the Exif IFD (18) | Exif IFD | values.
   const exifAt = 26;
@@ -110,8 +106,9 @@ function jpegSegments(b: Uint8Array): JpegSegment[] | undefined {
   while (b[start] === 0xff && b[start + 1] !== 0xda) {
     const length = (b[start + 2] << 8) | b[start + 3];
     const end = start + 2 + length;
-    if (length < 2 || end > b.length) return undefined;
     const marker = b[start + 1];
+    const isBroken = marker === 0xff || length < 2 || end > b.length;
+    if (isBroken) return undefined;
     const isExif = marker === 0xe1 && ascii(b, start + 4, 6) === "Exif\0\0";
     segments.push({ marker, start, end, tiff: isExif ? b.subarray(start + 10, end) : undefined });
     start = end;

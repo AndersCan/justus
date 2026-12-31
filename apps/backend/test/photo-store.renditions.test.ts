@@ -92,7 +92,7 @@ describe("shared copies", () => {
     if (!photo) throw new Error("add returned no photo");
 
     const display = await server.getForTest(new URL(photo.url).pathname);
-    expect(readTakenAt(display.body)).toBe("2026-07-01T12:30:00+02:00");
+    expect(readTakenAt(display.body)).toBe("2026-07-01T12:30:00");
     expect(photo.size).toBe(display.body.length);
     expect(photo.size).toBeGreaterThan(jpeg.length);
     await store.close();

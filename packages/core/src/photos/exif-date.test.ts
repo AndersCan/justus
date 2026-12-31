@@ -164,19 +164,16 @@ describe("withTakenAt", () => {
     }
   });
 
-  it("round-trips the date with and without an offset", () => {
-    expect(readTakenAt(withTakenAt(bare, { takenAt: "2024-05-01T10:00:00" }))).toBe(
-      "2024-05-01T10:00:00",
-    );
-    expect(readTakenAt(withTakenAt(bare, { takenAt: "2024-05-01T10:00:00+02:00" }))).toBe(
-      "2024-05-01T10:00:00+02:00",
-    );
+  it("writes the camera's clock time, and leaves the offset out", () => {
+    const dated = withTakenAt(bare, { takenAt: "2024-05-01T10:00:00+02:00" });
+    expect(readTakenAt(dated)).toBe("2024-05-01T10:00:00");
+    expect(dated).toEqual(withTakenAt(bare, date));
   });
 
   it("keeps the JFIF APP0 first and every other byte unchanged", () => {
-    const out = withTakenAt(jfif, { takenAt: "2024-05-01T10:00:00-05:30" });
+    const out = withTakenAt(jfif, { takenAt: "2024-05-01T10:00:00" });
     const app1 = out.slice(20, out.length - jfif.length + 20);
     expect(out).toEqual(Uint8Array.from([...jfif.slice(0, 20), ...app1, ...jfif.slice(20)]));
-    expect(readTakenAt(out)).toBe("2024-05-01T10:00:00-05:30");
+    expect(readTakenAt(out)).toBe("2024-05-01T10:00:00");
   });
 });

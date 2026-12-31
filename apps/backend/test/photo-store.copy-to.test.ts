@@ -1,4 +1,5 @@
 /** A photo is copied to another album only by the phone that added it, as the small and shared copies the album already has. */
+import { withTakenAt } from "../../../packages/core/src/photos/exif-date.ts";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { PhotoError } from "../src/photo-error.ts";
@@ -78,7 +79,9 @@ it("copies the photo, its small copy, name and date, and leaves the first album 
   expect(rest).toEqual([]);
   expect(copy).toMatchObject({ name: "Beach.heic", takenAt: TAKEN_AT, mine: true });
   expect(copy?.id).not.toBe(photo.id);
-  expect(await bytesOf(ada, copy?.url ?? "")).toEqual(SHARED_COPY);
+  expect(await bytesOf(ada, copy?.url ?? "")).toEqual(
+    Buffer.from(withTakenAt(SHARED_COPY, { takenAt: TAKEN_AT })),
+  );
   expect(await bytesOf(ada, copy?.thumbUrl ?? "")).toEqual(SMALL_COPY);
   expect((await photosIn(ada, hytta.id)).map(({ id }) => id)).toEqual([photo.id]);
 });
