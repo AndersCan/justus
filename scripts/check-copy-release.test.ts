@@ -19,8 +19,8 @@ const catalogue = {
 };
 const manifest = {
   "01_share": { approved: true },
-  "02_direct": { approved: false },
-  "03_you_decide": {},
+  "02_no_sign_up": { approved: false },
+  "03_invite_only": {},
 };
 const allShots = Object.fromEntries(
   (STORE_SHOTS as string[]).map((name) => [name, { approved: true }]),
@@ -37,7 +37,7 @@ test("draftShots lists screenshots without approved: true", () => {
 
 test("a screenshot missing from the manifest, or an empty manifest, is unapproved", () => {
   expect(draftShots({})).toEqual(STORE_SHOTS);
-  expect(draftShots({ ...allShots, "08_originals": {} })).toEqual(["08_originals"]);
+  expect(draftShots({ ...allShots, "05_full_quality": {} })).toEqual(["05_full_quality"]);
 });
 
 test("unmanifestedShots flags every screenshot the manifest cannot approve", () => {
@@ -101,7 +101,7 @@ test("app scope names draft app ids and ignores store ids", () => {
 test("store scope names draft listing text and screenshots", () => {
   expect(releaseProblems({ catalogue, manifest, scope: "store" })).toEqual([
     "Draft store listing text: store.short_description",
-    "Store screenshots not approved: 02_direct, 03_you_decide, 04_album, 05_invite, 06_keep, 07_app_lock, 08_originals",
+    "Store screenshots not approved: 02_no_sign_up, 03_invite_only, 04_private, 05_full_quality",
   ]);
 });
 

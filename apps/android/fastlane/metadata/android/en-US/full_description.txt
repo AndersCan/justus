@@ -1,31 +1,12 @@
-Private photo sharing for family and friends. No account, no sign-up, no cloud.
+Share unlimited photos and videos with family and friends, in private albums.
 
-Photos and videos go straight from your phone to theirs. Photos keep their full quality.
+Make an album. Send a link. They tap Join.
 
-1. Make an album and add photos.
-2. Send a link or show a QR code. They install Justus and tap Join.
-3. You accept them, and they see the whole album.
+• No sign-up. No ads. No tracking.
+• Full quality photos, not shrunk to send
+• Invite only: you choose who joins
+• We can't see your photos
+• Let people add photos, or only look
+• App lock and Kid mode
 
-People
-• Only you can let people in.
-• You choose who can add, and who can only look.
-• Remove someone any time.
-
-Photos and videos
-• Unlimited photos and videos. They use space on the phones and computers in the album.
-• Pick Originals or Smaller copies for each album. Originals can be up to 100 MB each and include their metadata, such as location, date taken, and other fields your camera adds.
-• Download the whole album to see it offline.
-• You choose who can save or share photos.
-• Only what you add is shared, not the rest of your photos.
-
-Privacy
-• Connections are encrypted. No server receives your photos or videos.
-• Lock Justus as you lock your phone.
-• In Kid mode, children can look but not delete anything.
-• No tracking, no analytics.
-
-Good to know
-• Photos arrive while both phones have Justus open and online. If one is off, they arrive later.
-• Videos are always made smaller. Your original stays as is.
-• Download all uses WiFi unless you allow mobile data.
-• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.
+Photos live on your phones, so keep your own copy. They arrive while you both have Justus open.
