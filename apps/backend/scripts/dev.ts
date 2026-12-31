@@ -7,6 +7,7 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workletBuildOptions } from "./build.ts";
 import { ensurePortFree } from "./port-utils.ts";
+import { bootstrapArgs } from "./dev-dht.ts";
 import { dhtPortIn } from "../../../e2e/hub/orchestrator.ts";
 
 const require = createRequire(import.meta.url);
@@ -125,7 +126,7 @@ async function startBare(): Promise<void> {
       `inbox=${peer.inbox}`,
       `port=${peer.port}`,
     ];
-    if (bootstrap !== undefined) args.push(`bootstrap=127.0.0.1:${bootstrap}`);
+    args.push(...bootstrapArgs({ peers: PEERS, port: bootstrap }));
     const child = spawn(bareExecutable, args, { stdio: "inherit" });
     bareProcesses.push(child);
     log(
