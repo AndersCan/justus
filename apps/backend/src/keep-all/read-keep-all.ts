@@ -9,7 +9,8 @@ export function readKeepAll(value: unknown): KeepAllSetting | undefined {
   if (typeof mobileData !== "boolean") {
     return undefined;
   }
-  return "skipsBigVideos" in value && value.skipsBigVideos === true
-    ? { mobileData, skipsBigVideos: true }
-    : { mobileData };
+  const setting: KeepAllSetting = { mobileData };
+  if ("skipsBigVideos" in value && value.skipsBigVideos === true) setting.skipsBigVideos = true;
+  if ("videosFirst" in value && value.videosFirst === true) setting.videosFirst = true;
+  return setting;
 }

@@ -17,13 +17,14 @@ const { downloadProgress } = await import("../machines/download-progress-machine
 const { downloadSpeed } = await import("../machines/download-speed-machine");
 
 interface PhotoOptions {
+  size?: number;
   isHere?: boolean;
   isVideo?: boolean;
   isBenHere?: boolean;
 }
 
 function photo(id: string, options: PhotoOptions = {}): Photo {
-  const { isHere = false, isVideo = false, isBenHere = true } = options;
+  const { size = 1, isHere = false, isVideo = false, isBenHere = true } = options;
   const ben: HolderMember = { key: "kb", name: "Ben", connected: isBenHere };
   const none = { quiet: [], unsure: [], waiting: [], previews: [], former: [], left: [] };
   return {
@@ -32,7 +33,7 @@ function photo(id: string, options: PhotoOptions = {}): Photo {
     name: id,
     url: "u",
     thumbUrl: `thumb-${id}`,
-    size: 1,
+    size,
     member: { key: "kb", name: "Ben" },
     holders: { kind: "inAlbum", here: isHere, previewHere: true, others: [ben], ...none },
     ...(isVideo ? { video: { durationMs: 42_000 } } : {}),
@@ -136,6 +137,36 @@ describe("the download card on the album page", () => {
     draw([], { id: "f2" });
     draw(all);
     expect(shown()).toBeUndefined();
+  });
+
+  describe("with big videos left out", () => {
+    const keepAll: KeepAll = { mobileData: false, skipsBigVideos: true };
+    const big = photo("party", { isVideo: true, size: 600_000_000 });
+    const lake = photo("lake", { isHere: true });
+
+    it("says how many and how big on every visit", () => {
+      draw([big, lake], { keepAll });
+      expect(shown()).toBe("leftOut");
+      expect(words()).toContain("1 video over 100 MB not saved");
+      expect(words()).toContain("600 MB");
+      expect(words()).not.toContain("1 of 1 saved");
+    });
+
+    it("shows the one that was put first as it comes", () => {
+      const other = photo("trip", { isVideo: true, size: 110_000_000 });
+      draw([big, other, lake], { keepAll });
+      expect(words()).toContain("2 videos over 100 MB not saved");
+      comes("party", 50_000_000);
+      expect(shown()).toBe("video");
+      expect(words()).toContain("1 left");
+      expect(words()).toContain("1 video over 100 MB not saved");
+      expect(words()).toContain("110 MB");
+    });
+
+    it("has no card once they are here", () => {
+      draw([photo("party", { isVideo: true, size: 600_000_000, isHere: true }), lake], { keepAll });
+      expect(shown()).toBeUndefined();
+    });
   });
 
   it("is not there without Download all", () => {

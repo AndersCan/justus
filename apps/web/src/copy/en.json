@@ -1147,11 +1147,11 @@
     "who": "People who keep everything in this album, on a phone",
     "screen": ""
   },
-  "keep_all.big_videos": {
-    "text": "Videos over 100 MB too",
+  "keep_all.videos_first": {
+    "text": "Videos first",
     "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, on a phone",
+    "where": "Album › More options; Invite & join › ask sheet, under Download all",
+    "who": "People who download all of an album, or join by a link",
     "screen": ""
   },
   "album.archive_hint": {
@@ -3956,13 +3956,6 @@
   },
   "join_keep.download_all": {
     "text": "Download all",
-    "status": "approved",
-    "where": "Invite & join › ask sheet",
-    "who": "People joining by a link",
-    "screen": ""
-  },
-  "join_keep.download_all_line": {
-    "text": "Photos, and videos up to 100 MB, saved on this phone.",
     "status": "approved",
     "where": "Invite & join › ask sheet",
     "who": "People joining by a link",
@@ -9057,6 +9050,20 @@
     "who": "Everyone with Download all on",
     "screen": ""
   },
+  "download.left_out": {
+    "text": "{n} {n?video:videos} over 100 MB not saved",
+    "status": "approved",
+    "where": "Album › card under the name, when Download all leaves out big videos; their size stands below",
+    "who": "People who joined while Download all took videos up to 100 MB only",
+    "screen": ""
+  },
+  "download.get_left_out": {
+    "text": "Download",
+    "status": "approved",
+    "where": "Album › card under the name › button beside the big videos that are not saved",
+    "who": "People who joined while Download all took videos up to 100 MB only",
+    "screen": ""
+  },
   "download.mark_not_here": {
     "text": "Not downloaded",
     "status": "approved",
@@ -9069,6 +9076,48 @@
     "status": "approved",
     "where": "Photos and albums › a video's picture, read aloud, while the video comes",
     "who": "Everyone who looks at videos",
+    "screen": ""
+  },
+  "download.first_name": {
+    "text": "Download {name} first",
+    "status": "approved",
+    "where": "Photos and albums › the arrow on a video's picture, read aloud",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.first": {
+    "text": "This video now downloads before the others.",
+    "status": "approved",
+    "where": "Photos and albums › toast after a tap on a video's arrow",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.first_on_wifi": {
+    "text": "On WiFi, this video downloads before the others.",
+    "status": "approved",
+    "where": "Photos and albums › toast after a tap on a video's arrow, while the album waits for WiFi",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.first_with_space": {
+    "text": "This video downloads first when there's space.",
+    "status": "approved",
+    "where": "Photos and albums › toast after a tap on a video's arrow, when the phone is full",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.first_when_connected": {
+    "text": "This video downloads when someone who has it is connected.",
+    "status": "approved",
+    "where": "Photos and albums › toast after a tap on a video's arrow, when it can't come now",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.not_first": {
+    "text": "Couldn't start this download. Try again.",
+    "status": "approved",
+    "where": "Photos and albums › toast after a tap on a video's arrow, when it failed",
+    "who": "Everyone with Download all on",
     "screen": ""
   }
 }

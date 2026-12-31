@@ -155,6 +155,8 @@ export type KeepAllSetting = {
   mobileData: boolean;
   /** Set when videos over `BIG_VIDEO_BYTES` are left out: they come when played. */
   skipsBigVideos?: true;
+  /** Set when videos come before photos. */
+  videosFirst?: true;
 };
 
 /** What a joiner picks for an album: `false` keeps small copies, else how all of it is downloaded. */

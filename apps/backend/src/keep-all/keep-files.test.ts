@@ -107,9 +107,45 @@ describe("which files to fetch", () => {
       ]),
     ).toEqual(["a", "b", "old", "new-video", "old-video"]);
   });
+
+  test("with videos first, videos come before photos, each newest first", () => {
+    const photos = [
+      photo("old"),
+      photo("new", { addedAt: 5 }),
+      photo("new-video", { isVideo: true, addedAt: 9 }),
+      photo("old-video", { isVideo: true, addedAt: 2 }),
+    ];
+    expect(filesToKeep(photos, { connected, videosFirst: true }).map(({ id }) => id)).toEqual([
+      "new-video",
+      "old-video",
+      "new",
+      "old",
+    ]);
+  });
+
+  test("each file says whether it is a video", () => {
+    const files = filesToKeep([photo("still"), photo("clip", { isVideo: true })], { connected });
+    expect(files.map(({ id, isVideo }) => [id, isVideo])).toEqual([
+      ["still", false],
+      ["clip", true],
+    ]);
+  });
+
+  test("ids in first come first, in its order, and a big video in it is not left out", () => {
+    const photos = [
+      photo("a", { addedAt: 9 }),
+      photo("b"),
+      photo("big", { isVideo: true, size: 100_000_001 }),
+    ];
+    const options = { connected: () => true, skipsBigVideos: true };
+    expect(
+      filesToKeep(photos, { ...options, first: ["big", "b", "missing"] }).map(({ id }) => id),
+    ).toEqual(["big", "b", "a"]);
+    expect(filesToKeep(photos, { ...options, first: [] }).map(({ id }) => id)).toEqual(["a", "b"]);
+  });
 });
 
-type Answer = "missing" | "timedOut" | "breaks" | { size: number; notWhole?: true };
+type Answer = "missing" | "timedOut" | "breaks" | { size: number; notWhole?: true; isVideo?: true };
 
 /** Phones as one drive that answers by path, and a record of what was asked. */
 function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = {}) {
@@ -156,7 +192,8 @@ function setup(files: Record<string, Answer>, over: Partial<KeepFilesOptions> = 
   function file(id: string): FileToKeep {
     const answer = files[id];
     const size = typeof answer === "object" ? answer.size : 1;
-    return { id, path: `/photos/${id}`, driveKey: "ada", size };
+    const isVideo = typeof answer === "object" && answer.isVideo === true;
+    return { id, path: `/photos/${id}`, driveKey: "ada", size, isVideo };
   }
   const run = (...ids: string[]) => keepFiles(ids.map(file), options);
   /** Whether each stream was ended by its reader before its end. */
@@ -253,13 +290,105 @@ describe("fetching the files", () => {
     expect(reads).toEqual(["party@0"]);
   });
 
-  test("running out of space ends the run before the next piece", async () => {
-    const { run, reads } = setup(
+  test("running out of space in the middle of a file still lets the smaller files after it come", async () => {
+    const { run, reads, landed } = setup(
       { party: { size: 9 * MB }, next: { size: 1 } },
       { whyNotFetch: async (_file, { isRunning }) => (isRunning ? "noSpace" : undefined) },
     );
-    expect(await run("party", "next")).toEqual({ kept: 0, gaveUp: 0, stopped: "noSpace" });
-    expect(reads).toEqual(["party@0"]);
+    expect(await run("party", "next")).toEqual({ kept: 1, gaveUp: 0, stopped: "noSpace" });
+    expect(reads).toEqual(["party@0", "next@0"]);
+    expect(landed).toEqual(["next"]);
+  });
+
+  test("a later file not smaller than one that did not fit is not even asked about", async () => {
+    const asked: string[] = [];
+    const { run, reads } = setup(
+      { big: { size: 5 * MB }, same: { size: 5 * MB }, small: { size: 1 } },
+      {
+        whyNotFetch(file, { size }) {
+          asked.push(file.id);
+          return Promise.resolve(size > MB ? "noSpace" : undefined);
+        },
+      },
+    );
+    expect(await run("big", "same", "small")).toEqual({ kept: 1, gaveUp: 0, stopped: "noSpace" });
+    expect(asked).toEqual(["big", "small"]);
+    expect(reads).toEqual(["small@0"]);
+  });
+
+  test("the smallest size that did not fit is the limit for the files after it", async () => {
+    const asked: string[] = [];
+    const { run, landed } = setup(
+      { five: { size: 5 * MB }, three: { size: 3 * MB }, four: { size: 4 * MB }, one: { size: 1 } },
+      {
+        whyNotFetch(file, { size }) {
+          asked.push(file.id);
+          return Promise.resolve(size >= 2 * MB ? "noSpace" : undefined);
+        },
+      },
+    );
+    expect(await run("five", "three", "four", "one")).toEqual({
+      kept: 1,
+      gaveUp: 0,
+      stopped: "noSpace",
+    });
+    expect(asked).toEqual(["five", "three", "one"]);
+    expect(landed).toEqual(["one"]);
+  });
+
+  test("a video is asked about whatever its size, as most of it can be here", async () => {
+    const { run, landed } = setup(
+      { wanted: { size: 2 * MB, isVideo: true }, almost: { size: 3 * MB, isVideo: true } },
+      { whyNotFetch: async ({ id }) => (id === "wanted" ? "noSpace" : undefined) },
+    );
+    expect(await run("wanted", "almost")).toEqual({ kept: 1, gaveUp: 0, stopped: "noSpace" });
+    expect(landed).toEqual(["almost"]);
+  });
+
+  test("a run overtaken in the middle of a file reads that file again from its start later", async () => {
+    let asked = 0;
+    const { run, reads, landed, cut } = setup(
+      { party: { size: 9 * MB }, next: { size: 1 } },
+      { whyStop: () => (++asked === 2 ? "overtaken" : undefined) },
+    );
+    expect(await run("party")).toEqual({ kept: 0, gaveUp: 0, stopped: "overtaken" });
+    expect(cut()).toEqual([true]);
+    expect(await run("next", "party")).toEqual({ kept: 2, gaveUp: 0 });
+    expect(reads).toEqual(["party@0", "next@0", "party@0", "party@4", "party@8"]);
+    expect(landed).toEqual(["next", "party"]);
+  });
+
+  test("tells when each file starts, before its first piece", async () => {
+    const events: string[] = [];
+    const { run } = setup(
+      { party: { size: 9 * MB }, next: { size: 1 } },
+      {
+        fileStarts: (file) => void events.push(`started ${file.id}`),
+        whyNotFetch(file, { isRunning }) {
+          events.push(`asked ${file.id} ${isRunning}`);
+          return Promise.resolve(undefined);
+        },
+      },
+    );
+    await run("party", "next");
+    expect(events).toEqual([
+      "started party",
+      "asked party false",
+      "asked party true",
+      "asked party true",
+      "started next",
+      "asked next false",
+    ]);
+  });
+
+  test("no file starts when its drive is not open here", async () => {
+    const started: string[] = [];
+    const { run } = setup(
+      { good: { size: 1 } },
+      { driveOf: () => undefined, fileStarts: (file) => void started.push(file.id) },
+    );
+    await run("good");
+    expect(started).toEqual([]);
   });
 
   test("a file that is too large, gone or empty is passed over", async () => {

@@ -2,6 +2,7 @@ import type { DownloadProgress, DownloadSpeed, KeepAll, Photo } from "@justus/co
 import type { Saved } from "./arrival-line";
 import { copy } from "../copy/copy";
 import { lackingPhotos } from "./lacking-photos";
+import { leftOutVideos } from "./left-out-videos";
 import { shownName } from "./people";
 import { speedMegabytes } from "./speed-words";
 import { isHeldHere, isHolderConnected, videoSize } from "./video-words";
@@ -49,7 +50,8 @@ export interface DownloadCardOptions {
 
 /**
  * The card for an album's `photos`; undefined when it is not downloaded in full, or while it is not known what is
- * here. What comes now wins over "noSpace", which stays set until a run that has space again ends.
+ * here. What comes now wins over "noSpace", which stays set until a run that has space again ends. A video that
+ * `progress` names comes though the setting leaves it out, so it counts as lacking.
  */
 export function downloadCard(
   photos: readonly Photo[],
@@ -57,10 +59,21 @@ export function downloadCard(
 ): DownloadCard | undefined {
   const { albumId, keepAll, progress, speed, isConnecting, isAlone, friends } = options;
   if (!keepAll || photos.length === 0) return undefined;
-  const lacking = lackingPhotos(photos, keepAll);
+  const lacking = withComingVideo(photos, {
+    lacking: lackingPhotos(photos, keepAll),
+    albumId,
+    keepAll,
+    progress,
+  });
   const left = lacking.length;
   const saved = savedOf(photos, { lacking });
-  if (left === 0) return { kind: "saved", saved, left: 0 };
+  if (left === 0) {
+    // Then only a big video that was put first can be held up: the setting leaves it out, so it is not in `lacking`.
+    const heldUp = leftOutVideos(photos, { keepAll }) === undefined ? undefined : keepAll.paused;
+    if (heldUp === "noSpace") return { kind: "noSpace", left };
+    if (heldUp === "mobileData") return { kind: "waitingForWifi", left, bytes: 0 };
+    return { kind: "saved", saved, left };
+  }
   if (keepAll.paused === "mobileData") {
     return {
       kind: "waitingForWifi",
@@ -117,6 +130,25 @@ export function downloadCard(
     };
   }
   return { kind: "saved", saved, left };
+}
+
+interface ComingVideoOptions {
+  lacking: Photo[];
+  albumId: string;
+  keepAll: KeepAll;
+  progress: DownloadProgress | undefined;
+}
+
+/** The lacking photos, and the video that `progress` names when this phone lacks it, which the setting left out. */
+function withComingVideo(photos: readonly Photo[], options: ComingVideoOptions): Photo[] {
+  const { lacking, albumId, keepAll, progress } = options;
+  if (progress === undefined || progress.folderId !== albumId) return lacking;
+  if (keepAll.paused === "mobileData") return lacking;
+  const coming = photos.find((photo) => photo.id === progress.photoId);
+  if (coming === undefined) return lacking;
+  const isAlreadyCounted = isHeldHere(coming) || lacking.includes(coming);
+  if (isAlreadyCounted) return lacking;
+  return [...lacking, coming];
 }
 
 /** Somebody has it, connected or not, also one who was not seen for long. */

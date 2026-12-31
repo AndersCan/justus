@@ -571,16 +571,20 @@ describe("renderJoinSheet keep-everything choice", () => {
       c.textContent?.replace(/\s+/g, " ").trim(),
     );
     expect(cards).toEqual([
-      `${copy("join_keep.download_all")} ${copy("join_keep.download_all_line")}${copy("join_keep.download_all_big_line")}`,
+      `${copy("join_keep.download_all")} ${copy("join_keep.download_all_big_line")}`,
       `${copy("join_keep.data_saver")} ${copy("join_keep.data_saver_line")}`,
     ]);
     expect(radios(div).map((r) => r.checked)).toEqual([true, false]);
   });
 
-  test("asking with the default downloads all but big videos, on WiFi", () => {
+  test("asking with the default downloads all, videos included, on WiFi", () => {
     const { div, ask } = mount(askView(""));
     askButton(div)?.click();
-    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false, skipsBigVideos: true } });
+    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false } });
+  });
+
+  test("there is no switch that leaves big videos out", () => {
+    expect(mount(askView("")).div.querySelector("[data-keep-big-videos]")).toBeNull();
   });
 
   const tick = (div: HTMLElement, selector: string) => {
@@ -591,30 +595,31 @@ describe("renderJoinSheet keep-everything choice", () => {
   test("Data saver sends no download", () => {
     const { div, ask } = mount(askView(""));
     choose(div, "saver");
-    tick(div, "[data-keep-big-videos]");
+    tick(div, "[data-keep-videos-first]");
     askButton(div)?.click();
     expect(ask).toHaveBeenCalledWith({ keepAll: false });
   });
 
-  test("the switch for big videos takes the limit away", () => {
+  test("the switch for videos first sends videosFirst, off by default", () => {
     const { div, ask } = mount(askView(""));
-    tick(div, "[data-keep-big-videos]");
+    expect(div.querySelector<HTMLInputElement>("[data-keep-videos-first]")?.checked).toBe(false);
+    tick(div, "[data-keep-videos-first]");
     askButton(div)?.click();
-    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false } });
+    expect(ask).toHaveBeenCalledWith({ keepAll: { mobileData: false, videosFirst: true } });
   });
 
   describe("on a phone", () => {
     beforeEach(() => void Object.assign(window, { BareShell: true }));
     afterEach(() => void Reflect.deleteProperty(window, "BareShell"));
 
-    test("mobile data can be allowed, with and without big videos", () => {
+    test("mobile data can be allowed, with and without videos first", () => {
       const { div, ask } = mount(askView(""));
       tick(div, "[data-keep-mobile]");
       askButton(div)?.click();
-      expect(ask).toHaveBeenLastCalledWith({ keepAll: { mobileData: true, skipsBigVideos: true } });
-      tick(div, "[data-keep-big-videos]");
-      askButton(div)?.click();
       expect(ask).toHaveBeenLastCalledWith({ keepAll: { mobileData: true } });
+      tick(div, "[data-keep-videos-first]");
+      askButton(div)?.click();
+      expect(ask).toHaveBeenLastCalledWith({ keepAll: { mobileData: true, videosFirst: true } });
     });
   });
 

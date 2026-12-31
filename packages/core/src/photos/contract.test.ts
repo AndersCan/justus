@@ -496,3 +496,46 @@ describe("album list identities", () => {
     expect(checkPhotoResult("photos.createFolder", withIdentities)).toBeNull();
   });
 });
+
+describe("videos first in download all", () => {
+  const folder = {
+    id: "f1",
+    name: "Trip",
+    role: "creator",
+    shareKey: "s",
+    driveKey: "d",
+    members: 1,
+    addedAt: 1,
+  };
+  const payload = (listed: object, asks: object[] = []) => ({
+    folders: [listed],
+    archived: [],
+    deleted: [],
+    activeFolderId: "f1",
+    userName: "Maya",
+    asks,
+    offers: [],
+  });
+  const ask = {
+    code: "c",
+    owner: "o",
+    albumName: "a",
+    ownerName: "n",
+    askedAt: 1,
+    status: "waiting",
+  };
+
+  it("accepts videos first on a folder's download all, and names a value that is not true", () => {
+    const videosFirst = { ...folder, keepAll: { mobileData: false, videosFirst: true } };
+    expect(checkPhotoResult("photos.folders", payload(videosFirst))).toBeNull();
+    const notTrue = { ...folder, keepAll: { mobileData: false, videosFirst: false } };
+    expect(checkPhotoResult("photos.folders", payload(notTrue))).toContain("videosFirst");
+  });
+
+  it("accepts videos first on an ask's download all, and names a value that is not true", () => {
+    const videosFirst = { ...ask, keepAll: { mobileData: true, videosFirst: true } };
+    expect(checkPhotoResult("photos.folders", payload(folder, [videosFirst]))).toBeNull();
+    const notTrue = { ...ask, keepAll: { mobileData: true, videosFirst: "yes" } };
+    expect(checkPhotoResult("photos.folders", payload(folder, [notTrue]))).toContain("videosFirst");
+  });
+});

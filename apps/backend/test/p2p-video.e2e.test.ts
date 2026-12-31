@@ -300,6 +300,20 @@ describe("a video that this phone should not fetch", { timeout: 180_000 }, () =>
   });
 });
 
+interface BytesHereOfOptions {
+  driveKey: string;
+  id: string;
+}
+
+/** Bytes of a file of the shared album that this phone has here. */
+async function bytesHereOf(peer: Peer, options: BytesHereOfOptions): Promise<number> {
+  const { driveKey, id } = options;
+  const albumKey = peer.albumKeyOf(driveKey);
+  const [error, drive] = await peer.drives.open(driveKey, { timeoutMs: 5_000, albumKey });
+  if (error) throw error;
+  return drive.bytesHere(`/photos/${id}.mp4`);
+}
+
 describe("an album kept in full", { timeout: 180_000 }, () => {
   it("fetches a video nobody plays once the disk has room, and plays it with the other phone away", async () => {
     const { admin, joiner, joinerFolderId, shareKey } = await sharedAlbum(net);
@@ -330,5 +344,51 @@ describe("an album kept in full", { timeout: 180_000 }, () => {
     await admin.store.close();
     const played = await servers.get("Desktop")?.get(routeOf(url));
     expect([played?.status, played?.body.length]).toEqual([200, size]);
+  });
+
+  it("a tapped file comes before the one under way, which then resumes where it stopped", async () => {
+    const { admin, joiner, joinerFolderId, shareKey } = await sharedAlbum(net);
+    const longSize = 40 * MB;
+    const wantedSize = 5 * MB;
+    await putVideo(admin, { driveKey: shareKey, id: "wanted", size: wantedSize });
+    await putVideo(admin, { driveKey: shareKey, id: "long", size: longSize });
+    await listed(joiner, "wanted");
+    const long = await listed(joiner, "long");
+    await joiner.store.setNetwork({ mobileData: false });
+    await joiner.store.setKeepAll({ folderId: joinerFolderId, isOn: true, mobileData: false });
+    await joiner.store.list({ all: true });
+
+    const underWayDeadline = Date.now() + 60_000;
+    let bytesAtTap = await bytesHereOf(joiner, { driveKey: shareKey, id: "long" });
+    while (bytesAtTap === 0) {
+      if (Date.now() > underWayDeadline) throw new Error("the long video never started");
+      bytesAtTap = await bytesHereOf(joiner, { driveKey: shareKey, id: "long" });
+    }
+    expect(bytesAtTap).toBeLessThan(longSize);
+
+    const tapped = await joiner.store.downloadFirst({
+      folderId: joinerFolderId,
+      photoId: "wanted",
+    });
+    expect(tapped[0]).toBeNull();
+
+    const timeline: { wanted: number; long: number }[] = [];
+    const finishDeadline = Date.now() + 120_000;
+    for (;;) {
+      const wanted = await bytesHereOf(joiner, { driveKey: shareKey, id: "wanted" });
+      const longNow = await bytesHereOf(joiner, { driveKey: shareKey, id: "long" });
+      timeline.push({ wanted, long: longNow });
+      if (wanted === wantedSize && longNow === longSize) break;
+      if (Date.now() > finishDeadline) throw new Error("the album did not finish");
+    }
+
+    const wholeAt = timeline.findIndex((sample) => sample.wanted === wantedSize);
+    expect(wholeAt).toBeGreaterThanOrEqual(0);
+    expect(timeline[wholeAt]?.long).toBeLessThan(longSize);
+    const afterWhole = timeline.slice(wholeAt);
+    const longAfterWhole = afterWhole.map((sample) => sample.long);
+    expect(longAfterWhole.every((bytes) => bytes >= bytesAtTap)).toBe(true);
+    expect(timeline.at(-1)).toEqual({ wanted: wantedSize, long: longSize });
+    expect(long.size).toBe(longSize);
   });
 });

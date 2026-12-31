@@ -274,6 +274,7 @@ export const folderSummarySchema = s.object({
     s.object({
       mobileData: s.boolean,
       skipsBigVideos: s.optional(s.true),
+      videosFirst: s.optional(s.true),
       paused: s.optional(s.oneOf("mobileData", "noSpace")),
     }),
   ),
@@ -311,7 +312,13 @@ export const askSummarySchema = s.object({
   declinedEarlier: s.optional(s.boolean),
   checkCode: s.optional(s.string),
   whoMustUpdate: s.optional(s.oneOf("you")),
-  keepAll: s.optional(s.object({ mobileData: s.boolean, skipsBigVideos: s.optional(s.true) })),
+  keepAll: s.optional(
+    s.object({
+      mobileData: s.boolean,
+      skipsBigVideos: s.optional(s.true),
+      videosFirst: s.optional(s.true),
+    }),
+  ),
 });
 
 export const offerSummarySchema = s.object({
@@ -543,6 +550,7 @@ export const photoResultSchemas = {
   "photos.archiveAlbum": s.object({ ok: s.boolean }),
   "photos.restoreAlbum": s.object({ ok: s.boolean }),
   "photos.setKeepAll": s.object({ ok: s.boolean }),
+  "photos.downloadFirst": s.object({ ok: s.boolean }),
   "photos.setCover": s.object({ ok: s.boolean }),
   "photos.setNetwork": s.object({ ok: s.boolean }),
   "photos.setShownFormats": s.object({ ok: s.boolean }),

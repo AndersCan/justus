@@ -271,4 +271,74 @@ describe("keep the album in full", () => {
     await pair.joinerStore.close();
     await pair.adminStore.close();
   });
+
+  it("videos first: the video is the first push and the photo is next", async () => {
+    const pair = await albumWithBen();
+    const { joinerStore, joinerFolderId: folderId } = pair;
+    const pushed: DownloadProgress[] = [];
+    pair.joiner.onProgress = (progress) => pushed.push(progress);
+    await joinerStore.setKeepAll({ folderId, isOn: true, mobileData: false, videosFirst: true });
+    await joinerStore.setNetwork({ mobileData: false });
+    const photos = await listUntil(joinerStore, bothHere);
+    function idOf(name: string) {
+      return photos.find((photo) => photo.name === name)?.id;
+    }
+    expect(pushed[0]).toMatchObject({
+      folderId,
+      photoId: idOf("Beach.mov"),
+      next: [idOf("a.jpg")],
+    });
+    await joinerStore.close();
+    await pair.adminStore.close();
+  });
+
+  it("videos first survives a restart", async () => {
+    const pair = await albumWithBen();
+    const { joinerStore, joinerFolderId } = pair;
+    await joinerStore.setKeepAll({
+      folderId: joinerFolderId,
+      isOn: true,
+      mobileData: false,
+      videosFirst: true,
+    });
+    expect((await summaryOf(joinerStore, joinerFolderId))?.keepAll).toEqual({
+      mobileData: false,
+      videosFirst: true,
+    });
+    await joinerStore.close();
+
+    const reopened = createPhotoStore(restarted(pair.joiner));
+    await reopened.ready();
+    expect((await reopened.setActive(joinerFolderId))[0]).toBeNull();
+    expect((await summaryOf(reopened, joinerFolderId))?.keepAll).toEqual({
+      mobileData: false,
+      videosFirst: true,
+    });
+    await reopened.close();
+    await pair.adminStore.close();
+  });
+
+  it("download first of an unknown album is FOLDER_NOT_FOUND", async () => {
+    const pair = await albumWithBen();
+    const [error] = await pair.joinerStore.downloadFirst({
+      folderId: "no-such-album",
+      photoId: "no-such-photo",
+    });
+    expect(error?.code).toBe(PhotoError.FOLDER_NOT_FOUND);
+    await pair.joinerStore.close();
+    await pair.adminStore.close();
+  });
+
+  it("download first of an album not kept in full is NOT_FOUND", async () => {
+    const pair = await albumWithBen();
+    const [photo] = await pair.joinerStore.list({ all: true });
+    if (!photo) throw new Error("the album lists no photo");
+    const [error] = await pair.joinerStore.downloadFirst({
+      folderId: pair.joinerFolderId,
+      photoId: photo.id,
+    });
+    expect(error?.code).toBe(PhotoError.NOT_FOUND);
+    await pair.joinerStore.close();
+    await pair.adminStore.close();
+  });
 });

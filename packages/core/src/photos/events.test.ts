@@ -67,3 +67,19 @@ describe("calls that wait while a video is written", () => {
     expect(call.timeoutMs).toBe(addVideoLimit);
   });
 });
+
+describe("videos first in download all", () => {
+  test("a folder's download all passes videos first on", () => {
+    const change = { folderId: "f1", isOn: true, mobileData: false, videosFirst: true } as const;
+    expect(photoEvents.photos.setKeepAll(change).args).toEqual(change);
+  });
+
+  test("an ask passes its download all, with videos first, on", () => {
+    const keepAll = { mobileData: false, videosFirst: true } as const;
+    expect(photoEvents.photos.ask("c", "o", { keepAll }).args).toEqual({
+      code: "c",
+      owner: "o",
+      keepAll,
+    });
+  });
+});

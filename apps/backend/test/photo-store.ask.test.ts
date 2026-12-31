@@ -2499,11 +2499,9 @@ describe("names the Admin's phone sent: wiring", () => {
     );
     const scene = await scenario(undefined, { storageDir, fs: files });
     const [, taken] = await scene.joiner.store.joinOffer(code, owner);
-    expect(taken?.ask.keepAll).toEqual({ mobileData: false, skipsBigVideos: true });
+    expect(taken?.ask.keepAll).toEqual({ mobileData: false });
     const saved = JSON.parse(files.readFileSync(join(storageDir, "justus.json"), "utf8"));
-    expect(saved.asks).toEqual([
-      expect.objectContaining({ code, keepAll: { mobileData: false, skipsBigVideos: true } }),
-    ]);
+    expect(saved.asks).toEqual([expect.objectContaining({ code, keepAll: { mobileData: false } })]);
     await scene.close();
   });
 

@@ -34,6 +34,7 @@ export interface FileToKeep {
   driveKey: string;
   /** As the album's list gives it; the drive's own answer counts once a piece was read. */
   size: number;
+  isVideo: boolean;
 }
 
 export interface FilesToKeepOptions {
@@ -43,6 +44,10 @@ export interface FilesToKeepOptions {
   isWithComputer?: (driveKey: string) => boolean;
   /** Leaves out videos over `BIG_VIDEO_BYTES`. */
   skipsBigVideos?: boolean;
+  /** Videos before photos. */
+  videosFirst?: boolean;
+  /** Ids the person put first, in this order. One of them comes also when `skipsBigVideos` leaves it out. */
+  first?: readonly string[];
   isUnwanted?: IsUnwanted;
 }
 
@@ -53,17 +58,23 @@ export type IsUnwanted = (file: Pick<FileToKeep, "id" | "driveKey">) => boolean;
  * The files this phone still has to fetch and can fetch now.
  * - `holders` undefined, or its kind not "inAlbum" -> left out.
  * - `holders.here` -> left out.
- * - `skipsBigVideos` and a video over `BIG_VIDEO_BYTES` -> left out.
+ * - `skipsBigVideos` and a video over `BIG_VIDEO_BYTES` -> left out, unless its id is in `first`.
  * - `isUnwanted` -> left out.
  * - neither the adder (`driveKey`) nor anyone in `holders.others` is connected, and not `isWithComputer` -> left
  *   out. The adder of an original counts only when in `holders.others`.
- * - order: those of `isWithComputer` last, as nobody may have them; photos before videos; within each, newest `addedAt` first, then `id` ascending.
+ * - order: those in `first`, in its order; then the rest, of these those of `isWithComputer` last, as nobody may
+ *   have them; photos before videos, or videos before photos with `videosFirst`; within each, newest `addedAt`
+ *   first, then `id` ascending.
  */
 export function filesToKeep(
   photos: readonly KeepablePhoto[],
   options: FilesToKeepOptions,
 ): FileToKeep[] {
-  const wanted = photos.filter((photo) => isWanted(photo, options)).sort(comparePhotos);
+  const wantedPhotos = photos.filter((photo) => isWanted(photo, options));
+  const sorted = wantedPhotos.sort(comparePhotos);
+  const videos = sorted.filter((photo) => photo.isVideo);
+  const stills = sorted.filter((photo) => !photo.isVideo);
+  const wanted = options.videosFirst === true ? [...videos, ...stills] : [...stills, ...videos];
   const known: KeepablePhoto[] = [];
   const others: KeepablePhoto[] = [];
   for (const photo of wanted) {
@@ -73,18 +84,25 @@ export function filesToKeep(
       others.push(photo);
     }
   }
-  return [...known, ...others].map(({ id, path, driveKey, size }) => ({
+  const ordered = [...known, ...others];
+  const firstIds = [...new Set(options.first ?? [])];
+  const firsts = firstIds.flatMap((id) => ordered.filter((photo) => photo.id === id));
+  const rest = ordered.filter((photo) => !firstIds.includes(photo.id));
+  return [...firsts, ...rest].map(({ id, path, driveKey, size, isVideo }) => ({
     id,
     path,
     driveKey,
     size,
+    isVideo,
   }));
 }
 
 function isWanted(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {
   const { holders } = photo;
   const isBigVideo = photo.isVideo && photo.size > BIG_VIDEO_BYTES;
-  if (isBigVideo && options.skipsBigVideos === true) {
+  const isFirst = options.first?.includes(photo.id) === true;
+  const isBigVideoLeftOut = isBigVideo && options.skipsBigVideos === true;
+  if (isBigVideoLeftOut && !isFirst) {
     return false;
   }
   if (holders === undefined || holders.kind !== "inAlbum" || holders.here) {
@@ -103,19 +121,19 @@ function isWithSomebody(photo: KeepablePhoto, options: FilesToKeepOptions): bool
   return sources.some((key) => options.connected(key));
 }
 
-/** Photos first: many of them fit in the time one video takes. */
+/** Newest first, then by id; photos and videos are split apart before this. */
 function comparePhotos(left: KeepablePhoto, right: KeepablePhoto): number {
-  if (left.isVideo !== right.isVideo) {
-    return left.isVideo ? 1 : -1;
-  }
   if (left.addedAt !== right.addedAt) {
     return right.addedAt - left.addedAt;
   }
   return left.id < right.id ? -1 : 1;
 }
 
-/** Why a run ends before its last file. "ended": switched off, or the album is no longer open here. */
-export type KeepStop = "ended" | KeepAllPause;
+/**
+ * Why a run ends before its last file. "ended": switched off, or the album is no longer open here. "overtaken":
+ * another file has to come before the one under way.
+ */
+export type KeepStop = "ended" | "overtaken" | KeepAllPause;
 
 export interface KeepFilesOptions {
   driveOf: (driveKey: string) => Pick<Drive, "readRange" | "has"> | undefined;
@@ -128,6 +146,8 @@ export interface KeepFilesOptions {
   ) => Promise<NotSent | undefined>;
   /** Asked before every piece, and again before `landed`: a photo can be cleared or refused while a run goes on. */
   isUnwanted?: IsUnwanted;
+  /** Called before the first piece of every file whose drive is known. */
+  fileStarts?: (file: FileToKeep) => void;
   /**
    * Called for every part that is read, so often: `file` with its size as the drive gives it, and the ids of the
    * first few files after it.
@@ -154,7 +174,10 @@ export interface KeepRun {
  * - `driveOf` gives undefined -> next file.
  * - the first `readRange` says "missing" or "outside" -> next file.
  * - `isUnwanted` says true -> next file.
- * - `whyNotFetch` says "tooLarge" -> next file; "noSpace" -> `stopped: "noSpace"`.
+ * - `whyNotFetch` says "tooLarge" -> next file.
+ * - it says "noSpace" -> next file, and `stopped` is "noSpace" at the end unless `whyStop` ended the run: a long
+ *   video that does not fit must not hold up what comes after it. From then on photos are tried only when smaller
+ *   than the smallest file that did not fit, as there can be thousands; every video is, as most of it can be here.
  * - "timedOut", or an error from a read or its stream -> logged as `keepAll.gaveUp` with the file's id cut to 8
  *   characters and counted in `gaveUp`, then next file: one phone out of reach must not hold up files another phone has.
  * - after the last piece `has(path)` is true -> `landed(id)`, counted in `kept`; false -> next file, not counted.
@@ -165,7 +188,12 @@ export async function keepFiles(
   options: KeepFilesOptions,
 ): Promise<KeepRun> {
   const run: KeepRun = { kept: 0, gaveUp: 0 };
+  let smallestRefused: number | undefined;
   for (const [at, file] of files.entries()) {
+    const isTooLarge = smallestRefused !== undefined && file.size >= smallestRefused;
+    if (isTooLarge && !file.isVideo) {
+      continue;
+    }
     const next = files.slice(at + 1, at + 1 + NEXT_FILES).map(({ id }) => id);
     const end = await fetchFile(file, { ...options, next }).catch((thrown: unknown): FileEnd => {
       options.log("keepAll.gaveUp", { file: file.id.slice(0, 8), err: errText(thrown) });
@@ -176,14 +204,24 @@ export async function keepFiles(
       await tellLanded(file, options);
     } else if (end === "gaveUp") {
       run.gaveUp++;
+    } else if (typeof end === "object") {
+      smallestRefused =
+        smallestRefused === undefined
+          ? end.refusedSize
+          : Math.min(smallestRefused, end.refusedSize);
     } else if (end !== "skipped") {
       return { ...run, stopped: end };
     }
   }
-  return run;
+  return smallestRefused === undefined ? run : { ...run, stopped: "noSpace" };
 }
 
-type FileEnd = "kept" | "gaveUp" | "skipped" | KeepStop;
+/** A file that did not fit, with the size that was refused. */
+interface NoSpaceRefusal {
+  refusedSize: number;
+}
+
+type FileEnd = "kept" | "gaveUp" | "skipped" | KeepStop | NoSpaceRefusal;
 
 async function tellLanded(file: FileToKeep, options: KeepFilesOptions): Promise<void> {
   try {
@@ -202,6 +240,7 @@ async function fetchFile(file: FileToKeep, options: FetchFileOptions): Promise<F
   if (drive === undefined) {
     return "skipped";
   }
+  options.fileStarts?.(file);
   let size = file.size;
   let start = 0;
   do {
@@ -214,7 +253,7 @@ async function fetchFile(file: FileToKeep, options: FetchFileOptions): Promise<F
     }
     const refusal = await options.whyNotFetch(file, { size, isRunning: start > 0 });
     if (refusal !== undefined) {
-      return refusal === "noSpace" ? "noSpace" : "skipped";
+      return refusal === "noSpace" ? { refusedSize: size } : "skipped";
     }
     const end = start + PIECE_BYTES - 1;
     const piece = await drive.readRange(file.path, { start, end, timeoutMs: PIECE_TIMEOUT_MS });

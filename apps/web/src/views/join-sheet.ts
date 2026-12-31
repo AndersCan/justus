@@ -74,7 +74,7 @@ function keepChoiceIn(sheetBody: Element | null): KeepAllChoice {
   }
   if (isTicked(`input[value=${DATA_SAVER}]`)) return false;
   const mobileData = isTicked("[data-keep-mobile]");
-  return isTicked("[data-keep-big-videos]") ? { mobileData } : { mobileData, skipsBigVideos: true };
+  return isTicked("[data-keep-videos-first]") ? { mobileData, videosFirst: true } : { mobileData };
 }
 
 const switchRow =
@@ -90,20 +90,11 @@ function downloadSwitches(): TemplateResult {
     : nothing;
   return html`<div class="px-4 pb-1 group-has-[[value=saver]:checked]:hidden">
     <label class=${switchRow}>
-      <span class="min-w-0 break-words">${t("keep_all.big_videos")}</span>
-      <input class="h-5 w-5 shrink-0" type="checkbox" data-keep-big-videos />
+      <span class="min-w-0 break-words">${t("keep_all.videos_first")}</span>
+      <input class="h-5 w-5 shrink-0" type="checkbox" data-keep-videos-first />
     </label>
     ${mobileSwitch}
   </div>`;
-}
-
-/** Names the limit until the switch for big videos is ticked. */
-function downloadLine(): TemplateResult {
-  return html`<span class="group-has-[[data-keep-big-videos]:checked]:hidden"
-      >${t("join_keep.download_all_line")}</span
-    ><span class="hidden group-has-[[data-keep-big-videos]:checked]:inline"
-      >${t("join_keep.download_all_big_line")}</span
-    >`;
 }
 
 function keepCard(card: KeepCard): TemplateResult {
@@ -190,7 +181,7 @@ export function renderJoinSheet(
           ${keepCard({
             value: "all",
             title: t("join_keep.download_all"),
-            line: downloadLine(),
+            line: t("join_keep.download_all_big_line"),
             isFirst: true,
             switches: downloadSwitches(),
           })}
