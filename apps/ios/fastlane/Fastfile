@@ -20,8 +20,17 @@ SHOTS_DIR = File.expand_path("screenshots/en-US", __dir__)
 SCREENSHOTS = %w[01_share 02_direct 03_you_decide 04_album 05_invite 06_keep 07_app_lock 08_originals].freeze
 # 6.9-inch iPhone, the one size App Store Connect requires; it scales them down for smaller phones.
 SCREENSHOT_SIZE = [1320, 2868].freeze
+# The product page header (iOS 27 and later), drawn by `store-listing/header.html` (docs/release-ios.md A8).
+HEADER = File.expand_path("creative-assets/en-US/product_page_header.png", __dir__)
+HEADER_SIZE = [3840, 1646].freeze
+HEADER_TYPE = "PRODUCT_PAGE_HEADER_ASSET"
 # App Store storefronts Justus is not offered in (France: encryption paperwork; mainland China: owner's choice).
 NOT_SOLD_IN = %w[FRA CHN].freeze
+
+# [width, height, colour type] from a PNG's IHDR chunk. Colour type 2 is RGB, so no alpha channel.
+def png_info(path)
+  File.binread(path, 26).unpack("@16N2@25C")
+end
 
 # nil when dir holds exactly the expected PNGs at the 6.9-inch size, else the reason.
 def screenshot_problem(dir)
@@ -30,10 +39,47 @@ def screenshot_problem(dir)
   return "expected #{expected.join(", ")} in #{dir}; found #{found.join(", ")}" unless found == expected
 
   expected.each do |file|
-    size = File.binread(File.join(dir, file), 24).unpack("@16N2")
+    size = png_info(File.join(dir, file)).first(2)
     return "#{file} is #{size.join("x")}; the listing needs #{SCREENSHOT_SIZE.join("x")}" unless size == SCREENSHOT_SIZE
   end
   nil
+end
+
+# nil when the header is an opaque PNG at 3840x1646, else the reason.
+def header_problem(path)
+  return "#{path} is missing" unless File.file?(path)
+
+  width, height, colour_type = png_info(path)
+  return "#{File.basename(path)} is #{width}x#{height}; the header needs #{HEADER_SIZE.join("x")}" unless [width, height] == HEADER_SIZE
+  return "#{File.basename(path)} is not an RGB PNG without alpha" unless colour_type == 2
+  nil
+end
+
+# Where Apple puts a header on an iPhone's product page. Only its reference data names the group, so it is
+# read each time: a group that takes a header of our size on an app version, an iPhone one before a general one.
+# Raises, before anything changes, unless exactly one fits.
+def header_group(reference)
+  specs = reference.image_specs.select do |spec|
+    size = spec["dimensions"]
+    HEADER_SIZE[0].between?(size["minWidth"], size["maxWidth"]) && HEADER_SIZE[1].between?(size["minHeight"], size["maxHeight"])
+  end
+  spec_ids = specs.map { |spec| spec["specId"] }
+  type = reference.placement_types.find { |item| item["placementTypeId"] == HEADER_TYPE }
+  fits = (type || {}).fetch("specMappings", []).select { |item| (item["specs"] & spec_ids).any? }.map { |item| item["placementGroupId"] }
+  feature = reference.features.find { |item| item["featureId"] == "APP_STORE_VERSIONS" }
+  policies = (feature || {}).fetch("placementPolicies", []).select { |item| item["placementType"] == HEADER_TYPE }
+  allowed = policies.flat_map { |item| item["groupLimits"] }.select { |limit| limit["maxCount"].to_i.positive? }.flat_map { |limit| limit["groupIds"] }
+  groups = fits & allowed
+  iphone = reference.placement_profile_groups.select { |item| item["platform"] == "IPHONE_APP_STORE" }.map { |item| item["placementProfileGroupId"] }
+  chosen = (groups & iphone).any? ? groups & iphone : groups
+  UI.user_error!("Expected one place for the header; Apple names #{chosen.inspect}") unless chosen.one?
+  chosen.first
+end
+
+# Needs Spaceship::ConnectAPI.token.
+def header_assets
+  group = header_group(Spaceship::ConnectAPI::AppAssetLibraryRefDatum.all.first)
+  [{ locale: "en-US", path: HEADER, placement_type: HEADER_TYPE, placement_group: group }]
 end
 
 # "v1.2.3" from a tag is "1.2.3"; App Store Connect takes one to three dot-separated numbers.
@@ -128,7 +174,7 @@ platform :ios do
     File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build_number=#{build_number}") } if ENV["GITHUB_OUTPUT"]
   end
 
-  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text and screenshots. Once approved it waits for a person to release it in App Store Connect. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
+  desc "Submit an uploaded TestFlight build for App Store review, with the committed listing text, screenshots and product page header. Once approved it waits for a person to release it in App Store Connect. A build already in review is only set to do so. Options: version_name, build_number, replace (true withdraws the submission in progress first)"
   lane :submit do |options|
     version = marketing_version(options[:version_name])
     build_number = options[:build_number].to_s
@@ -146,8 +192,9 @@ platform :ios do
     # Same check deliver runs before it creates a review submission (submit_for_review.rb:33-36). Runs before any change.
     in_progress = app.get_in_progress_review_submissions(platform: Spaceship::ConnectAPI::Platform::IOS)
     UI.user_error!("A review submission is already in progress; run again with replace to withdraw it") unless replace || in_progress.all?(&:items_only?)
-    problem = screenshot_problem(SHOTS_DIR)
+    problem = screenshot_problem(SHOTS_DIR) || header_problem(HEADER)
     UI.user_error!("Nothing submitted: #{problem}") if problem
+    header = header_assets
     # This upload makes the committed text and screenshots public, so they must be approved.
     sh("node", COPY_GATE_SCRIPT, "store")
 
@@ -171,9 +218,9 @@ platform :ios do
     locales = live.get_app_store_version_localizations.map(&:locale)
     notes = locales.to_h { |locale| [locale, note] }
 
-    # deliver withdraws the submission in progress, uploads text and screenshots, then submits (runner.rb).
+    # deliver withdraws the submission in progress, uploads text, screenshots and the header, then submits (runner.rb).
     # A failed upload raises, so nothing is submitted. The screenshots on App Store Connect are deleted first,
-    # so a second run does not add them twice.
+    # so a second run does not add them twice. The header is replaced in place (overwrite_creative_assets).
     upload_to_app_store(
       api_key: key,
       app_identifier: BUNDLE_ID,
@@ -184,6 +231,8 @@ platform :ios do
       release_notes: notes,
       screenshots_path: File.dirname(SHOTS_DIR),
       overwrite_screenshots: true,
+      creative_assets: header,
+      overwrite_creative_assets: true,
       skip_binary_upload: true,
       submit_for_review: true,
       reject_if_possible: replace,
@@ -194,23 +243,37 @@ platform :ios do
     )
   end
 
-  desc "Upload the listing text from fastlane/metadata and the committed screenshots from fastlane/screenshots (no build, no review)."
+  desc "Upload the listing text from fastlane/metadata, the committed screenshots from fastlane/screenshots and the product page header from fastlane/creative-assets (no build, no review)."
   lane :listing do
     problem = screenshot_problem(SHOTS_DIR)
     UI.important("Skipping screenshots: #{problem}. App Store Connect keeps its current ones.") if problem
+    no_header = header_problem(HEADER)
+    UI.important("Skipping the header: #{no_header}. App Store Connect keeps its current one.") if no_header
+    key = api_key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: key)
     upload_to_app_store(
-      api_key: api_key,
+      api_key: key,
       metadata_path: METADATA_DIR,
       screenshots_path: File.dirname(SHOTS_DIR),
       skip_binary_upload: true,
       skip_screenshots: !problem.nil?,
       overwrite_screenshots: true,
+      creative_assets: no_header ? [] : header_assets,
+      overwrite_creative_assets: true,
       submit_for_review: false,
       automatic_release: false,
       run_precheck_before_submit: false,
       app_rating_config_path: AGE_RATING,
       force: true # no HTML preview to confirm in CI
     )
+  end
+
+  desc "Say where Apple would put the header. Changes nothing; run it before a release that has a new one."
+  lane :header_check do
+    problem = header_problem(HEADER)
+    UI.user_error!(problem) if problem
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+    UI.success("The header goes to #{header_assets.first[:placement_group]}")
   end
 
   desc "Set Free pricing and availability in every territory except NOT_SOLD_IN. Run once: it fails if availability was set differently"
