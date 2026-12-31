@@ -33,6 +33,7 @@ import { createSlowLink } from "./slow-link/slow-link";
 import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
+import { readActivity } from "./activity/read-activity";
 import { createPeerLinks } from "./peers/peer-links";
 import { createPeersPlugin } from "./peers/peers-plugin";
 import { createComputersPlugin } from "./computers-plugin";
@@ -307,6 +308,20 @@ const downloadSpeed = createDownloadSpeed({
   },
 });
 drives.onFileBytes(downloadSpeed.add);
+drives.onBlockSent(store.blockSent);
+
+/** What this computer did for its person. */
+function activity() {
+  return readActivity({
+    store,
+    friends() {
+      const [error, friends] = friendsStore.list();
+      return error ? [] : friends;
+    },
+    freeBytes: () => freeBytesIn(fs, storageDir),
+    now: Date.now,
+  });
+}
 
 // Follows the network from the start, so the Peers page can say what went wrong before it was opened.
 const peerLinks = createPeerLinks({
@@ -355,6 +370,7 @@ runtime.pluginRegistry.register(
 runtime.pluginRegistry.register(
   createComputersPlugin({
     computers: () => store.computers(),
+    activity,
     deletedPhotos: () => store.deletedPhotos(),
     saveDeleted: (ids) => store.saveDeleted(ids),
   }),
@@ -478,6 +494,7 @@ if (config.handoffFd !== undefined) {
       folder: storageDir,
       computers: store.computers,
       savedAlbums: store.savedAlbums,
+      activity,
       freeBytes: () => freeBytesIn(fs, storageDir),
       onComputersChanged(listener) {
         computersListeners.add(listener);

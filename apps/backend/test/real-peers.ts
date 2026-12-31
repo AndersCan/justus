@@ -193,6 +193,7 @@ export async function realNet(): Promise<Net> {
       log: (e: P2pEvent) => events.push(e),
     });
     const store = createPhotoStore(deps);
+    drives.onBlockSent(store.blockSent);
     await store.ready();
     let stopped = false;
     const p: Peer = {

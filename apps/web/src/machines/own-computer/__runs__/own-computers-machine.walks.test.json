@@ -198,6 +198,64 @@
       ]
     },
     {
+      "name": "Home Mac shows Anders what it did, until he removes it",
+      "end": "listingComputers",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": false
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "activityRead",
+          "payload": {
+            "activity": {
+              "isPhoneConnected": true,
+              "saved": 52,
+              "sent": {
+                "bytes": 0,
+                "people": [],
+                "others": 0
+              },
+              "asked": 0,
+              "latest": []
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "computersRead",
+          "payload": {
+            "summary": {
+              "isComputer": true,
+              "computers": [],
+              "owner": {
+                "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+                "name": "Anders",
+                "isShutOut": false
+              }
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "activityRead",
+          "payload": {}
+        }
+      ]
+    },
+    {
       "name": "Somebody asks to start Home Mac over by mistake, and keeps everything",
       "end": "listingComputers",
       "steps": [

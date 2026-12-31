@@ -29,7 +29,8 @@ export function newPhoneCodePart(): TemplateResult {
       label: copy("new_phone.qr_code"),
       how: t("new_phone.scan_this"),
       start: {
-        isQuiet: waiting !== undefined,
+        // A lost phone is rare: this is not what the page is for.
+        isQuiet: true,
         line: waiting ?? t("new_phone.how_to_show"),
         // A new phone has the albums, and it can break as well.
         label: waiting ? t("own_computers.show_new_code") : t("own_computers.show_code"),

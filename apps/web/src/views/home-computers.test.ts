@@ -3,9 +3,12 @@ import type { AlbumHelper, FolderSummary } from "@justus/core";
 import { html, render } from "lit-html";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { foldersActor } from "../machines/folders-machine";
+import type { ComputersSummary } from "@justus/core";
+import { computersRead } from "../machines/own-computer/own-computers-machine";
+import { ownComputersActor } from "../machines/own-computer/own-computers";
 import { friendsActor } from "../machines/friends-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
-import { homeComputersRow, homeComputersView } from "./home-computers";
+import { homeComputersRow, homeComputersView, thisComputerRow } from "./home-computers";
 
 const HOME = "a".repeat(64);
 const T0 = Date.parse("2026-12-27T10:00:00Z");
@@ -115,5 +118,28 @@ describe("homeComputersRow", () => {
     expect(rowText()).not.toMatch(/connected/i);
     await show([albumWith({}), albumWith({ identity: "b".repeat(64), connected: true })]);
     expect(rowText()).not.toMatch(/connected/i);
+  });
+});
+
+describe("thisComputerRow", () => {
+  const owner = { identity: HOME, name: "Ada", isShutOut: false };
+
+  async function rowsWith(summary: Partial<ComputersSummary>): Promise<string[]> {
+    ownComputersActor.send(
+      computersRead.create({ summary: { computers: [], isComputer: true, ...summary } }),
+    );
+    render(html`<div>${thisComputerRow()}</div><div>${homeComputersRow()}</div>`, host);
+    await settle();
+    return [...host.children].map((each) => each.textContent?.replace(/\s+/g, " ").trim() ?? "");
+  }
+
+  test("is there only while the computer saves for somebody, and the other row is not", async () => {
+    const [here, below] = await rowsWith({ owner });
+    expect([here, below]).toEqual(["Your computersWhat this computer saved and sent›", ""]);
+    for (const summary of [{}, { owner: { ...owner, isShutOut: true } }]) {
+      const [none, row] = await rowsWith(summary);
+      expect(none).toBe("");
+      expect(row).toContain("Your computers");
+    }
   });
 });
