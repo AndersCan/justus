@@ -150,6 +150,8 @@ export interface HelperPorts {
   heardAskers(askers: readonly Asker[], arrival: AskersArrival): readonly AskOfSomebody[];
   /** This phone is Admin of the album with this code, and `helper` is its helper there. */
   mayRelay(options: RelayOptions): boolean;
+  /** Helper: an ask came that was not here before, while its Admin was not connected. */
+  keptWhileAway?(ask: PersonInAlbum & { owner: string; name: string }): void;
   /** The asks a helper brought changed. */
   relayedChanged(): void;
   now(): number;
@@ -527,6 +529,7 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     if ((tooOld.get(askName({ code, identity: sender, askedAt })) ?? 0) >= TOO_OLD_MOST) {
       return log("helper.ask", { conn, from: short(sender), isKept: false });
     }
+    const isAway = !ports.connections().some(({ identity }) => identity === owner);
     const now = ports.now();
     const before = kept.load();
     const next = takeAsk(before, { ask, sender, now, verify, isIn: isInNow() });
@@ -541,6 +544,10 @@ export function createHelperMessages(ports: HelperPorts): HelperMessages {
     if (sealedKey !== undefined) pace.took(paced);
     const admins = await provenConnections(owner);
     endOld();
+    if (isAway && !hasOne) {
+      const { album } = kept.load().asks.find((each) => each.ask === ask) ?? {};
+      if (album) ports.keptWhileAway?.({ owner, album, identity: sender, name: said.name });
+    }
     for (const admin of admins) {
       // None when the ask was taken back: `askers` tells that.
       const isHere = asksFor(kept.load(), { owner }).includes(ask);

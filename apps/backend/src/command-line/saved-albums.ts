@@ -3,6 +3,8 @@ export interface SavedAlbum {
   name: string;
   /** Photos and videos in the album. */
   photos: number;
+  /** How many of them are whole on this computer. Unset while that is not read. */
+  here?: number;
   /**
    * On a person's computer: how many of them it still has to save, or "unread" while it does not know which
    * there are. Unset for an album that is this computer's own.

@@ -16,8 +16,14 @@ import {
   ownComputers,
   ownComputersActor,
 } from "../machines/own-computer/own-computers";
+import { activityPart } from "./computer-activity/activity-part";
 import { settingsLink } from "./back-links";
-import { computerCodePart, ownerPart, startOverPart } from "./own-computers/computer-code-part";
+import {
+  computerCodePart,
+  type ComputerOwner,
+  ownerPart,
+  startOverPart,
+} from "./own-computers/computer-code-part";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/computer-sheet";
@@ -117,11 +123,32 @@ function onlyLine(own: readonly OwnComputer[], options: OnlyLineOptions): string
   return others[0] === undefined ? "" : statusLine(others[0], clock);
 }
 
+/** The person whose computer this is, while it saves for them: not one they removed, or that starts over. */
+function personHere(summary: ComputersSummary | undefined): ComputerOwner | undefined {
+  const owner = summary?.owner;
+  return owner?.isShutOut || owner?.willStartOver ? undefined : owner;
+}
+
+/** On somebody's computer, near the top of Settings: the page that says what this computer did. */
+export function thisComputerRow() {
+  return watch(ownComputersActor, ({ context: { summary } }) => {
+    if (personHere(summary) === undefined) return nothing;
+    return listRow({
+      title: t("home_computers.title"),
+      subtitle: t("computer_activity.what_it_did"),
+      href: pathFor("computers"),
+      chevron: true,
+    });
+  });
+}
+
 /** The row in Settings that opens the page. With one computer it says at once how that one stands. */
 export function homeComputersRow() {
   return watch(foldersActor, ({ context }) =>
     watch(ownComputersActor, ({ context: { summary } }) =>
       watch(presenceClockActor, ({ context: clock }) => {
+        // `thisComputerRow` shows it higher up.
+        if (personHere(summary) !== undefined) return nothing;
         const isOwned = summary?.owner !== undefined;
         const own = isOwned ? [] : (summary?.computers ?? []);
         return listRow({
@@ -221,11 +248,12 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
 function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
   if (summary?.owner !== undefined) {
     const { owner } = summary;
-    const { isShutOut, willStartOver } = owner;
     // A computer that was removed, or is about to be empty, has no albums to give.
-    const newPhone = isShutOut || willStartOver ? nothing : newPhoneCodePart();
-    const startOver = willStartOver ? nothing : startOverPart();
-    return html`${ownerPart(owner)} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
+    const isSaving = personHere(summary) !== undefined;
+    const newPhone = isSaving ? newPhoneCodePart() : nothing;
+    const did = isSaving ? activityPart(owner) : nothing;
+    const startOver = owner.willStartOver ? nothing : startOverPart();
+    return html`${ownerPart(owner)} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
   }
   return computerList(summary, options);
 }

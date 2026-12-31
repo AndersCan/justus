@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "lit-html";
 import type { Photo, PhotoHolders } from "@justus/core";
+import { downloadProgress } from "../machines/download-progress-machine";
 import { detailsSheet, notHereYet } from "./photo-holders";
 import { memberColor } from "../utils/palette";
 
@@ -53,6 +54,17 @@ describe("what the bar says", () => {
   it("says where a video is while it is not on this phone", () => {
     const away = { ...photo(h({ here: false, others: [m("Ada")] })), video };
     expect(bar(away)).toBe("On Ada's phone. Downloads to yours when you play it.");
+  });
+  it("says how far it is while it comes, not that playing brings it", () => {
+    const coming = { ...photo(h({ here: false, others: [m("Ada")] })), video };
+    downloadProgress.seen({
+      folderId: coming.folderId ?? "",
+      photoId: coming.id,
+      bytesHere: 71,
+      bytes: 100,
+      next: [],
+    });
+    expect(bar({ ...coming, folderId: coming.folderId ?? "" })).toBe("Downloading, 71%");
   });
   it("says nothing of a photo: the label over the picture does", () => {
     expect(bar(photo(h({ here: false, others: [m("Ada")] })))).toBe("");

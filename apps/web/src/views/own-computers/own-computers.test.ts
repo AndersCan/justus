@@ -30,6 +30,8 @@ const CLIP: DeletedPhotoKept = {
 const backend = vi.hoisted(() => ({
   summary: {},
   calls: [] as unknown[][],
+  /** What this computer says it did. */
+  did: {},
   isSilent: false,
   /** How many of the photos could not be saved. */
   failed: 0,
@@ -65,6 +67,7 @@ vi.mock("../../gateway", () => ({
       rename: (computer: unknown) => done("rename", computer),
       shutOut: (identity: string) => done("shutOut", identity),
       startOver: (isWanted: boolean) => done("startOver", isWanted),
+      activity: () => Promise.resolve([null, backend.did]),
       deletedPhotos: () => Promise.resolve([null, { photos: [BEACH, CLIP] }]),
       saveDeleted(ids?: string[]) {
         backend.calls.push(["saveDeleted", ids]);
@@ -87,6 +90,7 @@ const {
 const { deletedPhotosActor, startDeletedPhotos } =
   await import("../../machines/deleted-photos/deleted-photos");
 const { unlessSomebodys } = await import("./unless-somebodys");
+const { open } = await import("../../machines/router-machine");
 const { openLinkFromOutside } = await import("../../machines/friend-link/friend-links");
 const { buildComputerLink } = await import("@justus/core");
 
@@ -460,4 +464,20 @@ test("a sheet with a link field opens on its title, and Paste is not the loud bu
   expect(document.querySelector("dialog .ui-btn-primary")).toBeNull();
   addComputer.close();
   await settled();
+});
+
+test("somebody's computer says what it did once its page opens, and nothing of it once it was removed", async () => {
+  const saved = { isPhoneConnected: true, saved: 52, asked: 0, latest: [] };
+  backend.did = { activity: { ...saved, sent: { bytes: 0, people: [], others: 0 } } };
+  open("/settings");
+  await backendSays({ isComputer: true, owner: ANDERS });
+  await settled();
+  expect(textOf("[data-computer-activity]")).toBe("");
+  open("/settings/computers");
+  await settled();
+  expect(textOf("[data-computer-activity]")).toContain("Photos and videos saved 52");
+  await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
+  await settled();
+  expect(textOf("[data-computer-activity]")).toBe("");
+  open("/settings");
 });

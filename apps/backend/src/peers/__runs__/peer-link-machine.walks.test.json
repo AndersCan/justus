@@ -1,7 +1,7 @@
 {
   "peerLink": [
     {
-      "name": "a try goes quiet for 20 s, and Ada's phone waits",
+      "name": "a try goes quiet for 20 s, and nothing says why",
       "end": "stuck",
       "steps": [
         {

@@ -44,6 +44,7 @@ function fakeCodes(options: FakeOptions = {}) {
   };
   const plugin = createComputersPlugin({
     computers: () => Promise.resolve(codes),
+    activity: () => Promise.resolve(undefined),
     deletedPhotos: () => Promise.resolve({ photos: [DELETED] }),
     saveDeleted: (ids) => {
       asked.push({ saveDeleted: ids ?? "all" });

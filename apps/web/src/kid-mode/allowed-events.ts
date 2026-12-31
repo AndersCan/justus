@@ -73,6 +73,7 @@ export const KID_MODE_EVENTS = {
   "computers.rename": "refused",
   "computers.shutOut": "refused",
   "computers.startOver": "refused",
+  "computers.activity": "refused",
   "computers.deletedPhotos": "refused",
   "computers.saveDeleted": "refused",
   "newPhone.read": "allowed",
@@ -134,6 +135,7 @@ export const KID_MODE_EVENTS = {
   // Only the backend sends these.
   "photos.changed": "refused",
   "photos.speed": "refused",
+  "photos.progress": "refused",
   "photos.clearing": "refused",
   // Only the backend asks the phone for this.
   "convert.toJpeg": "refused",

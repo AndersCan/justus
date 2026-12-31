@@ -13,7 +13,9 @@ import { kidModeTurnedOff } from "../kid-mode-machine";
 import { askLast } from "./ask-last";
 import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
+import { currentPage, onPageChange } from "../router-machine";
 import {
+  activityRead,
   closeComputer,
   computersRead,
   openComputer,
@@ -76,6 +78,24 @@ function tellMachines(summary: ComputersSummary): void {
   const isUsed = owner !== undefined;
   computerCodeActor.send(shownCodeRead.create({ code: isUsed ? undefined : code, isUsed }));
   void deletedPhotosTold(summary.deletedPhotos ?? 0);
+  void readActivity();
+}
+
+let lastActivityAsk = 0;
+
+/**
+ * On somebody's computer, while the page that shows it is on screen: what the computer did. The backend says that
+ * something about the computers changed when there is more. An answer to an older question is left out.
+ */
+async function readActivity(): Promise<void> {
+  const isShown = currentPage()?.route === "computers" && document.visibilityState === "visible";
+  if (!isShown || !isPersonsComputer()) return;
+  lastActivityAsk += 1;
+  const asked = lastActivityAsk;
+  const [error, answer] = await gateway.computers.activity();
+  // What was shown stays: the next change asks again.
+  if (error || asked !== lastActivityAsk) return;
+  ownComputersActor.send(activityRead.create(answer));
 }
 
 /** Reads the person's computers: at the start, and when the backend says that something about them changed. */
@@ -145,6 +165,8 @@ export function startOwnComputers(): void {
   onOutput(computerCodeActor, (output) => {
     if (endCode.is(output)) void ask(gateway.computers.hideCode);
   });
+  onPageChange(() => void readActivity());
+  document.addEventListener("visibilitychange", () => void readActivity());
   // The backend tells nothing about computers while Kid mode is on.
   onOutput(kidModeActor, (output) => {
     if (kidModeTurnedOff.is(output)) void readOwnComputers();

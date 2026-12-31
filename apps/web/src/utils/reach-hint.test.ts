@@ -3,9 +3,8 @@ import type { SyncStatus } from "@justus/core";
 import {
   CONNECTING_FOR_MS,
   connectionGivenUp,
-  REACH_HINT_AFTER_MS,
-  reachHintOf,
-  reachHintText,
+  GIVEN_UP_HOLDS_MS,
+  givenUpHolds,
   unreachableMember,
 } from "./reach-hint";
 
@@ -38,24 +37,22 @@ describe("unreachableMember", () => {
   });
 });
 
-describe("reachHintText", () => {
-  it("says who is not reached, and leaves the reason to the Peers page", () => {
-    expect(reachHintText("Maya")).toBe("Can't reach Maya.");
-    expect(reachHintText("")).toBe("Can't reach anyone in this album yet.");
-  });
-});
-
 describe("the waits", () => {
-  const after = (ms: number) => ({ now: 1_000 + ms, unreached: { name: "Maya", since: 1_000 } });
+  function after(ms: number) {
+    return { now: 1_000 + ms, unreached: { since: 1_000 } };
+  }
 
   it("says nothing while somebody can be reached", () => {
-    expect([connectionGivenUp({ now: 1e9 }), reachHintOf({ now: 1e9 })]).toEqual([false, null]);
+    expect([connectionGivenUp({ now: 1e9 }), givenUpHolds({ now: 1e9 })]).toEqual([false, false]);
   });
 
-  it("gives up connecting after 15 seconds and hints at WiFi after 30", () => {
+  it("gives up connecting after 15 seconds", () => {
     expect(connectionGivenUp(after(CONNECTING_FOR_MS - 1))).toBe(false);
     expect(connectionGivenUp(after(CONNECTING_FOR_MS))).toBe(true);
-    expect(reachHintOf(after(REACH_HINT_AFTER_MS - 1))).toBeNull();
-    expect(reachHintOf(after(REACH_HINT_AFTER_MS))).toMatch(/Can't reach Maya/);
+  });
+
+  it("holds the give-up for 30 seconds, so a return to the app keeps counting", () => {
+    expect(givenUpHolds(after(GIVEN_UP_HOLDS_MS - 1))).toBe(false);
+    expect(givenUpHolds(after(GIVEN_UP_HOLDS_MS))).toBe(true);
   });
 });

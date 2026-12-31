@@ -70,11 +70,11 @@ test("the networks block the link, and Ada's phone tries again while the reason 
   ]);
 });
 
-test("a try goes quiet for 20 s, and Ada's phone waits", async () => {
+test("a try goes quiet for 20 s, and nothing says why", async () => {
   expect(await playOn(phoneFound.create(), { waitMs: TRY_LIMIT_MS - 1 }, { waitMs: 1 })).toEqual([
     { state: "trying" },
     { state: "trying" },
-    { state: "stuck", trouble: "mustWait" },
+    { state: "stuck", trouble: "unclear" },
   ]);
 });
 

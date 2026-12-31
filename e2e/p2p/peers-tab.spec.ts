@@ -54,8 +54,11 @@ test("Ada sees Ben connected, then why he is not, then connected again", async (
   await expect(a.locator(".peer-dot").first(), "the network is drawn").toBeAttached();
 
   await stopPhone(ben);
-  const stuck = a.locator('svg [data-peer][data-state="stuck"]');
-  await expect(stuck, "the line to Ben broke").toHaveCount(1, { timeout: 150_000 });
+  // Only the list is asserted: a phone that is not found, or does not answer, is not in the drawing.
+  const stuckWords = row
+    .getByText(words("peers.not_found"), { exact: true })
+    .or(row.getByText(words("peers.no_answer"), { exact: true }));
+  await expect(stuckWords, "the list says Ben is stuck").toBeVisible({ timeout: 150_000 });
   await row.getByRole("button").click();
   const sheet = a.locator("dialog[open]");
   await expect(sheet.locator("[data-broke]")).toHaveText(

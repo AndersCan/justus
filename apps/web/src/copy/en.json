@@ -230,13 +230,6 @@
     "who": "Everyone, on every screen",
     "screen": ""
   },
-  "app.see_why": {
-    "text": "See why",
-    "status": "approved",
-    "where": "App shell › link",
-    "who": "Everyone who reaches nobody, on every screen but Peers",
-    "screen": ""
-  },
   "app.we_couldn_t_find_that": {
     "text": "We couldn't find that page.",
     "status": "approved",
@@ -727,20 +720,6 @@
     "who": "Everyone",
     "screen": ""
   },
-  "reach_hint.can_t_reach_anyone_in": {
-    "text": "Can't reach anyone in this album yet.",
-    "status": "approved",
-    "where": "Album › Connection hint › text",
-    "who": "People waiting for a connection",
-    "screen": ""
-  },
-  "reach_hint.can_t_reach_if_you": {
-    "text": "Can't reach {name}.",
-    "status": "approved",
-    "where": "Album › Connection hint › text",
-    "who": "People waiting for a connection",
-    "screen": ""
-  },
   "time.just_now": {
     "text": "just now",
     "status": "approved",
@@ -1159,20 +1138,6 @@
     "status": "approved",
     "where": "Album › More options",
     "who": "People who keep everything in this album, while photos and videos arrive",
-    "screen": ""
-  },
-  "keep_all.saved_wifi": {
-    "text": "{here} of {total} saved. Waiting for WiFi.",
-    "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, while their phone is on mobile data",
-    "screen": ""
-  },
-  "keep_all.saved_no_space": {
-    "text": "{here} of {total} saved. This phone is out of space.",
-    "status": "approved",
-    "where": "Album › More options",
-    "who": "People who keep everything in this album, when their phone is nearly full",
     "screen": ""
   },
   "keep_all.mobile_data": {
@@ -4927,13 +4892,6 @@
     "who": "Everyone who opens Settings",
     "screen": "settings"
   },
-  "settings.photo_grid": {
-    "text": "Photo grid",
-    "status": "approved",
-    "where": "Settings › heading; Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": "settings"
-  },
   "settings.how_peer_to_peer_works": {
     "text": "How Justus works and who can see an album",
     "status": "approved",
@@ -5169,20 +5127,6 @@
     "text": "Theme",
     "status": "approved",
     "where": "Settings › Appearance › screen reader label",
-    "who": "Everyone who opens Settings",
-    "screen": ""
-  },
-  "theme_toggle.comfortable": {
-    "text": "Comfortable",
-    "status": "approved",
-    "where": "Settings › Appearance › text",
-    "who": "Everyone who opens Settings",
-    "screen": ""
-  },
-  "theme_toggle.compact": {
-    "text": "Compact",
-    "status": "approved",
-    "where": "Settings › Appearance › text",
     "who": "Everyone who opens Settings",
     "screen": ""
   },
@@ -8119,6 +8063,202 @@
     "who": "People at a computer",
     "screen": ""
   },
+  "computer_activity.phone_connected": {
+    "text": "{name}'s phone is connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.phone_not_connected": {
+    "text": "{name}'s phone isn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.the_phone_connected": {
+    "text": "The phone is connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.the_phone_not_connected": {
+    "text": "The phone isn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.photos_here": {
+    "text": "Photos and videos on this computer",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.free_space": {
+    "text": "Free space",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.last_30_days": {
+    "text": "Last 30 days",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.since": {
+    "text": "Since {date}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved": {
+    "text": "Photos and videos saved",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_to": {
+    "text": "Sent to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.names_and_others": {
+    "text": "{names} and {n} {n?other:others}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody": {
+    "text": "somebody",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.people": {
+    "text": "{n} people",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.what_it_did": {
+    "text": "What this computer saved and sent",
+    "status": "approved",
+    "where": "Settings › Your computers, on somebody's computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked": {
+    "text": "Wanted to join while {name}'s phone wasn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_the_phone": {
+    "text": "Wanted to join while the phone wasn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.latest": {
+    "text": "Latest",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.today_at": {
+    "text": "Today, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.yesterday_at": {
+    "text": "Yesterday, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.day_at": {
+    "text": "{date}, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved_from": {
+    "text": "Saved {n} {n?photo or video:photos and videos} from {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved_item": {
+    "text": "Saved {n} {n?photo or video:photos and videos}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_from": {
+    "text": "Sent {size} of {album} to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_item": {
+    "text": "Sent {size} to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_album": {
+    "text": "{name} wanted to join {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_item": {
+    "text": "{name} wanted to join an album",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody_asked_album": {
+    "text": "Somebody wanted to join {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody_asked_item": {
+    "text": "Somebody wanted to join an album",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
   "own_computers.of_person": {
     "text": "This is {name}'s computer. It saves every album {name} is in.",
     "status": "approved",
@@ -8588,13 +8728,6 @@
     "who": "Everyone",
     "screen": "peers"
   },
-  "peers.dots_explained": {
-    "text": "The small dots are computers around the world that help find your peers. Your photos never pass through them.",
-    "status": "approved",
-    "where": "Peers › under the drawing",
-    "who": "Everyone",
-    "screen": "peers"
-  },
   "peers.none_yet": {
     "text": "No peers yet. People you share an album with show here.",
     "status": "approved",
@@ -8846,5 +8979,96 @@
     "where": "Peers › a peer › step, screen reader only",
     "who": "People looking at who is not reached",
     "screen": "peers"
+  },
+  "download.video": {
+    "text": "Video, {length}",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › what comes now, a video",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.of_size": {
+    "text": "{here} of {size}",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how much of the video is here, as 118 of 190 MB",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.photos_of": {
+    "text": "{here} of {total} photos",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how many photos are here",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.percent": {
+    "text": "{percent}%",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › how far the video, or all the photos, are",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.next": {
+    "text": "Next",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › before small pictures of what comes after",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.left": {
+    "text": "{n} left",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches › photos and videos still to come; without the big ones that are left out",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.waiting_for_wifi": {
+    "text": "Waiting for WiFi",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is on mobile data",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.no_space": {
+    "text": "Out of space",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is full",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.free_up": {
+    "text": "{n} left. Free up space.",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when the phone is full",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.ask_to_open": {
+    "text": "{n} left. Ask {who} to open Justus.",
+    "status": "approved",
+    "where": "Album › card under the name while Download all fetches, when nobody who has the rest is connected",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.someone_who_has_them": {
+    "text": "someone who has them",
+    "status": "approved",
+    "where": "Album › card under the name › in \"3 left. Ask … to open Justus.\", when several people have the rest",
+    "who": "Everyone with Download all on",
+    "screen": ""
+  },
+  "download.mark_not_here": {
+    "text": "Not downloaded",
+    "status": "approved",
+    "where": "Photos and albums › a video's picture, read aloud, when the video is not here",
+    "who": "Everyone who looks at videos",
+    "screen": ""
+  },
+  "download.mark_coming": {
+    "text": "Downloading, {percent}%",
+    "status": "approved",
+    "where": "Photos and albums › a video's picture, read aloud, while the video comes",
+    "who": "Everyone who looks at videos",
+    "screen": ""
   }
 }

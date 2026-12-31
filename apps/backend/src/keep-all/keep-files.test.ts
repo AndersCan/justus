@@ -10,6 +10,7 @@ import {
   type KeepFilesOptions,
   PIECE_BYTES,
 } from "./keep-files";
+import { createKeepProgress, PROGRESS_EVERY_MS } from "./keep-progress";
 
 const MB = 1024 * 1024;
 
@@ -171,6 +172,47 @@ describe("fetching the files", () => {
     expect(await run("party")).toEqual({ kept: 1, gaveUp: 0 });
     expect(reads).toEqual(["party@0", "party@4", "party@8"]);
     expect(landed).toEqual(["party"]);
+  });
+
+  test("tells how far a video that began earlier is, up to all of it, and then the next file", async () => {
+    let now = 0;
+    const pushed: [id: string, megabytes: number, next: string[]][] = [];
+    // 5 MB came in an earlier run.
+    const here = new Map([["party", 5]]);
+    const progress = createKeepProgress({
+      now: () => now,
+      schedule: () => () => undefined,
+      onProgress: ({ photoId, bytesHere, next }) => pushed.push([photoId, bytesHere / MB, next]),
+    });
+    const { run } = setup(
+      { party: { size: 9 * MB }, beach: { size: MB }, lake: { size: MB } },
+      {
+        async whyNotFetch(file, { isRunning }) {
+          const before = here.get(file.id) ?? 0;
+          here.set(file.id, isRunning ? Math.min(9, before + 2) : Math.max(1, before));
+          now += PROGRESS_EVERY_MS;
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return undefined;
+        },
+        onRead: ({ id, size }, next) =>
+          progress.read({
+            folderId: "trip",
+            photoId: id,
+            bytes: size,
+            next,
+            bytesHere: async () => (here.get(id) ?? 0) * MB,
+          }),
+      },
+    );
+    await run("party", "beach", "lake");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pushed).toEqual([
+      ["party", 5, ["beach", "lake"]],
+      ["party", 7, ["beach", "lake"]],
+      ["party", 9, ["beach", "lake"]],
+      ["beach", 1, ["lake"]],
+      ["lake", 1, []],
+    ]);
   });
 
   test("a file of exactly one piece is read once", async () => {

@@ -11,6 +11,7 @@ afterEach(() => void vi.useRealTimers());
 function peer(): BlockPeer {
   return {
     stream: { destroy() {} },
+    remotePublicKey: new Uint8Array(32),
     remoteSynced: true,
     remoteContiguousLength: 0,
     remoteBitfield: { get: () => false },

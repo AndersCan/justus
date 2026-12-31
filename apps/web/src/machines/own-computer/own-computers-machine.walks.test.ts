@@ -2,6 +2,7 @@ import type { ComputersSummary, OwnComputer } from "@justus/core";
 import { recordRuns } from "@mantaq/inspect/record";
 import { expect, test } from "vite-plus/test";
 import {
+  activityRead,
   closeComputer,
   computerIn,
   computersRead,
@@ -80,4 +81,22 @@ test("Anders starts Home Mac over after he shut it out, and it shows a new code 
 test("Somebody asks to start Home Mac over by mistake, and keeps everything", () => {
   const startsOver = { ...anders, willStartOver: true } as const;
   expect(ownersAfter(startsOver, anders)).toEqual([startsOver, anders]);
+});
+
+test("Home Mac shows Anders what it did, until he removes it", () => {
+  const actor = make.create({});
+  const activity = {
+    isPhoneConnected: true,
+    saved: 52,
+    sent: { bytes: 0, people: [], others: 0 },
+    asked: 0,
+    latest: [],
+  };
+  const summary = { isComputer: true, computers: [], owner: anders };
+  actor.send(computersRead.create({ summary }));
+  actor.send(activityRead.create({ activity }));
+  actor.send(computersRead.create({ summary }));
+  expect(actor.snapshot().context).toEqual({ summary, activity });
+  actor.send(activityRead.create({}));
+  expect(actor.snapshot().context).toEqual({ summary });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import fixture from "../../fixtures/backend-payloads.json";
 import {
   checkClearProgress,
+  checkDownloadProgress,
   checkDownloadSpeed,
   checkPhotoChanged,
   checkPhotoResult,
@@ -14,6 +15,7 @@ describe("photo contract", () => {
     const pushes: string[] = [
       photoSpecs.changed.name,
       photoSpecs.speed.name,
+      photoSpecs.progress.name,
       photoSpecs.clearing.name,
     ];
     const invokes = Object.values(photoSpecs)
@@ -27,6 +29,14 @@ describe("photo contract", () => {
     expect(checkDownloadSpeed(speed)).toBeNull();
     expect(checkDownloadSpeed({ ...speed, isDone: "no" })).toEqual(
       "photos.speed contract violation: args.isDone: expected boolean, got string",
+    );
+  });
+
+  it("accepts how far a file is and names a bad field", () => {
+    const progress = { folderId: "f", photoId: "p", bytesHere: 1, bytes: 2, next: ["q"] };
+    expect(checkDownloadProgress(progress)).toBeNull();
+    expect(checkDownloadProgress({ ...progress, next: [1] })).toEqual(
+      "photos.progress contract violation: args.next[0]: expected string, got number",
     );
   });
 

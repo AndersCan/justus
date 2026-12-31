@@ -1,3 +1,11 @@
+import {
+  activityFromJson,
+  type ActivityLog,
+  activityToJson,
+  NO_ACTIVITY,
+} from "./activity/activity-log";
+import { createActivityRecorder } from "./activity/activity-recorder";
+import { readJsonFile, writeJsonFile } from "./json-file";
 import type { Contact } from "./peers/contacts";
 import { goneSince, vanishedDrives, type Listing } from "./photos/deleted";
 import {
@@ -43,6 +51,7 @@ import {
 } from "./photos/holders";
 import { fetchThumbs, thumbsToFetch, type ThumbToFetch } from "./photos/thumbs";
 import { filesToKeep, type FileToKeep, keepFiles, type KeepStop } from "./keep-all/keep-files";
+import { createKeepProgress } from "./keep-all/keep-progress";
 import { createListAgain } from "./keep-all/list-again";
 import { readKeepAll } from "./keep-all/read-keep-all";
 import {
@@ -268,6 +277,7 @@ import type {
   AddedOriginal,
   AddOriginalArgs,
   ClearProgress,
+  DownloadProgress,
   OriginalFacts,
   OriginalState,
   PhotoHolders,
@@ -285,6 +295,7 @@ import type {
   IdentityProof,
   OpenResult,
   ReadSmallOptions,
+  SentBlock,
 } from "./ports/drive-store";
 import type { DriveEntry } from "./ports/drive-store";
 import { isOtherKey, isTimeout } from "./ports/drive-timeout";
@@ -974,6 +985,8 @@ export type PhotoStoreDeps = {
   onChanged: (change: PhotoChanged) => void;
   /** Push a backend → web `photos.clearing` dispatch. */
   onClearing?: (progress: ClearProgress) => void;
+  /** Push a backend → web `photos.progress` dispatch. */
+  onProgress?: (progress: DownloadProgress) => void;
   /**
    * A computer without mobile data (`network=unmetered`): the network counts as "not mobile data" until a page
    * says otherwise, and albums kept in full are fetched with no page open.
@@ -1134,6 +1147,10 @@ export interface PhotoStore {
   newPhoneCodes(): Promise<NewPhoneCodes>;
   /** The albums on this device, and how much of each a person's computer has. */
   savedAlbums(): Promise<SavedAlbums>;
+  /** On a person's computer: what it did for them; undefined on any other device, and on one they removed. */
+  activityLog(): Promise<ActivityLog | undefined>;
+  /** Told each block of a photo or video that is sent, so that a person's computer can count it. */
+  blockSent(block: SentBlock): void;
   /** On somebody's computer: the newest photos they deleted that it still keeps. */
   deletedPhotos(): Promise<{ photos: DeletedPhotoKept[] }>;
   /** Copies them to the Downloads folder. */
@@ -1254,6 +1271,7 @@ const DRIVE_PATH_DEVICE = "/device.json";
 /** Album name shown until the Admin's `/folder.json` replicates in. */
 const JOINED_PLACEHOLDER_NAME = "Joined folder";
 const STATE_FILE = "justus.json";
+const ACTIVITY_FILE = "computer-activity.json";
 
 /** Where files for an Originals album are staged, as a resolved path. */
 export function originalsFolder(path: Pick<Paths, "join" | "resolve">, cacheDir: string): string {
@@ -3179,6 +3197,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (e.type === "proven") {
       const signer = conns.get(e.conn);
       if (signer) signer.signedAs = e.identity;
+      computers.presenceChanged(e.identity);
       clearPeerBehind(e.conn);
       pictureSharing?.proven({ conn: e.conn, identity: e.identity });
     } else if (e.type === "picture") {
@@ -3213,6 +3232,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         serving.forget(identity);
         computers.presenceChanged(identity);
       }
+      // It was signed as theirs, and closed before it greeted.
+      const signed = gone?.signedAs;
+      if (identity === undefined && signed !== undefined) computers.presenceChanged(signed);
       onPeerDown(e.peerKey);
     }
   }
@@ -7174,6 +7196,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       })
     : undefined;
 
+  const keepProgress = createKeepProgress({
+    onProgress: (progress) => deps.onProgress?.(progress),
+    now: Date.now,
+    schedule(task, delayMs) {
+      const timer = setTimeout(task, delayMs);
+      return () => clearTimeout(timer);
+    },
+  });
+
   /** The album may have photos to fetch now. A start needs no call: nothing can be fetched before somebody's phone is learned. */
   function keepSoon(rt: FolderRuntime) {
     if (rt.record.keepAll) listAgain?.soon(rt.record.id);
@@ -7198,8 +7229,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       keepsWaiting.set(id, { rt, files, driveByKey });
       return;
     }
-    if (whyStopKeeping(rt) === "ended") return;
+    const whyNot = whyStopKeeping(rt);
+    if (whyNot === "ended") return;
     keepRuns.add(id);
+    // A run can take long: the page does not wait for its end to hear that WiFi is back.
+    if (whyNot === undefined && rt.keepAllPaused === "mobileData") {
+      rt.keepAllPaused = undefined;
+      deps.onChanged({ cause: "enroll", folderId: id });
+    }
     const run = await keepFiles(files, {
       driveOf: (k) => driveByKey.get(k),
       whyStop: () => whyStopKeeping(rt),
@@ -7220,13 +7257,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         });
       },
       isUnwanted: (file) => isUnwantedOriginal(rt, file),
+      onRead(file, next) {
+        keepProgress.read({
+          folderId: id,
+          photoId: file.id,
+          bytes: file.size,
+          next,
+          bytesHere: async () => (await driveByKey.get(file.driveKey)?.bytesHere(file.path)) ?? 0,
+        });
+      },
       async landed(photoId) {
         const file = files.find((each) => each.id === photoId);
         const original = file && rt.originals?.get(`${file.driveKey}:${photoId}`);
         if (original && !(await originals.isGood(original))) return;
+        // A pass can be older than the one that brought it: it is no second photo.
+        const wasHere = isNotedHere(rt, photoId);
         await noteHeld(rt, photoId);
+        const isNew = !wasHere && isNotedHere(rt, photoId);
         const { givenAs } = rt.record;
         const isCounted = file && rt.lacking?.delete(`${file.driveKey}:${photoId}`);
+        if (givenAs && isNew) activity.happened({ kind: "saved", album: id, count: 1 });
         if (givenAs && isCounted) tellLacking(rt);
       },
       log,
@@ -9386,6 +9436,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   const heldPending = new Set<string>();
 
+  function isNotedHere(rt: FolderRuntime, id: string): boolean {
+    const mine = rt.held.get(rt.selfDrive.key);
+    return mine?.kind === "reports" && mine.ids.has(id);
+  }
+
   /** The photo, or with `previews` only its preview, is now on this phone: record it. */
   async function noteHeld(rt: FolderRuntime, id: string, what: "ids" | "previews" = "ids") {
     const isWhole = what === "ids";
@@ -11210,6 +11265,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     isMyHelper: (identity) => named.isHelper(identity),
     heardAskers: (askers, arrival) => named.heard(askers, arrival),
     mayRelay: mayRelayAsk,
+    keptWhileAway({ owner, album: asked, identity, name }) {
+      // Another Admin's phone is not the one the window tells about.
+      const person = activityOwner();
+      if (person === undefined || owner !== newPhones.phoneNow(person)) return;
+      const album = runtimeOfAlbum(asked)?.record.id;
+      if (album === undefined) return;
+      activity.happened({ kind: "asked", album, person: identity, name: peerName(name, "") });
+    },
     relayedChanged() {
       named.relayedChanged();
       announceRequestInbox();
@@ -11419,6 +11482,46 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     log,
   });
 
+  function albumOfDrive(driveKey: string): string | undefined {
+    for (const [folderId, runtime] of runtimes) {
+      const holds =
+        runtime.folderDrive.key === driveKey ||
+        runtime.selfDrive.key === driveKey ||
+        runtime.memberDrives.has(driveKey);
+      if (holds) return folderId;
+    }
+    return undefined;
+  }
+
+  /** Whose computer this is, while they have not removed it. */
+  function activityOwner(): string | undefined {
+    const owner = computers.read().owner;
+    return owner === undefined || owner.isShutOut ? undefined : owner.identity;
+  }
+
+  const activityFile = path.join(deps.storageDir, ACTIVITY_FILE);
+  /** What this computer did for its person, for its own window. */
+  const activity = createActivityRecorder({
+    // Without a copy or a damaged one beside it: it can be lost, and must be gone once the person removed this computer.
+    kept: {
+      load: () => activityFromJson(readJsonFile(fs, activityFile, ACTIVITY_FILE)) ?? NO_ACTIVITY,
+      save: (counted) => writeJsonFile(fs, deps.storageDir, activityFile, activityToJson(counted)),
+    },
+    owner: activityOwner,
+    albumOf: albumOfDrive,
+    personOf(peerKey) {
+      // The proof they are served by: `verifiedAs` can come after the first blocks.
+      for (const { noiseKey, signedAs } of conns.values()) {
+        const isTheirs = noiseKey === peerKey && signedAs !== undefined;
+        if (isTheirs) return whoseDevice(signedAs).person;
+      }
+      return undefined;
+    },
+    changed: () => deps.onChanged({ cause: "computers" }),
+    now: () => Date.now(),
+    log,
+  });
+
   const computers = createComputerCodes({
     ...peers,
     ownName: () => deps.computerName ?? "Computer",
@@ -11449,7 +11552,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     meetings,
     serveTopic: serveMeetingTopic,
     leaveTopic: leaveMeetingTopic,
-    changed: () => deps.onChanged({ cause: "computers" }),
+    changed() {
+      activity.ownerMayHaveChanged();
+      deps.onChanged({ cause: "computers" });
+    },
     now: () => Date.now(),
     log,
   });
@@ -15128,6 +15234,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       devices.start();
       newPhones.start();
       computers.start();
+      activity.start();
       phoneCodes.start();
       computersMove.mayMove();
       computerAlbums.start();
@@ -16106,6 +16213,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return phoneCodes;
     },
 
+    async activityLog() {
+      await readyPromise;
+      return activity.read();
+    },
+
+    blockSent: activity.blockSent,
+
     async savedAlbums() {
       await readyPromise;
       const owner = computers.read().owner?.identity;
@@ -16118,12 +16232,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         // Once the person is out of the album, there is nothing left to save.
         const isKept = isOnlyLookedAt({ notice }) || keptForPerson?.endsAt !== undefined;
         const isSaving = rt.record.givenAs !== undefined && !isKept;
+        const isHereRead = listed.every(({ holders }) => holders !== undefined);
         const shown = isKept ? listed.filter(({ holders }) => holders?.here) : listed;
         albums.push({
           id,
           name,
           photos:
             isSaving && rt.toKeep !== undefined ? rt.toKeep + (rt.notKept ?? 0) : shown.length,
+          here: isHereRead ? listed.filter(({ holders }) => holders?.here).length : undefined,
           left: isSaving ? (rt.lacking?.size ?? "unread") : undefined,
           notKept: (isSaving && rt.notKept) || undefined,
           endsAt: keptForPerson?.endsAt,
@@ -16133,10 +16249,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const album of owner === undefined ? [] : computerAlbums.given()) {
         if (runtimeGivenAs(album)) continue;
         const { id, name } = album;
-        albums.push({ id, name, photos: 0, left: "unread", isFull: false });
+        albums.push({ id, name, photos: 0, here: 0, left: "unread", isFull: false });
       }
-      const isPersonConnected = openConnections().some((each) => {
-        return each.isProven && each.identity === owner;
+      const phone = owner && newPhones.phoneNow(owner);
+      // Whose a connection is was signed as it opened. The proof that comes later is for what they ask.
+      const isPersonConnected = [...conns.values()].some((each) => {
+        return !each.refused && each.signedAs !== undefined && each.signedAs === phone;
       });
       return { albums, isPersonConnected };
     },
@@ -16804,16 +16922,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ok({ ok: true });
     },
 
-    albumOfDrive(driveKey) {
-      for (const [folderId, runtime] of runtimes) {
-        const holds =
-          runtime.folderDrive.key === driveKey ||
-          runtime.selfDrive.key === driveKey ||
-          runtime.memberDrives.has(driveKey);
-        if (holds) return folderId;
-      }
-      return undefined;
-    },
+    albumOfDrive,
 
     async deleteAlbum(folderId) {
       await readyPromise;
@@ -17092,6 +17201,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       for (const stop of waitingWatchers.values()) stop();
       saidYes.close();
       listAgain?.stop();
+      keepProgress.stop();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
       serving.close();
@@ -17104,6 +17214,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       newPhones.close();
       phoneCodes.close();
       computers.close();
+      activity.close();
       computerAlbums.close();
       albumPlaces.close();
       clearTimeout(endTimer);
@@ -17213,6 +17324,8 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     computers: fail,
     newPhoneCodes: fail,
     savedAlbums: fail,
+    activityLog: fail,
+    blockSent() {},
     deletedPhotos: fail,
     saveDeleted: refuse,
     takeBackOffer: refuse,

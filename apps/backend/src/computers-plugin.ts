@@ -1,5 +1,6 @@
 import { type CoreError, definePlugin, type Either, err, ok } from "@ekrooh/bare/core";
 import { ComputerError, computerSpecs, type ComputersSummary } from "@justus/core";
+import type { ReadActivity } from "./activity/read-activity";
 import type { ComputerCodes, ComputerRefusal } from "./devices/computer-code";
 import { MAX_COMPUTER_NAME } from "./devices/device-texts";
 import type { PhotoStore } from "./photo-store";
@@ -8,6 +9,7 @@ import { isHexKey, peerName } from "./membership/records";
 
 export interface ComputersPluginOptions {
   computers: () => Promise<ComputerCodes>;
+  activity: ReadActivity;
   deletedPhotos: PhotoStore["deletedPhotos"];
   saveDeleted: PhotoStore["saveDeleted"];
 }
@@ -69,6 +71,10 @@ export function createComputersPlugin(deps: ComputersPluginOptions) {
       },
       startOver: async ({ isWanted }) => {
         return answer((await deps.computers()).startOver({ isWanted: isWanted === true }));
+      },
+      activity: async () => {
+        const activity = await deps.activity();
+        return ok(activity === undefined ? {} : { activity });
       },
       deletedPhotos: async () => ok(await deps.deletedPhotos()),
       saveDeleted: ({ ids }) => {

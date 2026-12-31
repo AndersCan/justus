@@ -2,8 +2,10 @@
  * The commands of `justus` in a terminal. The program itself only passes the words on and prints what comes
  * back (apps/desktop/src/command.zig), so all it can say is decided here.
  */
-import { cleanPeerText, type ComputersSummary } from "@justus/core";
+import { cleanPeerText, type ComputerActivity, type ComputersSummary } from "@justus/core";
+import type { ReadActivity } from "../activity/read-activity";
 import type { ComputerCodes } from "../devices/computer-code";
+import { activityFacts, activityLines } from "./activity-texts";
 import { albumLines, dayOf, statusLines, totalsOf } from "./command-texts";
 import { pair } from "./pair";
 import type { SavedAlbums } from "./saved-albums";
@@ -21,6 +23,8 @@ export interface CommandPorts {
   folder: string;
   computers(): Promise<Pick<ComputerCodes, "read" | "showCode" | "hideCode">>;
   savedAlbums(): Promise<SavedAlbums>;
+  /** What this computer did for its person; undefined when it is nobody's. */
+  activity: ReadActivity;
   freeBytes(): number | undefined;
   /** Calls when the code or the owner of this computer may have changed, until the answer is called. */
   onComputersChanged(listener: () => void): () => void;
@@ -67,6 +71,23 @@ function cleanSaved(saved: SavedAlbums): SavedAlbums {
   return { ...saved, albums };
 }
 
+function cleanName(name: string): string {
+  return cleanPeerText(name, LONGEST_NAME);
+}
+
+function cleanActivity(activity: ComputerActivity): ComputerActivity {
+  const { sent, latest } = activity;
+  return {
+    ...activity,
+    sent: { ...sent, people: sent.people.map(cleanName) },
+    latest: latest.map((done) => {
+      const album = done.album === undefined ? {} : { album: cleanName(done.album) };
+      if (done.kind === "saved" || done.person === undefined) return { ...done, ...album };
+      return { ...done, ...album, person: cleanName(done.person) };
+    }),
+  };
+}
+
 function sayAll(lines: readonly string[], call: CommandCall): void {
   for (const line of lines) call.client.say(line);
 }
@@ -82,9 +103,13 @@ export function createCommands(ports: CommandPorts): RunCommand {
   async function status(call: CommandCall): Promise<ExitCode> {
     const summary = await readSummary();
     const saved = cleanSaved(await ports.savedAlbums());
+    const did = await ports.activity();
+    const activity = did && cleanActivity(did);
     const { version, hasWindow } = ports;
     if (!call.isJson) {
       sayAll(statusLines({ version, hasWindow, summary, saved, program: call.program }), call);
+      const owner = summary.owner?.name ?? "";
+      if (activity) sayAll(activityLines(activity, { owner, now: Date.now() }), call);
       return 0;
     }
     const { owner, deletedPhotos = 0 } = summary;
@@ -108,6 +133,8 @@ export function createCommands(ports: CommandPorts): RunCommand {
       deletedPhotos,
       full: totals.isFull,
       freeBytes: ports.freeBytes(),
+      // Left out as `owner` is, and once they removed it.
+      activity: activity && activityFacts(activity),
     };
     call.client.say(JSON.stringify(facts));
     return 0;

@@ -49,7 +49,6 @@ import { homeComputersView } from "./views/home-computers";
 import { helpView } from "./views/help";
 import { presenceClockActor, wirePresenceClockToPage } from "./machines/presence-clock-machine";
 import { heldStore } from "./utils/held-store";
-import { reachHintOf } from "./utils/reach-hint";
 import {
   endWelcomeWithAlbums,
   hasSeenWelcome,
@@ -394,7 +393,6 @@ render(
                 ),
               )}${peersBehindLine(s.context.status)}`,
           )}
-        ${reachHint()}
         ${phonePlaceNotice()}`,
         )}
         ${mainContent()}
@@ -420,25 +418,6 @@ if (pulledPage) startPullToRefresh(pulledPage);
 /** The page behind a full photo takes no taps. */
 function isPhotoOpen() {
   return watch(lightboxActor, (s) => s.context.photo !== undefined);
-}
-
-/** Nobody can be reached for a while. The Peers page says more itself, so not there. */
-function reachHint() {
-  return watch(presenceClockActor, ({ context }) => {
-    const hint = reachHintOf(context);
-    if (hint === null) return null;
-    return watch(routerActor, (router) =>
-      router.context.page?.route === "peers" ? null : reachHintLine(hint),
-    );
-  });
-}
-
-function reachHintLine(hint: string) {
-  return html`<p class="mb-4 rounded-xl bg-subtle text-sm text-fg ring-1 ring-trust-amber/40" role="status">
-    <a class="ui-focus block px-4 py-3" href="${pathFor("peers")}"
-      >${hint} <span class="underline">${t("app.see_why")}</span></a
-    >
-  </p>`;
 }
 
 /** What asks for an answer or leads out of the app waits until Kid mode is off. */

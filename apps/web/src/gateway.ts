@@ -374,6 +374,7 @@ export const gateway = {
       invoke(computerEvents.rename(computer.identity, computer.name)),
     shutOut: (identity: string) => invoke(computerEvents.shutOut(identity)),
     startOver: (isWanted: boolean) => invoke(computerEvents.startOver(isWanted)),
+    activity: () => invoke(computerEvents.activity()),
     deletedPhotos: () => invoke(computerEvents.deletedPhotos()),
     saveDeleted: (ids?: string[]) => invoke(computerEvents.saveDeleted(ids)),
   },

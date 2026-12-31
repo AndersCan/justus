@@ -1,0 +1,35 @@
+/* A few small photos leave the fingers little to land on: the space below them counts too. */
+[data-album-photos]:has([data-photo-tile]) {
+  min-height: 50svh;
+}
+
+/* Two fingers are ours here; one still scrolls. In a zoomed page they stay the browser's: the way back out. */
+html:not([data-page-zoomed]) [data-album-photos],
+html[data-vt-page="photo-grid"] {
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-vt-page="photo-grid"]::view-transition-group(*) {
+    animation-duration: var(--duration-normal);
+    animation-timing-function: var(--easing-standard);
+  }
+}
+
+/* The page around the photos shows its new state at once: only the photos move. */
+html[data-vt-page="photo-grid"]::view-transition-old(root) {
+  display: none;
+}
+
+html[data-vt-page="photo-grid"]::view-transition-new(root) {
+  animation: none;
+}
+
+/* These lie over the photos, and stay there while the photos move. */
+html[data-vt-page="photo-grid"] [data-toast-host] {
+  view-transition-name: toasts;
+}
+
+html[data-vt-page="photo-grid"] [data-share-bar] {
+  view-transition-name: share-bar;
+}

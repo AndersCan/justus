@@ -161,32 +161,6 @@ test("settings has profile and appearance, and no album tools", async ({ page })
   await expect(page.getByRole("heading", { name: "Active album" })).toHaveCount(0);
 });
 
-test("the Compact grid setting shrinks the photo tiles", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const nav = page.getByRole("navigation", { name: copyText("app.main") }).last();
-  // Navigate in-app (no reload), the way a user switches tabs.
-  async function tileWidth() {
-    await nav.getByRole("link", { name: copyText("app.photos") }).click();
-    const views = page.getByRole("navigation", { name: copyText("gallery.show_photos") });
-    await views.getByRole("link", { name: copyText("gallery.all"), exact: true }).click();
-    const tile = page.locator("figure").first();
-    await expect(tile).toBeVisible({ timeout: 20_000 });
-    return (await tile.boundingBox())!.width;
-  }
-  async function pick(label: string) {
-    await nav.getByRole("link", { name: copyText("app.settings") }).click();
-    await page.getByRole("radio", { name: label }).click();
-    await expect(page.getByRole("radio", { name: label })).toHaveAttribute("aria-checked", "true");
-  }
-
-  await page.goto("/");
-  await pick(copyText("theme_toggle.comfortable"));
-  const comfortable = await tileWidth();
-  await pick(copyText("theme_toggle.compact"));
-  const compact = await tileWidth();
-  expect(compact).toBeLessThan(comfortable * 0.8);
-});
-
 test("an album page offers the invite at once and keeps the QR behind a tap", async ({ page }) => {
   await page.goto("/albums");
   await page.locator("[data-album-card]").first().click();

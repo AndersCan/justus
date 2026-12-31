@@ -310,6 +310,13 @@ export type FileBytes = {
   bytes: number;
 };
 
+/** A block of a photo or video file that was sent to another phone. `peerKey` is the key of the connection. */
+export interface SentBlock {
+  driveKey: string;
+  peerKey: string;
+  bytes: number;
+}
+
 export type DriveStore = {
   ready(): Promise<void>;
   /**

@@ -26,6 +26,7 @@ import {
   createLateBlocks,
   createSentLog,
   findHolder,
+  hearSentBlocks,
   hasSpan,
 } from "./hyper-drive-store-peers";
 import { type PathUses, createPathUses } from "./hyper-drive-store-uses";
@@ -55,6 +56,7 @@ import {
   type DriveEntry,
   type DriveStore,
   type FileBytes,
+  type SentBlock,
   type IdentityProof,
   type IdentitySignature,
   type ListOptions,
@@ -93,6 +95,8 @@ export type HyperDriveStore = DriveStore & {
    * Told each block of a photo or video file that arrives from another phone. One listener; not on the port: only the composition root uses it.
    */
   onFileBytes(listener: (arrival: FileBytes) => void): void;
+  /** Told each block of a photo or video file that is sent to another phone. As for `onFileBytes`. */
+  onBlockSent(listener: (block: SentBlock) => void): void;
 };
 
 interface AcquireOptions {
@@ -1287,6 +1291,7 @@ export function createHyperDriveStore(
   /** The one cache: every open, own or remote, goes through the drive's key. A second Hyperdrive on a held core waits forever. */
   const byKey = new Map<string, Promise<Entry>>();
   let fileBytesListener: ((arrival: FileBytes) => void) | undefined;
+  let blockSentListener: ((block: SentBlock) => void) | undefined;
   const placedCores = createPlacedCores();
   /** Nothing opens, and no peer is answered, before it is known which files on the disk are whose. */
   const started = corestore.ready().then(() => placedCores.placeStored(corestore.storage));
@@ -1473,6 +1478,8 @@ export function createHyperDriveStore(
   }
 
   function track(raw: any, options: TrackOptions): Entry {
+    // Here and not in `wrap`: a copy at a version shares the cores, and each block would count twice.
+    hearSentBlocks(raw, { onSent: (block) => blockSentListener?.(block) });
     const { drive, closeReads } = wrap(raw, {
       activity: activityOf(toHex(raw.key)),
       untilUnlocked,
@@ -1560,6 +1567,9 @@ export function createHyperDriveStore(
     holdAsks,
     onFileBytes(listener) {
       fileBytesListener = listener;
+    },
+    onBlockSent(listener) {
+      blockSentListener = listener;
     },
     ready: () => started,
     discoveryKeyOf: (key) => toHex(Hypercore.discoveryKey(Buffer.from(key, "hex"))),

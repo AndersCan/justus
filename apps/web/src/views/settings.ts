@@ -17,7 +17,7 @@ import { inNativeShell } from "./photo-picker";
 import { errorBanner } from "./error-banner";
 import { logsRow } from "./logs";
 import { appLockSection, refreshAppLock } from "./app-lock";
-import { densitySetting, themeSetting } from "./theme-toggle";
+import { themeSetting } from "./theme-toggle";
 import { albumsChanging, friends, friendsActor, savedFriends } from "../machines/friends-machine";
 import { blockedPeople, blocks, blocksActor, isBlocked } from "../machines/blocks-machine";
 import { confirmAction, confirmWithCheckbox } from "./confirm";
@@ -30,7 +30,7 @@ import { isKidModeOn } from "../machines/kid-mode-machine";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
-import { homeComputersRow } from "./home-computers";
+import { homeComputersRow, thisComputerRow } from "./home-computers";
 import { showSaveOnceChanged } from "./save-name-button";
 import { thisDevice } from "./this-device";
 import { toast } from "./toast";
@@ -169,8 +169,6 @@ function appearanceSection() {
     <section class="ui-card p-5">
       <h2 class="ui-label mb-3">${t("settings.appearance")}</h2>
       ${themeSetting()}
-      <h3 class="ui-label mb-3 mt-5">${t("settings.photo_grid")}</h3>
-      ${densitySetting()}
     </section>
   `;
 }
@@ -460,7 +458,7 @@ function bindingsBody(options: SettingsBody) {
       ${heading()}
 
       ${banner}
-      ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
+      ${profileSection(foldersVm)} ${thisComputerRow()} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}

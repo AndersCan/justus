@@ -130,7 +130,7 @@ async function askToStartOver(): Promise<void> {
 
 /** On somebody's computer, below all else on the page. */
 export function startOverPart(): TemplateResult {
-  return html`<section class="border-t border-line pt-4">
+  return html`<section class="pt-10">
     <button
       class="ui-btn-ghost text-danger-fg"
       type="button"
