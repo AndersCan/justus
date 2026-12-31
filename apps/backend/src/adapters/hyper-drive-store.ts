@@ -225,6 +225,7 @@ export function toDriveEntry(e: any): DriveEntry {
     path: e.key,
     size: e.value?.blob?.byteLength ?? 0,
     metadata: e.value?.metadata ?? {},
+    ...(typeof e.seq === "number" ? { version: e.seq + 1 } : {}),
   };
 }
 

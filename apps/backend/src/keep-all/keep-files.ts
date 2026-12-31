@@ -4,6 +4,7 @@
 import { BIG_VIDEO_BYTES, type KeepAllPause, type PhotoHolders } from "@justus/core";
 import type { Drive, RangeStream } from "../ports/drive-store";
 import type { NotSent } from "../video/fetch-room";
+import type { ReadTo } from "../membership/records";
 import type { GalleryLog } from "../photos/gallery";
 import { errText } from "../p2p-log";
 
@@ -19,6 +20,8 @@ export interface KeepablePhoto {
   driveKey: string;
   size: number;
   addedAt: number;
+  /** The version of the adder's drive that the file came with. */
+  driveVersion?: number | undefined;
   isVideo: boolean;
   /** A photo of an Originals album: whoever added it may have cleared it, so only `holders` says who has it. */
   isOriginal?: true;
@@ -109,6 +112,27 @@ export function countToKeep<File extends Pick<KeepablePhoto, "id" | "driveKey" |
   const toKeep = files.filter((file) => !options.isUnwanted(file));
   const lacking = toKeep.filter(({ holders }) => !holders?.here);
   return { toKeep: toKeep.length, notKept: files.length - toKeep.length, lacking };
+}
+
+interface ReadToOptions {
+  /** The person's phone's own drive in the album. */
+  drive: string;
+}
+
+/**
+ * How much of the phone's own drive the listed files show was read: up to the newest of them, as whatever was written
+ * before that one was listed with it. The drive's own version could be higher than what was listed.
+ */
+export function readToOf(
+  files: readonly Pick<KeepablePhoto, "driveKey" | "driveVersion">[],
+  options: ReadToOptions,
+): ReadTo {
+  let length = 0;
+  for (const { driveKey, driveVersion } of files) {
+    if (driveKey !== options.drive || driveVersion === undefined) continue;
+    length = Math.max(length, driveVersion);
+  }
+  return { drive: options.drive, length };
 }
 
 function isWanted(photo: KeepablePhoto, options: FilesToKeepOptions): boolean {

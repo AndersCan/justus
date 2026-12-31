@@ -28,11 +28,14 @@ export type ComputerAlbumCount = {
   photosLeft?: number;
   /** As in `ComputerProgress`, of this album. Unset for none. */
   notKept?: number;
-  /** The count is with every photo that this phone added before (ms, its own clock). Unset when that is not known, as after a start. */
-  coversUntil?: number;
-  /** While `coversUntil` is unset: when this phone added its first photo since its start. The count can be without that one. */
-  uncountedFrom?: number;
-  /** The computer is connected, and had the time to count what it did not know when it connected. */
+  /**
+   * The count is with each photo of this phone whose `driveVersion` is not higher. 0 when it was made from a drive the
+   * phone no longer adds to. Unset when the computer did not say, as v2.0.0 does.
+   */
+  readTo?: number;
+  /** It said its last count since this phone started, and could not say `readTo`: its version of Justus is too old. */
+  isOld?: true;
+  /** The computer is connected, and said so on this connection. */
   isNow?: true;
 };
 

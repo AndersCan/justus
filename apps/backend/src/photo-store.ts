@@ -54,8 +54,10 @@ import {
   countToKeep,
   filesToKeep,
   type FileToKeep,
+  type KeepablePhoto,
   keepFiles,
   type KeepStop,
+  readToOf,
 } from "./keep-all/keep-files";
 import { createKeepProgress } from "./keep-all/keep-progress";
 import { createListAgain } from "./keep-all/list-again";
@@ -351,6 +353,7 @@ import {
   type AlbumKey,
   type GivenAlbum,
   type NamedPerson,
+  type ReadTo,
   type EarlierEntry,
   type ChannelMessage,
   parseAlbumKeys,
@@ -1418,6 +1421,10 @@ type FolderRuntime = {
   silentDrives?: Set<string>;
   /** The same: drives it waits for somebody to say something of. */
   hearingDrives?: Set<string>;
+  /** The same: the `listSeq` of the listing that `lacking` was counted from. */
+  countedSeq?: number;
+  /** The same: how much of the phone's own drive `lacking` is made from. */
+  readTo?: ReadTo;
   /** The same: how many photos of it a computer keeps. */
   toKeep?: number;
   /** Computer: how many originals of the album it does not fetch again, as they were cleared or refused here. */
@@ -7045,7 +7052,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const now = Date.now();
     const holdersOfPhoto = holdersIn(rt, { people, now });
     const oldPhones = new Set([...driveByKey.keys()].filter((key) => isOfOldPhone(rt, { key })));
-    const listed: { id: string; ext: string; driveKey: string }[] = [];
+    const listed: Pick<DerivedPhoto, "id" | "ext" | "driveKey" | "driveVersion">[] = [];
     const ownHeld = rt.held.get(selfKey);
     const heldIds =
       rt.ownHeldRead === selfKey && ownHeld?.kind === "reports" ? ownHeld.ids : undefined;
@@ -7065,7 +7072,8 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         unservePhoto(rt, d.driveKey, d.id, d.ext);
         continue;
       }
-      listed.push({ id: d.id, ext: d.ext, driveKey: d.driveKey });
+      const { id, ext, driveKey, driveVersion } = d;
+      listed.push({ id, ext, driveKey, driveVersion });
       const holders = holdersOfPhoto({
         id: d.id,
         driveKey: d.driveKey,
@@ -7088,6 +7096,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(d.video ? { video: d.video } : {}),
         folderId: rt.record.id,
         mine: d.driveKey === selfKey,
+        ...(d.driveKey === selfKey && d.driveVersion !== undefined
+          ? { driveVersion: d.driveVersion }
+          : {}),
         ...(oldPhones.has(d.driveKey) ? { fromOldPhone: true as const } : {}),
         ...(rt.record.isSharingOff && isOfOwnPerson(rt, { key: d.driveKey })
           ? { isOfPerson: true as const }
@@ -7152,13 +7163,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         driveByKey,
       );
     const kept = photos.map((photo, at) => {
-      const ext = listed[at]?.ext ?? "";
+      const { ext = "", driveVersion } = listed[at] ?? {};
       return {
         id: photo.id,
         path: `${DRIVE_PATH_PHOTOS}/${photo.id}${ext}`,
         driveKey: photo.member.key,
         size: photo.size,
         addedAt: photo.addedAt,
+        driveVersion,
         isVideo: photo.video !== undefined,
         ...(photo.original ? { isOriginal: true as const } : {}),
         holders: photo.holders,
@@ -7168,10 +7180,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     // Nothing tells when the bytes of a list came.
     if (rt.record.givenAs && !lists && adminDrive.stats().peers > 0)
       keepAgainLater(rt, KEEP_AGAIN_MS);
-    rt.isUncounted = true;
+    // One that was begun later was counted already, and knows more.
+    const isOutdated = seq < (rt.countedSeq ?? 0);
+    if (!isOutdated) rt.isUncounted = true;
     const isAllHeard = lists && isEveryDriveHeard(rt, { lists, adminDrive, driveByKey });
-    if (gallery.complete && gallery.unread.length === 0 && isAllHeard) {
-      countLacking(rt, { files: kept });
+    const isWhole = gallery.complete && gallery.unread.length === 0;
+    const isToCount = isWhole && isAllHeard && !isOutdated;
+    if (isToCount) {
+      countLacking(rt, { files: kept, seq });
     }
     const videosFirst = rt.record.keepAll?.videosFirst === true;
     const files = filesToKeep(kept, {
@@ -7229,18 +7245,22 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   interface CountLackingOptions {
-    files: (FileToKeep & { holders: PhotoHolders | undefined })[];
+    files: (FileToKeep & Pick<KeepablePhoto, "holders" | "driveVersion">)[];
+    seq: number;
   }
 
   /** Computer: notes which photos of an album from its person's phone it lacks, once it can know. */
   function countLacking(runtime: FolderRuntime, options: CountLackingOptions): void {
-    const { files } = options;
+    const { files, seq } = options;
     const isUnknown = isKindUnknown(runtime.record) || files.some(({ holders }) => !holders);
     if (!runtime.record.givenAs || isUnknown) return;
     const { toKeep, notKept, lacking } = countToKeep(files, {
       isUnwanted: (file) => isUnwantedOriginal(runtime, file),
     });
     runtime.isUncounted = false;
+    runtime.countedSeq = seq;
+    const { personDrive: drive } = runtime.record;
+    runtime.readTo = drive === undefined ? undefined : readToOf(files, { drive });
     runtime.notKept = notKept;
     runtime.toKeep = toKeep;
     runtime.lacking = new Set(lacking.map(({ driveKey, id }) => `${driveKey}:${id}`));
@@ -7255,13 +7275,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** Computer: tells its person's phone. One that starts over has nothing soon, so all of it is still to save. */
   function tellLacking(runtime: FolderRuntime, options: TellLackingOptions = {}): void {
-    const { record, lacking, toKeep, notKept } = runtime;
+    const { record, lacking, readTo, toKeep, notKept } = runtime;
     if (record.givenAs === undefined || lacking === undefined) return;
     const photosLeft = startOver.isAsked() ? (toKeep ?? 0) : lacking.size;
     computerAlbums.counted(record.givenAs, {
       photosLeft,
       notKept: notKept || undefined,
-      photosKnown: (toKeep ?? 0) + (notKept ?? 0),
+      readTo,
       isListed: options.isListed === true,
     });
   }
@@ -8114,7 +8134,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (refused) return [refused, null];
     const { id, ext, size, metadata } = added;
     const { thumb: _, ...shown } = metadata;
-    computerAlbums.added(rt.record.id, { addedAt: metadata.addedAt });
     deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
     return ok({
       id,
@@ -8220,7 +8239,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     switch (copy.kind) {
       case "copied":
         indexCopy(to, copy);
-        computerAlbums.added(toFolderId, { addedAt: Number(copy.metadata.addedAt) });
         deps.onChanged({ cause: "add", folderId: toFolderId, memberKey: selfKeyOf(to) });
         return ok({ id: copy.id, copied: true });
       case "already-there":
@@ -8765,7 +8783,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (added.kind === "refused") return refusedOriginal(added.why);
       if (added.kind === "added") {
         await noteHeld(rt, added.id);
-        computerAlbums.added(folderId, { addedAt: added.addedAt });
         deps.onChanged({ cause: "add", folderId, memberKey: selfKeyOf(rt) });
       }
       const { id, driveKey } =
@@ -8923,7 +8940,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ext,
         ...(thumb ? { hasThumb: true as const } : {}),
       });
-      computerAlbums.added(rt.record.id, { addedAt: added.addedAt });
       deps.onChanged({ cause: "add", folderId: rt.record.id, memberKey: selfKey });
       return ok({
         id,
@@ -11805,7 +11821,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       friendsCame,
     },
     changed: () => deps.onChanged({ cause: "computers" }),
-    now: () => Date.now(),
     log,
   });
 
@@ -11923,7 +11938,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const { album } = options;
     const { record } = rt;
     if (album.keys.length > 0) storeAlbumKeys(record, [...album.keys]);
+    const isOnNewDrive = record.personDrive !== album.ownDrive;
     patchRecord(rt, { givenAs: album.id, personDrive: album.ownDrive });
+    // The count names the drive it was made from.
+    if (isOnNewDrive) keepSoon(rt);
     if (!record.ofPerson) {
       // It joined the old way, or it is the Admin's: it keeps its place, and now keeps every photo too.
       if (!isSomebodysComputer()) return;

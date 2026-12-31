@@ -634,6 +634,7 @@ function makeEntry(options: { hub: FakeHub; node: FakeNode; replica: Replica }):
           path,
           size: file.clearedSize ?? file.bytes.length,
           metadata: file.metadata,
+          version: writtenAt(replica, { path, version: replica.length }),
         };
         yield listed;
       }
@@ -765,7 +766,9 @@ function makeCopy(options: {
       for (const path of paths) {
         const file = files.get(path);
         if (!file || path === dir || !path.startsWith(prefix)) continue;
-        yield { path, size: file.clearedSize ?? file.bytes.length, metadata: file.metadata };
+        const writtenVersion = await live.writtenAt(path);
+        const size = file.clearedSize ?? file.bytes.length;
+        yield { path, size, metadata: file.metadata, version: writtenVersion };
       }
     },
     fetchIndex: async () => "nothing",

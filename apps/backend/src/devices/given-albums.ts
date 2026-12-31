@@ -5,6 +5,8 @@ import {
   isTextJSON,
   MAX_KEPT_FRIENDS,
   type NamedPerson,
+  parseReadTo,
+  type ReadTo,
   readGivenAlbum,
   readIdentities,
   readNamedPeople,
@@ -17,7 +19,8 @@ export const MAX_GIVEN_ALBUMS = 1_000;
 export type GoneAlbum = { id: string; shareKey: string; heardBy: readonly string[] };
 
 /** A number for each album, by computer and album id. At most MAX_GIVEN_ALBUMS of each computer. */
-type CountsByComputer = Readonly<Record<string, Readonly<Record<string, number>>>>;
+type ByComputer<Value> = Readonly<Record<string, Readonly<Record<string, Value>>>>;
+type CountsByComputer = ByComputer<number>;
 
 export type GivenAlbums = {
   /** Computer: the newest word of the phone about each album. */
@@ -28,6 +31,8 @@ export type GivenAlbums = {
   photosLeft: CountsByComputer;
   /** Phone: how many originals each computer does not fetch again. An album without any is not named. */
   notKept: CountsByComputer;
+  /** Phone: how much of its own drive each of those counts is made from. A count that did not say is not named. */
+  readTo: ByComputer<ReadTo>;
   /** Computer: the person's friends, for a new phone when theirs is lost. */
   friends: readonly NamedPerson[];
   /** Phone: friends the person took off their list. */
@@ -39,6 +44,7 @@ export const NO_GIVEN_ALBUMS: GivenAlbums = {
   gone: [],
   photosLeft: {},
   notKept: {},
+  readTo: {},
   friends: [],
   friendsGone: [],
 };
@@ -68,9 +74,9 @@ export function withoutGiven(albums: GivenAlbums, options: AlbumOptions): GivenA
   return { ...albums, given: albums.given.filter(({ id }) => id !== options.id) };
 }
 
-function withoutAlbum(counts: CountsByComputer, options: AlbumOptions): CountsByComputer {
+function withoutAlbum<Value>(said: ByComputer<Value>, options: AlbumOptions): ByComputer<Value> {
   return Object.fromEntries(
-    Object.entries(counts).map(([computer, { [options.id]: _gone, ...others }]) => {
+    Object.entries(said).map(([computer, { [options.id]: _gone, ...others }]) => {
       return [computer, others];
     }),
   );
@@ -85,6 +91,7 @@ export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums
     gone: [...others, { id, shareKey, heardBy: [] }].slice(-MAX_GIVEN_ALBUMS),
     photosLeft: withoutAlbum(albums.photosLeft, { id }),
     notKept: withoutAlbum(albums.notKept, { id }),
+    readTo: withoutAlbum(albums.readTo, { id }),
   };
 }
 
@@ -117,17 +124,17 @@ export function withGoneHeard(albums: GivenAlbums, options: HeardOptions): Given
   return { ...albums, gone };
 }
 
-interface WithLastOptions {
+interface WithLastOptions<Value> {
   id: string;
-  count: number;
+  said: Value;
 }
 
-function withLast(
-  counts: Readonly<Record<string, number>>,
-  options: WithLastOptions,
-): Record<string, number> {
-  const last = [options.id, options.count] as const;
-  return Object.fromEntries([...Object.entries(counts), last].slice(-MAX_GIVEN_ALBUMS));
+function withLast<Value>(
+  before: Readonly<Record<string, Value>>,
+  options: WithLastOptions<Value>,
+): Record<string, Value> {
+  const last = [options.id, options.said] as const;
+  return Object.fromEntries([...Object.entries(before), last].slice(-MAX_GIVEN_ALBUMS));
 }
 
 interface CountOptions {
@@ -135,19 +142,42 @@ interface CountOptions {
   id: string;
   photosLeft: number;
   notKept?: number | undefined;
+  readTo?: ReadTo | undefined;
 }
 
-/** The counts said last stay: a stolen computer can name albums that do not exist. */
+interface SaidOptions<Value> {
+  computer: string;
+  id: string;
+  /** Unset: the album is not named for that computer. */
+  value: Value | undefined;
+}
+
+function withSaid<Value>(said: ByComputer<Value>, options: SaidOptions<Value>): ByComputer<Value> {
+  const { computer, id, value } = options;
+  if (value === undefined && said[computer] === undefined) return said;
+  const { [id]: _before, ...others } = said[computer] ?? {};
+  const now = value === undefined ? others : withLast(others, { id, said: value });
+  return { ...said, [computer]: now };
+}
+
+/**
+ * The counts said last stay: a stolen computer can name albums that do not exist. `notKept` and `readTo` always come
+ * from the same message as the count: one without them clears those from before.
+ */
 export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbums {
-  const { computer, id, photosLeft, notKept } = options;
-  const { [id]: leftBefore, ...left } = albums.photosLeft[computer] ?? {};
-  const { [id]: notKeptBefore, ...others } = albums.notKept[computer] ?? {};
-  if (leftBefore === photosLeft && notKeptBefore === notKept) return albums;
-  const saidNotKept = notKept === undefined ? others : withLast(others, { id, count: notKept });
+  const { computer, id, photosLeft, notKept, readTo } = options;
+  const { [computer]: { [id]: readBefore } = {} } = albums.readTo;
+  const isSame =
+    albums.photosLeft[computer]?.[id] === photosLeft &&
+    albums.notKept[computer]?.[id] === notKept &&
+    readBefore?.drive === readTo?.drive &&
+    readBefore?.length === readTo?.length;
+  if (isSame) return albums;
   return {
     ...albums,
-    photosLeft: { ...albums.photosLeft, [computer]: withLast(left, { id, count: photosLeft }) },
-    notKept: { ...albums.notKept, [computer]: saidNotKept },
+    photosLeft: withSaid(albums.photosLeft, { computer, id, value: photosLeft }),
+    notKept: withSaid(albums.notKept, { computer, id, value: notKept }),
+    readTo: withSaid(albums.readTo, { computer, id, value: readTo }),
   };
 }
 
@@ -211,6 +241,23 @@ function readCountsByComputer(value: Record<string, unknown>): CountsByComputer 
   );
 }
 
+function readReadTos(value: unknown): Record<string, ReadTo> {
+  if (!isTextJSON(value)) return {};
+  const readTos = Object.entries(value).flatMap(([id, each]) => {
+    const readTo = parseReadTo(each);
+    return readTo === undefined ? [] : [[id, readTo] as const];
+  });
+  return Object.fromEntries(readTos);
+}
+
+/** A file from before this field has none. A wrong part is dropped, and the rest of the file stays. */
+function readReadToByComputer(value: unknown): ByComputer<ReadTo> {
+  if (!isTextJSON(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([computer, readTos]) => [computer, readReadTos(readTos)]),
+  );
+}
+
 /** The saved file; undefined when it has another shape. */
 export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
   if (!isTextJSON(parsed) || parsed.version !== 1) return undefined;
@@ -222,6 +269,7 @@ export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
     gone: gone.flatMap(readGone),
     photosLeft: readCountsByComputer(photosLeft),
     notKept: isTextJSON(notKept) ? readCountsByComputer(notKept) : {},
+    readTo: readReadToByComputer(parsed.readTo),
     friends: readNamedPeople(parsed.friends),
     friendsGone: readIdentities(parsed.friendsGone),
   };

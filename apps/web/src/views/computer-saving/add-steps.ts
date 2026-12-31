@@ -49,8 +49,8 @@ const stepListLabelClasses: Record<AddStep["state"], string> = {
   next: "text-muted",
 };
 
-/** How far adding a computer is, once the two found each other. */
-export type AddStage = "adding" | "getting" | "done";
+/** How far adding a computer is, once the two found each other. "added": what it has can't be said. */
+export type AddStage = "adding" | "getting" | "added" | "done";
 
 interface StepWords {
   found: () => TemplateResult;
@@ -58,19 +58,18 @@ interface StepWords {
   added: () => TemplateResult;
 }
 
-/** The three steps: `found` is done by then. */
+/** The steps: `found` is done by then. */
 function stepsOf(stage: AddStage, words: StepWords): TemplateResult {
   const isAdded = stage !== "adding";
-  const last: Record<AddStage, AddStep["state"]> = { adding: "next", getting: "now", done: "done" };
   const isDone = stage === "done";
-  return stepList([
+  const first: AddStep[] = [
     { state: "done", label: words.found() },
     { state: isAdded ? "done" : "now", label: isAdded ? words.added() : words.adding() },
-    {
-      state: last[stage],
-      label: isDone ? t("own_computers.has_everything_here") : t("own_computers.saving_albums"),
-    },
-  ]);
+  ];
+  if (stage === "added") return stepList(first);
+  const last = { adding: "next", getting: "now", done: "done" } as const;
+  const label = isDone ? t("own_computers.has_everything_here") : t("own_computers.saving_albums");
+  return stepList([...first, { state: last[stage], label }]);
 }
 
 /** The steps as the computer says them. */

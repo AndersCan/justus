@@ -9,6 +9,8 @@ export type DriveEntry = {
   /** Real byte length of the blob. */
   size: number;
   metadata: Record<string, unknown>;
+  /** The drive's version that this copy of the file came with, as `writtenAt` gives it. */
+  version?: number;
 };
 
 export type ByteStream = {

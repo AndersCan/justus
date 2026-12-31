@@ -59,10 +59,9 @@ export async function addComputer(ada: Page, options: AddComputerOptions): Promi
     words("own_computers.of_person", { name: "Ada" }),
     { timeout: 60_000 },
   );
-  // The phone waits a minute after the computer's last count before it says so.
   await expect(ada.locator("[data-own-computer]")).toContainText(
     words("own_computers.has_everything_here"),
-    { timeout: 120_000 },
+    { timeout: 60_000 },
   );
 }
 

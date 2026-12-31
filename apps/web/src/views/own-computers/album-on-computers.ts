@@ -105,6 +105,8 @@ function albumWords(state: AlbumOnComputer) {
   switch (kind) {
     case "unread":
       return nothing;
+    case "needsUpdate":
+      return t("own_computers.update_to_see", { name });
     case "left":
       return t("own_computers.photos_left", { n: photosLeft, name });
     case "has":
@@ -121,6 +123,13 @@ function albumWords(state: AlbumOnComputer) {
 function computerLine(state: AlbumOnComputer) {
   const { identity, name } = state.computer;
   const words = albumWords(state);
+  const label = html`<span class="min-w-0 [overflow-wrap:anywhere]">${words}</span>`;
+  // Its sheet says no more than this line.
+  if (state.kind === "needsUpdate") {
+    return html`<div class="${LINE} text-muted" data-album-computer=${name}>
+      ${COMPUTER_ICON} ${label}
+    </div>`;
+  }
   const isDone = isAllThere(state);
   const calm = isDone ? "text-fg" : "text-muted";
   const color = isStuck(state) ? "text-warn-fg" : calm;
@@ -135,7 +144,7 @@ function computerLine(state: AlbumOnComputer) {
     @click=${open}
   >
     ${icon}
-    <span class="min-w-0 [overflow-wrap:anywhere]">${words}</span>
+    ${label}
     ${CHEVRON}
   </button></div>`;
 }
@@ -148,7 +157,7 @@ export function albumBackupLine(album: FolderSummary, options: BackupLineOptions
   const states = albumOnComputers(summary, { albumId: album.id, photos });
   const known = states.find((state) => albumLine(state) !== undefined);
   if (known !== undefined) return computerLine(known);
-  // It says so within a minute: the photos do not move down then.
+  // It says so within seconds: the photos do not move down then.
   if (states.some(({ computer }) => computer.isOnline)) return html`<div class=${LINE}></div>`;
   if (!isOnlyOnPhone(album, { summary, photos })) return nothing;
   return html`<div><a class="${LINE} text-warn-fg" href=${pathFor("computers")} data-only-on-phone>

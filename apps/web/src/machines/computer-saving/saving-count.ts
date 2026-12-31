@@ -1,5 +1,5 @@
 import type { ComputerProgress, ComputerSaving, OwnComputer, Photo } from "@justus/core";
-import { countedUntilOf, savesNow } from "../own-computer/album-on-computer";
+import { savesNow, uncountedIn } from "../own-computer/album-on-computer";
 
 /** How much of everything a computer has. */
 export interface SavedCount {
@@ -9,7 +9,7 @@ export interface SavedCount {
   total: number;
 }
 
-type CountedPhoto = Pick<Photo, "folderId" | "addedAt">;
+type CountedPhoto = Pick<Photo, "folderId" | "mine" | "driveVersion">;
 
 export interface SavedThereOptions {
   /** The photos of every album, as this phone lists them. */
@@ -20,8 +20,7 @@ export interface SavedThereOptions {
 
 /**
  * On the phone: how much one of the person's computers has, for its bar. Undefined when nothing is left or known. An album
- * the computer said nothing of yet counts as not saved. Photos added since it counted can be in the count or not, so the
- * larger of the two numbers is what is left: the bar never says more than is there.
+ * the computer said nothing of yet counts as not saved, and so does a photo of this phone that its count is without.
  */
 export function savedThere(
   computer: Pick<OwnComputer, "albums">,
@@ -31,18 +30,17 @@ export function savedThere(
   const { albums } = computer;
   if (saves === undefined || albums === undefined) return undefined;
   if (saves.photosLeft === 0 && saves.albumsLeft === 0) return undefined;
-  const byAlbum = new Map(albums.map((album) => [album.id, { album, listed: 0, added: 0 }]));
-  for (const { folderId, addedAt } of photos) {
+  const byAlbum = new Map(albums.map((album) => [album.id, { album, listed: 0 }]));
+  for (const { folderId } of photos) {
     const counted = byAlbum.get(folderId ?? "");
-    if (counted === undefined) continue;
-    counted.listed += 1;
-    if (addedAt > countedUntilOf(counted.album)) counted.added += 1;
+    if (counted !== undefined) counted.listed += 1;
   }
   let total = -(saves.notKept ?? 0);
   let left = 0;
-  for (const { album, listed, added } of byAlbum.values()) {
+  for (const { album, listed } of byAlbum.values()) {
     total += listed;
-    left += album.photosLeft === undefined ? listed : Math.max(album.photosLeft, added);
+    left +=
+      album.photosLeft === undefined ? listed : album.photosLeft + uncountedIn(album, { photos });
   }
   if (total <= 0) return undefined;
   return { saved: Math.max(0, total - left), total };

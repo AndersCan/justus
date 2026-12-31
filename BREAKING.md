@@ -27,6 +27,12 @@ one must raise the protocol by hand.
 - **Going back to v1.4.0 loses what it does not know about your albums** (album records in `justus.json` gain `kind`, `ofPerson` and `asPerson`, among others; v1.4.0 drops them at its first save). `STATE_VERSION` stays 2: with a higher number v1.4.0 opens no album at all. Who: anyone who installs v1.4.0 over this version and later updates again, which a computer allows. Photos they added to an originals album in between don't show in it, and a computer of their own no longer knows whose albums it keeps. Do: stay on this version. After going back: add those photos again, and on the computer choose Start over, then add it again.
 - **Somebody who left an album is on its removed list too** (`/removed-people.json` on the album drive also names people who left, with `identity` and `counter` as for a Remove; the format is the same). Who: nobody by itself. A phone on protocol 7 reads such an entry as it reads a Remove, and does not sync with protocol 8 anyway. Do: nothing.
 
+## Unreleased · after v2.0.0 · peer protocol 8
+
+`PEER_PROTOCOL` stays 8: no file on a drive changes, and photos keep syncing with v2.0.0.
+
+- **A computer says which photos its count is made from** (the peer message `albumKept` gains the optional `readTo: { drive, length }`; a phone saves it in `computer-albums.json`; see [ADR 0009](docs/adr/0009-a-person-has-devices.md), point 8). Who: a person whose phone is updated and whose own computer is on v2.0.0. That computer goes on saving every photo, and the phone shows how many are left to save, but not that the computer has an album, or everything. Do: update Justus on the computer. A phone on v2.0.0 drops the field and shows what it did before.
+
 ## Protocol 7 (v1.4.0)
 
 `PEER_PROTOCOL` stays 7: no file on a drive changes, and photos keep syncing with older versions.

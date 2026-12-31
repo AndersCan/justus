@@ -97,7 +97,7 @@ test("rows follow the order of the albums", () => {
 
 test("the album whose page is open comes first, and what waits for a computer that is off stands out", () => {
   const albums = [
-    { id: "jul", photosLeft: 0, coversUntil: 1 },
+    { id: "jul", photosLeft: 0, readTo: 1 },
     { id: "hytta", photosLeft: 1 },
   ];
   const named = albums.map(({ id }) => ({ id, name: id }));
@@ -114,9 +114,9 @@ test("the album whose page is open comes first, and what waits for a computer th
 
 test("only a row the computer has entirely is ticked", () => {
   const albums = [
-    { id: "whole", photosLeft: 0, coversUntil: 1, isNow: true as const },
-    { id: "some", photosLeft: 0, coversUntil: 1, isNow: true as const, notKept: 2 },
-    { id: "had", photosLeft: 0, coversUntil: 1 },
+    { id: "whole", photosLeft: 0, readTo: 1, isNow: true as const },
+    { id: "some", photosLeft: 0, readTo: 1, isNow: true as const, notKept: 2 },
+    { id: "had", photosLeft: 0, readTo: 1 },
     { id: "left", photosLeft: 2 },
     { id: "unread" },
   ];
@@ -133,4 +133,28 @@ test("only a row the computer has entirely is ticked", () => {
     { text: "left 2 photos left to save", isTicked: false },
     { text: "unread Can't tell yet", isTicked: false },
   ]);
+});
+
+test("says once over the list to update a computer that is too old, and nothing beside its albums", () => {
+  const albums = ["jul", "hytta"].map((id) => ({
+    id,
+    photosLeft: 0,
+    isOld: true as const,
+    isNow: true as const,
+  }));
+  const named = albums.map(({ id }) => ({ id, name: id }));
+  const host = draw({ ...laptop, isOnline: true, albums }, { albums: named });
+  const texts = Array.from(host.querySelectorAll("li, [data-needs-update]"), (each) =>
+    each.textContent?.replace(/\s+/g, " ").trim(),
+  );
+  expect(texts).toEqual(["Update Justus on Laptop to see what it has", "jul", "hytta"]);
+});
+
+test("says nothing about updating when every album has a readTo", () => {
+  const albums = [{ id: "jul", photosLeft: 0, readTo: 1, isNow: true as const }];
+  const host = draw(
+    { ...laptop, isOnline: true, albums },
+    { albums: [{ id: "jul", name: "Jul" }] },
+  );
+  expect(host.querySelector("[data-needs-update]")).toBeNull();
 });

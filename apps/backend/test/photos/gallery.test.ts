@@ -8,6 +8,7 @@ import {
   type FakeWorldOptions,
 } from "../fakes/fake-world.ts";
 import type { DriveScan } from "../../src/gallery-order.ts";
+import { readToOf } from "../../src/keep-all/keep-files.ts";
 import { addPhoto, asItIsHere, galleryDrives, listGallery } from "../../src/photos/gallery.ts";
 
 /**
@@ -706,7 +707,7 @@ describe("addPhoto", () => {
     });
     expect({ writeErr, listed, bytes: await drive.readBytes("/photos/p1.jpg") }).toEqual({
       writeErr: null,
-      listed: [{ ...added, memberName: "Ann" }],
+      listed: [{ ...added, driveVersion: drive.version(), memberName: "Ann" }],
       bytes: new Uint8Array(Buffer.from("bytes-p1")),
     });
   });
@@ -764,7 +765,7 @@ describe("addPhoto", () => {
       }),
       { removedFrom: memberCopy!, memberName: () => "Admin", log: member.log },
     );
-    expect(gallery).toEqual([{ ...added, memberName: "Admin" }]);
+    expect(gallery).toEqual([{ ...added, driveVersion: folder.version(), memberName: "Admin" }]);
   });
 
   it("a photo a member adds shows in the Admin's gallery", async () => {
@@ -784,7 +785,7 @@ describe("addPhoto", () => {
       }),
       { removedFrom: folder, memberName: () => "Bo", log: admin.log },
     );
-    expect(gallery).toEqual([{ ...added, memberName: "Bo" }]);
+    expect(gallery).toEqual([{ ...added, driveVersion: selfDrive.version(), memberName: "Bo" }]);
   });
 
   it("a member who was offline sees the photo once it reconnects", async () => {
@@ -810,7 +811,34 @@ describe("addPhoto", () => {
     await changed;
     expect({ before: before.photos, after: (await read()).photos }).toEqual({
       before: [],
-      after: [{ ...added, memberName: "Admin" }],
+      after: [{ ...added, driveVersion: folder.version(), memberName: "Admin" }],
     });
+  });
+
+  it("a photo added during a slow listing is not in the count that is made from it", async () => {
+    const [ann] = devices(1);
+    const drive = await ann.drives.openOwn("folder/a");
+    await addPhoto(drive, newPhoto("p1"));
+    const listedTo = drive.version();
+    const slow: Drive = {
+      ...drive,
+      async *list(dir) {
+        for await (const entry of drive.list(dir)) {
+          yield entry;
+          await addPhoto(drive, newPhoto("p2"));
+        }
+      },
+    };
+    const options = { removedFrom: drive, memberName: () => "Ann", log: ann.log };
+    async function countedTo(source: Drive): Promise<number> {
+      const { photos } = await listGallery([{ key: drive.key, drive: source }], options);
+      return readToOf(photos, { drive: drive.key }).length;
+    }
+    const whileSlow = await countedTo(slow);
+    expect({ whileSlow, after: await countedTo(drive) }).toEqual({
+      whileSlow: listedTo,
+      after: await drive.writtenAt("/photos/p2.jpg"),
+    });
+    expect(listedTo).toBeLessThan(drive.version());
   });
 });

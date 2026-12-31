@@ -31,6 +31,7 @@ import {
   parseRemovals,
   parseAlbumKeys,
   parseEarlier,
+  parseReadTo,
   MAX_ALBUM_KEYS,
 } from "./records";
 
@@ -964,5 +965,39 @@ describe("keyring fields", () => {
     ["keyId 15 hex", JSON.stringify({ version: 1, keyId: "a".repeat(15) })],
   ])("parseFolderKeyId returns undefined for %s", (_name, text) => {
     expect(parseFolderKeyId(text)).toBeUndefined();
+  });
+});
+
+test.each([
+  ["undefined", undefined],
+  ["a string", "text"],
+  ["a list", ["ab"]],
+  ["a number", 5],
+])("parseReadTo returns undefined for no object: %s", (_name, input) => {
+  expect(parseReadTo(input)).toBeUndefined();
+});
+
+test.each([
+  ["a drive of 63 hex characters", { drive: "a".repeat(63), length: 1 }],
+  ["a drive that is a number", { drive: 5, length: 1 }],
+  ["a length of -1", { drive: "ab".repeat(32), length: -1 }],
+  ["a length of 1.5", { drive: "ab".repeat(32), length: 1.5 }],
+  ["a length that is a string", { drive: "ab".repeat(32), length: "5" }],
+  ["no length", { drive: "ab".repeat(32) }],
+])("parseReadTo returns undefined for %s", (_name, input) => {
+  expect(parseReadTo(input)).toBeUndefined();
+});
+
+test("parseReadTo keeps a length of 0 and lowercases the drive", () => {
+  expect(parseReadTo({ drive: "AB".repeat(32), length: 0 })).toEqual({
+    drive: "ab".repeat(32),
+    length: 0,
+  });
+});
+
+test("parseReadTo drops every field but drive and length", () => {
+  expect(parseReadTo({ drive: "ab".repeat(32), length: 3, extra: "x" })).toStrictEqual({
+    drive: "ab".repeat(32),
+    length: 3,
   });
 });
