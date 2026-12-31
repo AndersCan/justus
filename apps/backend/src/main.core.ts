@@ -27,6 +27,7 @@ import { createMediaPluginStub } from "./media-plugin";
 import { createBareFiles } from "./adapters/bare-files";
 import { createHyperDriveStore } from "./adapters/hyper-drive-store";
 import { createHyperPeerNetwork } from "./adapters/hyper-peer-network";
+import { createSlowLink } from "./slow-link/slow-link";
 import { createStartOver } from "./start-over/start-over";
 import { createBlocksPlugin } from "./blocks-plugin";
 import { createBlocksStore } from "./blocks-store";
@@ -182,6 +183,7 @@ const network = createHyperPeerNetwork({
   recordAddresses: config.dev,
   replicate: (conn, mayOffer) => drives.replicate(conn, mayOffer),
   identity: drives,
+  pace: config.slowLinkKbps ? createSlowLink({ kbitPerSecond: config.slowLinkKbps }) : undefined,
 });
 
 // The iPhone app leaves (`suspend`) and returns (`resume`). iOS takes the sockets in between;

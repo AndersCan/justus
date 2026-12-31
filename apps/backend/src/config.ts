@@ -4,6 +4,7 @@ import {
   type WorkletRuntimeOptions,
 } from "@ekrooh/bare/runtime";
 import { parseHandoffFd } from "./desktop";
+import { parseSlowLink } from "./slow-link/parse-slow-link";
 
 /** Global provided by the Bare runtime (also present in bare-kit worklets). */
 declare const Bare: { argv?: string[] } | undefined;
@@ -19,6 +20,8 @@ export type JustusRuntimeOptions = WorkletRuntimeOptions & {
   bootstrap?: string[];
   /** Dev only (`protocol=<n>`): the peer protocol this device announces, to play an older or newer phone. */
   peerProtocol?: number;
+  /** Dev only (`slowlink=<kbit/s>`): the bytes this device exchanges with peers are paced to that rate. */
+  slowLinkKbps?: number;
   /** Dev only (`device=phone`): this device plays a phone, whatever it runs on. */
   isPhone?: boolean;
   /** `downloads=`: the person's Downloads folder. Only a computer passes it. */
@@ -77,9 +80,15 @@ export function resolveJustusConfig(): JustusRuntimeOptions {
   if (protocolArg !== undefined && peerProtocol === undefined) {
     console.error(`protocol=${protocolArg} ignored: not a whole number >= 1`);
   }
+  const slowLinkArg = label("slowlink");
+  const slowLinkKbps = parseSlowLink(slowLinkArg);
+  if (slowLinkArg !== undefined && slowLinkKbps === undefined) {
+    console.error(`slowlink=${slowLinkArg} ignored: not a whole number >= 1`);
+  }
   return {
     ...config,
     inbox: label("inbox"),
+    slowLinkKbps,
     seedSamples: label("seed") !== "off",
     bootstrap,
     peerProtocol,

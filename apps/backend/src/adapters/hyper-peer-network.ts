@@ -13,6 +13,7 @@ import type { ChannelMessage } from "../membership/records";
 import type { DriveStore } from "../ports/drive-store";
 import type { MayServe, PeerEvent, PeerNetwork } from "../ports/peer-network";
 import { emptyAnswersIn, noteAnswerIn } from "./answers-in";
+import type { PacedConnection } from "../slow-link/pace-connection";
 import { openAnswers } from "./peer-answer";
 import { greetPeer } from "./peer-identity";
 import { provePeer } from "./peer-proof";
@@ -243,6 +244,8 @@ export function createHyperPeerNetwork(deps: {
   openAnswers?: typeof openAnswers;
   /** Tests only: replace the picture channel. */
   openPicture?: typeof openPicture;
+  /** Dev only (`slowlink=`): paces each new connection's bytes before they are used. */
+  pace?: (conn: PacedConnection) => void;
 }): PeerNetwork & PausableNetwork {
   const sink = deps.log ?? createP2pLog();
   const traces = createConnectTraces({ log: sink, newTrace: () => toHex(randomBytes(3)) });
@@ -584,7 +587,10 @@ export function createHyperPeerNetwork(deps: {
       mayServe = rule;
       ownIdentity = identityKey;
       if (protocol !== undefined) ownProtocol = protocol;
-      swarm.on("connection", (conn: any) => onConnection(conn, onEvent));
+      swarm.on("connection", (conn: any) => {
+        deps.pace?.(conn);
+        onConnection(conn, onEvent);
+      });
     },
     sendAnswer(conn, answer) {
       return conns.get(conn)?.answers?.send(answer) ?? false;
