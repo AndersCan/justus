@@ -126,5 +126,12 @@ addons/, Resources/      generated, gitignored
   being linked.
 - `Resources/main.core.bundle`, `Resources/WebAssets/`, `addons/`, build output
   and the generated `justus.xcodeproj` are gitignored — never commit them.
+- Join links open the app two ways: the `justus://join...` scheme and the
+  universal link `https://anderscan.github.io/justus/join/#...`
+  (`app/justus.entitlements`, `applinks:anderscan.github.io`). The rule that
+  accepts a link is `app/Logic/JustusLinkRule.swift`. The release archive is
+  signed ad hoc with the entitlements before export
+  (`scripts/sign-entitlements.sh`), and the lane checks that the exported `.ipa`
+  still has the domain.
 - The iOS host (ekrooh SPM tag, derived from `@ekrooh/bare`) and Android's
   `bare-host` AAR both track the same ekrooh release.

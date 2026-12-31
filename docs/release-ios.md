@@ -38,7 +38,9 @@ Do this once. Tick items off in a GitHub issue, not in this file.
 
 1. [Certificates, IDs & Profiles](https://developer.apple.com/account/resources/identifiers/list)
    → Identifiers → **+** → App IDs → App. Bundle ID (explicit):
-   `no.cankode.justus`. No extra capabilities are needed.
+   `no.cankode.justus`. Tick **Associated Domains**, the only capability needed:
+   with it a Justus link opens the app ([ADR 0014](adr/0014-links-open-the-app.md)).
+   Without it the export fails.
 2. [App Store Connect](https://appstoreconnect.apple.com/apps) → **+** → New App.
    Platform iOS, name `Justus: Private Family Photos` (from
    `apps/ios/fastlane/metadata/en-US/name.txt`), primary language English (U.S.),

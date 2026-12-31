@@ -136,6 +136,10 @@ jobs:
           done
           test "$failed" = 0
 
+      # The release lane signs its unsigned archive the same way before the export.
+      - name: Check the Release app can be signed for the links that open it
+        run: apps/ios/scripts/sign-entitlements.sh apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app
+
       # The strip script's branches, with stubbed xcrun and codesign (it writes temp files, so
       # it is an e2e test, not a unit test).
       - name: Check the strip script branches

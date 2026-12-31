@@ -1,11 +1,16 @@
 # iOS release lanes. Runbook: docs/release-ios.md
 # Run from apps/ios after `node apps/ios/scripts/build-ios.ts` (with DEVELOPMENT_TEAM set):
 # `bundle exec fastlane <lane>`.
+require "tmpdir"
+
 default_platform(:ios)
 
 PROJECT = File.expand_path("../justus.xcodeproj", __dir__)
 OUTPUT_DIR = File.expand_path("../build/release", __dir__)
 IPA = File.join(OUTPUT_DIR, "Justus.ipa")
+ARCHIVE = File.join(OUTPUT_DIR, "Justus.xcarchive")
+SIGN_ENTITLEMENTS_SCRIPT = File.expand_path("../scripts/sign-entitlements.sh", __dir__)
+CHECK_ENTITLEMENTS_SCRIPT = File.expand_path("../scripts/check-entitlements.sh", __dir__)
 RELEASE_NOTE_SCRIPT = File.expand_path("../../../scripts/release-note.ts", __dir__)
 COPY_GATE_SCRIPT = File.expand_path("../../../scripts/check-copy-release.ts", __dir__)
 # Same default as apps/ios/scripts/build-ios.ts, so the uploaded app is the one built.
@@ -26,6 +31,16 @@ HEADER_SIZE = [3840, 1646].freeze
 HEADER_TYPE = "PRODUCT_PAGE_HEADER_ASSET"
 # App Store storefronts Justus is not offered in (France: encryption paperwork; mainland China: owner's choice).
 NOT_SOLD_IN = %w[FRA CHN].freeze
+
+# The exported .ipa must keep the domain whose links open the app (app/justus.entitlements).
+def check_exported_entitlements
+  Dir.mktmpdir do |dir|
+    sh("unzip", "-q", IPA, "-d", dir, log: false)
+    app = Dir.glob(File.join(dir, "Payload", "*.app")).first
+    UI.user_error!("No .app inside #{IPA}") unless app
+    sh(CHECK_ENTITLEMENTS_SCRIPT, app)
+  end
+end
 
 # [width, height, colour type] from a PNG's IHDR chunk. Colour type 2 is RGB, so no alpha channel.
 def png_info(path)
@@ -142,6 +157,18 @@ platform :ios do
       project: PROJECT,
       scheme: "justus",
       configuration: "Release",
+      archive_path: ARCHIVE,
+      skip_package_ipa: true,
+      xcargs: "CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build_number}"
+    )
+    # The export reads the entitlements from the app's signature, so an ad hoc one goes on first.
+    sh(SIGN_ENTITLEMENTS_SCRIPT, File.join(ARCHIVE, "Products/Applications/Justus.app"))
+    build_app(
+      project: PROJECT,
+      scheme: "justus",
+      configuration: "Release",
+      skip_build_archive: true,
+      archive_path: ARCHIVE,
       export_method: "app-store",
       export_options: {
         method: "app-store",
@@ -150,9 +177,9 @@ platform :ios do
       },
       output_directory: OUTPUT_DIR,
       output_name: File.basename(IPA),
-      xcargs: "CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=#{version} CURRENT_PROJECT_VERSION=#{build_number}",
       export_xcargs: auth
     )
+    check_exported_entitlements
     UI.success("Built Justus #{version} (#{build_number})")
     # Returned to the caller (the beta lane writes it to GITHUB_OUTPUT).
     build_number
