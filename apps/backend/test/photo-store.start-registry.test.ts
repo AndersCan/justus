@@ -21,30 +21,38 @@ function phone(hub: ReturnType<typeof createFakeHub>, options: PhoneOptions) {
 }
 
 describe("start-up with an Admin drive whose member list never reads", () => {
-  it("keeps the member role and finishes starting", async () => {
-    const hub = createFakeHub();
-    const ada = phone(hub, { deviceName: "Ada" });
-    const ben = phone(hub, { deviceName: "Ben" });
-    await ada.store.ready();
-    await ben.store.ready();
-    const [, made] = await ada.store.createFolder("Trip");
-    if (!made) throw new Error("createFolder failed");
-    const folderId = made.folder.id;
-    const shareKey = made.folder.shareKey;
-    await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
-    const benFolderId = (await ben.store.folders()).folders[0]!.id;
-    await ben.store.close();
+  it.each([
+    { what: "that is not here", isStuck: false, mostMs: 3_000 },
+    { what: "whose read never ends", isStuck: true, mostMs: 10_000 },
+  ])(
+    "keeps the member role and finishes starting, with a list $what",
+    async (row) => {
+      const { isStuck, mostMs } = row;
+      const hub = createFakeHub();
+      const ada = phone(hub, { deviceName: "Ada" });
+      const ben = phone(hub, { deviceName: "Ben" });
+      await ada.store.ready();
+      await ben.store.ready();
+      const [, made] = await ada.store.createFolder("Trip");
+      if (!made) throw new Error("createFolder failed");
+      const folderId = made.folder.id;
+      const shareKey = made.folder.shareKey;
+      await joinThroughAsk(ada.store, folderId, ben.store, shareKey);
+      const benFolderId = (await ben.store.folders()).folders[0]!.id;
+      await ben.store.close();
 
-    const deps = restarted(ben.deps);
-    makeLate(deps, { paths: ["/members.json"], until: new Promise(() => {}) });
-    const reopened = createPhotoStore(deps);
+      const deps = restarted(ben.deps);
+      makeLate(deps, { paths: ["/members.json"], isStuck, until: new Promise(() => {}) });
+      const reopened = createPhotoStore(deps);
 
-    const started = Date.now();
-    await reopened.ready();
-    expect(Date.now() - started).toBeLessThan(3_000);
-    const folders = (await reopened.folders()).folders;
-    expect(folders.find((f) => f.id === benFolderId)?.role).toBe("member");
-    await reopened.close();
-    await ada.store.close();
-  }, 30_000);
+      const started = Date.now();
+      await reopened.ready();
+      expect(Date.now() - started).toBeLessThan(mostMs);
+      const folders = (await reopened.folders()).folders;
+      expect(folders.find((f) => f.id === benFolderId)?.role).toBe("member");
+      await reopened.close();
+      await ada.store.close();
+    },
+    30_000,
+  );
 });

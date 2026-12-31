@@ -10,6 +10,8 @@ export interface LateFiles {
   except?: string;
   /** A read that asks other phones waits past its limit too, so that the test decides when it ends. */
   isWithoutLimits?: boolean;
+  /** No read of them ends before `until`, not even one that only looks at what is here: a disk that hangs. */
+  isStuck?: boolean;
 }
 
 /** A read with a shorter limit only looks at what is here. */
@@ -18,7 +20,7 @@ const ASKS_PHONES_MS = 100;
 /** These files of every drive the phone opens come late. */
 export function makeLate(deps: FakeStoreDeps, late: LateFiles): void {
   const { drives } = deps;
-  const { paths, until, except, isWithoutLimits } = late;
+  const { paths, until, except, isWithoutLimits, isStuck } = late;
   let isHere = false;
   void until.then(() => {
     isHere = true;
@@ -34,7 +36,7 @@ export function makeLate(deps: FakeStoreDeps, late: LateFiles): void {
       if (!paths.includes(path) || isHere) return read(...asked);
       const asksPhones = options?.wait !== false && (options?.timeoutMs ?? 0) >= ASKS_PHONES_MS;
       const waitsOn = isWithoutLimits && asksPhones;
-      if (options === undefined || waitsOn) await until;
+      if (options === undefined || isStuck || waitsOn) await until;
       else if (options.wait !== false) await Promise.race([until, sleep(options.timeoutMs)]);
       if (isHere) return read(...asked);
       if (options?.older === false) {

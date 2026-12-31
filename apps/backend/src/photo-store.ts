@@ -1398,8 +1398,12 @@ type FolderRuntime = {
   listsWritten?: { drive: Drive; version: number };
   /** Watches the Admin's drive for new lists, also while another album is shown. */
   servingWatch?: { drive: Drive; readAgainLater(): void; stop(): void };
-  /** The other people's drives of an album put away at start-up, each with the album key it opens with: that comes before they are opened. */
+  /** The other people's drives of an album whose copy goes, as found on the disk, each with the album key it opens with. Some may never have been opened. */
   savedDrives?: ReadonlyMap<string, Uint8Array>;
+  /** Set once this phone's copy goes. From then on no drive of the album is opened. */
+  isCopyGoing?: boolean;
+  /** The disk could not be read, so nothing of the copy went. The saved record stays, and the next start tries again. */
+  isCopyStuck?: boolean;
   /** The Admin's newest list was not here at the start, so the role is the saved one until it is read. */
   isRoleUnread?: boolean;
   /** Set while a check is turning this phone's Viewer into a Collaborator, so an overlapping check still reports it as a role change. */
@@ -1490,6 +1494,8 @@ const LISTS_AGAIN_MS = 5_000;
 
 /** How long a start waits for what may come only from other phones, all albums together: the page loads after it. */
 const START_WAIT_MS = 500;
+/** A start goes on without a read of what is on this phone that takes this long. */
+const STUCK_READ_MS = 5_000;
 /** How long after a round of looks at whose a connection is, without a proof, the next one starts. Twice as long after each. */
 const PROVE_AGAIN_MS = 5_000;
 const PROVE_AGAIN_AT_MOST_MS = 60_000;
@@ -3963,12 +3969,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     await openMemberDrive(rt, { key: keyHex, name, albumKey: driveAlbumKey(rt.record, keyHex) });
   }
 
-  async function openMemberDrive(rt: FolderRuntime, target: MemberDriveTarget) {
+  /** A drive that came open after its album's copy went would stay on the disk. */
+  async function dropOpenedLate(runtime: FolderRuntime, options: DriveKeyOptions): Promise<void> {
+    const { key } = options;
+    const albumKey = driveAlbumKey(runtime.record, key);
+    const isKept = drivesToKeep({ id: runtime.record.id, isOld: false });
+    if (!isKept(key)) await deps.drives.purge(key, { albumKey });
+  }
+
+  async function openMemberDrive(rt: FolderRuntime, target: MemberDriveTarget): Promise<void> {
     const { key: keyHex, name, albumKey } = target;
-    if (rt.memberDrives.has(keyHex)) return;
+    if (rt.memberDrives.has(keyHex) || rt.isCopyGoing) return;
     if (keyHex === selfKeyOf(rt)) return;
     try {
       const drive = await openDriveWithTopic(keyHex, { server: false, albumKey });
+      if (rt.isCopyGoing) return await dropOpenedLate(rt, { key: keyHex });
       if (rt.memberDrives.has(keyHex)) {
         await deps.drives.release(drive);
         return;
@@ -3982,9 +3997,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
-  /** Opens a Viewer's drive as it was at `version`, so what they added after
+  interface KeptDrive {
+    key: string;
+    keptVersion: number;
+    name: string;
+  }
+
+  /** Opens a Viewer's drive as it was at `keptVersion`, so what they added after
    * they became a Viewer is never read. A copy never changes: no watcher. */
-  async function openKeptDrive(rt: FolderRuntime, keyHex: string, version: number, name: string) {
+  async function openKeptDrive(rt: FolderRuntime, kept: KeptDrive): Promise<void> {
+    const { key: keyHex, keptVersion: version, name } = kept;
+    if (rt.isCopyGoing) return;
     if (!holdsDriveKey(rt.record, keyHex)) return;
     whenClean(() => network.join(deps.drives.discoveryKeyOf(keyHex), { server: false }));
     const [openErr, drive] = await deps.drives.openAt(keyHex, version, {
@@ -3999,6 +4022,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         err: errText(openErr),
       });
       return;
+    }
+    if (rt.isCopyGoing) {
+      await deps.drives.release(drive);
+      return dropOpenedLate(rt, { key: keyHex });
     }
     rt.memberDrives.set(keyHex, drive);
     rt.keptAt.set(keyHex, version);
@@ -4263,7 +4290,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
     for (const v of kept) {
       if (rt.memberDrives.has(v.key)) continue;
-      await openKeptDrive(rt, v.key, v.keptVersion, v.name);
+      await openKeptDrive(rt, v);
       // Presence skipped this Viewer while their live drive stood in as a member.
       refreshPresence();
     }
@@ -5624,7 +5651,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       removeCopy: (keep) => removeAlbumCopy(rt, keep),
       forget: async () => {
         // `removeOldCopy` deleted its drives, and one can be the identity drive.
-        if (rt.isOld) return;
+        if (rt.isOld || rt.isCopyStuck) return;
         const selfNs = rt.record.selfNs ?? `member/${rt.record.shareKey}`;
         await forgetDrives(rt.folderDrive, rt.selfDrive, selfNs);
       },
@@ -5715,6 +5742,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   async function removeAlbumCopy(rt: FolderRuntime, keep: Keep): Promise<void> {
     if (rt.isOld) return removeOldCopy(rt);
     const id = rt.record.id;
+    rt.isCopyGoing = true;
+    // The delete note can come before the drives were opened, and some are not opened any more.
+    const [diskErr, saved] = await findDrivesOnDisk(rt);
+    if (diskErr) {
+      log("error", { where: "drivesOnDisk", folder: short(id), err: errText(diskErr) });
+      rt.isCopyStuck = true;
+      await unmountRuntime(rt).catch(answerErr("unmount"));
+      return endRuntime(id);
+    }
+    rt.savedDrives = saved;
     const keys = new Set<string>([
       ...openOrSavedDrives(rt),
       ...(rt.record.earlier ?? []).map((e) => e.key),
@@ -5966,8 +6003,20 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     deps.onChanged({ cause: "remove", folderId: id });
   }
 
+  /** The album is off the screen, and its saved record stays for the next start to delete the copy. */
+  function hideUntilStart(id: string): void {
+    lifecycles.delete(id);
+    if (state.activeFolderId === id) {
+      state.activeFolderId = shownFolders().find((each) => each.id !== id)?.id ?? null;
+      saveState();
+    }
+    deps.onChanged({ cause: "remove", folderId: id });
+  }
+
   function onLifecycleState(rt: FolderRuntime, name: string, payload: unknown) {
     const id = rt.record.id;
+    // The copy only sticks in the last step of a change, so every state after it says that it is gone.
+    if (rt.isCopyStuck) return hideUntilStart(id);
     switch (name) {
       case "archived":
         markLifecycle(rt, "archived");
@@ -6117,6 +6166,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       (record.albumKeys ?? []).map(({ key }) => findUnder(Buffer.from(key, "hex"))),
     );
     return found;
+  }
+
+  /** `drivesOnDisk`, or why the disk could not be read. */
+  function findDrivesOnDisk(
+    runtime: FolderRuntime,
+  ): Promise<[Error, null] | [null, Map<string, Uint8Array>]> {
+    return drivesOnDisk(runtime).then(
+      (found): [null, Map<string, Uint8Array>] => [null, found],
+      (thrown: unknown): [Error, null] => {
+        return [thrown instanceof Error ? thrown : new Error(errText(thrown)), null];
+      },
+    );
   }
 
   function openOrSavedDrives(runtime: FolderRuntime): string[] {
@@ -9790,7 +9851,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Opens a Viewer's drive to read its `/device.json` only. Not awaited by
    * presence; a failed open is forgotten so the next refresh retries. */
   function openViewerDevice(rt: FolderRuntime, keyHex: string) {
-    if (viewerDevices.has(keyHex) || closed) return;
+    if (viewerDevices.has(keyHex) || closed || rt.isCopyGoing) return;
     const opening = openDriveWithTopic(keyHex, {
       server: false,
       albumKey: driveAlbumKey(rt.record, keyHex),
@@ -10212,7 +10273,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       // The Admin's newest list may be only on phones that are off: then the saved role stays.
       const blocked = isCreator || record.notice?.kind === "removed";
-      const isListed = blocked ? false : await isOnNewestList({ lists: fd, selfKey });
+      const isListed = blocked
+        ? false
+        : await withTimeout(isOnNewestList({ lists: fd, selfKey }), STUCK_READ_MS);
       const isRoleUnread = isListed === undefined;
       if (isRoleUnread) log("registry.unread", { folder: short(record.id) });
       const enrolled = !blocked && !record.ofPerson && (isListed ?? record.role === "member");
@@ -10220,7 +10283,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       const deleteNote =
         isCreator || isKeptForPerson(record) || mayAdminNotDelete(record)
           ? undefined
-          : await readDeleteNote(fd, { log, timeoutMs: 2_000, wait: false });
+          : await withTimeout(
+              readDeleteNote(fd, { log, timeoutMs: 2_000, wait: false }),
+              STUCK_READ_MS,
+            );
       // A clear cut short by a restart finishes here.
       if (!isCreator && record.unreadDrives && !mayAdminNotDelete(record)) {
         void clearUnreadDrives(record, fd).catch(answerErr("clearUnreadDrives"));
@@ -10256,10 +10322,6 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       // must finish: the album is removed before anything else opens.
       if (deleteNote || rt.record.lifecycle === "deleting" || rt.record.lifecycle === "leaving") {
         await adminCopies;
-        rt.savedDrives = await drivesOnDisk(rt).catch((e) => {
-          log("error", { where: "drivesOnDisk", folder: short(record.id), err: errText(e) });
-          return new Map();
-        });
         await lifecycleOf(rt, deleteNote).settled();
         continue;
       }

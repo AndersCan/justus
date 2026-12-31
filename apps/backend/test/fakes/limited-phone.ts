@@ -53,6 +53,8 @@ export interface Reach {
   isUnsigned?: boolean;
   /** Runs before this phone's own drive opens, with its namespace. */
   beforeOwnOpen?: (namespace: string | undefined) => Promise<void>;
+  /** Runs before this phone opens a drive of somebody else, with its key. */
+  beforeOpen?: (key: string) => Promise<void>;
   /** Runs before this phone lets go of a drive, with its key. */
   beforeRelease?: (key: string) => Promise<void>;
   /** What another phone has now arrives on this one only once this is done. */
@@ -145,6 +147,7 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   };
   const openDrive = deps.drives.open.bind(deps.drives);
   deps.drives.open = async (...args: Parameters<DriveStore["open"]>) => {
+    await reach.beforeOpen?.(args[0]);
     const opened = await openDrive(...args);
     const [, drive] = opened;
     if (drive) {

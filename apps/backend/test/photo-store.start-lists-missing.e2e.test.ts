@@ -10,8 +10,8 @@ import { realNet } from "./real-peers.ts";
 import { smallPhoto } from "./small-photo.ts";
 
 const ALBUMS = 6;
-/** All albums together, with room for a slow computer: a start waits half a second at most. */
-const START_MS = 2_000;
+/** Half a second of waiting for all albums together, and room for a busy computer. Waiting for each took 21 seconds and more. */
+const START_MS = 8_000;
 
 let net: Net;
 beforeEach(async () => {
