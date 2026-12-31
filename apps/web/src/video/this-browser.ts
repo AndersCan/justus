@@ -1,4 +1,5 @@
 import { foldersActor } from "../machines/folders-machine";
+import { isOwnComputerOnline, onOwnComputersRead } from "../machines/own-computer/own-computers";
 import { isOnMobileData, onNetworkSeen } from "../network/this-network";
 import { reducedMotion } from "../views/page-transition";
 import { mayFetchUnasked } from "./fetch-unasked";
@@ -16,6 +17,8 @@ export function videoBrowser(page: () => Document): VideoBrowser {
         albums: foldersActor.snapshot().context.folders,
       }),
     onNetworkSeen,
+    isOwnComputerOnline,
+    onOwnComputersRead,
   };
 }
 

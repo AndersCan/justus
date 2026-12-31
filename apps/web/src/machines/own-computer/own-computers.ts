@@ -48,10 +48,29 @@ const ask = askLast<ComputersSummary>({
   tell: tellMachines,
 });
 
+const computersListeners = new Set<() => void>();
+
+/** Calls back after each read of this person's computers, so a waiting video can tell whether one is connected now. */
+export function onOwnComputersRead(listener: () => void): () => void {
+  computersListeners.add(listener);
+  return () => void computersListeners.delete(listener);
+}
+
+/**
+ * Whether one of this person's other computers is connected now. A computer lists itself as online and cannot tell its own
+ * entry from the others, so on a computer none counts.
+ */
+export function isOwnComputerOnline(): boolean {
+  const { summary } = ownComputersActor.snapshot().context;
+  if (summary === undefined || summary.isComputer) return false;
+  return summary.computers.some((computer) => computer.isOnline);
+}
+
 function tellMachines(summary: ComputersSummary): void {
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
+  for (const listener of computersListeners) listener();
   addComputerActor.send(attemptRead.create({ attempt: adding }));
   // A computer that is somebody's shows no code.
   const isUsed = owner !== undefined;

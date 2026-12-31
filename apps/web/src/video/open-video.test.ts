@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import type { Photo } from "@justus/core";
 import { fakeVideo, type VideoFacts, videoPhoto } from "./fake-video";
 import { openVideos } from "./open-video";
 
@@ -13,15 +14,23 @@ interface Device {
   mayFetch?: boolean;
   /** Who hears of a report of the connection. */
   networkListeners?: (() => void)[];
+  /** Whether one of this person's computers is connected now. */
+  ownComputerOnline?: boolean;
+  /** What a fetch of a part answers. Unset: the phone is offline. */
+  fetchPart?: () => Promise<Response>;
+  /** Who hears of a read of this person's computers. */
+  computerListeners?: (() => void)[];
 }
 
 function viewer(device: Device = { format: "probably" }) {
   return openVideos({
     canPlayType: () => device.format,
     isMotionReduced: () => device.isMotionReduced ?? false,
-    fetchPart: () => Promise.reject(new TypeError("offline")),
+    fetchPart: device.fetchPart ?? (() => Promise.reject(new TypeError("offline"))),
     mayFetchUnasked: () => device.mayFetch ?? true,
     onNetworkSeen: (listener) => device.networkListeners?.push(listener),
+    isOwnComputerOnline: () => device.ownComputerOnline ?? false,
+    onOwnComputersRead: (listener) => device.computerListeners?.push(listener),
   });
 }
 
@@ -940,5 +949,116 @@ describe("an open video", () => {
     const open = videos.openVideoFor(videoPhoto());
     videos.photoRefreshed(videoPhoto({ id: "b", isFriendConnected: false }));
     expect(open.actor.snapshot().context.holderConnected).toBe(true);
+  });
+});
+
+describe("a video on another phone, when this person's computer is connected", () => {
+  const noPhone = { here: false, isFriendConnected: false };
+
+  function joinedViewer(device: Device) {
+    const video = fakeVideo(document);
+    const open = viewer(device).openVideoFor(videoPhoto(noPhone));
+    open.joinElement(video.element);
+    return { open, video };
+  }
+
+  test("play tries to fetch it when the computer is connected and no other phone is", () => {
+    const { open } = joinedViewer({ format: "probably", ownComputerOnline: true });
+    open.play();
+    expect(open.actor.snapshot().path[0]).toBe("fetchingVideo");
+  });
+
+  test("opening it does not start a download from the computer by itself", () => {
+    const { open, video } = joinedViewer({ format: "probably", ownComputerOnline: true });
+    expect({ state: open.actor.snapshot().path[0], calls: video.calls }).toEqual({
+      state: "poster",
+      calls: [],
+    });
+  });
+
+  test("play says nobody has it when no computer is connected", () => {
+    const { open } = joinedViewer({ format: "probably", ownComputerOnline: false });
+    open.play();
+    expect(open.actor.snapshot().path[0]).toBe("nobodyHasIt");
+  });
+
+  test("a removed video stays nobody-has-it even when the computer is connected", () => {
+    const removed: Photo = {
+      ...videoPhoto(noPhone),
+      holders: { kind: "removed", here: false },
+    };
+    const video = fakeVideo(document);
+    const open = viewer({ format: "probably", ownComputerOnline: true }).openVideoFor(removed);
+    open.joinElement(video.element);
+    open.play();
+    expect(open.actor.snapshot().path[0]).toBe("nobodyHasIt");
+  });
+
+  test("when the computer comes online while the viewer is open, play works on the next press", () => {
+    const listeners: (() => void)[] = [];
+    const device: Device = {
+      format: "probably",
+      ownComputerOnline: false,
+      computerListeners: listeners,
+    };
+    const { open } = joinedViewer(device);
+    open.play();
+    const before = open.actor.snapshot().path;
+    device.ownComputerOnline = true;
+    for (const listener of listeners) listener();
+    const after = open.actor.snapshot().path;
+    open.play();
+    expect({ before, after, next: open.actor.snapshot().path }).toEqual({
+      before: ["nobodyHasIt"],
+      after: ["poster"],
+      next: ["fetchingVideo"],
+    });
+  });
+
+  test("a computer that goes offline while play waits is told so after the drop time", () => {
+    vi.useFakeTimers();
+    const listeners: (() => void)[] = [];
+    const device: Device = {
+      format: "probably",
+      ownComputerOnline: true,
+      computerListeners: listeners,
+    };
+    const { open } = joinedViewer(device);
+    open.play();
+    device.ownComputerOnline = false;
+    for (const listener of listeners) listener();
+    const justAfter = open.actor.snapshot().path;
+    vi.advanceTimersByTime(2000);
+    expect({ justAfter, later: open.actor.snapshot().path }).toEqual({
+      justAfter: ["fetchingVideo"],
+      later: ["holderDropped"],
+    });
+  });
+
+  test("repeated reads of the computers with no change do not restart a wait", async () => {
+    const listeners: (() => void)[] = [];
+    const device: Device = {
+      format: "probably",
+      ownComputerOnline: true,
+      computerListeners: listeners,
+    };
+    const { open, video } = joinedViewer(device);
+    open.play();
+    video.fail(2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const dropped = open.actor.snapshot().path;
+    for (let read = 0; read < 3; read++) for (const listener of listeners) listener();
+    expect({ dropped, later: open.actor.snapshot().path }).toEqual({
+      dropped: ["holderDropped"],
+      later: ["holderDropped"],
+    });
+  });
+
+  test("with the computer connected but no bytes arriving, play waits as holder dropped", async () => {
+    const { open, video } = joinedViewer({ format: "probably", ownComputerOnline: true });
+    open.play();
+    video.fail(2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(open.actor.snapshot().path[0]).toBe("holderDropped");
   });
 });
