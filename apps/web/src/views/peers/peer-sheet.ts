@@ -14,6 +14,8 @@ export interface PeerBodyOptions {
   name: string;
   isOnline: boolean;
   speed: PeerSpeed | undefined;
+  /** A computer of this person, not a friend: its help says Justus must be open on it. */
+  isOwnComputer: boolean;
 }
 
 /** The line runs between these two ends, the same as in the field. */
@@ -60,6 +62,7 @@ interface SideItemOptions {
 interface StatusPartOptions {
   name: string;
   speed: PeerSpeed | undefined;
+  isOwnComputer: boolean;
 }
 
 interface StepListOptions {
@@ -164,12 +167,12 @@ function sideLine(options: SideLineOptions): TemplateResult | typeof nothing {
 
 function troubleCard(words: TroubleWords): TemplateResult {
   return html`<p class="mt-4 text-sm font-semibold">${words.what}</p>
-    <p class="ui-card mt-2 p-4 text-sm">${words.help}</p>`;
+    <p class="mt-1 text-sm">${words.help}</p>`;
 }
 
 /** What happened and what helps when there is a trouble; the status line otherwise. */
 function statusPart(reach: Reach, options: StatusPartOptions): TemplateResult {
-  const words = troubleWords(reach, { name: options.name });
+  const words = troubleWords(reach, { name: options.name, isOwnComputer: options.isOwnComputer });
   if (words === undefined) {
     return html`<p class="mt-4 text-sm font-semibold">${statusWords(reach, { speed: options.speed })}</p>`;
   }
@@ -201,12 +204,11 @@ function stepList(options: StepListOptions): TemplateResult {
   return html`<ol class="mt-4 space-y-2">${stepRows}</ol>`;
 }
 
-/** Connected: the album names. Not connected: the steps. */
-function belowPart(peer: Peer, options: StepListOptions): TemplateResult {
-  if (options.reach.done === 4) {
-    return html`<p class="mt-4 text-sm text-muted">${peer.albums.join(", ")}</p>`;
-  }
-  return stepList(options);
+/** Connected: the album names, if any. Not connected: the steps. */
+function belowPart(peer: Peer, options: StepListOptions): TemplateResult | typeof nothing {
+  if (options.reach.done !== 4) return stepList(options);
+  if (peer.albums.length === 0) return nothing;
+  return html`<p class="mt-4 text-sm text-muted">${peer.albums.join(", ")}</p>`;
 }
 
 /**
@@ -217,6 +219,6 @@ export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
   const reach = reachOf(peer.link, { isOnline: options.isOnline });
   return html`${drawing({ reach, state: peer.link.state, name: options.name })}
     ${sideLine({ side: reach.side, name: options.name })}
-    ${statusPart(reach, { name: options.name, speed: options.speed })}
+    ${statusPart(reach, { name: options.name, speed: options.speed, isOwnComputer: options.isOwnComputer })}
     ${belowPart(peer, { reach, name: options.name })}`;
 }

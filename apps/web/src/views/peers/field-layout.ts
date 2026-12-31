@@ -1,4 +1,10 @@
 import type { Peer, PeersReport } from "@justus/core";
+import type { ShownPeer } from "../../machines/peers/own-computers";
+
+/** The report with its peers as they are shown: the group of own computers in place of its computers. */
+export interface ShownReport extends Omit<PeersReport, "peers"> {
+  peers: ShownPeer[];
+}
 
 /** The drawing's own units, a square: the page scales it to its width. */
 export const FIELD_WIDTH = 360;
@@ -23,7 +29,7 @@ export interface NodeDot extends Point {
   isLit: boolean;
 }
 export interface PeerSpot extends Point {
-  peer: Peer;
+  peer: ShownPeer;
 }
 export interface Field {
   you: Point;
@@ -36,7 +42,7 @@ export interface Field {
  * computer this phone knows on the outer ring. Dots and faces are spread evenly, so where one sits
  * says nothing about it.
  */
-export function fieldOf(report: PeersReport): Field {
+export function fieldOf(report: ShownReport): Field {
   const you: Point = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
   const drawn = report.peers.filter((peer) => isDrawn(peer, { isOnline: report.isOnline }));
   const spots = spotsOf(firstFaces(drawn), you);
@@ -61,11 +67,16 @@ export function isDrawn(peer: Peer, options: IsDrawnOptions): boolean {
   return trouble !== "notFound" && trouble !== "noAnswer";
 }
 
-/** The peers who get a face when there are too many: connected ones before the rest. They keep their order. */
-function firstFaces(drawn: readonly Peer[]): Peer[] {
-  const connected = drawn.filter(({ link }) => link.state === "connected");
-  const others = drawn.filter(({ link }) => link.state !== "connected");
-  const kept = new Set([...connected, ...others].slice(0, MOST_FACES));
+/** Who gets a face first when there are too many: own computers, then who is connected. */
+function rankOf(peer: ShownPeer): number {
+  if (peer.isOwnComputer) return 0;
+  return peer.link.state === "connected" ? 1 : 2;
+}
+
+/** The peers who get a face when there are too many. They keep their order. */
+function firstFaces(drawn: readonly ShownPeer[]): ShownPeer[] {
+  const byRank = drawn.toSorted((left, right) => rankOf(left) - rankOf(right));
+  const kept = new Set(byRank.slice(0, MOST_FACES));
   return drawn.filter((peer) => kept.has(peer));
 }
 
@@ -83,7 +94,7 @@ function pointOnRing(center: Point, options: PointOnRingOptions): Point {
   };
 }
 
-function spotsOf(peers: Peer[], you: Point): PeerSpot[] {
+function spotsOf(peers: ShownPeer[], you: Point): PeerSpot[] {
   const spots: PeerSpot[] = [];
   for (const [index, peer] of peers.entries()) {
     const degrees = -90 + (360 * (index + 0.5)) / peers.length;

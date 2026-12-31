@@ -1,4 +1,4 @@
-/** Somebody in one of this phone's albums, once per album. */
+/** Somebody in one of this phone's albums, once per album; or a computer of this person, once, with an empty `album`. */
 export interface Contact {
   /** Whose they are: their identity, or the key of their drive while no phone of theirs said who it is. */
   id: string;
@@ -10,6 +10,7 @@ export interface Contact {
   topic: string;
   /** Set when `topic` is an invite's: everyone else who opened the invite is found there too. */
   isInvite?: true;
+  isOwnComputer?: true;
   name: string;
   album: string;
 }
@@ -19,6 +20,7 @@ export interface Person {
   id: string;
   name: string;
   albums: string[];
+  isOwnComputer?: true;
   /** The identity of each phone of theirs: after a new phone, an album can still list the old one. */
   identities: string[];
   peerKeys: string[];
@@ -31,7 +33,7 @@ export interface Person {
 }
 
 /**
- * One person per `id`, by name, somebody without a name last. The contact that knows their identity names them; the
+ * One person per `id`: this person's computers first, then by name, somebody without a name last. The contact that knows their identity names them; the
  * others name them when it has no name.
  */
 export function peopleOf(contacts: readonly Contact[]): Person[] {
@@ -86,11 +88,13 @@ function personOf(id: string, options: PersonOfOptions): Person {
     topics: [...topics],
     inviteTopics: [...inviteTopics],
     lookTopics: ownTopics.length > 0 ? ownTopics : [...inviteTopics].slice(0, 1),
+    ...(group.some((contact) => contact.isOwnComputer) && { isOwnComputer: true }),
   };
 }
 
-/** Named people first, by name; equal names by id. */
+/** Own computers first, then named people, by name; equal names by id. */
 function peopleOfCompare(left: Person, right: Person): number {
+  if (left.isOwnComputer !== right.isOwnComputer) return left.isOwnComputer ? -1 : 1;
   if (left.name === "" && right.name !== "") return 1;
   if (left.name !== "" && right.name === "") return -1;
   return left.name.localeCompare(right.name) || left.id.localeCompare(right.id);

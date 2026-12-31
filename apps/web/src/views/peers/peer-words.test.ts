@@ -57,13 +57,13 @@ describe("statusWords", () => {
 
 describe("troubleWords", () => {
   it("is undefined without a trouble", () => {
-    expect(troubleWords(CONNECTED, { name: "Ann" })).toBeUndefined();
-    expect(troubleWords(CONNECTING, { name: "Ann" })).toBeUndefined();
+    expect(troubleWords(CONNECTED, { name: "Ann", isOwnComputer: false })).toBeUndefined();
+    expect(troubleWords(CONNECTING, { name: "Ann", isOwnComputer: false })).toBeUndefined();
   });
 
   it("reads the offline texts, which name nobody", () => {
     const reach: Reach = { done: 0, trouble: "offline", side: "yours", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
       what: copy("peers.offline_what"),
       help: copy("peers.offline_help"),
     });
@@ -71,7 +71,7 @@ describe("troubleWords", () => {
 
   it("reads the not found texts with the name", () => {
     const reach: Reach = { done: 1, trouble: "notFound", side: "theirs", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
       what: copy("peers.not_found_what", { name: "Ann" }),
       help: copy("peers.open_justus_help", { name: "Ann" }),
     });
@@ -79,7 +79,7 @@ describe("troubleWords", () => {
 
   it("reads the no answer texts with the name", () => {
     const reach: Reach = { done: 2, trouble: "noAnswer", side: "theirs", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
       what: copy("peers.no_answer_what", { name: "Ann" }),
       help: copy("peers.open_justus_help", { name: "Ann" }),
     });
@@ -87,23 +87,31 @@ describe("troubleWords", () => {
 
   it("reads the blocked texts", () => {
     const reach: Reach = { done: 3, trouble: "blocked", side: "between", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
-      what: copy("peers.blocked_what"),
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
+      what: copy("peers.blocked_what", { name: "Ann" }),
       help: copy("peers.blocked_help"),
     });
   });
 
   it("reads the must wait texts", () => {
     const reach: Reach = { done: 3, trouble: "mustWait", side: "between", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
-      what: copy("peers.must_wait_what"),
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
+      what: copy("peers.must_wait_what", { name: "Ann" }),
       help: copy("peers.by_itself_help"),
+    });
+  });
+
+  it("reads the help of a computer of this person: Justus must be open on it", () => {
+    const reach: Reach = { done: 1, trouble: "notFound", side: "theirs", isTrying: false };
+    expect(troubleWords(reach, { name: "Mac", isOwnComputer: true })).toEqual({
+      what: copy("peers.not_found_what", { name: "Mac" }),
+      help: copy("peers.open_justus_computer_help", { name: "Mac" }),
     });
   });
 
   it("reads the unclear texts", () => {
     const reach: Reach = { done: 2, trouble: "unclear", isTrying: false };
-    expect(troubleWords(reach, { name: "Ann" })).toEqual({
+    expect(troubleWords(reach, { name: "Ann", isOwnComputer: false })).toEqual({
       what: copy("peers.unclear_what"),
       help: copy("peers.by_itself_help"),
     });
