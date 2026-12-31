@@ -7947,7 +7947,7 @@
   "own_computers.is_added": {
     "text": "Added {name}",
     "status": "approved",
-    "where": "Add a computer › title",
+    "where": "Add a computer › second step once it is done",
     "who": "People adding their computer",
     "screen": ""
   },
@@ -7956,6 +7956,76 @@
     "status": "approved",
     "where": "Add a computer › text",
     "who": "People adding their computer",
+    "screen": ""
+  },
+  "own_computers.waiting_for_phone": {
+    "text": "Waiting for your phone. Scan this with its camera within 15 minutes.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that is nobody's › under the code while it shows",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.adding_this": {
+    "text": "Adding this computer",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer › second step of adding it while it goes on",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.found_phone": {
+    "text": "Found your phone",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that is nobody's › first step",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.added_this": {
+    "text": "Added this computer",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer › second step of adding it once it is done",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.adding_name": {
+    "text": "Adding {name}",
+    "status": "approved",
+    "where": "Add a computer › second step while it goes on; also the row on Your computers",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.found_name": {
+    "text": "Found {name}",
+    "status": "approved",
+    "where": "Add a computer › sheet, first step",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.stop_adding": {
+    "text": "Stop adding",
+    "status": "approved",
+    "where": "Your computers › button on the row of the computer that is added",
+    "who": "A person adding their computer",
+    "screen": ""
+  },
+  "own_computers.saving_albums": {
+    "text": "Saving your albums",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › heading over the bar; also the last step of adding a computer, on the phone and on the computer",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.keep_phone_open": {
+    "text": "Keep Justus open here and on the phone.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › under the bar",
+    "who": "Who sits at a computer that saves somebody's albums",
+    "screen": ""
+  },
+  "own_computers.is_full": {
+    "text": "No space left on this computer. Free up space to save all your albums.",
+    "status": "approved",
+    "where": "Settings › Your computers, on a computer that belongs to somebody › under the bar, when the disk is full",
+    "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.couldn_t_add": {
@@ -8088,13 +8158,6 @@
     "text": "QR code for adding this computer",
     "status": "approved",
     "where": "Settings › Your computers › screen reader label on a computer",
-    "who": "People at a computer",
-    "screen": ""
-  },
-  "own_computers.scan_this": {
-    "text": "Scan this with your phone's camera within 15 minutes.",
-    "status": "approved",
-    "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },

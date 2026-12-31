@@ -120,8 +120,14 @@ function row(label: TemplateResult, options: RowOptions): TemplateResult {
   </div>`;
 }
 
-function rowsNow(activity: ComputerActivity): TemplateResult[] {
-  const { photos, freeBytes } = activity;
+interface ActivityOptions {
+  /** How many photos are here stands above it already, and moves on. */
+  hidesPhotos?: boolean;
+}
+
+function rowsNow(activity: ComputerActivity, options: ActivityOptions): TemplateResult[] {
+  const { freeBytes } = activity;
+  const photos = options.hidesPhotos ? undefined : activity.photos;
   return [
     ...(photos === undefined
       ? []
@@ -133,9 +139,13 @@ function rowsNow(activity: ComputerActivity): TemplateResult[] {
 }
 
 /** A total of 0 has no row. */
-function totalRows(activity: ComputerActivity, options: PhoneLineOptions): TemplateResult[] {
-  const { saved, sent, asked } = activity;
-  const { name } = options;
+function totalRows(
+  activity: ComputerActivity,
+  options: PhoneLineOptions & ActivityOptions,
+): TemplateResult[] {
+  const { sent, asked } = activity;
+  const { name, hidesPhotos } = options;
+  const saved = hidesPhotos ? 0 : activity.saved;
   const sentTo = t("computer_activity.sent_to", { people: sentToText(sent) });
   const askedLabel =
     name === "" ? t("computer_activity.asked_the_phone") : t("computer_activity.asked", { name });
@@ -181,8 +191,16 @@ function latestList(latest: readonly ActivityItem[]): TemplateResult {
   </div>`;
 }
 
+interface ActivityListOptions extends ActivityOptions {
+  owner: ComputerOwner;
+}
+
 /** How it stands now, the totals of the last 30 days, and the latest things. */
-export function activityList(activity: ComputerActivity, owner: ComputerOwner): TemplateResult {
+export function activityList(
+  activity: ComputerActivity,
+  options: ActivityListOptions,
+): TemplateResult {
+  const { owner } = options;
   const { isPhoneConnected, since, latest } = activity;
   const { name } = owner;
   // It cannot say what it did before it began to count.
@@ -192,17 +210,17 @@ export function activityList(activity: ComputerActivity, owner: ComputerOwner): 
       : t("computer_activity.since", { date: formatFullDate(since) });
   return html`<section class="space-y-4" data-computer-activity>
     <div class="space-y-1">
-      ${phoneLine(isPhoneConnected, { name })} ${rowList(rowsNow(activity))}
+      ${phoneLine(isPhoneConnected, { name })} ${rowList(rowsNow(activity, options))}
     </div>
-    ${rowList(totalRows(activity, { name }), { heading })} ${latestList(latest)}
+    ${rowList(totalRows(activity, { ...options, name }), { heading })} ${latestList(latest)}
   </section>`;
 }
 
 /** On somebody's computer: what it did for them; nothing until that was read. */
-export function activityPart(owner: ComputerOwner): TemplateResult {
+export function activityPart(owner: ComputerOwner, options: ActivityOptions = {}): TemplateResult {
   const part = watch(ownComputersActor, ({ context }) => {
     const { activity } = context;
-    return activity === undefined ? nothing : activityList(activity, owner);
+    return activity === undefined ? nothing : activityList(activity, { ...options, owner });
   });
   return html`${part}`;
 }

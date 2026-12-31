@@ -4,6 +4,8 @@ import { blocksMachine } from "./blocks-machine";
 import { answerFriendLinkMachine } from "./friend-link/answer-friend-link-machine";
 import { shareFriendLinkMachine } from "./friend-link/share-friend-link-machine";
 import { bringCodeMachine } from "./own-computer/bring-code-machine";
+import { computersWatchMachine } from "./computer-saving/computers-watch-machine";
+import { savingFileMachine } from "./computer-saving/saving-file-machine";
 import { ownComputersMachine } from "./own-computer/own-computers-machine";
 import { phonePlaceMachine } from "./own-computer/phone-place-machine";
 import { shownCodeMachine } from "./own-computer/shown-code-machine";
@@ -105,6 +107,8 @@ export const justusMachine = machine("justus", {
       ownComputers: ownComputersMachine.create({}),
       bringCode: bringCodeMachine.create({ clock }),
       shownCode: shownCodeMachine.create({}),
+      computersWatch: computersWatchMachine.create({ clock }),
+      savingFile: savingFileMachine.create({ clock }),
       phonePlace: phonePlaceMachine.create({}),
       deletedPhotos: deletedPhotosMachine.create({}),
       friendOffer: friendOfferMachine.create({ clock }),

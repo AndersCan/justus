@@ -164,6 +164,8 @@ export interface ComputerAlbums {
   albumsOf(computer: string): ComputerAlbumCount[];
   /** Computer: the albums its person's phone gave it, also those that are not open yet. */
   given(): readonly GivenAlbum[];
+  /** Computer: whether its person's phone said since the start which albums there are. */
+  isToldAll(): boolean;
   hear(message: ComputerAlbumMessage, options: HearOptions): Promise<void>;
   close(): void;
 }
@@ -203,6 +205,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
   const firstAdds = new Map<string, number>();
   /** Computer: the connections since whose start an album was listed. */
   const listedOn = new Map<string, Set<number>>();
+  let isToldAll = false;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Computer: what its person's phone said about albums before the list that has this computer on it was here. */
   let early: EarlyMessage[] = [];
@@ -357,6 +360,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     }
     if (message.kind === "yourPeople") {
       const { name, friends, removed } = message;
+      // It comes after the albums.
+      isToldAll = true;
       kept.keep(withFriends(known(), { friends, removed }));
       if (ports.newPhone?.isHere()) {
         // Those the person took off their list since do not come back.
@@ -565,6 +570,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
       });
     },
     given: () => known().given,
+    isToldAll: () => isToldAll,
     async hear(message, options: HearOptions) {
       const { sender, conn } = options;
       const { kind } = message;

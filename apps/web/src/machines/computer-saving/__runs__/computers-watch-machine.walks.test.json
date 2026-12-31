@@ -1,0 +1,79 @@
+{
+  "computersWatch": [
+    {
+      "name": "Anders watches his computers page while his phone sends to Home Mac, and leaves it",
+      "end": "away",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_SHOWN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "ANSWERED",
+          "payload": {
+            "computers": [
+              {
+                "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+                "sentBytes": 5000000
+              }
+            ]
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "ANSWERED",
+          "payload": {
+            "computers": [
+              {
+                "identity": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+                "sentBytes": 10000000
+              }
+            ]
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PAGE_HIDDEN",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 3000
+        }
+      ]
+    },
+    {
+      "name": "Justus does not answer once, and is asked again",
+      "end": "following",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "PAGE_SHOWN",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "NOT_ANSWERED",
+          "payload": {}
+        },
+        {
+          "kind": "advance",
+          "ms": 1000
+        },
+        {
+          "kind": "event",
+          "event": "ANSWERED",
+          "payload": {
+            "computers": []
+          }
+        }
+      ]
+    }
+  ]
+}

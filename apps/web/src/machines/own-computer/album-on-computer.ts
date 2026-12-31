@@ -52,7 +52,7 @@ function addedAfter(options: AddedAfterOptions): number {
 }
 
 /** Photos added later may not be in the count. After a start only what was added since is known to be later. */
-function countedUntilOf(album: ComputerAlbumCount): number {
+export function countedUntilOf(album: ComputerAlbumCount): number {
   const { coversUntil, uncountedFrom = Infinity } = album;
   return coversUntil ?? uncountedFrom - 1;
 }

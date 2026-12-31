@@ -12,7 +12,9 @@ import { pictures } from "./machines/pictures-machine";
 import { join } from "./machines/sharing/join-request";
 import { readFriendLinks } from "./machines/friend-link/friend-links";
 import {
+  albumComes,
   albumsChanged,
+  fileComes,
   isPersonsComputer,
   readOwnComputers,
 } from "./machines/own-computer/own-computers";
@@ -98,6 +100,7 @@ export function handleMessage(msg: WireMessage) {
     h.type === "DISPATCH" && h.pluginId === speed.pluginId && h.event === speed.name;
   if (isSpeedPush) {
     if (!guardSpeed(h.args)) return;
+    albumComes(h.args);
     // Only the album the sync shows: a speed for another album is not on screen.
     if (h.args.folderId !== syncActor.snapshot().context.status?.folder.id) return;
     downloadSpeed.seen(h.args);
@@ -108,6 +111,7 @@ export function handleMessage(msg: WireMessage) {
     h.type === "DISPATCH" && h.pluginId === progress.pluginId && h.event === progress.name;
   if (isProgressPush) {
     if (!guardProgress(h.args)) return;
+    fileComes(h.args);
     // As with the speed: several albums can come at once, and one is on screen.
     if (h.args.folderId !== syncActor.snapshot().context.status?.folder.id) return;
     downloadProgress.seen(h.args);

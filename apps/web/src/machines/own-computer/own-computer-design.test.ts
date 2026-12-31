@@ -32,7 +32,14 @@ const designs: Design[] = [
   [
     "shown-code-machine.ts",
     shownCodeMachine,
-    { shownCodeRead: [{}, { code: { ...code, endsAt: 1 } }, { isUsed: true }] },
+    {
+      shownCodeRead: [
+        {},
+        { code: { ...code, endsAt: 1 } },
+        { code: { ...code, endsAt: 1, isFound: true } },
+        { isUsed: true },
+      ],
+    },
   ],
   [
     "own-computers-machine.ts",

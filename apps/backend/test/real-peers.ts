@@ -10,6 +10,7 @@ import { createHyperPeerNetwork } from "../src/adapters/hyper-peer-network.ts";
 import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
 import { createP2pLog, type P2pEvent } from "../src/p2p-log.ts";
 import { createPhotoStore, type PhotoStoreDeps } from "../src/photo-store.ts";
+import { createSlowLink } from "../src/slow-link/slow-link.ts";
 import { createPictureStore } from "../src/profile-pictures/picture-store.ts";
 import type { PeerEvent } from "../src/ports/peer-network.ts";
 import type { DriveWorld } from "./contracts/drive-store.contract.ts";
@@ -125,6 +126,8 @@ export async function realNet(): Promise<Net> {
       convert?: PhotoStoreDeps["convert"];
       fs?: PhotoStoreDeps["fs"];
       isUnmetered?: boolean;
+      /** Lets bytes through this slowly, for what shows while they come. */
+      kbitPerSecond?: number;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
       pictures?: boolean;
       /** Told each connection of this phone. */
@@ -147,6 +150,9 @@ export async function realNet(): Promise<Net> {
         },
         identity: opts.isProtocol6 ? undefined : drives,
         log: createP2pLog((e: P2pEvent) => events.push(e)),
+        pace: opts.kbitPerSecond
+          ? createSlowLink({ kbitPerSecond: opts.kbitPerSecond })
+          : undefined,
         // A legacy phone never opens the version channel.
         openVersion: opts.legacy ? () => {} : undefined,
       }),

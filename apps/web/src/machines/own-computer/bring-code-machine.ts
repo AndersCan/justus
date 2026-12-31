@@ -23,7 +23,12 @@ import type { PhoneUnlock } from "../kid-mode-machine";
 export const REACH_COMPUTER_MS = 30_000;
 
 /** How far the backend is with a code. `person`: whose albums came back, once they did. */
-type Attempt = ComputerCode & { state: AddingState | BringingState; person?: string };
+type Attempt = ComputerCode & {
+  state: AddingState | BringingState;
+  person?: string;
+  /** This phone is connected to the computer. */
+  isFound?: true;
+};
 
 type Attempted = { attempt?: Attempt };
 

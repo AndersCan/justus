@@ -6,7 +6,12 @@ const READ_AGAIN_MS = 3_000;
 interface AskLastOptions<Summary> {
   read: () => Promise<Reply<Summary>>;
   /** Shows how things stand. */
-  tell: (summary: Summary) => void;
+  tell: (summary: Summary, options: AskOptions) => void;
+}
+
+interface AskOptions {
+  /** It is asked again soon anyway: one that gets no answer is not followed by a read. */
+  isRepeated?: boolean;
 }
 
 /**
@@ -17,7 +22,10 @@ export function askLast<Summary>(options: AskLastOptions<Summary>) {
   const { read, tell } = options;
   let lastAsked = 0;
 
-  return async function ask(question: () => Promise<Reply<Summary>>): Promise<boolean> {
+  return async function ask(
+    question: () => Promise<Reply<Summary>>,
+    how: AskOptions = {},
+  ): Promise<boolean> {
     lastAsked += 1;
     const asked = lastAsked;
     const answer = await question().catch((error: unknown) => {
@@ -26,10 +34,10 @@ export function askLast<Summary>(options: AskLastOptions<Summary>) {
     const isLast = asked === lastAsked;
     if (answer === undefined || answer[0]) {
       // It can have been done all the same, and an answer before this one was not shown.
-      if (isLast) setTimeout(() => void ask(read), READ_AGAIN_MS);
+      if (isLast && !how.isRepeated) setTimeout(() => void ask(read), READ_AGAIN_MS);
       return false;
     }
-    if (isLast) tell(answer[1]);
+    if (isLast) tell(answer[1], how);
     return true;
   };
 }

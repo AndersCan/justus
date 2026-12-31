@@ -66,8 +66,22 @@ function sayEnd(owner: Owner | undefined, call: CommandCall): void {
     client.say(`This code no longer works. For a new one: ${program} pair`);
     return;
   }
+  client.say("Added this computer.");
   client.say(ownerLine(owner));
-  client.say("Keep Justus open on the phone while the albums are saved.");
+  client.say("Keep Justus running here and open on the phone.");
+  client.say(`To see how much is saved: ${program} status`);
+}
+
+/** Says once that a phone came with the code, as the window does. JSON says only the code and how it ended. */
+function phoneSayer(call: CommandCall): () => void {
+  const { client, isJson } = call;
+  let isSaid = isJson;
+  return () => {
+    if (isSaid) return;
+    isSaid = true;
+    client.say("Found your phone.");
+    client.say("Adding this computer.");
+  };
 }
 
 /** Shows a code until a phone has added this computer, the code ends, or nobody waits any more. */
@@ -91,8 +105,10 @@ export async function pair(call: CommandCall, ports: PairPorts): Promise<ExitCod
   function isShown(): boolean {
     return computers.read().code?.secret === secret;
   }
+  const sayPhoneFound = phoneSayer(call);
   await new Promise<void>((resolve) => {
     const stop = ports.onComputersChanged(() => {
+      if (computers.read().code?.isFound && isShown()) sayPhoneFound();
       if (isShown()) return;
       stop();
       resolve();
@@ -104,6 +120,7 @@ export async function pair(call: CommandCall, ports: PairPorts): Promise<ExitCod
     });
   });
   const { owner: newOwner } = await ports.readSummary();
+  if (newOwner) sayPhoneFound();
   sayEnd(newOwner, call);
   return newOwner ? 0 : 1;
 }

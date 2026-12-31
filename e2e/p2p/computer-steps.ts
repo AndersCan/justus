@@ -50,7 +50,10 @@ export async function addComputer(ada: Page, options: AddComputerOptions): Promi
   await ada.goto(appAddress(await computerLink(mac)));
   const sheet = ada.locator("dialog[open]");
   await sheet.getByRole("button", { name: /^Add / }).click();
-  await expect(sheet.locator("h3")).toHaveText(/^Added /, { timeout: 60_000 });
+  await expect(sheet.locator("[data-add-steps]")).toContainText(
+    words("own_computers.is_added", { name: "" }),
+    { timeout: 60_000 },
+  );
   await sheet.getByRole("button", { name: words("invite.close"), exact: true }).click();
   await expect(mac.locator("[data-computer-owner]")).toHaveText(
     words("own_computers.of_person", { name: "Ada" }),

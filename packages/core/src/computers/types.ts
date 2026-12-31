@@ -1,8 +1,8 @@
 /** What the code of a computer holds: a secret that works once, the computer's identity and its name. */
 export type ComputerCode = { secret: string; computer: string; name: string };
 
-/** A code that shows on this computer until `endsAt` (ms). */
-export type ShownComputerCode = ComputerCode & { endsAt: number };
+/** A code that shows on this computer until `endsAt` (ms). `isFound`: a phone came with it a moment ago, and has not added this computer yet. */
+export type ShownComputerCode = ComputerCode & { endsAt: number; isFound?: true };
 
 /**
  * How adding a computer goes on this phone. "reaching": the computer has not answered. "tooOld": its code ran out.
@@ -11,7 +11,8 @@ export type ShownComputerCode = ComputerCode & { endsAt: number };
  */
 export type AddingState = "reaching" | "added" | "tooOld" | "used" | "full" | "shutOut" | "failed";
 
-export type AddingComputer = ComputerCode & { state: AddingState };
+/** `isFound`: while "reaching", this phone is connected to the computer. */
+export type AddingComputer = ComputerCode & { state: AddingState; isFound?: true };
 
 /**
  * How far a computer is with this person's albums, as it said last. `albumsLeft`: it said nothing about those yet.
@@ -43,6 +44,25 @@ export type OwnComputer = {
   saves?: ComputerProgress;
   /** Each album the phone gives it. */
   albums?: readonly ComputerAlbumCount[];
+  /** What this device sent it over the connections open now; it starts over when a connection does. Unset while there is none. */
+  sentBytes?: number;
+};
+
+/** How far a computer is with the albums of its person, as it counts itself. `photos` and `photosLeft` are of the albums it read. */
+export type ComputerSaving = {
+  /** Those the phone gave it. */
+  albums: number;
+  /** Albums whose photos it does not know yet. */
+  albumsLeft: number;
+  /** Photos and videos it keeps or is to keep. */
+  photos: number;
+  photosLeft: number;
+  /** As in `ComputerProgress`. */
+  notKept?: number;
+  /** Nothing more is saved, as the disk is full. */
+  isFull?: true;
+  /** The phone of its person is connected. */
+  isPhoneConnected: boolean;
 };
 
 export type ComputersSummary = {
@@ -59,6 +79,8 @@ export type ComputersSummary = {
   owner?: { identity: string; name: string; isShutOut: boolean; willStartOver?: true };
   /** On somebody's computer: how many photos it keeps that were deleted. Unset for none. */
   deletedPhotos?: number;
+  /** On somebody's computer, while they have not removed it. Unset until their phone said which albums there are. */
+  saving?: ComputerSaving;
   /** On a computer that is nobody's: the code it shows. */
   code?: ShownComputerCode;
 };

@@ -7,7 +7,9 @@ import type { ShownCode } from "../../machines/own-computer/shown-code";
 import { confirmAction } from "../confirm";
 import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";
+import { spinner } from "../download-card";
 import { toast } from "../toast";
+import { stepsOnComputer } from "../computer-saving/add-steps";
 
 export type ComputerOwner = NonNullable<ComputersSummary["owner"]>;
 
@@ -17,6 +19,8 @@ async function copyLink(link: string): Promise<void> {
 }
 
 interface CodeBodyOptions {
+  /** Whether `how` also says that this computer waits, so something moves beside it. */
+  isWaiting?: boolean;
   /** What a screen reader says of the QR code. */
   label: string;
   how: TemplateResult;
@@ -25,7 +29,10 @@ interface CodeBodyOptions {
 
 /** A link as a QR code and to copy; without one while it is being made. */
 function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateResult {
-  const { label, how, hide } = options;
+  const { label, how, hide, isWaiting } = options;
+  const mark = isWaiting
+    ? html`<span class="flex shrink-0" aria-hidden="true">${spinner()}</span>`
+    : nothing;
   const buttons =
     link === undefined
       ? nothing
@@ -37,7 +44,9 @@ function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateR
           </button>`;
   return html`<div class="mt-4" data-computer-code>
       ${qrPicture(link, { label })}
-      <p class="mt-2 text-center text-sm text-muted">${how}</p>
+      <p class="mt-2 flex items-center justify-center gap-2 text-center text-sm text-muted">
+        ${mark}<span>${how}</span>
+      </p>
     </div>
     <div class="mt-4 flex flex-col gap-2">${buttons}</div>`;
 }
@@ -71,13 +80,17 @@ interface ShownCodeBodyOptions {
   /** What a screen reader says of the QR code. */
   label: string;
   how: TemplateResult;
+  /** Whether `how` also says that this computer waits, so something moves beside it. */
+  isWaiting?: boolean;
+  /** What shows once a phone came with the code. Without it the code goes on showing. */
+  found?: TemplateResult;
   /** What shows before somebody asks for a code. */
   start: Omit<AskOptions, "show">;
 }
 
 /** The code, or the way to one. */
 export function shownCodeBody(options: ShownCodeBodyOptions): TemplateResult {
-  const { codes, link, label, how, start } = options;
+  const { codes, link, label, how, isWaiting, found, start } = options;
   const { show, hide } = codes;
 
   function draw(snapshot: ReturnType<typeof codes.actor.snapshot>): TemplateResult {
@@ -85,10 +98,12 @@ export function shownCodeBody(options: ShownCodeBodyOptions): TemplateResult {
     const [state] = path;
     switch (state) {
       case "makingCode":
-        return codeBody(undefined, { label, how, hide });
+        return codeBody(undefined, { label, how, hide, isWaiting });
+      case "phoneFound":
       case "showingCode": {
+        if (state === "phoneFound" && found !== undefined) return found;
         const { code } = payload as { code: ComputerCode };
-        return codeBody(link(code), { label, how, hide });
+        return codeBody(link(code), { label, how, hide, isWaiting });
       }
       case "codeRanOut": {
         const line = t("own_computers.code_ran_out");
@@ -165,7 +180,9 @@ export function computerCodePart(): TemplateResult {
     codes: computerCode,
     link: buildComputerLink,
     label: copy("own_computers.qr_code"),
-    how: t("own_computers.scan_this"),
+    how: t("own_computers.waiting_for_phone"),
+    isWaiting: true,
+    found: stepsOnComputer("adding"),
     start: { line: t("own_computers.how_to_show"), label: t("own_computers.show_code") },
   });
   return html`<section class="border-t border-line pt-4">

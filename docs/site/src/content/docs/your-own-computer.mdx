@@ -9,16 +9,20 @@ Anders has a phone and a computer, Home Mac. Maya is the Admin of an album he jo
 
 ## Add a computer
 
-| Moment                              | On Home Mac                                                                                     | On Anders's phone                                                                                                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anders opens Your computers on both | "Save your phone's albums here", with Show code `shownCode.noCode`                              | The list, with "Add a computer" `bringCode.noCodeSheet`                                                                                                   |
-| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes `shownCode.showingCode`                     | Nothing                                                                                                                                                   |
-| He scans it with the phone's camera | The same                                                                                        | Justus opens and asks first: "Add Home Mac?" `bringCode.confirmingComputer`                                                                               |
-| He agrees                           | "This is Anders's computer. It saves every album Anders is in." `ownComputers.listingComputers` | "Looking for Home Mac" `bringCode.reachingComputer`, then "Added Home Mac" `bringCode.codeWorked`                                                         |
-| Home Mac saves his albums           | The same                                                                                        | "42 photos left to save", then "Has everything", or "Has everything except 3 originals" once some were cleared on Home Mac `ownComputers.showingComputer` |
-| The code ran out before he came     | "The code ran out.", and a button for a new one `shownCode.codeRanOut`                          | "This code no longer works. Show a new one on the computer." `bringCode.codeRefused`                                                                      |
-| Somebody else was first             | "This is Kim's computer." `ownComputers.listingComputers`                                       | "This computer already belongs to someone else." `bringCode.codeRefused`                                                                                  |
-| Home Mac doesn't answer             | Nothing                                                                                         | "Couldn't find Home Mac yet" after 30 seconds, with what to do, and the phone keeps looking `bringCode.computerNotReached`                                |
+| Moment                              | On Home Mac                                                                                                                     | On Anders's phone                                                                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Anders opens Your computers on both | "Save your phone's albums here", with Show code `shownCode.noCode`                                                              | The list, with "Add a computer" `bringCode.noCodeSheet`                                                                                                                  |
+| He taps Show code on Home Mac       | A QR code and a link that work once, for 15 minutes, and "Waiting for your phone." `shownCode.showingCode`                      | Nothing                                                                                                                                                                  |
+| He scans it with the phone's camera | The same                                                                                                                        | Justus opens and asks first: "Add Home Mac?" `bringCode.confirmingComputer`                                                                                              |
+| He agrees                           | The same                                                                                                                        | "Looking for Home Mac" `bringCode.reachingComputer`                                                                                                                      |
+| They found each other               | The code goes: "Found your phone" is ticked, "Adding this computer" goes on `shownCode.phoneFound`                              | The same steps: "Found Home Mac", "Adding Home Mac" `bringCode.reachingComputer`                                                                                         |
+| Home Mac answered                   | "This is Anders's computer.", "Added this computer" is ticked, "Saving your albums" goes on `shownCode.codeUsed`                | "Added Home Mac" is ticked, "Saving your albums" goes on `bringCode.codeWorked`                                                                                          |
+| Home Mac saves his albums           | A bar with "128 of 340 saved" and the speed, and the photo or video it saves now `savingFile.fileComing`. Then "Has everything" | The same bar, with how fast the phone sends `computersWatch.following`. Then "Has everything", or "Has everything except 3 originals" once some were cleared on Home Mac |
+| The code ran out before he came     | "The code ran out.", and a button for a new one `shownCode.codeRanOut`                                                          | "This code no longer works. Show a new one on the computer." `bringCode.codeRefused`                                                                                     |
+| Somebody else was first             | "This is Kim's computer." `ownComputers.listingComputers`                                                                       | "This computer already belongs to someone else." `bringCode.codeRefused`                                                                                                 |
+| Home Mac doesn't answer             | Nothing                                                                                                                         | "Couldn't find Home Mac yet" after 30 seconds, with what to do, and the phone keeps looking `bringCode.computerNotReached`                                               |
+
+"Lost your phone?" stays below all this on Home Mac, so it is there too when Anders loses his phone halfway.
 
 While Home Mac is off, the phone says "Had everything when last connected": it can't know about photos Home Mac hasn't heard of.
 
@@ -28,6 +32,9 @@ The phone asks before it adds a computer because anybody can send a link: the co
 
 - [Anders adds Home Mac with its code, and it starts saving all his albums](?machine=bringCode&machine=shownCode&run=Anders%20adds%20Home%20Mac%20with%20its%20code%2C%20and%20it%20starts%20saving%20all%20his%20albums)
 - [The code on Home Mac ran out, and Anders uses a new one](?machine=bringCode&machine=shownCode&run=The%20code%20on%20Home%20Mac%20ran%20out%2C%20and%20Anders%20uses%20a%20new%20one)
+- [The phone came with the code and went away before it added Home Mac, and the code shows again](?machine=shownCode&run=The%20phone%20came%20with%20the%20code%20and%20went%20away%20before%20it%20added%20Home%20Mac%2C%20and%20the%20code%20shows%20again)
+- [Home Mac saves a video, and the bytes stop](?machine=savingFile&run=Home%20Mac%20saves%20a%20video%2C%20and%20the%20bytes%20stop)
+- [Anders watches his computers page while his phone sends to Home Mac, and leaves it](?machine=computersWatch&run=Anders%20watches%20his%20computers%20page%20while%20his%20phone%20sends%20to%20Home%20Mac%2C%20and%20leaves%20it)
 - [Somebody else used the code on Home Mac first](?machine=bringCode&run=Somebody%20else%20used%20the%20code%20on%20Home%20Mac%20first)
 - [Home Mac doesn't answer within 30 seconds, and its late answer still counts](?machine=bringCode&run=Home%20Mac%20doesn't%20answer%20within%2030%20seconds%2C%20and%20its%20late%20answer%20still%20counts)
 - [Somebody sends Anders the link of their computer, and he doesn't add it](?machine=bringCode&run=Somebody%20sends%20Anders%20the%20link%20of%20their%20computer%2C%20and%20he%20doesn't%20add%20it)
@@ -36,13 +43,13 @@ The phone asks before it adds a computer because anybody can send a link: the co
 
 Home Mac can also save his albums with no window open. In a terminal, Anders types the program and then one of these words. On a Mac the program is `/Applications/Justus.app/Contents/MacOS/justus`, on Linux `bin/justus`.
 
-| Word     | What it does                                                                               |
-| -------- | ------------------------------------------------------------------------------------------ |
-| `start`  | Runs Justus without a window until he presses Ctrl+C                                       |
-| `pair`   | Shows the QR code and the link, and waits until his phone has added the computer           |
-| `status` | Whose computer it is, whether his phone is connected, and how many photos are left to save |
-| `albums` | Each album, with how many photos it has and how many are left to save                      |
-| `help`   | This list                                                                                  |
+| Word     | What it does                                                                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------- |
+| `start`  | Runs Justus without a window until he presses Ctrl+C                                                       |
+| `pair`   | Shows the QR code and the link, and says when it found his phone and when the phone has added the computer |
+| `status` | Whose computer it is, whether his phone is connected, and how many photos are left to save                 |
+| `albums` | Each album, with how many photos it has and how many are left to save                                      |
+| `help`   | This list                                                                                                  |
 
 `pair`, `status` and `albums` ask the Justus that runs, with or without a window. After `start` he types them in a second terminal. With `--json` they answer in JSON. They return 0 when it went well, 1 when it didn't and 2 for a word they don't know. They ask over a socket in Justus's own folder, which only the person logged in on Home Mac can open.
 
@@ -91,7 +98,7 @@ Home Mac has all his albums, so it can show them on a new phone.
 | Anders lost his phone          | "Lost your phone?" with Show code `shownCode.noCode`                        | The start of Justus, with "I had Justus before"                                                            | Nothing                                                                                                        |
 | He asks Home Mac for a code    | A QR code and a link that work once, for 15 minutes `shownCode.showingCode` | How to scan the code, and a box for the link `bringCode.enteringCode`                                      | Nothing                                                                                                        |
 | He scans it with the new phone | The same                                                                    | "Get your albums from Home Mac?" `bringCode.confirmingComputer`                                            | Nothing                                                                                                        |
-| He agrees                      | The code goes, and the new phone waits `shownCode.noCode`                   | It looks for Home Mac `bringCode.reachingComputer`, then has his albums, to look at `bringCode.codeWorked` | Once it is connected, it asks "Is the new phone yours?" `phonePlace.askingAboutNewPhone`                       |
+| He agrees                      | The code goes, and the new phone waits `shownCode.codeUsed`                 | It looks for Home Mac `bringCode.reachingComputer`, then has his albums, to look at `bringCode.codeWorked` | Once it is connected, it asks "Is the new phone yours?" `phonePlace.askingAboutNewPhone`                       |
 | He says yes on the old phone   | The new phone is his phone                                                  | The same                                                                                                   | Asks for the phone's unlock first. Then it gets nothing more, and shows only that `phonePlace.movedToNewPhone` |
 | He says no on the old phone    | It is removed `ownComputers.listingComputers`                               | It gets nothing more, and shows only that `phonePlace.refusedByOldPhone`                                   | His phone, as before `phonePlace.beingTheirPhone`                                                              |
 | Nobody answers for 24 hours    | The new phone is his phone                                                  | The same                                                                                                   | It gets nothing more. When he finds it, it still asks, and a no still counts `phonePlace.askingAboutNewPhone`  |
@@ -137,6 +144,10 @@ Photos the lost phone never sent to anybody are gone.
 <Machine src="apps/web/src/machines/own-computer/shown-code-machine.ts" />
 
 <Machine src="apps/web/src/machines/own-computer/own-computers-machine.ts" />
+
+<Machine src="apps/web/src/machines/computer-saving/computers-watch-machine.ts" />
+
+<Machine src="apps/web/src/machines/computer-saving/saving-file-machine.ts" />
 
 <Machine src="apps/web/src/machines/deleted-photos/deleted-photos-machine.ts" />
 

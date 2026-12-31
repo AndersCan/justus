@@ -30,6 +30,10 @@ const CLIP: DeletedPhotoKept = {
 const backend = vi.hoisted(() => ({
   summary: {},
   calls: [] as unknown[][],
+  /** What the page read. */
+  reads: [] as string[],
+  /** Whether nothing is answered when the page reads. */
+  isGone: false,
   /** What this computer says it did. */
   did: {},
   isSilent: false,
@@ -60,7 +64,11 @@ vi.mock("../../gateway", () => ({
       confirm: () => Promise.resolve([null, { available: true, confirmed: backend.isUnlocked }]),
     },
     computers: {
-      read: () => Promise.resolve([null, backend.summary]),
+      read() {
+        backend.reads.push("read");
+        if (backend.isGone) return Promise.reject(new Error("gone"));
+        return Promise.resolve([null, backend.summary]);
+      },
       add: (code: unknown) => backend.adding ?? done("add", code),
       stopAdding: () => done("stopAdding"),
       showCode: () => done("showCode"),
@@ -68,8 +76,14 @@ vi.mock("../../gateway", () => ({
       rename: (computer: unknown) => done("rename", computer),
       shutOut: (identity: string) => done("shutOut", identity),
       startOver: (isWanted: boolean) => done("startOver", isWanted),
-      activity: () => Promise.resolve([null, backend.did]),
-      deletedPhotos: () => Promise.resolve([null, { photos: [BEACH, CLIP] }]),
+      activity() {
+        backend.reads.push("activity");
+        return Promise.resolve([null, backend.did]);
+      },
+      deletedPhotos() {
+        backend.reads.push("deletedPhotos");
+        return Promise.resolve([null, { photos: [BEACH, CLIP] }]);
+      },
       saveDeleted(ids?: string[]) {
         backend.calls.push(["saveDeleted", ids]);
         return Promise.resolve([null, { saved: 1, failed: backend.failed }]);
@@ -155,12 +169,49 @@ test("a computer's link is asked about, looked for, and ends as added", async ()
   expect(textOf("[data-adding-computer]")).toContain("Looking for Home Mac");
   expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
-  expect(textOf("dialog h3")).toBe("Added Home Mac");
+  expect(textOf("dialog [data-add-steps]")).toContain("Added Home Mac");
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
   tap("Close");
   await settled();
   expect(textOf("dialog h3")).toBe("");
   expect(backend.calls).toEqual([["add", CODE], ["stopAdding"]]);
+});
+
+test("a computer that was found is ticked off, step by step, until it has everything", async () => {
+  await backendSays({});
+  openLinkFromOutside(buildComputerLink(CODE));
+  const reaching = { ...CODE, state: "reaching" as const };
+  backend.summary = { isComputer: false, computers: [], adding: reaching };
+  tap("Add Home Mac");
+  await settled();
+  expect(document.querySelector("[data-add-steps]")).toBeNull();
+  await backendSays({ adding: { ...reaching, isFound: true } });
+  expect(textOf("dialog h3")).toBe("Add a computer");
+  expect(textOf("dialog [data-add-steps]")).toBe(
+    "Found Home Mac Adding Home Mac Saving your albums",
+  );
+  tap("Close");
+  await settled();
+  expect(textOf("[data-adding-computer]")).toBe("Adding Home Mac Stop adding");
+  // The connection went before the computer answered.
+  await backendSays({ adding: reaching });
+  expect(textOf("[data-adding-computer]")).toContain("Looking for Home Mac");
+  const summer = [{ id: "summer" }];
+  const unread = { ...HOME_MAC, albums: summer, saves: { photosLeft: 0, albumsLeft: 1 } };
+  await backendSays({ computers: [unread], adding: { ...CODE, state: "added" } });
+  expect(textOf("dialog [data-add-steps]")).toBe(
+    "Found Home Mac Added Home Mac Saving your albums",
+  );
+  expect(textOf("dialog")).toContain("Keep Justus open");
+  const nothingLeft = { photosLeft: 0, albumsLeft: 0 };
+  const has = [{ id: "summer", photosLeft: 0, isNow: true as const }];
+  const all = { ...HOME_MAC, albums: has, saves: nothingLeft };
+  await backendSays({ computers: [all], adding: { ...CODE, state: "added" } });
+  expect(textOf("dialog [data-add-steps]")).toBe("Found Home Mac Added Home Mac Has everything");
+  expect(textOf("dialog")).not.toContain("Keep Justus open");
+  backend.summary = { isComputer: false, computers: [all] };
+  tap("Close");
+  await settled();
 });
 
 test("each step of adding a computer gets focus when the button before it goes", async () => {
@@ -185,7 +236,8 @@ test("each step of adding a computer gets focus when the button before it goes",
   document.querySelector<HTMLElement>("dialog [data-dismiss]")?.focus();
   await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
   await settled();
-  expect(document.activeElement?.textContent).toBe("Added Home Mac");
+  expect(document.activeElement?.textContent).toBe("Add a computer");
+  expect(textOf("dialog [data-add-steps]")).toContain("Added Home Mac");
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
   tap("Close");
   await settled();
@@ -484,4 +536,79 @@ test("somebody's computer says what it did once its page opens, and nothing of i
   await settled();
   expect(textOf("[data-computer-activity]")).toBe("");
   open("/settings");
+});
+
+test("a computer ticks off its steps once a phone came, then says how much is saved", async () => {
+  open("/settings");
+  await backendSays({ isComputer: true });
+  await settled();
+  const code = { ...CODE, endsAt: Date.now() + 60_000 };
+  backend.summary = { isComputer: true, computers: [], code };
+  tap("Show code");
+  await settled();
+  expect(textOf("[data-computer-code]")).toContain("Waiting for your phone");
+  await backendSays({ isComputer: true, code: { ...code, isFound: true } });
+  expect(document.querySelector("[data-computer-code]")).toBeNull();
+  expect(textOf("[data-add-steps]")).toBe(
+    "Found your phone Adding this computer Saving your albums",
+  );
+  await backendSays({ isComputer: true, owner: ANDERS });
+  expect(textOf("[data-add-steps]")).toBe(
+    "Found your phone Added this computer Saving your albums",
+  );
+  expect(textOf("[data-new-phone-code]")).toContain("Lost your phone?");
+  const saving = { albums: 3, albumsLeft: 0, photos: 340, photosLeft: 212, isPhoneConnected: true };
+  await backendSays({ isComputer: true, owner: ANDERS, saving });
+  expect(document.querySelector("[data-add-steps]")).toBeNull();
+  expect(textOf("[data-computer-saving=saving]")).toContain("128 of 340 saved");
+  expect(textOf("[data-new-phone-code]")).toContain("Lost your phone?");
+  const saved = { ...saving, photosLeft: 0 };
+  await backendSays({ isComputer: true, owner: ANDERS, saving: saved });
+  expect(textOf("[data-computer-saving=done]")).toBe("Has everything");
+  const newOnes = { ...saving, photos: 342, photosLeft: 2 };
+  await backendSays({ isComputer: true, owner: ANDERS, saving: newOnes });
+  expect(textOf("[data-computer-saving=saving]")).toContain("340 of 342 saved");
+  await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
+  expect(document.querySelector("[data-computer-saving]")).toBeNull();
+  await backendSays({});
+});
+
+test("a code that ran out says so, and shows no steps", async () => {
+  await backendSays({ isComputer: true });
+  const code = { ...CODE, endsAt: Date.now() + 60_000 };
+  backend.summary = { isComputer: true, computers: [], code };
+  tap("Show code");
+  await settled();
+  await backendSays({ isComputer: true });
+  expect(textOf("main")).toContain("The code ran out.");
+  expect(document.querySelector("[data-add-steps]")).toBeNull();
+  await backendSays({});
+});
+
+test("the page asks once a second, and reads the longer lists only when they changed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const saving = { albums: 1, albumsLeft: 0, photos: 9, photosLeft: 4, isPhoneConnected: true };
+  backend.summary = { isComputer: true, computers: [], owner: ANDERS, saving, deletedPhotos: 2 };
+  open("/settings/computers");
+  await vi.advanceTimersByTimeAsync(1_500);
+  function counted(name: string) {
+    return backend.reads.filter((read) => read === name).length;
+  }
+  backend.reads = [];
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([counted("read"), counted("activity"), counted("deletedPhotos")]).toEqual([5, 0, 0]);
+  backend.summary = { ...backend.summary, saving: { ...saving, photosLeft: 0 }, deletedPhotos: 1 };
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect([counted("activity"), counted("deletedPhotos")]).toEqual([1, 1]);
+  backend.reads = [];
+  backend.isGone = true;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(counted("read")).toBe(5);
+  open("/settings");
+  backend.reads = [];
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(counted("read")).toBe(0);
+  backend.isGone = false;
+  vi.useRealTimers();
+  await backendSays({});
 });

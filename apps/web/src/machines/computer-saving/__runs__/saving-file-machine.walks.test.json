@@ -1,0 +1,43 @@
+{
+  "savingFile": [
+    {
+      "name": "Home Mac saves a video, and the bytes stop",
+      "end": "nothingComing",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "FILE_SEEN",
+          "payload": {
+            "progress": {
+              "folderId": "summer",
+              "photoId": "beach",
+              "bytesHere": 45,
+              "bytes": 100,
+              "next": []
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "ALBUM_SPEED_SEEN",
+          "payload": {
+            "speed": {
+              "folderId": "summer",
+              "bytesPerSecond": 9100000,
+              "isDone": false
+            }
+          }
+        },
+        {
+          "kind": "advance",
+          "ms": 5000
+        },
+        {
+          "kind": "event",
+          "event": "WENT_QUIET",
+          "payload": {}
+        }
+      ]
+    }
+  ]
+}

@@ -245,7 +245,8 @@ function mutedLine(content: TemplateResult | string): TemplateResult {
   return html`<p class="mt-0.5 text-muted [overflow-wrap:anywhere]">${content}</p>`;
 }
 
-function spinner(): TemplateResult {
+/** Something goes on, in a box of its own size. */
+export function spinner(): TemplateResult {
   return html`<span
     class="size-5 animate-spin rounded-full border-2 border-solid border-muted border-t-transparent motion-reduce:animate-none"
   ></span>`;

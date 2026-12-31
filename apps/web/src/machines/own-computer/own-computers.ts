@@ -1,4 +1,5 @@
-import type { ComputersSummary } from "@justus/core";
+import { CoreError } from "@ekrooh/bare/core";
+import type { ComputersSummary, DownloadProgress, DownloadSpeed } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
@@ -10,6 +11,7 @@ import { isStoreApp } from "../../utils/is-store-app";
 import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
+import type { Reply } from "../actor-utils";
 import { askLast } from "./ask-last";
 import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
@@ -22,7 +24,19 @@ import {
   ownComputersMachine,
 } from "./own-computers-machine";
 import { shownCode } from "./shown-code";
-import { endCode, shownCodeRead } from "./shown-code-machine";
+import { albumsCame, endCode, shownCodeRead } from "./shown-code-machine";
+import {
+  computersWatchMachine,
+  pageHidden,
+  pageShown,
+  type SentTo,
+} from "../computer-saving/computers-watch-machine";
+import { savingStage } from "../computer-saving/saving-count";
+import {
+  albumSpeedSeen,
+  fileSeen,
+  savingFileMachine,
+} from "../computer-saving/saving-file-machine";
 
 export const ownComputersActor = ownComputersMachine.create({});
 export const addComputer = codeSheet({
@@ -68,7 +82,19 @@ export function isOwnComputerOnline(): boolean {
   return summary.computers.some((computer) => computer.isOnline);
 }
 
-function tellMachines(summary: ComputersSummary): void {
+let deletedTold: number | undefined;
+/** What the page shows now, as text. */
+let lastTold = "";
+
+interface TellOptions {
+  isRepeated?: boolean;
+}
+
+function tellMachines(summary: ComputersSummary, options: TellOptions = {}): void {
+  const told = JSON.stringify(summary);
+  // The page asks each second: when nothing changed, nothing is drawn again.
+  if (options.isRepeated && told === lastTold) return;
+  lastTold = told;
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
@@ -77,8 +103,53 @@ function tellMachines(summary: ComputersSummary): void {
   // A computer that is somebody's shows no code.
   const isUsed = owner !== undefined;
   computerCodeActor.send(shownCodeRead.create({ code: isUsed ? undefined : code, isUsed }));
-  void deletedPhotosTold(summary.deletedPhotos ?? 0);
-  void readActivity();
+  // Until then its steps show: a page can be opened long after.
+  if (savingStage(summary.saving) !== "getting") computerCodeActor.send(albumsCame.create());
+  const { deletedPhotos = 0 } = summary;
+  // The list of them is read whole.
+  if (options.isRepeated && deletedPhotos === deletedTold) return;
+  deletedTold = deletedPhotos;
+  void deletedPhotosTold(deletedPhotos);
+}
+
+function isPageShown(): boolean {
+  return currentPage()?.route === "computers" && document.visibilityState === "visible";
+}
+
+/** On somebody's computer: how many photos it still has to save. */
+function photosLeftHere(): number | undefined {
+  return ownComputersActor.snapshot().context.summary?.saving?.photosLeft;
+}
+
+/** While the page is on screen: reads the computers again, and answers what this device sent to each. */
+async function readForPage(): Promise<Reply<readonly SentTo[]>> {
+  let answer: Reply<ComputersSummary> | undefined;
+  const hadLeft = photosLeftHere();
+  async function read(): Promise<Reply<ComputersSummary>> {
+    answer = await gateway.computers.read();
+    return answer;
+  }
+  await ask(read, { isRepeated: true });
+  // The bar makes place for the count of what is here. It is counted whole, so not each second.
+  if (hadLeft !== 0 && photosLeftHere() === 0) void readActivity();
+  if (answer === undefined) return [new CoreError("UNKNOWN", "no answer"), undefined];
+  return answer[0] ? [answer[0], undefined] : [undefined, answer[1].computers];
+}
+
+/** Asks each second how far the computers are, while their page shows. */
+export const computersWatchActor = computersWatchMachine.create({ port: { read: readForPage } });
+
+/** On somebody's computer: what it saves now. */
+export const savingFileActor = savingFileMachine.create({});
+
+/** The backend said how far a file is that comes to this device, of any album. */
+export function fileComes(progress: DownloadProgress): void {
+  if (isPersonsComputer()) savingFileActor.send(fileSeen.create({ progress }));
+}
+
+/** The backend said how fast an album comes to this device. */
+export function albumComes(speed: DownloadSpeed): void {
+  if (isPersonsComputer()) savingFileActor.send(albumSpeedSeen.create({ speed }));
 }
 
 let lastActivityAsk = 0;
@@ -88,8 +159,7 @@ let lastActivityAsk = 0;
  * something about the computers changed when there is more. An answer to an older question is left out.
  */
 async function readActivity(): Promise<void> {
-  const isShown = currentPage()?.route === "computers" && document.visibilityState === "visible";
-  if (!isShown || !isPersonsComputer()) return;
+  if (!isPageShown() || !isPersonsComputer()) return;
   lastActivityAsk += 1;
   const asked = lastActivityAsk;
   const [error, answer] = await gateway.computers.activity();
@@ -101,6 +171,7 @@ async function readActivity(): Promise<void> {
 /** Reads the person's computers: at the start, and when the backend says that something about them changed. */
 export async function readOwnComputers(): Promise<void> {
   await ask(gateway.computers.read);
+  void readActivity();
 }
 
 /** The albums changed: a computer of this person can have more to save. */
@@ -165,8 +236,13 @@ export function startOwnComputers(): void {
   onOutput(computerCodeActor, (output) => {
     if (endCode.is(output)) void ask(gateway.computers.hideCode);
   });
-  onPageChange(() => void readActivity());
-  document.addEventListener("visibilitychange", () => void readActivity());
+  function pageMayShow(): void {
+    computersWatchActor.send(isPageShown() ? pageShown.create() : pageHidden.create());
+    void readActivity();
+  }
+  pageMayShow();
+  onPageChange(pageMayShow);
+  document.addEventListener("visibilitychange", pageMayShow);
   // The backend tells nothing about computers while Kid mode is on.
   onOutput(kidModeActor, (output) => {
     if (kidModeTurnedOff.is(output)) void readOwnComputers();

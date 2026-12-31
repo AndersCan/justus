@@ -15,7 +15,7 @@ export const newPhoneSheet = drawCodeSheet({
   effect: () => t("new_phone.old_phone_loses"),
   agree: () => html`<span data-get-albums>${t("new_phone.get_albums")}</span>`,
   worked: () => copy("new_phone.coming_back"),
-  next: () => t("own_computers.keep_both_open"),
+  next: () => html`<p class="mt-3 text-sm text-fg">${t("own_computers.keep_both_open")}</p>`,
   couldNot: () => copy("new_phone.couldn_t_get"),
   used: () => t("new_phone.code_used"),
 });

@@ -10,6 +10,7 @@ import type {
   ComputerAlbumCount,
   ComputerCode,
   ComputerProgress,
+  ComputerSaving,
   ComputersSummary,
   ShownComputerCode,
 } from "@justus/core";
@@ -36,6 +37,10 @@ import {
 export const COMPUTER_CODE_MS = 15 * 60_000;
 /** How often the phone asks again while the computer gave no answer. */
 export const CLAIM_AGAIN_MS = 5_000;
+
+/** How long a phone counts as found after it came with the code: it comes again each {@link CLAIM_AGAIN_MS}, until it stops. */
+export const PHONE_AWAY_MS = CLAIM_AGAIN_MS * 2 + 2_000;
+
 /** How many codes that ended this computer still answers. */
 const MAX_ENDED_CODES = 5;
 
@@ -81,6 +86,10 @@ export interface ComputerCodePorts extends TopicPorts {
   progressOf?(computer: string): ComputerProgress;
   /** On the phone: what a computer said last about each album. */
   albumsOf?(computer: string): ComputerAlbumCount[];
+  /** What this device sent somebody over the connections open now; undefined without one. */
+  sentTo?(identity: string): number | undefined;
+  /** Computer: how far it is with its person's albums; undefined until their phone said which there are. */
+  saving?(): ComputerSaving | undefined;
   startOver: Pick<StartOver, "isAsked" | "ask" | "cancel">;
   /** Computer: how many photos it keeps that its person deleted. */
   deletedPhotos?(): number;
@@ -135,8 +144,11 @@ export interface ComputerCodes {
   close(): void;
 }
 
-/** A code of this computer. `usedBy`: the person who came with it first; it works for nobody else then. */
-type OwnCode = ShownComputerCode & { usedBy?: string };
+/**
+ * A code of this computer. `usedBy`: the person who came with it first; it works for nobody else then. `seenAt` (ms):
+ * when their phone last came with it.
+ */
+type OwnCode = ShownComputerCode & { usedBy?: string; seenAt?: number };
 
 interface ProofOptions {
   secret: string;
@@ -356,9 +368,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       return;
     }
     asked.usedBy = sender;
+    asked.seenAt = ports.now();
     const meeting = ports.meetings.load()[sender]?.secret ?? ports.random();
     // The phone asks again until there is space.
-    if (!keepMeeting(sender, { secret: meeting, name: message.name })) return;
+    if (!keepMeeting(sender, { secret: meeting, name: message.name })) {
+      asked.seenAt = undefined;
+      return;
+    }
     const word = await wordTo(sender, {
       // While an earlier word is signed, the code can be taken back, or somebody else come with a newer one.
       isWanted() {
@@ -411,6 +427,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     return all.find((each) => each.identity === identity);
   }
 
+  /** The code as a page shows it. A phone that went away or gave up can come again, with the same code. */
+  function shownCode(own: OwnCode): ShownComputerCode {
+    const { secret, computer, name, endsAt, seenAt } = own;
+    const isFound = seenAt !== undefined && ports.now() - seenAt < PHONE_AWAY_MS;
+    return { secret, computer, name, endsAt, ...(isFound && { isFound }) };
+  }
+
   return {
     start() {
       isStarted = true;
@@ -424,17 +447,27 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
         const saves = theirs ? undefined : ports.progressOf?.(each.identity);
         const albums = theirs ? undefined : ports.albumsOf?.(each.identity);
         const isOnline = each.identity === own || served.isConnected(each.identity);
-        return { ...each, isOnline, ...(saves ? { saves } : {}), ...(albums ? { albums } : {}) };
+        const sentBytes = theirs ? undefined : ports.sentTo?.(each.identity);
+        return {
+          ...each,
+          isOnline,
+          ...(saves ? { saves } : {}),
+          ...(albums ? { albums } : {}),
+          ...(sentBytes === undefined ? {} : { sentBytes }),
+        };
       });
-      const { usedBy: _usedBy, ...shown } = code ?? { usedBy: undefined };
+      const isFound = adding?.state === "reaching" && served.isConnected(adding.computer);
+      const isOver = theirs?.isShutOut || theirs?.willStartOver;
+      const saving = theirs && !isOver ? ports.saving?.() : undefined;
       const deletedPhotos = (theirs && ports.deletedPhotos?.()) || undefined;
       return {
         isComputer: ports.isComputer,
         computers,
-        ...(adding ? { adding } : {}),
+        ...(adding ? { adding: { ...adding, ...(isFound && { isFound }) } } : {}),
         ...(theirs ? { owner: theirs } : {}),
         ...(deletedPhotos ? { deletedPhotos } : {}),
-        ...("secret" in shown ? { code: shown } : {}),
+        ...(saving ? { saving } : {}),
+        ...(code ? { code: shownCode(code) } : {}),
       };
     },
     showCode() {
@@ -536,7 +569,9 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       if (keepMeeting(identity, { ...meeting, name })) ports.changed();
     },
     presenceChanged(identity) {
-      if (isStarted && isMet(identity)) ports.changed();
+      const isLookedFor = adding?.state === "reaching" && adding.computer === identity;
+      const isShown = isLookedFor || isMet(identity);
+      if (isStarted && isShown) ports.changed();
     },
     hear(message, options) {
       return message.kind === "computerClaim"
