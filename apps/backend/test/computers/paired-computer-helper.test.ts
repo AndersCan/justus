@@ -110,6 +110,9 @@ it("lets somebody in through the Admin's own computer who is never on together w
   const { hub, mac, id } = scene;
   await pickMac(scene);
   const zoe = await askedThroughMac(scene);
+  const did = await mac.store.activityLog();
+  expect(did?.days).toMatchObject([{ asked: [identityOf(zoe)] }]);
+  expect(did?.latest[0]).toMatchObject({ kind: "asked", album: albumOf(mac).id, name: "Zoe" });
 
   const ada = await startAgain(scene.ada);
   await expect.poll(async () => (await requestsOn(ada)).length, WAIT).toBe(1);

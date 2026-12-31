@@ -70,6 +70,7 @@ function phoneOf(options: PhoneOptions) {
   /** What reading the album, hearing the notes of a letter, and the proof of who somebody is wait for. */
   const wait = { album: Promise.resolve(), notes: Promise.resolve(), proof: Promise.resolve() };
   const disk = { isFull: false };
+  const whileAway: unknown[] = [];
   const topics = new Set<string>();
   const messages = createHelperMessages({
     ownIdentity: () => own,
@@ -119,6 +120,7 @@ function phoneOf(options: PhoneOptions) {
     isMyHelper: () => true,
     heardAskers: () => phone.unsure ?? [],
     mayRelay: () => true,
+    keptWhileAway: (ask) => whileAway.push(ask),
     relayedChanged() {},
     now: () => Date.now(),
     log() {},
@@ -142,6 +144,7 @@ function phoneOf(options: PhoneOptions) {
     wait,
     disk,
     phone,
+    whileAway,
   };
 }
 
@@ -214,6 +217,21 @@ it("takes an ask again that had no place before", async () => {
   await mac.hear(first, { kind: "ask", ...signed(over) });
   await mac.hear(ZOE, { kind: "ask", ...signed(askText()) });
   expect(mac.saves.at(-1)?.asks.map(({ identity }) => identity)).toEqual([...crowd.slice(1), ZOE]);
+});
+
+it("tells once of an ask that came while the Admin was not connected, and not of one they hear at once", async () => {
+  const peers = [ANN, ZOE, SAM];
+  const mac = phoneOf({ own: MAC, peers });
+  mac.albums.push({ owner: ANN, album: TRIP.album, isIn: true });
+  await mac.hear(ANN, { kind: "help", card: cardOf(ANN), albums: [TRIP] });
+  await mac.hear(SAM, { kind: "ask", ...signed(askText({ from: SAM })) });
+  expect(mac.whileAway).toEqual([]);
+  peers.shift();
+  await mac.hear(ZOE, { kind: "ask", ...signed(askText()) });
+  await vi.advanceTimersByTimeAsync(REPLACE_EVERY_MS);
+  await mac.hear(ZOE, { kind: "ask", ...signed(askText({ askedAt: 6000 })) });
+  await mac.hear(ZOE, { kind: "ask", ...signed(askText({ askedAt: 6000, sealedKey: undefined })) });
+  expect(mac.whileAway).toEqual([{ owner: ANN, album: TRIP.album, identity: ZOE, name: "Zoe" }]);
 });
 
 it("has a place for every guest of one link who came in, also when none says that the ask is over", async () => {

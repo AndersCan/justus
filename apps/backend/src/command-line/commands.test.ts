@@ -1,4 +1,4 @@
-import type { ComputersSummary } from "@justus/core";
+import type { ComputerActivity, ComputersSummary } from "@justus/core";
 import { expect, test } from "vite-plus/test";
 import { type CommandPorts, createCommands } from "./commands";
 import type { SavedAlbum } from "./saved-albums";
@@ -28,6 +28,7 @@ interface SetUp {
   hasWindow?: boolean;
   isPersonConnected?: boolean;
   isClosing?: boolean;
+  activity?: ComputerActivity;
 }
 
 function setUp(options: SetUp = {}) {
@@ -57,6 +58,7 @@ function setUp(options: SetUp = {}) {
         hideCode: () => change({ code: undefined }),
       }),
     savedAlbums: () => Promise.resolve({ albums, isPersonConnected }),
+    activity: () => Promise.resolve(options.activity),
     freeBytes: () => 1000,
     onComputersChanged(listener) {
       listeners.add(listener);
@@ -126,6 +128,48 @@ test("status says when everything is saved, and when the computer is full", asyn
     "This computer is full. Free up space to save the rest.",
     NEEDS_SCREEN,
   ]);
+});
+
+const DID: ComputerActivity = {
+  isPhoneConnected: false,
+  photos: 1,
+  freeBytes: 212_300_000_000,
+  saved: 2,
+  sent: { bytes: 45_000_000, people: ["Cl\u001b[2Jeo"], others: 0 },
+  asked: 1,
+  latest: [
+    { kind: "sent", at: 0, bytes: 45_000_000, album: "Tr\u001bip", person: "Cl\u001b[2Jeo" },
+  ],
+};
+
+test("status says what the computer did, with names that cannot steer the terminal", async () => {
+  const albums = [album({ name: "Trip" })];
+  const justus = setUp({ summary: { owner: ANDERS }, albums, activity: DID });
+  await justus.ask("status");
+  const from = justus.said.indexOf("212.3 GB free.");
+  expect(justus.said.slice(from + 1, from + 5)).toEqual([
+    "In the last 30 days:",
+    "  Saved 2 photos and videos.",
+    "  Sent 45 MB to Cl[2Jeo.",
+    "  1 person wanted to join while Anders's phone wasn't connected.",
+  ]);
+  expect(justus.said.join("")).not.toContain("\u001b");
+});
+
+test("status --json has what the computer did", async () => {
+  const justus = setUp({ summary: { owner: ANDERS }, activity: DID });
+  await justus.ask("status --json");
+  expect(JSON.parse(justus.said.join("\n"))).toMatchObject({
+    freeBytes: 1000,
+    activity: {
+      photosHere: 1,
+      saved: 2,
+      sentBytes: 45_000_000,
+      sentTo: ["Cl[2Jeo"],
+      joinRequests: 1,
+      latest: [{ kind: "sent", at: "1970-01-01T00:00:00.000Z", album: "Trip" }],
+    },
+  });
 });
 
 test("status of a computer that no phone added says how to add it", async () => {

@@ -1,4 +1,5 @@
 import { invokeEvent, type EventSpec } from "@ekrooh/bare/core";
+import type { ComputerActivity } from "./activity";
 import type { ComputerCode, ComputersSummary, DeletedPhotoKept, SavedPhotos } from "./types";
 
 /** The calls wait until the albums are open. */
@@ -55,6 +56,12 @@ export const computerSpecs = {
     args: {} as { isWanted: boolean },
     result: {} as ComputersSummary,
   },
+  activity: {
+    pluginId: "justus.computers",
+    name: "computers.activity",
+    args: {} as Record<string, never>,
+    result: {} as { activity?: ComputerActivity },
+  },
   deletedPhotos: {
     pluginId: "justus.computers",
     name: "computers.deletedPhotos",
@@ -101,6 +108,10 @@ export const computerEvents = {
    */
   startOver(isWanted: boolean) {
     return invokeEvent(computerSpecs.startOver, { isWanted }, null, COMPUTERS_TIMEOUT_MS);
+  },
+  /** On somebody's computer: what it did for them. Without `activity` on any other device. */
+  activity() {
+    return invokeEvent(computerSpecs.activity, {}, null, COMPUTERS_TIMEOUT_MS);
   },
   /** On somebody's computer: the newest of the photos they deleted that it still keeps. */
   deletedPhotos() {

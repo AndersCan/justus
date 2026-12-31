@@ -1,4 +1,4 @@
-import type { HeldByPeer } from "../ports/drive-store";
+import type { HeldByPeer, SentBlock } from "../ports/drive-store";
 
 /** Blocks from `from` up to, not including, `to`. */
 export interface BlockSpan {
@@ -14,6 +14,7 @@ export interface BlockPeer {
   remoteBitfield: { get(index: number): boolean };
   wireWant: { send(range: { start: number; length: number; any: boolean }): unknown };
   stats: { wireBitfield: { rx: number } };
+  remotePublicKey: Uint8Array;
 }
 
 export interface PeeredCore {
@@ -84,6 +85,43 @@ export function createSentLog(): SentLog {
       return new Set(found.map((sent) => sent.to));
     },
   };
+}
+
+/** Nearly every smaller block is a note or a list of the album. The end of a photo can be one too, and is not counted. */
+const LEAST_FILE_BLOCK = 4 * 1024;
+
+interface DriveFiles {
+  core: UploadingCore;
+}
+
+interface SendingDrive {
+  key: Uint8Array;
+  blobs?: DriveFiles | null;
+  once(event: "blobs", listener: (files: DriveFiles) => void): unknown;
+}
+
+interface HearSentOptions {
+  onSent: (block: SentBlock) => void;
+}
+
+/** From now on tells each block of a photo or video of the drive that is sent. Call it once per drive: each call tells all. */
+export function hearSentBlocks(drive: SendingDrive, options: HearSentOptions): void {
+  function listen(files: DriveFiles): void {
+    files.core.on("upload", (_index, bytes, { remotePublicKey }) => {
+      if (bytes < LEAST_FILE_BLOCK) return;
+      try {
+        options.onSent({ driveKey: hex(drive.key), peerKey: hex(remotePublicKey), bytes });
+      } catch {
+        // Whatever the listener throws stays out of hypercore.
+      }
+    });
+  }
+  if (drive.blobs) listen(drive.blobs);
+  else drive.once("blobs", listen);
+}
+
+function hex(key: Uint8Array): string {
+  return Buffer.from(key).toString("hex");
 }
 
 interface FetchingCore {

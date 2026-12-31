@@ -7895,6 +7895,202 @@
     "who": "People at a computer",
     "screen": ""
   },
+  "computer_activity.phone_connected": {
+    "text": "{name}'s phone is connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.phone_not_connected": {
+    "text": "{name}'s phone isn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.the_phone_connected": {
+    "text": "The phone is connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.the_phone_not_connected": {
+    "text": "The phone isn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.photos_here": {
+    "text": "Photos and videos on this computer",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.free_space": {
+    "text": "Free space",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.last_30_days": {
+    "text": "Last 30 days",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.since": {
+    "text": "Since {date}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved": {
+    "text": "Photos and videos saved",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_to": {
+    "text": "Sent to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.names_and_others": {
+    "text": "{names} and {n} {n?other:others}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody": {
+    "text": "somebody",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.people": {
+    "text": "{n} people",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.what_it_did": {
+    "text": "What this computer saved and sent",
+    "status": "approved",
+    "where": "Settings › Your computers, on somebody's computer",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked": {
+    "text": "Wanted to join while {name}'s phone wasn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_the_phone": {
+    "text": "Wanted to join while the phone wasn't connected",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.latest": {
+    "text": "Latest",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.today_at": {
+    "text": "Today, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.yesterday_at": {
+    "text": "Yesterday, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.day_at": {
+    "text": "{date}, {time}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved_from": {
+    "text": "Saved {n} {n?photo or video:photos and videos} from {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.saved_item": {
+    "text": "Saved {n} {n?photo or video:photos and videos}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_from": {
+    "text": "Sent {size} of {album} to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.sent_item": {
+    "text": "Sent {size} to {people}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_album": {
+    "text": "{name} wanted to join {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.asked_item": {
+    "text": "{name} wanted to join an album",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody_asked_album": {
+    "text": "Somebody wanted to join {album}",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
+  "computer_activity.somebody_asked_item": {
+    "text": "Somebody wanted to join an album",
+    "status": "approved",
+    "where": "Settings › Your computers › what this computer did",
+    "who": "People at a computer",
+    "screen": ""
+  },
   "own_computers.of_person": {
     "text": "This is {name}'s computer. It saves every album {name} is in.",
     "status": "approved",

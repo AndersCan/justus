@@ -30,7 +30,7 @@ import { isKidModeOn } from "../machines/kid-mode-machine";
 import { addFriendSheetView } from "./add-friend-sheet";
 import { addFriendRows } from "./friend-link-sheet";
 import { friendSheetView, rememberFocus } from "./friend-sheet";
-import { homeComputersRow } from "./home-computers";
+import { homeComputersRow, thisComputerRow } from "./home-computers";
 import { showSaveOnceChanged } from "./save-name-button";
 import { thisDevice } from "./this-device";
 import { toast } from "./toast";
@@ -458,7 +458,7 @@ function bindingsBody(options: SettingsBody) {
       ${heading()}
 
       ${banner}
-      ${profileSection(foldersVm)} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
+      ${profileSection(foldersVm)} ${thisComputerRow()} ${appearanceSection()} ${kidModeSwitch} ${appLockSection()} ${friendsSection()}
       ${homeComputersRow()} ${blockedSection()} ${storageSection()} ${helpSection()} ${advancedSection()}
     </div>
     ${friendSheetView()} ${addFriendSheetView()}

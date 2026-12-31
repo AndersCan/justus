@@ -26,6 +26,7 @@ const FILES_IN_FOLDER: Record<string, RegExp> = {
 const JSON_FILES = [
   "blocked",
   "cleared",
+  "computer-activity",
   "computer-albums",
   "convert-refusals",
   "converted",
