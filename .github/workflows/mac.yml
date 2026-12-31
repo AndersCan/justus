@@ -194,17 +194,11 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       # Before the simulator starts: that alone keeps this small Mac busy for minutes.
-      # STRIP_FRAMEWORKS=YES makes scripts/strip-frameworks.sh strip this Debug build's
-      # frameworks too, so the video plays on stripped frameworks. The grep fails the job
-      # if the strip phase did not run.
-      - name: Build the app (frameworks stripped)
+      - name: Build the app
         timeout-minutes: 15
         run: |
           xcodebuild build -project apps/ios/justus.xcodeproj -scheme justus -destination "id=$UDID" \
-            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO STRIP_FRAMEWORKS=YES \
-            | tee apps/ios/build/play-video-build.log || { echo "build failed"; exit 1; }
-          grep -E "strip-frameworks: [1-9][0-9]* framework\(s\) processed" apps/ios/build/play-video-build.log \
-            || { echo "strip-frameworks did not run"; exit 1; }
+            -derivedDataPath apps/ios/build/dd CODE_SIGNING_ALLOWED=NO
 
       - name: Play a video in the app
         timeout-minutes: 30

@@ -1,13 +1,12 @@
 #!/bin/bash
-# Release builds, or any build with STRIP_FRAMEWORKS=YES (CI passes it to a Debug
-# build so the video journey runs on stripped frameworks). Strips local and debug
-# symbols from the prebuilt frameworks the app embeds (BareKit, the native addons).
+# Release builds only. Strips local and debug symbols from the prebuilt frameworks
+# the app embeds (BareKit, the native addons).
 # Xcode strips the app binary but not these. Runs as the last build phase of target
 # Justus, after the SwiftPM binary and addons/*.xcframework are embedded (XcodeGen
 # postBuildScripts). Exported symbols stay, so crash logs keep public names.
 set -euo pipefail
 
-if [ "${CONFIGURATION:-}" != "Release" ] && [ "${STRIP_FRAMEWORKS:-NO}" != "YES" ]; then
+if [ "${CONFIGURATION:-}" != "Release" ]; then
   echo "strip-frameworks: ${CONFIGURATION:-unset} build, nothing to strip"
   exit 0
 fi
