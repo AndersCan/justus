@@ -4,6 +4,7 @@ import { PhotoError } from "../../src/photo-error.ts";
 import type { Drive, DriveStore } from "../../src/ports/drive-store.ts";
 import { type FakeStoreDeps, fakeStoreDeps, joinAsMember } from "../fakes/fake-store-deps.ts";
 import { createFakeHub } from "../fakes/fake-world.ts";
+import { makeLate } from "../fakes/late-files.ts";
 import { changeSaved, leadingWord, sayLeads } from "../fakes/leading-phone.ts";
 import {
   addPhoto,
@@ -451,21 +452,7 @@ it("a Viewer is one after a start that cannot read the lists", async () => {
   const ben = await letIn(ada, { hub, name: "Ben" });
   await ada.store.makeViewer(albumOf(ada).id, albumOf(ben).driveKey);
   await expect.poll(() => roleOn(ben), WAIT).toBe("reader");
-  function readNoLists({ drives }: FakeStoreDeps): void {
-    const openDrive = drives.open.bind(drives);
-    drives.open = async (...args: Parameters<DriveStore["open"]>) => {
-      const opened = await openDrive(...args);
-      const [, drive] = opened;
-      if (drive) {
-        const read = drive.readSmall.bind(drive);
-        drive.readSmall = (...asked: Parameters<Drive["readSmall"]>) => {
-          const isList = ["/members.json", "/viewers.json"].includes(asked[0]);
-          return isList ? new Promise(() => {}) : read(...asked);
-        };
-      }
-      return opened;
-    };
-  }
-  const again = await startAgain(ben, { limit: readNoLists });
+  const never = { paths: ["/members.json", "/viewers.json"], until: new Promise<void>(() => {}) };
+  const again = await startAgain(ben, { limit: (deps) => makeLate(deps, never) });
   expect(await roleOn(again)).toBe("reader");
 }, 60_000);
