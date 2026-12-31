@@ -183,8 +183,16 @@ targets:
       # apps/ios/scripts/build-ios.ts). Keep in sync with that output; the
       # script rewrites this file so the list always matches.
 ${addonsBlock}
+    # Last phase: after the SwiftPM BareKit and the addons are embedded. Release
+    # only (see scripts/strip-frameworks.sh). Sandboxing would block its writes
+    # into the app bundle and its signing.
+    postBuildScripts:
+      - name: Strip prebuilt frameworks (Release)
+        script: /bin/bash "$SRCROOT/scripts/strip-frameworks.sh"
+        basedOnDependencyAnalysis: false
     settings:
       base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
         INFOPLIST_FILE: app/Info.plist
         SWIFT_VERSION: "5.0"
@@ -208,6 +216,11 @@ ${addonsBlock}
             ? `\n        DEVELOPMENT_TEAM: ${developmentTeam}\n        CODE_SIGN_STYLE: Automatic`
             : ""
         }
+      configs:
+        # Smaller app code. The shipped app binary is already stripped by the archive.
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-Osize"
+          GCC_OPTIMIZATION_LEVEL: s
   JustusTests:
     type: bundle.unit-test
     platform: iOS

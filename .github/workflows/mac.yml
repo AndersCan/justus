@@ -114,6 +114,17 @@ jobs:
           test "$(plutil -extract CFBundleVersion raw "$plist")" = 42
           test "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]"
 
+      # scripts/strip-frameworks.sh strips the prebuilt frameworks in Release. Local
+      # symbols are the names `nm -a` lists and `nm -g` does not.
+      - name: Check the Release frameworks have no local symbols
+        run: |
+          bin=apps/ios/build/dd/Build/Products/Release-iphoneos/Justus.app/Frameworks/BareKit.framework/BareKit
+          test -f "$bin" || { echo "$bin missing"; exit 1; }
+          all=$(nm -a "$bin" | wc -l)
+          external=$(nm -g "$bin" | wc -l)
+          echo "BareKit symbols: $all listed, $external external, $((all - external)) local"
+          test "$all" = "$external" || { echo "BareKit still has local symbols"; exit 1; }
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ failure() }}
         with:
