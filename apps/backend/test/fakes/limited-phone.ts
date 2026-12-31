@@ -57,6 +57,12 @@ export interface Reach {
   beforeOpen?: (key: string) => Promise<void>;
   /** Runs before this phone lets go of a drive, with its key. */
   beforeRelease?: (key: string) => Promise<void>;
+  /** Runs before this phone purges a drive, with its key. */
+  beforePurge?: (key: string) => Promise<void>;
+  /** Runs before this phone lists the drives of an album, with the album key. */
+  beforeScan?: (albumKey: Uint8Array) => Promise<void>;
+  /** This phone cannot read the key of its own drives. */
+  noOwnKey?: boolean;
   /** What another phone has now arrives on this one only once this is done. */
   updateAfter?: Promise<void>;
   /** Runs before a file of a drive this phone opened is read. */
@@ -131,6 +137,18 @@ function limitTo(reach: Reach, deps: FakeStoreDeps): void {
   deps.drives.release = async (drive: Drive) => {
     await reach.beforeRelease?.(drive.key);
     await release(drive);
+  };
+  if (reach.noOwnKey)
+    deps.drives.keyOf = () => new Promise((_, fail) => fail(new Error("no own key")));
+  const drivesUnder = deps.drives.drivesUnder.bind(deps.drives);
+  deps.drives.drivesUnder = async (...args: Parameters<DriveStore["drivesUnder"]>) => {
+    await reach.beforeScan?.(args[0]);
+    return drivesUnder(...args);
+  };
+  const purge = deps.drives.purge.bind(deps.drives);
+  deps.drives.purge = async (...args: Parameters<DriveStore["purge"]>) => {
+    await reach.beforePurge?.(args[0]);
+    await purge(...args);
   };
   const openOwn = deps.drives.openOwn.bind(deps.drives);
   deps.drives.openOwn = async (...args: Parameters<DriveStore["openOwn"]>) => {

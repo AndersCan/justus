@@ -6186,6 +6186,10 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     }
   }
 
+  /** Joins running now, and the start's purge in flight (if any). */
+  let joinsRunning = 0;
+  let purging: Promise<void> | undefined;
+
   /**
    * Other people's drives of albums put away, found by the album keys saved with them. Only what those keys prove:
    * a record whose album is on this phone again is skipped, and it is flagged only when every purge succeeded.
@@ -6196,6 +6200,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!gone.albumKeys?.length || gone.drivesCleared) continue;
       const keys = new Set(gone.albumKeys.map(({ key }) => key));
       const joinedAgain = () =>
+        joinsRunning > 0 ||
         state.folders.some(
           (f) => f.shareKey === gone.shareKey || (f.albumKeys ?? []).some((k) => keys.has(k.key)),
         );
@@ -6213,7 +6218,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         if (selfKey === undefined) continue;
         keep.add(selfKey);
       }
-      const outcome = await clearGoneDrives(deps.drives, {
+      const drives = {
+        drivesUnder: deps.drives.drivesUnder.bind(deps.drives),
+        purge(key: string, options: { albumKey: Uint8Array }) {
+          purging = deps.drives.purge(key, options);
+          return purging;
+        },
+      };
+      const outcome = await clearGoneDrives(drives, {
         albumKeys: [...keys],
         keep,
         joinedAgain,
@@ -15398,10 +15410,26 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     given?: GivenVia;
   }
 
+  /** Joins the album with `key`. While a join runs, the start's purge of gone drives stops; a purge already
+   * in flight is waited for first, so the join never opens a drive that purge is deleting. */
+  async function joinAlbum(
+    key: string,
+    nameHint?: string,
+    via?: JoinVia,
+  ): Promise<EitherResult<SyncStatus>> {
+    joinsRunning += 1;
+    try {
+      await purging?.catch(() => {});
+      return await joinAlbumNow(key, nameHint, via);
+    } finally {
+      joinsRunning -= 1;
+    }
+  }
+
   /** Joins the album with `key`. `via` is set when the Admin accepted an ask: the
    * join then files no request (the Admin already enrolled the ask's drive) and
    * keeps the ask's drive. */
-  async function joinAlbum(
+  async function joinAlbumNow(
     key: string,
     nameHint?: string,
     via?: JoinVia,
