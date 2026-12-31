@@ -314,10 +314,9 @@ export const gateway = {
     reason: FlagReason;
     note?: string;
   }) => invoke(photoEvents.photos.report(args.folderId, args.about, args.reason, args.note)),
-  /** Native-host pick/capture (`justus.media`): staged file paths. */
+  /** Native-host pick (`justus.media`): staged file paths. */
   media: {
     pickMedia: (args: PickMediaArgs) => invoke(justusMediaEvents.media.pickMedia(args)),
-    capture: () => invoke(justusMediaEvents.media.capture()),
   },
   share: {
     send: (text: string) => invoke(justusShareEvents.share.send(text)),

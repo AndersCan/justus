@@ -265,13 +265,6 @@
     "who": "Everyone who picks or shares something the phone can't read",
     "screen": ""
   },
-  "add_photos.taken_not_added": {
-    "text": "Couldn't add the photo. Try again.",
-    "status": "approved",
-    "where": "Add photos › Camera › toast",
-    "who": "People whose phone could not get the photo they took ready",
-    "screen": ""
-  },
   "add_photos.left_out": {
     "text": "You can pick {limit} at a time. {n} {n?was:were} left out",
     "status": "approved",
@@ -2722,13 +2715,6 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
-  "gallery.couldn_t_use_the_camera": {
-    "text": "Couldn't use the camera. Try again?",
-    "status": "approved",
-    "where": "Photos › toast",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
   "gallery.couldn_t_open_your_photos": {
     "text": "Couldn't open your photos. Try again?",
     "status": "approved",
@@ -2759,13 +2745,6 @@
   },
   "gallery.albums": {
     "text": "Albums",
-    "status": "approved",
-    "where": "Photos › text",
-    "who": "Everyone, on the Photos tab and inside an album",
-    "screen": ""
-  },
-  "gallery.take_another": {
-    "text": "Take another",
     "status": "approved",
     "where": "Photos › text",
     "who": "Everyone, on the Photos tab and inside an album",
@@ -3021,13 +3000,6 @@
     "status": "approved",
     "where": "Photos, an album and its people page › button, where videos can't be added",
     "who": "Admins and Collaborators, on the Photos tab",
-    "screen": ""
-  },
-  "gallery.take_a_photo_for": {
-    "text": "Take a photo for {name}",
-    "status": "approved",
-    "where": "Photos › screen reader label",
-    "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
   "gallery.getting_your_access": {

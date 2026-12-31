@@ -2,7 +2,6 @@ import { isVideoEncoderFailure, MAX_PICK } from "@justus/core";
 import { currentAddVideo } from "../add-video/current-add-video";
 import { copy } from "../copy/copy";
 import { gateway } from "../gateway";
-import type { AddSource } from "../machines/photo-add-machine";
 import { type SplitPick, splitPick } from "../utils/split-pick";
 import { leftOutLines } from "./originals";
 import { toast } from "./toast";
@@ -49,21 +48,6 @@ export async function pickOnPhone(
     toast(lines.join(". "), { duration: READ_AFTER_SHEET_MS });
   }
   return splitPick(items);
-}
-
-/** The phone's camera. Undefined when the person took no photo, or once a toast said why there is none. */
-export async function takePhoto(): Promise<AddSource | undefined> {
-  const [failure, shot] = await gateway.media.capture();
-  if (shot?.path) {
-    return { ...shot, kind: "path" };
-  }
-  const reason = failure instanceof Error ? failure.message : "";
-  if (reason === "Could not prepare the photo") {
-    toast(copy("add_photos.taken_not_added"));
-  } else if (!reason.toLowerCase().includes("cancelled")) {
-    toast(copy("gallery.couldn_t_use_the_camera"));
-  }
-  return undefined;
 }
 
 /** The toast for what a pick or a shared batch left out. */
