@@ -5753,11 +5753,179 @@
     "who": "Admins answering requests",
     "screen": ""
   },
-  "join_page.will_get_your_request": {
-    "text": "{owner} will get your request and has to accept it.",
+  "join_page.about": {
+    "text": "Share photos with family and friends. No account. No sign-up.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.album_heading": {
+    "text": "{owner} invited you to “{album}”",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.app_store": {
+    "text": "App Store",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.broken_computer_line": {
+    "text": "Show a new code on your computer.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "Someone whose own computer's link was cut",
+    "screen": ""
+  },
+  "join_page.broken_line": {
+    "text": "Ask the person who sent it to send it again.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.broken_title": {
+    "text": "This link is incomplete",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.come_back": {
+    "text": "Then come back to this page and tap Open in Justus.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.computer_heading": {
+    "text": "Save your albums on {name}",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.computer_line": {
+    "text": "If you lose your phone, you can get back the albums {name} has saved.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.friend_heading": {
+    "text": "{name} wants to be friends",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.get_heading": {
+    "text": "Don't have Justus yet?",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.google_play": {
+    "text": "Google Play",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.has_to_accept": {
+    "text": "{owner} has to accept before you see the album.",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening an invite link",
+    "screen": ""
+  },
+  "join_page.new_phone_heading": {
+    "text": "Get your albums back from {name}",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.og_description": {
+    "text": "Share photos with family and friends.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People sharing an invite link in a chat",
+    "screen": ""
+  },
+  "join_page.on_computer_line": {
+    "text": "Open this link on your phone.",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.open_button": {
+    "text": "Open in Justus",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.page_title": {
+    "text": "Justus: private photo sharing",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.someone": {
+    "text": "Someone",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.the_person_who_invited_you": {
+    "text": "The person who invited you",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_album_heading": {
+    "text": "{owner} invited you to an album",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_computer": {
+    "text": "your computer",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_linux_computer": {
+    "text": "your Linux computer",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_mac": {
+    "text": "your Mac",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_windows_pc": {
+    "text": "your Windows PC",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
     "screen": ""
   },
   "share_to_album.add_photos_and_videos_to": {

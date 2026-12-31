@@ -1,12 +1,28 @@
 // @ts-check
 // Reads the invite, friend, computer or new-phone link after the "#". apps/web/src/utils/invite-link.ts, friend-link.ts and computer-link.ts
 // build it and scripts/join-page.test.ts pins the two together: change one, change the other.
-// ACCEPT_LINE is pinned to en.json join_page.* by the same test.
+// The words are pinned to en.json join_page.* by the same test.
 
-export const ACCEPT_LINE = "{owner} will get your request and has to accept it.";
+const ACCEPT_LINE = "{owner} has to accept before you see the album.";
+const ALBUM_HEADING = "{owner} invited you to “{album}”";
+const UNNAMED_ALBUM_HEADING = "{owner} invited you to an album";
 const FRIEND_HEADING = "{name} wants to be friends";
-const COMPUTER_HEADING = "Add {name} to save your albums";
+const COMPUTER_HEADING = "Save your albums on {name}";
+const COMPUTER_LINE = "If you lose your phone, you can get back the albums {name} has saved.";
 const NEW_PHONE_HEADING = "Get your albums back from {name}";
+const BROKEN_HEADING = "This link is incomplete";
+const BROKEN_LINE = "Ask the person who sent it to send it again.";
+const BROKEN_COMPUTER_LINE = "Show a new code on your computer.";
+const ON_COMPUTER_LINE = "Open this link on your phone.";
+
+/** What a computer is called until its person names it, as apps/backend/src/devices/computer-name.ts has it. */
+const UNNAMED_COMPUTERS = new Map([
+  ["", "your computer"],
+  ["Computer", "your computer"],
+  ["Mac", "your Mac"],
+  ["Windows PC", "your Windows PC"],
+  ["Linux computer", "your Linux computer"],
+]);
 
 /** The longest name the app reads from a link. */
 const MAX_NAME = 80;
@@ -41,7 +57,7 @@ function isKey(value) {
  *   | { state: "showingFriendPage", target: string, name: string }
  *   | { state: "showingComputerPage", target: string, name: string }
  *   | { state: "showingNewPhonePage", target: string, name: string }
- *   | { state: "showingPageWithoutKey" }} InvitePage */
+ *   | { state: "showingPageWithoutKey", isOwnComputer?: true }} InvitePage */
 
 /** @typedef {{ purpose: "c" | "b" }} ComputerOptions */
 
@@ -122,7 +138,9 @@ function friendPage(params) {
 function computerPage(params, options) {
   const secret = params.get(options.purpose);
   const computer = params.get("m");
-  if (!isKey(secret) || !isKey(computer)) return { state: "showingPageWithoutKey" };
+  if (!isKey(secret) || !isKey(computer)) {
+    return { state: "showingPageWithoutKey", isOwnComputer: true };
+  }
   const name = (params.get("n") ?? "").trim();
   const fields = new URLSearchParams({ [options.purpose]: secret, m: computer, n: name });
   const target = `justus://join?${fields}`;
@@ -169,54 +187,131 @@ export function readInvitePage(hash) {
   return {
     state: "showingInvitePage",
     target: `justus://join?${target}`,
-    album: album === "" ? "this album" : album,
+    album,
     owner: name,
   };
 }
 
+/** @typedef {"iphone" | "android" | "computer" | "unknown"} Device */
+
 /**
- * @param {Exclude<InvitePage, { state: "showingPageWithoutKey" }>} page
+ * What the page is open on. An iPad says it is a Mac, but only the iPad has a touch screen.
+ * @param {{ userAgent: string, maxTouchPoints: number }} browser
+ * @returns {Device}
+ */
+export function deviceOf(browser) {
+  const hasTouch = browser.maxTouchPoints > 0;
+  if (/iPhone|iPad|iPod/.test(browser.userAgent)) return "iphone";
+  if (/Macintosh/.test(browser.userAgent) && hasTouch) return "iphone";
+  if (/Android|CrOS/.test(browser.userAgent)) return "android";
+  return hasTouch ? "unknown" : "computer";
+}
+
+/** @typedef {{ link: "album" | "friend" | "computer" | "newPhone" | "broken", lead: string, title: string, line: string }} Words
+ * `lead` stands small above `title`; together they are the heading. */
+
+/**
+ * @param {string} name
  * @returns {string}
  */
-function headingOf(page) {
-  if (page.state === "showingFriendPage") {
-    const name = shownName(page.name) || "Someone";
-    return FRIEND_HEADING.replace("{name}", () => name);
-  }
-  if (page.state === "showingComputerPage") {
-    const name = shownName(page.name) || "your computer";
-    return COMPUTER_HEADING.replace("{name}", () => name);
-  }
-  if (page.state === "showingNewPhonePage") {
-    const name = shownName(page.name) || "your computer";
-    return NEW_PHONE_HEADING.replace("{name}", () => name);
-  }
-  const owner = shownName(page.owner) || "Someone";
-  const album = shownName(page.album) || "this album";
-  return `${owner} invited you to “${album}”`;
+function computerName(name) {
+  const shown = shownName(name);
+  return UNNAMED_COMPUTERS.get(shown) ?? shown;
 }
 
 /**
- * @param {Document} doc
  * @param {InvitePage} page
+ * @returns {Words}
  */
-export function showInvitePage(doc, page) {
-  if (page.state === "showingPageWithoutKey") return;
-  const heading = doc.getElementById("heading");
-  const open = doc.getElementById("open");
-  const after = doc.getElementById("after-open");
-  if (!heading || !open || !after) return;
-  heading.textContent = headingOf(page);
-  open.setAttribute("href", page.target);
-  open.hidden = false;
-  after.textContent = "Nothing happened? Justus isn't on this phone yet. Get it below.";
-  const line = doc.getElementById("accept-line");
-  // The other two need no request: the app asks, and that is all.
-  if (line && page.state === "showingInvitePage") {
-    const name = shownName(page.owner) || "The person who invited you";
-    line.textContent = ACCEPT_LINE.replace("{owner}", () => name);
-    line.hidden = false;
+function wordsOf(page) {
+  if (page.state === "showingPageWithoutKey") {
+    const line = page.isOwnComputer ? BROKEN_COMPUTER_LINE : BROKEN_LINE;
+    return { link: "broken", lead: "", title: BROKEN_HEADING, line };
   }
+  if (page.state === "showingFriendPage") {
+    const title = FRIEND_HEADING.replace("{name}", () => shownName(page.name) || "Someone");
+    return { link: "friend", lead: "", title, line: "" };
+  }
+  if (page.state === "showingComputerPage") {
+    const name = computerName(page.name);
+    const title = COMPUTER_HEADING.replace("{name}", () => name);
+    const line = COMPUTER_LINE.replace("{name}", () => name);
+    return { link: "computer", lead: "", title, line };
+  }
+  if (page.state === "showingNewPhonePage") {
+    const title = NEW_PHONE_HEADING.replace("{name}", () => computerName(page.name));
+    return { link: "newPhone", lead: "", title, line: "" };
+  }
+  const owner = shownName(page.owner);
+  const album = shownName(page.album);
+  const heading = album === "" ? UNNAMED_ALBUM_HEADING : ALBUM_HEADING;
+  const albumAt = heading.indexOf(album === "" ? "an album" : "“");
+  return {
+    link: "album",
+    lead: heading.slice(0, albumAt).replace("{owner}", () => owner || "Someone"),
+    title: heading.slice(albumAt).replace("{album}", () => album),
+    line: ACCEPT_LINE.replace("{owner}", () => owner || "The person who invited you"),
+  };
 }
 
-if (typeof document !== "undefined") showInvitePage(document, readInvitePage(location.hash));
+/**
+ * @typedef {object} ShowInvitePageOptions
+ * @property {InvitePage} page
+ * @property {Device} device
+ */
+
+/** A longer title than this is set smaller, so the button stays on the first screen. */
+const LONG_TITLE = 40;
+
+/**
+ * Fills the page for its link and the device it is open on. Sets every part each time: a second link opened in the
+ * same tab changes only what is after the "#", so the page of the first link is still there.
+ * @param {Document} doc
+ * @param {ShowInvitePageOptions} options
+ */
+export function showInvitePage(doc, options) {
+  const { page, device } = options;
+  /**
+   * @param {string} id
+   * @returns {HTMLElement}
+   */
+  function part(id) {
+    return /** @type {HTMLElement} */ (doc.getElementById(id));
+  }
+  const words = wordsOf(page);
+  const target = page.state === "showingPageWithoutKey" ? undefined : page.target;
+  const canOpen = target !== undefined && device !== "computer";
+  const line = target !== undefined && device === "computer" ? ON_COMPUTER_LINE : words.line;
+  part("lead").textContent = words.lead;
+  part("title").textContent = words.title;
+  part("title").classList.toggle("long", words.title.length > LONG_TITLE);
+  part("next").textContent = line;
+  part("next").hidden = line === "";
+  if (target === undefined) part("open").removeAttribute("href");
+  else part("open").setAttribute("href", target);
+  part("open").hidden = !canOpen;
+  part("get").hidden = !canOpen;
+  part("app-store").hidden = device === "android";
+  part("google-play").hidden = device === "iphone";
+  part("come-back").hidden = false;
+  // Whoever has a computer in Justus knows the app.
+  part("about").hidden = words.link === "computer" || words.link === "newPhone";
+  part("page").dataset.link = words.link;
+}
+
+function showCurrentLink() {
+  showInvitePage(document, {
+    page: readInvitePage(location.hash),
+    device: deviceOf(navigator),
+  });
+}
+
+function main() {
+  // The test reads links without a browser.
+  if (typeof document === "undefined") return;
+  showCurrentLink();
+  // A second link in the same tab loads nothing: only the part after the "#" changes.
+  addEventListener("hashchange", showCurrentLink);
+}
+
+main();
