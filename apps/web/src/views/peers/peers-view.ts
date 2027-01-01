@@ -27,6 +27,7 @@ import type { ShownReport } from "./field-layout";
 import { listCard, peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
 import { knownNameOf, peerName } from "./peer-words";
+import { isKnownMobileData } from "../../network/this-network";
 
 type Friends = Readonly<Record<string, string>>;
 
@@ -273,6 +274,7 @@ function connectionOf(friend: Friend, options: PeersPartOptions) {
         isOnline: read.isOnline,
         speed: speeds.get(peer.id),
         isOwnComputer: peer.isOwnComputer === true,
+        isOnMobileData: isKnownMobileData(),
       },
     );
   });
@@ -322,6 +324,7 @@ function openSheet(context: PeersContext, options: PageOptions) {
           isOnline,
           speed: speeds.get(peer.id),
           isOwnComputer: peer.isOwnComputer === true,
+          isOnMobileData: isKnownMobileData(),
         })
       : peerList(
           { ...report, peers: [...peer.computers] },
