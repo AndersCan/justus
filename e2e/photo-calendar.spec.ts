@@ -161,3 +161,39 @@ test("all years: a finger that slides over a day shows its photo, and opens it w
   await expect(page.locator("[data-day-card]")).toHaveCount(0);
   await expect(page.locator(`figure[data-day="${key}"]`).first()).toBeInViewport();
 });
+
+test("all years: on a phone the months take two rows, and a slide over them picks the months under the finger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openPhotos(page);
+  await page.locator("[data-calendar-button]").click();
+  await still(page);
+  await page.locator("[data-calendar-look=years]").click();
+  await still(page);
+
+  const jan = page.locator('[data-pick-month="0"]');
+  const jul = page.locator('[data-pick-month="6"]');
+  const yOf = async (button: typeof jan) => (await button.boundingBox())?.y;
+  expect(await yOf(jan)).not.toBe(await yOf(jul));
+
+  const june = await page.locator('[data-pick-month="5"]').boundingBox();
+  const august = await page.locator('[data-pick-month="7"]').boundingBox();
+  if (june === null || august === null) throw new Error("a month has no box");
+  await page.mouse.move(june.x + june.width / 2, june.y + june.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(august.x + august.width / 2, august.y + august.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await still(page);
+  for (let month = 0; month < 12; month += 1) {
+    const pressed = month >= 5 && month <= 7 ? "true" : "false";
+    await expect(page.locator(`[data-pick-month="${month}"]`)).toHaveAttribute(
+      "aria-pressed",
+      pressed,
+    );
+  }
+
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await still(page);
+  expect(await yOf(jan)).toBe(await yOf(jul));
+});

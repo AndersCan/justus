@@ -2,8 +2,9 @@
 import { render } from "lit-html";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { copy } from "../../copy/copy";
+import { MONTHS_SHORT } from "../../utils/time";
 import type { MonthRange } from "../photo-days";
-import { afterPress, monthAt, monthPicker, type MonthPickerOptions } from "./month-picker";
+import { afterPress, monthPicker, type MonthPickerOptions } from "./month-picker";
 
 interface Mounted {
   container: HTMLDivElement;
@@ -18,18 +19,18 @@ interface ButtonOptions {
 interface FireOptions {
   type: string;
   pointerId: number;
-  clientX: number;
   /** Buttons held; 1, the first, unless given. */
   buttons?: number;
   button?: number;
   isPrimary?: boolean;
 }
 
-const ROW_WIDTH = 120;
 const ROW_ATTR = "[data-month-picker]";
 const BUTTON_ATTR = "button[data-pick-month]";
 
-/** Renders the picker on a 120px row: month `n` spans `n * 10` to `n * 10 + 10`. */
+const realElementFromPoint = document.elementFromPoint.bind(document);
+
+/** Renders the picker; the page layout is not in happy-dom, so the tests say what is under the finger. */
 function mount(picked: MonthRange | undefined): Mounted {
   const container = document.createElement("div");
   document.body.append(container);
@@ -43,7 +44,6 @@ function mount(picked: MonthRange | undefined): Mounted {
   render(monthPicker(options), container);
   const row = container.querySelector<HTMLElement>(ROW_ATTR);
   if (row === null) throw new Error("no row");
-  row.getBoundingClientRect = () => new DOMRect(0, 0, ROW_WIDTH, 10);
   return { container, row, picks };
 }
 
@@ -54,26 +54,20 @@ function button(container: HTMLElement, options: ButtonOptions): HTMLButtonEleme
   return found;
 }
 
+/** Makes the element under every point the given one, or nothing, as the browser does under a finger. */
+function under(element: Element | undefined): void {
+  document.elementFromPoint = () => element ?? null;
+}
+
 function fire(target: HTMLElement, options: FireOptions): void {
-  const { pointerId, clientX, buttons = 1, button = 0, isPrimary = true } = options;
-  const init = { bubbles: true, pointerId, clientX, buttons, button, isPrimary };
+  const { pointerId, buttons = 1, isPrimary = true } = options;
+  const init = { bubbles: true, pointerId, buttons, button: options.button ?? 0, isPrimary };
   target.dispatchEvent(new PointerEvent(options.type, init));
 }
 
 afterEach(() => {
+  document.elementFromPoint = realElementFromPoint;
   document.body.innerHTML = "";
-});
-
-describe("monthAt", () => {
-  const box = { left: 0, width: ROW_WIDTH };
-
-  it("gives the month 0 to 11 under the pointer", () => {
-    expect([monthAt(5, box), monthAt(35, box), monthAt(115, box)]).toEqual([0, 3, 11]);
-  });
-
-  it("clamps past either end of the row", () => {
-    expect([monthAt(-30, box), monthAt(500, box)]).toEqual([0, 11]);
-  });
 });
 
 describe("afterPress", () => {
@@ -88,17 +82,19 @@ describe("afterPress", () => {
 });
 
 describe("monthPicker", () => {
-  it("renders a labelled group with the row classes", () => {
+  it("renders a labelled group with two rows of six, and one row of twelve from sm up", () => {
     const { row } = mount(undefined);
     expect({
       role: row.getAttribute("role"),
       label: row.getAttribute("aria-label"),
-      hasGrid: row.className.includes("grid-cols-12"),
+      phone: row.className.includes("grid-cols-6"),
+      wide: row.className.includes("sm:grid-cols-12"),
       hasTouch: row.className.includes("touch-none"),
     }).toEqual({
       role: "group",
       label: copy("calendar.pick_months"),
-      hasGrid: true,
+      phone: true,
+      wide: true,
       hasTouch: true,
     });
   });
@@ -136,15 +132,13 @@ describe("monthPicker", () => {
     }).toEqual({ pressed: "true", accent: true, unpressed: "false", muted: true });
   });
 
-  it("shows the first letter and the short name, both hidden from screen readers", () => {
+  it("shows one short name per button, and no second span", () => {
     const { container } = mount(undefined);
-    const spans = Array.from(button(container, { month: 7 }).querySelectorAll("span"));
-    expect(
-      spans.map((span) => ({ text: span.textContent, hidden: span.getAttribute("aria-hidden") })),
-    ).toEqual([
-      { text: "A", hidden: "true" },
-      { text: "Aug", hidden: "true" },
-    ]);
+    const texts = Array.from(container.querySelectorAll(BUTTON_ATTR), (el) =>
+      el.textContent.trim(),
+    );
+    expect(texts).toEqual([...MONTHS_SHORT]);
+    expect(button(container, { month: 7 }).querySelectorAll("span")).toHaveLength(0);
   });
 
   it("picks once with afterPress on a click", () => {
@@ -154,16 +148,20 @@ describe("monthPicker", () => {
   });
 
   it("picks the months from the first one to the one under a dragged pointer, once per month", () => {
-    const { row, picks } = mount(undefined);
+    const { container, row, picks } = mount(undefined);
     const captured: number[] = [];
     row.setPointerCapture = (pointerId: number) => {
       captured.push(pointerId);
     };
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 15 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 25 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 36 });
-    fire(row, { type: "pointerup", pointerId: 1, clientX: 36 });
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 1 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    under(button(container, { month: 2 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    under(button(container, { month: 3 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    fire(row, { type: "pointerup", pointerId: 1 });
     expect({ captured, picks }).toEqual({
       captured: [1, 1, 1],
       picks: [
@@ -175,18 +173,22 @@ describe("monthPicker", () => {
   });
 
   it("picks the months from the first one when the drag goes left", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 95 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 55 });
-    fire(row, { type: "pointerup", pointerId: 1, clientX: 55 });
+    const { container, row, picks } = mount(undefined);
+    under(button(container, { month: 9 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 5 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    fire(row, { type: "pointerup", pointerId: 1 });
     expect(picks).toEqual([{ from: 5, to: 9 }]);
   });
 
   it("ignores the click that ends a drag, and counts the next one", () => {
     const { row, container, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 35 });
-    fire(row, { type: "pointerup", pointerId: 1, clientX: 35 });
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 3 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    fire(row, { type: "pointerup", pointerId: 1 });
     button(container, { month: 3 }).click();
     button(container, { month: 3 }).click();
     expect(picks).toEqual([
@@ -196,53 +198,143 @@ describe("monthPicker", () => {
   });
 
   it("ends a drag on pointerup and on pointercancel", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointerup", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 35 });
-    fire(row, { type: "pointerdown", pointerId: 2, clientX: 5 });
-    fire(row, { type: "pointercancel", pointerId: 2, clientX: 5 });
-    fire(row, { type: "pointermove", pointerId: 2, clientX: 35 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    fire(row, { type: "pointerup", pointerId: 1 });
+    under(button(container, { month: 3 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    fire(row, { type: "pointerdown", pointerId: 2 });
+    fire(row, { type: "pointercancel", pointerId: 2 });
+    fire(row, { type: "pointermove", pointerId: 2 });
     expect(picks).toEqual([]);
   });
 
   it("does nothing on a move with no pointer down", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 35 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 3 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
     expect(picks).toEqual([]);
   });
 
   it("ends the drag at a move with no button held: it was let go outside the row", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 45, buttons: 0 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 85 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 4 }));
+    fire(row, { type: "pointermove", pointerId: 1, buttons: 0 });
+    under(button(container, { month: 8 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
     expect(picks).toEqual([]);
   });
 
   it("starts no drag with another button than the first", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5, button: 2, buttons: 2 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 45, buttons: 2 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1, button: 2, buttons: 2 });
+    under(button(container, { month: 4 }));
+    fire(row, { type: "pointermove", pointerId: 1, buttons: 2 });
     expect(picks).toEqual([]);
   });
 
   it("starts a new drag with a new first finger when the end of the last one was missed", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointerdown", pointerId: 2, clientX: 25 });
-    fire(row, { type: "pointermove", pointerId: 2, clientX: 45 });
-    fire(row, { type: "pointerup", pointerId: 2, clientX: 45 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 2 }));
+    fire(row, { type: "pointerdown", pointerId: 2 });
+    under(button(container, { month: 4 }));
+    fire(row, { type: "pointermove", pointerId: 2 });
+    fire(row, { type: "pointerup", pointerId: 2 });
     expect(picks).toEqual([{ from: 2, to: 4 }]);
   });
 
   it("ignores a second pointer that goes down during a drag", () => {
-    const { row, picks } = mount(undefined);
-    fire(row, { type: "pointerdown", pointerId: 1, clientX: 5 });
-    fire(row, { type: "pointerdown", pointerId: 2, clientX: 95, isPrimary: false });
-    fire(row, { type: "pointermove", pointerId: 2, clientX: 55 });
-    fire(row, { type: "pointermove", pointerId: 1, clientX: 15 });
-    fire(row, { type: "pointerup", pointerId: 1, clientX: 15 });
+    const { row, container, picks } = mount(undefined);
+    under(button(container, { month: 0 }));
+    fire(row, { type: "pointerdown", pointerId: 1 });
+    under(button(container, { month: 9 }));
+    fire(row, { type: "pointerdown", pointerId: 2, isPrimary: false });
+    under(button(container, { month: 5 }));
+    fire(row, { type: "pointermove", pointerId: 2 });
+    under(button(container, { month: 1 }));
+    fire(row, { type: "pointermove", pointerId: 1 });
+    fire(row, { type: "pointerup", pointerId: 1 });
     expect(picks).toEqual([{ from: 0, to: 1 }]);
+  });
+
+  describe("across the two rows of a phone", () => {
+    // June is the last month of the first row, August the third of the second: the months are in one list.
+
+    it("picks the range from June to August, across the rows", () => {
+      const { row, container, picks } = mount(undefined);
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(button(container, { month: 7 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointerup", pointerId: 1 });
+      expect(picks).toEqual([{ from: 5, to: 7 }]);
+    });
+
+    it("picks back to June when the drag returns across the rows", () => {
+      const { row, container, picks } = mount(undefined);
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(button(container, { month: 7 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointerup", pointerId: 1 });
+      expect(picks).toEqual([
+        { from: 5, to: 7 },
+        { from: 5, to: 5 },
+      ]);
+    });
+
+    it("picks once per month, even when the pointer stays on one month", () => {
+      const { row, container, picks } = mount(undefined);
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(button(container, { month: 7 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointerup", pointerId: 1 });
+      expect(picks).toEqual([{ from: 5, to: 7 }]);
+    });
+
+    it("keeps the last month over a gap or outside the picker, and picks nothing there", () => {
+      const { row, container, picks } = mount(undefined);
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(undefined);
+      fire(row, { type: "pointermove", pointerId: 1 });
+      expect(picks).toEqual([]);
+      under(button(container, { month: 7 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointerup", pointerId: 1 });
+      expect(picks).toEqual([{ from: 5, to: 7 }]);
+    });
+
+    it("ignores a month button that is not in this picker", () => {
+      const { row, container, picks } = mount(undefined);
+      const other = document.createElement("button");
+      other.dataset.pickMonth = "3";
+      container.append(other);
+      under(button(container, { month: 5 }));
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(other);
+      fire(row, { type: "pointermove", pointerId: 1 });
+      fire(row, { type: "pointerup", pointerId: 1 });
+      expect(picks).toEqual([]);
+    });
+
+    it("starts no drag when the press is on no month of this picker", () => {
+      const { row, container, picks } = mount(undefined);
+      under(undefined);
+      fire(row, { type: "pointerdown", pointerId: 1 });
+      under(button(container, { month: 7 }));
+      fire(row, { type: "pointermove", pointerId: 1 });
+      expect(picks).toEqual([]);
+    });
   });
 });
