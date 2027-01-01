@@ -282,3 +282,23 @@ test("a computer of somebody that is opened a link says so, with no Try again", 
   tap("Close");
   expect(backend.calls).toEqual([]);
 });
+
+test("a friend link opened on somebody's computer offers no Accept, only the way on", async () => {
+  const owner = { identity: ANDERS, name: "Anders", isShutOut: false };
+  ownComputersActor.send(
+    computersRead.create({ summary: { computers: [], isComputer: true, owner } }),
+  );
+  openLinkFromOutside(buildFriendLink(LINK));
+  await vi.waitFor(() =>
+    expect(document.querySelector("dialog [role='alert']")?.textContent).toBe(
+      "Open this link on your phone.",
+    ),
+  );
+  const labels = [...document.querySelectorAll("dialog button")].map((each) =>
+    each.textContent?.trim(),
+  );
+  expect(labels).toEqual(["Close"]);
+  tap("Close");
+  expect(title()).toBeUndefined();
+  ownComputersActor.send(computersRead.create({ summary: { computers: [], isComputer: false } }));
+});

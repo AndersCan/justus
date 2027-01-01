@@ -292,7 +292,12 @@ function answerSheet(): TemplateResult {
     const close = closeButton({ close: answerFriendLink.close });
     const modal = answerModal;
     if (state === "showingFriendRequest" || state === "savingAccept") {
-      const body = requestButtons({ isSaving: state === "savingAccept" });
+      const isSaving = state === "savingAccept";
+      // Somebody's computer could only refuse: it says so at once, without an Accept.
+      const ask = unlessSomebodys(() => requestButtons({ isSaving }), {
+        instead: () => refusedBody("notTheirPhone"),
+      });
+      const body = html`${ask}`;
       return sheet(copy("friend_link.wants_to_be_friends", { name: shownNameFirst(link.name) }), {
         modal,
         body,
