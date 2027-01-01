@@ -1,6 +1,10 @@
 import {
   assignScreens,
+  boardFor,
+  boardIndex,
+  boardText,
   indexRow,
+  leafLines,
   parseArgs,
   selectEntries,
   unreachableReason,
@@ -55,5 +59,61 @@ describe("copy:shots", () => {
     expect(next.a.screen).toBe("gallery");
     expect(next.b.screen).toBe("help");
     expect(next.c.screen).toBe("");
+  });
+
+  test("writes a screen's visible text with its ids in braces", () => {
+    expect(boardText([{ text: "  Save\n  album ", id: "a.save" }])).toBe("Save album {a.save}\n");
+    expect(boardText([])).toBe("");
+  });
+
+  test("indexes each board with the route it was reached at", () => {
+    const index = boardIndex([
+      { screen: "help", path: "/help", fresh: false },
+      { screen: "welcome", path: "/welcome", fresh: true },
+    ]);
+    expect(index).toBe(
+      [
+        "# Boards",
+        "",
+        "## help",
+        "",
+        "- Reached at `/help` on the sample album",
+        "- Files: `help.png` (the screen), `help.txt` (its visible text, ids in {braces})",
+        "",
+        "## welcome",
+        "",
+        "- Reached at `/welcome` on an empty worklet, from the welcome flow",
+        "- Files: `welcome.png` (the screen), `welcome.txt` (its visible text, ids in {braces})",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("keeps only visible leaf copy ids, in page order", () => {
+    const lines = leafLines([
+      { text: "Outer", id: "a.outer", visible: true, hasIdChild: true },
+      { text: "Inner", id: "a.inner", visible: true, hasIdChild: false },
+      { text: "Hidden", id: "a.hidden", visible: false, hasIdChild: false },
+      { text: "Last", id: "a.last", visible: true, hasIdChild: false },
+    ]);
+    expect(lines).toEqual([
+      { text: "Inner", id: "a.inner" },
+      { text: "Last", id: "a.last" },
+    ]);
+    expect(leafLines([])).toEqual([]);
+  });
+
+  test("marks a board fresh only when its scenario is fresh", () => {
+    expect(boardFor("welcome", { path: "/welcome", scenario: { fresh: true } })).toEqual({
+      screen: "welcome",
+      path: "/welcome",
+      fresh: true,
+    });
+    expect(boardFor("help", { path: "/help", scenario: {} })).toEqual({
+      screen: "help",
+      path: "/help",
+      fresh: false,
+    });
+    expect(boardFor("help", { path: "/help", scenario: { fresh: false } }).fresh).toBe(false);
   });
 });
