@@ -357,12 +357,12 @@ describe("stepGrid with view transitions", () => {
 
   test("past the last calendar nothing comes -> true, nothing changes", () => {
     noTransitions();
-    prefs.setZoom("year");
+    prefs.setZoom("years");
     const { grid } = fixture();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     expect(stepGrid(pinchOn(grid))).toBe(true);
     expect(prefsActor.snapshot().context).toMatchObject({
-      calendar: "year",
+      calendar: "years",
       density: "comfortable",
     });
     expect(scrollBy).not.toHaveBeenCalled();

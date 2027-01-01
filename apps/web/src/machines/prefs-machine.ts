@@ -9,6 +9,7 @@ import {
 } from "../utils/gallery-density";
 import { readPhotoSort, writePhotoSort } from "../utils/photo-sort";
 import type { PhotoSort } from "../utils/photo-scope";
+import type { MonthRange } from "../photo-calendar/photo-days";
 import { readTheme, writeTheme, type Theme } from "../utils/theme";
 import { readTermsAccepted, writeTermsAccepted } from "../utils/terms-accepted";
 
@@ -19,6 +20,8 @@ type PrefsContext = {
   density: Density;
   /** Zoomed out past the smallest photos. Not saved: the app opens on the photos. */
   calendar?: CalendarLook;
+  /** The months that stand out in every year. Not saved. */
+  pickedMonths?: MonthRange;
   theme: Theme;
   /** Set once the person agrees to the terms; unset means the terms view shows. */
   termsAccepted?: 1;
@@ -86,6 +89,10 @@ export const prefs = {
   /** Back to the photos, at the size they had. */
   leaveCalendar() {
     prefsActor.send(prefsChanged.create({ calendar: undefined }));
+  },
+  /** Lets these months stand out in every year; undefined: all alike again. */
+  pickMonths(pickedMonths: MonthRange | undefined) {
+    prefsActor.send(prefsChanged.create({ pickedMonths }));
   },
   setTheme(theme: Theme) {
     writeTheme(theme);

@@ -21,8 +21,8 @@ export function gridColsFor(density: Density): string {
   return GRID_COLS[density];
 }
 
-/** From the closest to the furthest out: months of days, and years of months. */
-const CALENDAR_LOOKS = ["month", "year"] as const;
+/** From the closest to the furthest out: months of days, years of months, and all years as strips of days. */
+const CALENDAR_LOOKS = ["month", "year", "years"] as const;
 
 export type CalendarLook = (typeof CALENDAR_LOOKS)[number];
 

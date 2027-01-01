@@ -40,6 +40,14 @@ describe("prefs", () => {
     expect(localStorage.getItem("justus:gallery-density")).toBe("dense");
   });
 
+  it("the picked months are shown but not saved", () => {
+    prefs.pickMonths({ from: 5, to: 7 });
+    expect(prefsActor.snapshot().context.pickedMonths).toEqual({ from: 5, to: 7 });
+    expect(localStorage.length).toBe(0);
+    prefs.pickMonths(undefined);
+    expect(prefsActor.snapshot().context.pickedMonths).toBeUndefined();
+  });
+
   it("setSort and setTheme write storage and context", () => {
     prefs.setSort("taken");
     prefs.setTheme("dark");

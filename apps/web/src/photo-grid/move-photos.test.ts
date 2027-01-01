@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test } from "vite-plus/test";
-import { arePhotosMoving, movePhotos, PICTURES_WAIT_MS, sameSpot } from "./move-photos";
+import {
+  arePhotosMoving,
+  MOST_MOVERS,
+  movePhotos,
+  PICTURES_WAIT_MS,
+  sameSpot,
+} from "./move-photos";
 
 interface Run {
   draw: () => void | Promise<void>;
@@ -326,4 +332,21 @@ describe("movePhotos waits for pictures", () => {
     await settle();
     expect(arePhotosMoving()).toBe(false);
   });
+});
+
+test("of too many photos, those nearest the middle of the screen move", async () => {
+  const { runs } = manualTransitions();
+  const root = document.createElement("section");
+  const middle = window.innerHeight / 2;
+  for (let gap = 0; gap < MOST_MOVERS + 2; gap += 1) {
+    const photo = placed(document.createElement("figure"), box(middle + gap));
+    photo.dataset.motionKey = `gap-${gap}`;
+    root.append(photo);
+  }
+  document.body.append(root);
+  movePhotos({ root, range: { top: 0, bottom: 5000 }, apply: () => {} });
+  const still = Object.entries(namesIn(root)).filter(([, name]) => name === "");
+  expect(still.map(([key]) => key)).toEqual([`gap-${MOST_MOVERS}`, `gap-${MOST_MOVERS + 1}`]);
+  runs[0]?.finish();
+  await settle();
 });
