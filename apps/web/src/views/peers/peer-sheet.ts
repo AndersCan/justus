@@ -7,8 +7,9 @@ import { drawnFace } from "../badges/drawn-face";
 import { brokenLine } from "./broken-line";
 import { FACE_RADIUS, type Point } from "./field-layout";
 import { statusWords, troubleWords, type TroubleWords } from "./peer-words";
-import type { Reach, ReachStep, Side } from "./where-it-broke";
+import type { Reach, ReachStep, Side, Trouble } from "./where-it-broke";
 import { REACH_STEPS, reachOf } from "./where-it-broke";
+import { supportButton } from "../support/support-sheet";
 
 export interface PeerBodyOptions {
   /** From {@link peerName}. */
@@ -19,6 +20,8 @@ export interface PeerBodyOptions {
   isOwnComputer: boolean;
   /** This phone is known to be on mobile data. */
   isOnMobileData: boolean;
+  /** Opens the Contact support sheet, about this peer. */
+  askSupport: () => void;
 }
 
 /** The line runs between these two ends, the same as in the field. */
@@ -67,6 +70,10 @@ interface StatusPartOptions {
   speed: PeerSpeed | undefined;
   isOwnComputer: boolean;
   isOnMobileData: boolean;
+}
+
+interface SupportPartOptions {
+  askSupport: () => void;
 }
 
 interface StepListOptions {
@@ -221,6 +228,15 @@ function belowPart(peer: Peer, options: StepListOptions): TemplateResult | typeo
   return html`<p class="mt-4 text-sm text-muted">${peer.albums.join(", ")}</p>`;
 }
 
+/** What can last although both have Justus open. The others end once it is open, or this phone has internet again. */
+const NEEDS_SUPPORT: ReadonlySet<Trouble> = new Set(["blocked", "unclear"]);
+
+/** The way to support, where following the help may not be enough; nothing otherwise. */
+function supportPart(reach: Reach, options: SupportPartOptions): TemplateResult | typeof nothing {
+  if (reach.trouble === undefined || !NEEDS_SUPPORT.has(reach.trouble)) return nothing;
+  return html`<div class="mt-4">${supportButton({ open: options.askSupport })}</div>`;
+}
+
 /**
  * What the sheet of one peer shows under its title: the line to them, and on whose side it broke. Then what happened and
  * what helps, and each step on the way to them. For somebody connected it is the line, the speed and the albums.
@@ -240,5 +256,5 @@ export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
       isOwnComputer: options.isOwnComputer,
       isOnMobileData: options.isOnMobileData,
     })}
-    ${belowPart(peer, { reach, name: options.name })}`;
+    ${belowPart(peer, { reach, name: options.name })} ${supportPart(reach, options)}`;
 }

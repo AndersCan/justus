@@ -63,7 +63,8 @@
   ],
   "peers": [
     "apps/backend/src/peers/peer-link-machine.ts",
-    "apps/web/src/machines/peers/peers-machine.ts"
+    "apps/web/src/machines/peers/peers-machine.ts",
+    "apps/web/src/machines/support/support-machine.ts"
   ],
   "archive-or-delete": ["apps/backend/src/albums/album-lifecycle-machine.ts"],
   "whole-app": ["apps/web/src/machines/app.ts"]

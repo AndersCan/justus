@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Peer } from "@justus/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { copy } from "../../copy/copy";
 import {
@@ -65,6 +66,24 @@ describe("Peers page: friends beside the peers", () => {
     expect(must(friendRow, { selector: ".text-sm" }).textContent).toBe(
       copy("peers.no_shared_album"),
     );
+  });
+
+  test("a friend nothing gets through to leads to support about them, with one sheet open", async () => {
+    const ben: Peer = {
+      ...peerOf(BEN, { name: "Ben" }),
+      link: { state: "stuck", trouble: "blocked" },
+    };
+    const { host } = await load({
+      friends: [{ identity: BEN, name: "Ben" }],
+      peers: [ben],
+    });
+    const { supportActor } = await import("../../machines/support/support");
+    await settle(host, { selector: `li[data-peer="${BEN}"] button` });
+    tap(host, { selector: `li[data-peer="${BEN}"] button` });
+    await settle(host, { selector: "dialog [data-support]" });
+    tap(host, { selector: "dialog [data-support]" });
+    expect(supportActor.snapshot().context.aboutId).toBe(BEN);
+    expect(host.querySelector("dialog")).toBeNull();
   });
 
   test("a blocked friend has no row", async () => {

@@ -13,6 +13,7 @@ import { pathFor } from "../../machines/router-machine";
 import { peers, peersActor } from "../../machines/peers/peers";
 import { newestReport, openPeer, type PeersContext } from "../../machines/peers/peers-machine";
 import { speedsOf } from "../../machines/peers/peer-speeds";
+import { support } from "../../machines/support/support";
 import { groupComputers, withGroupSpeed } from "../../machines/peers/own-computers";
 import { nameList } from "../../utils/people";
 import { modalDialog } from "../modal-dialog";
@@ -259,6 +260,18 @@ function noAlbumPart(friend: Friend, options: PeersPartOptions) {
     ${outOfReachLine(friend, { met: options.met })}`;
 }
 
+/** One sheet at a time: theirs closes first. */
+function askAboutFriend(friend: Friend) {
+  friends.close();
+  support.open({ aboutId: friend.identity });
+}
+
+/** See {@link askAboutFriend}. */
+function askAboutPeer(id: string) {
+  peers.close();
+  support.open({ aboutId: id });
+}
+
 /** The line to a friend, live: how this phone reaches them if they are a peer of the newest report, else why not. */
 function connectionOf(friend: Friend, options: PeersPartOptions) {
   const line = watch(peersActor, ({ context }) => {
@@ -275,6 +288,7 @@ function connectionOf(friend: Friend, options: PeersPartOptions) {
         speed: speeds.get(peer.id),
         isOwnComputer: peer.isOwnComputer === true,
         isOnMobileData: isKnownMobileData(),
+        askSupport: () => askAboutFriend(friend),
       },
     );
   });
@@ -325,6 +339,7 @@ function openSheet(context: PeersContext, options: PageOptions) {
           speed: speeds.get(peer.id),
           isOwnComputer: peer.isOwnComputer === true,
           isOnMobileData: isKnownMobileData(),
+          askSupport: () => askAboutPeer(peer.id),
         })
       : peerList(
           { ...report, peers: [...peer.computers] },
