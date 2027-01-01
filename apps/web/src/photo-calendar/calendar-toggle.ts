@@ -3,6 +3,7 @@ import { copy } from "../copy/copy";
 import { prefsActor } from "../machines/prefs-machine";
 import { arePhotosMoving } from "../photo-grid/move-photos";
 import { changeZoom } from "../photo-grid/grid-resize";
+import { type CalendarLook, stepBetween } from "../utils/gallery-density";
 
 const CALENDAR_BUTTON = "[data-calendar-button]";
 
@@ -18,12 +19,55 @@ function toggleCalendarSpot(grid: HTMLElement) {
 export function toggleCalendar(): void {
   const grid = document.querySelector<HTMLElement>("[data-album-photos]");
   if (grid === null || arePhotosMoving()) return;
-  const { isCalendar, density } = prefsActor.snapshot().context;
+  const { calendar, density } = prefsActor.snapshot().context;
   const at = toggleCalendarSpot(grid);
   const isOnButton = document.activeElement?.matches(CALENDAR_BUTTON) ?? false;
   const onDrawn = isOnButton ? toggleCalendarFocus : undefined;
-  if (isCalendar) changeZoom({ grid, next: density, step: "bigger", at, onDrawn });
+  if (calendar !== undefined) changeZoom({ grid, next: density, step: "bigger", at, onDrawn });
   else changeZoom({ grid, next: "month", step: "smaller", at, onDrawn });
+}
+
+/** Goes from one calendar to the other. Nothing happens while photos move, or when it shows already. */
+export function showCalendar(look: CalendarLook): void {
+  const grid = document.querySelector<HTMLElement>("[data-album-photos]");
+  const { calendar } = prefsActor.snapshot().context;
+  if (grid === null || arePhotosMoving() || calendar === undefined || calendar === look) return;
+  const step = stepBetween(calendar, look);
+  changeZoom({ grid, next: look, step, at: toggleCalendarSpot(grid) });
+}
+
+/** Month or Year, above a calendar. */
+export function calendarLooks(shown: CalendarLook) {
+  return html`<div
+    class="inline-flex gap-0.5 rounded-lg bg-subtle p-0.5"
+    role="radiogroup"
+    aria-label=${copy("calendar.show")}
+  >
+    ${calendarLook("month", { shown, label: copy("calendar.month") })}
+    ${calendarLook("year", { shown, label: copy("calendar.year") })}
+  </div>`;
+}
+
+interface CalendarLookOptions {
+  shown: CalendarLook;
+  label: string;
+}
+
+function calendarLook(look: CalendarLook, options: CalendarLookOptions) {
+  const isShown = look === options.shown;
+  const colors = isShown
+    ? "bg-surface text-fg shadow-sm ring-1 ring-line"
+    : "text-muted hover:text-fg";
+  return html`<button
+    class="ui-focus min-h-11 rounded-md px-3 text-xs font-medium transition ${colors}"
+    type="button"
+    role="radio"
+    aria-checked=${String(isShown)}
+    data-calendar-look=${look}
+    @click=${() => showCalendar(look)}
+  >
+    ${options.label}
+  </button>`;
 }
 
 /** The calendar draws a button of its own: the focus goes along to it. */

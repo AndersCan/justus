@@ -58,13 +58,12 @@ import { downloadSpeedActor, shownSpeed } from "../machines/download-speed-machi
 import { dotMembers, showsAdderDots, tileAdder, type TileAdder } from "../utils/adder-dot";
 import { memberColor } from "../utils/palette";
 import { newPhotosFrom } from "../utils/new-photos-from";
-import { gridColsFor, type Density } from "../utils/gallery-density";
+import { type CalendarLook, type Density, gridColsFor } from "../utils/gallery-density";
 import { gridPinch } from "../photo-grid/grid-pinch";
 import { stepGrid } from "../photo-grid/grid-resize";
-import { calendarButton } from "../photo-calendar/calendar-toggle";
-import { monthCalendar } from "../photo-calendar/month-calendar";
-import { openDay } from "../photo-calendar/open-day";
-import { dayOf, weekStartOf } from "../photo-calendar/photo-days";
+import { calendarButton, calendarLooks } from "../photo-calendar/calendar-toggle";
+import { photoCalendar } from "../photo-calendar/photo-calendar";
+import { dayOf } from "../photo-calendar/photo-days";
 import "../photo-grid/grid-resize.css";
 import {
   addTargets,
@@ -323,7 +322,7 @@ function photosPageOf(
   albums: ReturnType<typeof albumListOf>,
   status: SyncStatus | null,
   requests: JoinRequest[],
-  prefs: { density: Density; sort: PhotoSort; isCalendar?: boolean; isKidMode?: boolean },
+  prefs: { density: Density; sort: PhotoSort; calendar?: CalendarLook; isKidMode?: boolean },
 ) {
   const list = galleryViewModel(g, status);
   return {
@@ -349,7 +348,7 @@ function pageView(body: (page: PhotosPage) => unknown) {
                 photosPageOf(g, albumListOf(f), ss.context.status, q.context.requests, {
                   density: p.context.density,
                   sort: p.context.sort,
-                  isCalendar: p.context.isCalendar,
+                  calendar: p.context.calendar,
                   isKidMode: isKidModeOn(kid),
                 }),
               ),
@@ -599,13 +598,13 @@ function photoTimeline(photos: Photo[], options: PhotoTimelineOptions) {
 interface PhotoSettleView {
   sort: PhotoSort;
   density: Density;
-  isCalendar?: boolean;
+  calendar?: CalendarLook;
 }
 
 /** What the grid and the photo anchor treat as a new page: a switch holds nothing. */
 function photoSettle(scope: PhotoScope, options: PhotoSettleView): string {
   const scopeKey = scope.kind === "album" ? `album:${scope.id}` : scope.kind;
-  const look = options.isCalendar ? "calendar" : options.density;
+  const look = options.calendar ?? options.density;
   return `${scopeKey}|${options.sort}|${look}`;
 }
 
@@ -613,8 +612,8 @@ interface ScopePhotosView {
   scope: PhotoScope;
   sort: PhotoSort;
   density: Density;
-  /** The photos as months of days instead, by date taken. */
-  isCalendar?: boolean;
+  /** The photos as a calendar instead, by date taken. */
+  calendar?: CalendarLook;
   empty: () => unknown;
   /** The albums the photos are in. */
   folders?: readonly FolderSummary[];
@@ -646,14 +645,17 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
 
 function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
-  const { sort, density, isCalendar = false } = view;
+  const { sort, density, calendar } = view;
   const scope = view.scope.kind;
   const hasControls = scope !== "album" && !view.isKidMode;
-  if (isCalendar) {
-    const months = monthCalendar(photos, { weekStart: weekStartOf(navigator.language), openDay });
-    if (!hasControls) return months;
-    return html`<div class="mb-2 flex justify-end">${calendarButton(true)}</div>
-      ${months}`;
+  if (calendar !== undefined) {
+    // An album's name says nothing on its own page.
+    const folders = scope === "album" ? [] : (view.folders ?? []);
+    const albumNames = new Map(folders.map((folder) => [folder.id, folder.name]));
+    return html`<div class="mb-2 flex items-center justify-end gap-1">
+        ${calendarLooks(calendar)} ${hasControls ? calendarButton(true) : nothing}
+      </div>
+      ${photoCalendar(photos, { look: calendar, albumNames })}`;
   }
   const timeline = photoTimeline(photos, { sort, density, members, scope });
   if (!hasControls) return timeline;
@@ -1473,7 +1475,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           scope,
           sort: page.sort,
           density: page.density,
-          isCalendar: page.isCalendar,
+          calendar: page.calendar,
           folders: page.folders,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),
@@ -1483,7 +1485,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
   const status = page.status ?? undefined;
   const isReading = album !== null && status?.folder.id === album.id;
   const menu = isReading
-    ? albumMenu(status, { sort: page.sort, isCalendar: page.isCalendar })
+    ? albumMenu(status, { sort: page.sort, isCalendar: page.calendar !== undefined })
     : nothing;
   const tools =
     album === null || page.isKidMode ? undefined : html`${albumAddButtons(page, album)} ${menu}`;

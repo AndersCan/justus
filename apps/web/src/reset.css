@@ -8,6 +8,8 @@
 html {
   /* In the iPhone app this is also the on-screen keyboard. */
   scroll-padding-bottom: env(safe-area-inset-bottom);
+  /* The strip behind the status bar lies over the page. */
+  scroll-padding-top: env(safe-area-inset-top);
 }
 /* A finger on a sheet does not scroll the page behind it. */
 @media (pointer: coarse) {

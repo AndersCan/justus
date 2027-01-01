@@ -83,3 +83,30 @@ test("the focus stays on the calendar button", async ({ page }) => {
   await expect(days(page)).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+test("past the months come the years; a month there opens it, an event opens its photos", async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await page.locator("[data-calendar-button]").click();
+  await still(page);
+  await pinch(page, { from: 200, to: 140 });
+  await still(page);
+  const months = page.locator("button[data-month]");
+  await expect(months.first()).toBeVisible();
+  const picture = months.locator("img").first();
+  await expect
+    .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+
+  const key = await months.last().getAttribute("data-month");
+  await months.last().click();
+  await still(page);
+  await expect(page.locator(`button[data-day^="${key}"]`).first()).toBeInViewport();
+  await expect(page.locator("h2[data-photo-group]:focus")).toBeInViewport();
+
+  await page.locator("[data-calendar-look=year]").click();
+  await still(page);
+  await expect(months.first()).toBeVisible();
+  await expect(page.locator("[data-calendar-look=year]")).toBeFocused();
+});

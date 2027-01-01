@@ -1,5 +1,12 @@
 import { Actor, event, state, machine } from "@mantaq/core";
-import { type Density, type PhotoZoom, readDensity, writeDensity } from "../utils/gallery-density";
+import {
+  type CalendarLook,
+  type Density,
+  isCalendarLook,
+  type PhotoZoom,
+  readDensity,
+  writeDensity,
+} from "../utils/gallery-density";
 import { readPhotoSort, writePhotoSort } from "../utils/photo-sort";
 import type { PhotoSort } from "../utils/photo-scope";
 import { readTheme, writeTheme, type Theme } from "../utils/theme";
@@ -11,7 +18,7 @@ type PrefsContext = {
   sort: PhotoSort;
   density: Density;
   /** Zoomed out past the smallest photos. Not saved: the app opens on the photos. */
-  isCalendar?: boolean;
+  calendar?: CalendarLook;
   theme: Theme;
   /** Set once the person agrees to the terms; unset means the terms view shows. */
   termsAccepted?: 1;
@@ -69,8 +76,8 @@ export const prefs = {
   },
   /** Shows the photos at this size, or as a calendar. A size is saved; the calendar is not. */
   setZoom(zoom: PhotoZoom) {
-    if (zoom === "month") {
-      prefsActor.send(prefsChanged.create({ isCalendar: true }));
+    if (isCalendarLook(zoom)) {
+      prefsActor.send(prefsChanged.create({ calendar: zoom }));
       return;
     }
     prefs.setDensity(zoom);
@@ -78,7 +85,7 @@ export const prefs = {
   },
   /** Back to the photos, at the size they had. */
   leaveCalendar() {
-    prefsActor.send(prefsChanged.create({ isCalendar: false }));
+    prefsActor.send(prefsChanged.create({ calendar: undefined }));
   },
   setTheme(theme: Theme) {
     writeTheme(theme);
