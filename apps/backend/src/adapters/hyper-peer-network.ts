@@ -17,6 +17,9 @@ import { Either } from "@mantaq/utils";
 import crypto from "hypercore-crypto";
 import Hyperswarm from "hyperswarm";
 import { emptyAddressLog, watchAddresses } from "./address-log";
+import { followNetwork } from "./look/follow-network";
+import { stopQuickRedial } from "./look/no-quick-redial";
+import { createSearchLoop } from "./look/search-loop";
 import { dhtState, knownNodes, watchSwarm } from "./swarm-trail";
 
 type Handle = { destroy(): void | Promise<void>; flushed?: () => Promise<void> };
@@ -27,12 +30,8 @@ interface OpenLook {
   timer: ReturnType<typeof setTimeout>;
 }
 
-/** Backoff for `findPeers`: about two minutes in all, after which Hyperswarm's own 10-minute refresh takes over. */
-const REDISCOVER_MS = [500, 1000, 2000, 4000, 8000, 15000, 30000, 60000];
 /** How long `lookOnce` keeps its search open, so that a phone it named can be tried more than once. */
 const LOOK_MS = 60_000;
-/** While the drive has a peer, `findPeers` only watches: that peer may be a dead connection that has not timed out yet, and when it goes the lookups must start again. */
-const WATCH_MS = 5000;
 /** A live connection sends a keepalive every 5 s (`connectionKeepAlive`), so silence this long means the peer is gone. */
 const DEAD_CONNECTION_MS = 12_000;
 
@@ -88,6 +87,7 @@ export function createHyperPeerNetwork(deps: {
   if (addresses) watchAddresses(swarm.dht.udx, addresses);
   let hearStep: ((step: TrailStep) => void) | undefined;
   function tell(step: TrailStep): void {
+    if (step.type === "dialFailed") stopQuickRedial(swarm, step);
     try {
       hearStep?.(step);
     } catch (error: unknown) {
@@ -100,7 +100,6 @@ export function createHyperPeerNetwork(deps: {
   const servedTopics = new Set<string>();
   /** Later joins of a topic that upgraded it to serving; left with it. */
   const extraJoins = new Map<string, Handle[]>();
-  const rediscoverTimers = new Set<ReturnType<typeof setTimeout>>();
   const peerIdentities = new Set<string>();
   const answersIn = emptyAnswersIn();
   const conns = new Map<
@@ -310,83 +309,30 @@ export function createHyperPeerNetwork(deps: {
     }
   }
 
-  type Watch = {
-    hasPeer: () => boolean;
-    info: { drive: string; peers?: () => number | undefined } | undefined;
-    attempt: number;
-    /** True while the drive has a peer and the loop only checks that it stays. */
-    watching: boolean;
-    timer: ReturnType<typeof setTimeout> | undefined;
-  };
-  /** One lookup loop per topic: repeat calls join it instead of starting another. */
-  const watches = new Map<string, Watch>();
-  /** The last lookup asked for per topic, also after it gave up. */
-  const wanted = new Map<string, Pick<Watch, "hasPeer" | "info">>();
+  const searches = createSearchLoop({
+    lookUp(topic) {
+      try {
+        void Promise.resolve(swarm.status?.(Buffer.from(topic, "hex"))?.refresh()).catch((e) =>
+          log("error", { where: "rediscover.refresh", topic: short(topic), err: errText(e) }),
+        );
+      } catch {
+        // discovery gone (topic left meanwhile): expected, quiet
+      }
+    },
+    isJoined: (topic) => joins.has(topic),
+    isOnline,
+    log,
+  });
+  /** The system took the sockets: what the network does then is no news, and `resume` searches again by itself. */
+  let paused = false;
+  const stopFollowing = followNetwork(swarm.dht, {
+    onNews(reason) {
+      if (!paused) searches.startOver(reason);
+    },
+  });
 
-  function stopWatch(topic: string) {
-    const watch = watches.get(topic);
-    if (!watch) return;
-    if (watch.timer) {
-      clearTimeout(watch.timer);
-      rediscoverTimers.delete(watch.timer);
-    }
-    watches.delete(topic);
-  }
-
-  function schedule(topic: string, watch: Watch, ms: number) {
-    const timer = setTimeout(() => tick(topic, watch), ms);
-    watch.timer = timer;
-    rediscoverTimers.add(timer);
-  }
-
-  function tick(topic: string, watch: Watch) {
-    if (watch.timer) rediscoverTimers.delete(watch.timer);
-    if (closed || !joins.has(topic)) {
-      watches.delete(topic);
-      return;
-    }
-    if (watch.hasPeer()) {
-      watch.watching = true;
-      schedule(topic, watch, WATCH_MS);
-      return;
-    }
-    if (watch.watching) {
-      watch.watching = false;
-      watch.attempt = 0;
-    }
-    const { info } = watch;
-    log("rediscover.attempt", {
-      drive: short(info?.drive),
-      topic: short(topic),
-      n: watch.attempt + 1,
-      peers: info?.peers?.(),
-    });
-    try {
-      void Promise.resolve(swarm.status?.(Buffer.from(topic, "hex"))?.refresh()).catch((e) =>
-        log("error", { where: "rediscover.refresh", topic: short(topic), err: errText(e) }),
-      );
-    } catch {
-      // discovery gone (topic left meanwhile): expected, quiet
-    }
-    if (++watch.attempt >= REDISCOVER_MS.length) {
-      log("rediscover.giveup", { drive: short(info?.drive), topic: short(topic) });
-      watches.delete(topic);
-      return;
-    }
-    schedule(topic, watch, REDISCOVER_MS[watch.attempt]);
-  }
-
-  function lookFor(topic: string, { hasPeer, info }: Pick<Watch, "hasPeer" | "info">) {
-    const running = watches.get(topic);
-    if (running) {
-      running.hasPeer = hasPeer;
-      running.info = info;
-      if (!running.watching) running.attempt = 0;
-      return;
-    }
-    const watch: Watch = { hasPeer, info, attempt: 0, watching: false, timer: undefined };
-    watches.set(topic, watch);
-    schedule(topic, watch, REDISCOVER_MS[0]);
+  function isOnline(): boolean {
+    return swarm.dht.online !== false;
   }
 
   /** The searches `lookOnce` has open, by topic. */
@@ -401,8 +347,7 @@ export function createHyperPeerNetwork(deps: {
   }
 
   function leave(topic: string) {
-    wanted.delete(topic);
-    stopWatch(topic);
+    searches.forget(topic);
     endLook(topic);
     const handle = joins.get(topic);
     if (!handle) return;
@@ -417,13 +362,15 @@ export function createHyperPeerNetwork(deps: {
   let lastSwitch = Promise.resolve();
   /** One at a time: a resume during an unfinished suspend would leave the DHT suspended. */
   function switchNetwork(name: "suspend" | "resume"): Promise<void> {
+    paused = name === "suspend";
     lastSwitch = lastSwitch
       .then(() => (closed ? undefined : swarm[name]()))
       .then(() => {
         if (closed) return;
         log(`network.${name}`, dhtState(swarm));
         // The radio may need a while: a lookup that gave up before the phone was left starts over.
-        if (name === "resume") for (const [topic, watch] of wanted) lookFor(topic, watch);
+        if (name === "suspend") return;
+        searches.findAgain();
       })
       .catch((error: unknown) => log("error", { where: `network.${name}`, err: errText(error) }));
     return lastSwitch;
@@ -489,8 +436,7 @@ export function createHyperPeerNetwork(deps: {
     },
     leave,
     findPeers(topic, hasPeer, info) {
-      wanted.set(topic, { hasPeer, info });
-      lookFor(topic, { hasPeer, info });
+      searches.find(topic, { hasPeer, info });
     },
     connectionCount() {
       return swarm.connections.size;
@@ -514,7 +460,7 @@ export function createHyperPeerNetwork(deps: {
       looks.set(topic, { session, timer: setTimeout(() => endLook(topic), LOOK_MS) });
     },
     knownNodes: () => knownNodes(swarm),
-    isOnline: () => swarm.dht.online !== false,
+    isOnline,
     debug() {
       return {
         ...(addresses
@@ -536,15 +482,15 @@ export function createHyperPeerNetwork(deps: {
           served: servedTopics.has(topic),
           extraJoins: extraJoins.get(topic)?.length ?? 0,
         })),
-        rediscoverTimers: rediscoverTimers.size,
+        rediscoverTimers: searches.timerCount(),
         answersIn: [...answersIn],
       };
     },
     async close() {
       if (closed) return;
       closed = true;
-      for (const timer of rediscoverTimers) clearTimeout(timer);
-      rediscoverTimers.clear();
+      stopFollowing();
+      searches.stop();
       for (const { timer } of looks.values()) clearTimeout(timer);
       looks.clear();
       for (const topic of joins.keys()) leave(topic);
