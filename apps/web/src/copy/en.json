@@ -3422,8 +3422,8 @@
     "who": "People who open Help from Settings",
     "screen": ""
   },
-  "help.open_peers": {
-    "text": "Open Peers",
+  "help.see_whose_phone": {
+    "text": "See whose phone is connected",
     "status": "approved",
     "where": "Help › Why don't I see what my friend added? › button",
     "who": "People who miss a photo",
@@ -9257,20 +9257,6 @@
     "text": "Send by email",
     "status": "approved",
     "where": "Contact support › main button",
-    "who": "People who can't reach somebody, after they did what the app says",
-    "screen": ""
-  },
-  "support.copy": {
-    "text": "Copy report",
-    "status": "approved",
-    "where": "Contact support › button",
-    "who": "People who can't reach somebody, after they did what the app says",
-    "screen": ""
-  },
-  "support.copied": {
-    "text": "Report copied.",
-    "status": "approved",
-    "where": "Contact support › toast",
     "who": "People who can't reach somebody, after they did what the app says",
     "screen": ""
   },

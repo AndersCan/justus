@@ -5,7 +5,7 @@ import type { PeersPort } from "../peers/peers-machine";
 
 /**
  * The Contact support sheet: when it opens, the phone is asked once where it stands with everyone, for the report the
- * person sends. What the report says stays as it was when the sheet opened, so the person sends what they read.
+ * person sends. Nothing is asked again while it is open, so the person sends what they read.
  */
 
 const examplePort: PeersPort = {
@@ -30,8 +30,8 @@ export interface SupportOptions {
 const closed = state("closed")();
 /** The sheet is open and the phone is being asked. */
 const reading = state("reading")();
-/** The report can be sent. */
-const ready = state("ready")();
+/** The report is on the sheet, to read and then send. */
+const showingReport = state("showingReport")();
 
 /** The person asks for support, from a peer's sheet or from Help. */
 export const supportOpened = event("SUPPORT_OPENED")<{ aboutId?: string; at: number }>();
@@ -51,7 +51,7 @@ export const supportMachine = machine("support", {
       inputs: [supportOpened, supportClosed],
       internal: [peersRead, readFailed],
       outputs: [],
-      states: [closed, reading, ready],
+      states: [closed, reading, showingReport],
       initial: closed,
       context: NOTHING,
       setup: (m) => {
@@ -78,15 +78,15 @@ export const supportMachine = machine("support", {
           })
           /** The report names how it stands with each peer. */
           .on(peersRead, {
-            to: [ready],
+            to: [showingReport],
             handler: (e, { context }) => {
               context.set({ ...context.get(), peers: e.payload.peers });
-              return { state: ready };
+              return { state: showingReport };
             },
           })
           /** The report goes without them, and says so. */
-          .on(readFailed, { to: [ready], handler: () => ({ state: ready }) });
-        for (const open of [reading, ready]) {
+          .on(readFailed, { to: [showingReport], handler: () => ({ state: showingReport }) });
+        for (const open of [reading, showingReport]) {
           m.state(open)
             /** The sheet goes, and the report with it. */
             .on(supportClosed, {

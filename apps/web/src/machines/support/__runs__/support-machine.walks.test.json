@@ -2,7 +2,7 @@
   "support": [
     {
       "name": "a rejection makes the report ready without peers",
-      "end": "ready",
+      "end": "showingReport",
       "steps": [
         {
           "kind": "event",
@@ -20,7 +20,7 @@
     },
     {
       "name": "an answer makes the report ready, with the peers in it",
-      "end": "ready",
+      "end": "showingReport",
       "steps": [
         {
           "kind": "event",
@@ -57,7 +57,7 @@
     },
     {
       "name": "an error reply makes the report ready without peers",
-      "end": "ready",
+      "end": "showingReport",
       "steps": [
         {
           "kind": "event",
@@ -75,7 +75,7 @@
     },
     {
       "name": "closing and opening again starts without the old report",
-      "end": "ready",
+      "end": "showingReport",
       "steps": [
         {
           "kind": "event",
@@ -179,7 +179,7 @@
     },
     {
       "name": "the peer the sheet is about and the time it opened are kept with the report",
-      "end": "ready",
+      "end": "showingReport",
       "steps": [
         {
           "kind": "event",

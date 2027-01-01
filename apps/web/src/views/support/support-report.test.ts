@@ -46,6 +46,12 @@ function input(overrides: Partial<SupportReportInput> = {}): SupportReportInput 
   };
 }
 
+/** The lines after the empty one: how it stands with each peer. */
+function peerLines(report: string): string[] {
+  const lines = report.split("\n");
+  return lines.slice(lines.indexOf("") + 1);
+}
+
 describe("supportReport", () => {
   it("writes the version, phone, UTC time, internet, mobile data, a blank line, then the peers", () => {
     const report = supportReport(
@@ -56,6 +62,7 @@ describe("supportReport", () => {
     );
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -79,6 +86,7 @@ describe("supportReport", () => {
     );
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -101,10 +109,7 @@ describe("supportReport", () => {
         aboutId: "ben",
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual([
-      "This person: Connected",
-      "Person 1: Looking for them",
-    ]);
+    expect(peerLines(report)).toEqual(["This person: Connected", "Person 1: Looking for them"]);
   });
 
   it("labels the peer the person had open as This computer when it is their computer", () => {
@@ -114,7 +119,7 @@ describe("supportReport", () => {
         aboutId: "laptop",
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual(["This computer: Connected"]);
+    expect(peerLines(report)).toEqual(["This computer: Connected"]);
   });
 
   it("numbers people from 1, computers apart from them, and people before computers", () => {
@@ -129,7 +134,7 @@ describe("supportReport", () => {
         aboutId: "laptop",
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual([
+    expect(peerLines(report)).toEqual([
       "This computer: Connected",
       "Person 1: Looking for them",
       "Person 2: Connected",
@@ -147,10 +152,7 @@ describe("supportReport", () => {
         aboutId: "nobody",
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual([
-      "Person 1: Looking for them",
-      "Computer 1: No answer",
-    ]);
+    expect(peerLines(report)).toEqual(["Person 1: Looking for them", "Computer 1: No answer"]);
   });
 
   it("reads Internet no and No internet for every peer when offline", () => {
@@ -159,7 +161,7 @@ describe("supportReport", () => {
         peers: peersReport([person("ann", { name: "Ann", link: LOOKING })], { isOnline: false }),
       }),
     );
-    expect(report.split("\n").slice(3)).toEqual([
+    expect(report.split("\n").slice(4)).toEqual([
       "Internet: no",
       "Mobile data: no",
       "",
@@ -171,6 +173,7 @@ describe("supportReport", () => {
     const report = supportReport(input({ isOnMobileData: true }));
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -186,6 +189,7 @@ describe("supportReport", () => {
     const report = supportReport(input({ isOnMobileData: false }));
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -201,6 +205,7 @@ describe("supportReport", () => {
     const report = supportReport(input({ isOnMobileData: undefined }));
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -215,6 +220,7 @@ describe("supportReport", () => {
     const report = supportReport(input({ peers: undefined, isOnMobileData: true }));
     expect(report).toBe(
       [
+        "To: cankodeas@gmail.com",
         "Justus 1.2.3",
         "Linux; Android 15; Pixel 8",
         "2027-01-01 10:42 UTC",
@@ -240,6 +246,7 @@ describe("supportReport", () => {
       return `Person ${number}: Connected`;
     });
     expect(report.split("\n")).toEqual([
+      "To: cankodeas@gmail.com",
       "Justus 1.2.3",
       "Linux; Android 15; Pixel 8",
       "2027-01-01 10:42 UTC",
@@ -256,7 +263,7 @@ describe("supportReport", () => {
         peers: peersReport([person("ann", { name: "Ann", link: TRYING_AFTER_NOT_FOUND })]),
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual(["Person 1: Connecting (before: Not found)"]);
+    expect(peerLines(report)).toEqual(["Person 1: Connecting (before: Not found)"]);
   });
 
   it("writes the status the Peers page shows for each link", () => {
@@ -270,7 +277,7 @@ describe("supportReport", () => {
         ]),
       }),
     );
-    expect(report.split("\n").slice(6)).toEqual([
+    expect(peerLines(report)).toEqual([
       "Person 1: Connected",
       "Person 2: Looking for them",
       "Person 3: Connecting",
@@ -280,11 +287,19 @@ describe("supportReport", () => {
 
   it("writes the time in UTC to the minute", () => {
     const report = supportReport(input({ at: Date.UTC(2027, 0, 1, 10, 42, 59) }));
-    expect(report.split("\n")[2]).toBe("2027-01-01 10:42 UTC");
+    expect(report.split("\n")[3]).toBe("2027-01-01 10:42 UTC");
   });
 });
 
 describe("phoneOf", () => {
+  it("a model with its own parentheses stays whole", () => {
+    expect(
+      phoneOf(
+        "Mozilla/5.0 (Linux; Android 10; moto g(7) power Build/QPOS30.52; wv) AppleWebKit/537.36",
+      ),
+    ).toBe("Linux; Android 10; moto g(7) power");
+  });
+
   it("reads the system and model of an Android WebView without the build or wv", () => {
     expect(phoneOf(ANDROID_WEBVIEW)).toBe("Linux; Android 15; Pixel 8");
   });

@@ -7,20 +7,20 @@ import Machine from "@mantaq/inspect/astro/Machine.astro";
 
 On this page the peers machines run with a pretend port and a pretend connection: nothing leaves your browser.
 
-| What the person sees                                                           | What they do                                      | State                |
-| ------------------------------------------------------------------------------ | ------------------------------------------------- | -------------------- |
-| Another page is in front                                                       | Nothing                                           | `peers.away`         |
-| Another app is in front, with the Peers page still open                        | Asks the person to open Justus, and comes back    | `peers.outOfSight`   |
-| The Peers page, waiting for its first answer                                   | Opens the Peers page                              | `peers.opening`      |
-| Each person, with their albums and how the phone reaches them                  | Waits, or taps a person                           | `peers.showing`      |
-| The person's sheet, open over the list                                         | Taps a person                                     | `peers.showing`      |
-| The page as it was, with a line that the phone did not answer this time        | Waits                                             | `peers.couldNotRead` |
-| The sheet with the report for support, while the phone is asked who it reaches | Waits                                             | `support.reading`    |
-| The sheet with the whole report                                                | Sends it by email, copies it, or closes the sheet | `support.ready`      |
-| The person's phone is being looked for, or nobody has seen it yet              | Waits                                             | `peerLink.looking`   |
-| This phone is trying to reach the person's phone                               | Waits                                             | `peerLink.trying`    |
-| The person is connected to this phone                                          | Waits                                             | `peerLink.connected` |
-| Why this phone cannot reach them: not found, no answer, blocked, or must wait  | Waits, while the phone tries again                | `peerLink.stuck`     |
+| What the person sees                                                           | What they do                                      | State                   |
+| ------------------------------------------------------------------------------ | ------------------------------------------------- | ----------------------- |
+| Another page is in front                                                       | Nothing                                           | `peers.away`            |
+| Another app is in front, with the Peers page still open                        | Asks the person to open Justus, and comes back    | `peers.outOfSight`      |
+| The Peers page, waiting for its first answer                                   | Opens the Peers page                              | `peers.opening`         |
+| Each person, with their albums and how the phone reaches them                  | Waits, or taps a person                           | `peers.showing`         |
+| The person's sheet, open over the list                                         | Taps a person                                     | `peers.showing`         |
+| The page as it was, with a line that the phone did not answer this time        | Waits                                             | `peers.couldNotRead`    |
+| The sheet with the report for support, while the phone is asked who it reaches | Waits                                             | `support.reading`       |
+| The sheet with the whole report                                                | Sends it by email, copies it, or closes the sheet | `support.showingReport` |
+| The person's phone is being looked for, or nobody has seen it yet              | Waits                                             | `peerLink.looking`      |
+| This phone is trying to reach the person's phone                               | Waits                                             | `peerLink.trying`       |
+| The person is connected to this phone                                          | Waits                                             | `peerLink.connected`    |
+| Why this phone cannot reach them: not found, no answer, blocked, or must wait  | Waits, while the phone tries again                | `peerLink.stuck`        |
 
 <Machine src="apps/backend/src/peers/peer-link-machine.ts" />
 

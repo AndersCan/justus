@@ -26,10 +26,11 @@ export interface SupportReportInput {
  * The phone's system and model, out of a browser's user agent.
  * - `Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP3A.1; wv) AppleWebKit/…` -> `Linux; Android 15; Pixel 8`
  * - `Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) …` -> `iPhone; CPU iPhone OS 18_2 like Mac OS X`
+ * - a model with its own, as `moto g(7) power` -> kept whole
  * - no text in parentheses -> the whole user agent
  */
 export function phoneOf(userAgent: string): string {
-  const inside = /\(([^)]+)\)/.exec(userAgent);
+  const inside = /\(((?:[^()]|\([^()]*\))+)\)/.exec(userAgent);
   if (inside === null) return userAgent;
   const withoutBuild = inside[1].replace(/ Build\/[^;]*/, "");
   const parts = withoutBuild.split("; ");
@@ -39,11 +40,12 @@ export function phoneOf(userAgent: string): string {
 
 /**
  * The plain text sent to support, in English: no name, ID, key, address or album. Lines are joined by newlines.
+ * The address stands first, for a phone without a mail app, where the person copies the text.
  * Peers follow the order of the Peers page, the one opened first; at most {@link PEERS_NAMED} are named.
  */
 export function supportReport(input: SupportReportInput): string {
   const { version, userAgent, at, peers, aboutId, isOnMobileData } = input;
-  const lines = [`Justus ${version}`, phoneOf(userAgent), timeOf(at)];
+  const lines = [`To: ${SUPPORT_EMAIL}`, `Justus ${version}`, phoneOf(userAgent), timeOf(at)];
   if (peers !== undefined) {
     const internet = peers.isOnline ? "yes" : "no";
     lines.push(`Internet: ${internet}`);

@@ -228,7 +228,7 @@ function belowPart(peer: Peer, options: StepListOptions): TemplateResult | typeo
   return html`<p class="mt-4 text-sm text-muted">${peer.albums.join(", ")}</p>`;
 }
 
-/** What the person can do nothing more about. The others say what helps, or pass by themselves. */
+/** What can last although both have Justus open. The others end once it is open, or this phone has internet again. */
 const NEEDS_SUPPORT: ReadonlySet<Trouble> = new Set(["blocked", "unclear"]);
 
 /** The way to support, where following the help may not be enough; nothing otherwise. */

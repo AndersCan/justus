@@ -43,6 +43,7 @@ const NOT_COPY = [
   /^(Error|Call|Time|Justus|Browser): \{\w+\}$/,
   // The report for support, for the same reason.
   /^Justus \{version\}$/,
+  /^To: \{\w+\}$/,
   /^(Internet|Mobile data): \{\w+\}$/,
   /^\{day\} \{minute\} UTC$/,
   /^Peers: (couldn't read|none)$/,

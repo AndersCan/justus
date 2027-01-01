@@ -92,7 +92,7 @@ export const HELP_QA: HelpItem[] = [
 
 function peersLink() {
   return html`<a class="ui-btn-primary inline-flex items-center" href=${pathFor("peers")} data-help-peers>
-    ${t("help.open_peers")}
+    ${t("help.see_whose_phone")}
   </a>`;
 }
 

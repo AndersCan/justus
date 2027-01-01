@@ -45,7 +45,7 @@ test("an answer makes the report ready, with the peers in it", async () => {
   const actor = make.create({ port });
   actor.send(supportOpened.create({ at: 1_000 }));
   await flush();
-  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["ready", first]);
+  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["showingReport", first]);
 });
 
 test("an error reply makes the report ready without peers", async () => {
@@ -53,7 +53,7 @@ test("an error reply makes the report ready without peers", async () => {
   const actor = make.create({ port });
   actor.send(supportOpened.create({ at: 1_000 }));
   await flush();
-  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["ready", undefined]);
+  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["showingReport", undefined]);
 });
 
 test("a rejection makes the report ready without peers", async () => {
@@ -61,7 +61,7 @@ test("a rejection makes the report ready without peers", async () => {
   const actor = make.create({ port });
   actor.send(supportOpened.create({ at: 1_000 }));
   await flush();
-  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["ready", undefined]);
+  expect([actor.state.name, actor.snapshot().context.peers]).toEqual(["showingReport", undefined]);
 });
 
 test("the peer the sheet is about and the time it opened are kept with the report", async () => {
@@ -95,7 +95,7 @@ test("closing and opening again starts without the old report", async () => {
   await flush();
   expect([again, actor.state.name, actor.snapshot().context.peers, port.asked]).toEqual([
     ["reading", undefined],
-    "ready",
+    "showingReport",
     first,
     2,
   ]);

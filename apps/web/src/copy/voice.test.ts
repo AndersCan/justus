@@ -14,9 +14,9 @@ const LET_IN_OK = "invite.ask_to_join_my_justus";
 
 /** The word of the Peers page: anywhere else the same person is one of the people. A text may name the page itself. */
 const PEER = /\bpeers?\b/i;
-const NAMES_THE_PAGE = new Set(["friend_link.too_many", "help.open_peers"]);
+const NAMES_THE_PAGE = "friend_link.too_many";
 function isOfPeersPage(id: string): boolean {
-  return id.startsWith("peers.") || id === "app.peers" || NAMES_THE_PAGE.has(id);
+  return id.startsWith("peers.") || id === "app.peers" || id === NAMES_THE_PAGE;
 }
 
 /** Words the guide rules out, with the word to use. */

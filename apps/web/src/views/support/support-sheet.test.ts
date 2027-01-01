@@ -94,7 +94,7 @@ async function readySheet(): Promise<HTMLDivElement> {
   gateway.peers.report = answerWith(false);
   support.open();
   await settle();
-  expect(supportActor.snapshot().path[0]).toBe("ready");
+  expect(supportActor.snapshot().path[0]).toBe("showingReport");
   return renderInto(supportSheetView());
 }
 
@@ -147,11 +147,11 @@ test("Copy writes exactly the report, then a toast says it is copied", async () 
   const host = renderInto(supportBody(CONTEXT, options));
   const copyButton = findIn({ root: host, selector: "button[data-support-copy]" });
   expect(copyButton.classList.contains("ui-btn-ghost")).toBe(true);
-  expect(copyButton.textContent?.trim()).toBe(copy("support.copy"));
+  expect(copyButton.textContent?.trim()).toBe(copy("error_details.copy_details"));
   copyButton.click();
   await settle();
   expect(clipboard.written).toEqual([reportOf(options)]);
-  expect(toastText().trim()).toBe(copy("support.copied"));
+  expect(toastText().trim()).toBe(copy("error_details.copied"));
 });
 
 test("a clipboard that fails shows the toast that says it could not copy", async () => {

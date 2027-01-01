@@ -1,4 +1,5 @@
 import { gateway } from "../../gateway";
+import { onPageChange } from "../router-machine";
 import { supportClosed, supportMachine, supportOpened } from "./support-machine";
 
 /** The one actor behind the Contact support sheet. */
@@ -16,3 +17,8 @@ export const support = {
     supportActor.send(supportOpened.create({ ...options, at: Date.now() })),
   close: () => supportActor.send(supportClosed.create()),
 };
+
+/** The sheet goes with the page under it, as on Back. Called once, at the start. */
+export function closeSupportWithPage(): void {
+  onPageChange(support.close);
+}

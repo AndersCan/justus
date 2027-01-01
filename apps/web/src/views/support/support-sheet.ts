@@ -36,7 +36,7 @@ export interface SupportBodyOptions {
 
 /**
  * The report, which the person reads before it goes, then the ways to hand it over. The mail link has no `target`: the
- * app's shells open a plain mailto link in the mail app.
+ * phones' shells open a plain mailto link in the mail app.
  */
 export function supportBody(context: SupportContext, options: SupportBodyOptions): TemplateResult {
   const report = supportReport({
@@ -50,7 +50,7 @@ export function supportBody(context: SupportContext, options: SupportBodyOptions
   const mail = supportMail(report, { subject: copy("support.mail_subject") });
   function copyReport() {
     return options.writeClipboard(report).then(
-      () => toast(copy("support.copied")),
+      () => toast(copy("error_details.copied")),
       () => toast(copy("logs.couldn_t_copy_select_and")),
     );
   }
@@ -71,7 +71,7 @@ export function supportBody(context: SupportContext, options: SupportBodyOptions
         data-support-copy
         @click=${copyReport}
       >
-        ${t("support.copy")}
+        ${t("error_details.copy_details")}
       </button>
     </div>`;
 }
@@ -90,8 +90,9 @@ function bodyOptions(): SupportBodyOptions {
 /** The Contact support sheet. While the phone is asked there is no report yet, and so nothing to send. */
 export function supportSheetView(): TemplateResult {
   const view = watch(supportActor, ({ context, path }) => {
-    if (path[0] === "closed") return nothing;
-    const body = path[0] === "ready" ? supportBody(context, bodyOptions()) : nothing;
+    const isShowing = path[0] === "showingReport";
+    if (!isShowing && path[0] !== "reading") return nothing;
+    const body = isShowing ? supportBody(context, bodyOptions()) : nothing;
     return sheet(copy("support.contact"), {
       modal,
       body: html`${body}${closeButton({ close: support.close })}`,
