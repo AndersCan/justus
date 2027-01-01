@@ -8973,6 +8973,13 @@
     "who": "Everyone",
     "screen": "peers"
   },
+  "peers.people": {
+    "text": "People",
+    "status": "approved",
+    "where": "Peers › heading over the people and friends",
+    "who": "Everyone, over all on the Peers page but their own computers",
+    "screen": "peers"
+  },
   "peers.somebody": {
     "text": "Someone",
     "status": "approved",
@@ -8999,13 +9006,6 @@
     "status": "approved",
     "where": "Peers › status",
     "who": "Everyone",
-    "screen": "peers"
-  },
-  "peers.connected_of": {
-    "text": "{count} of {total} connected",
-    "status": "approved",
-    "where": "Peers › status, the group of their computers",
-    "who": "Everyone, for their computers when some are connected",
     "screen": "peers"
   },
   "peers.getting": {

@@ -248,6 +248,24 @@ test("connected without albums, no empty paragraph is drawn", () => {
   ).toEqual([]);
 });
 
+test("a computer of this person is drawn with the computer face and no initials", () => {
+  const host = renderBody(peerOf("p1", {}), bodyOptions({ name: "Mac", isOwnComputer: true }));
+  const drawing = findIn({ root: host, selector: "svg.peer-drawing" });
+  expect({
+    computerFaces: drawing.querySelectorAll("[data-computer-face]").length,
+    initials: drawing.querySelectorAll(".peer-initials").length,
+  }).toEqual({ computerFaces: 1, initials: 0 });
+});
+
+test("a person is drawn with initials and no computer face", () => {
+  const host = renderBody(peerOf("p1", {}), bodyOptions({ name: NAME }));
+  const drawing = findIn({ root: host, selector: "svg.peer-drawing" });
+  expect({
+    computerFaces: drawing.querySelectorAll("[data-computer-face]").length,
+    initials: drawing.querySelector(".peer-initials")?.textContent,
+  }).toEqual({ computerFaces: 0, initials: initialsOf(NAME) });
+});
+
 test("a computer of this person that is not reached says to open Justus on it", () => {
   const link = { state: "stuck" as const, trouble: "noAnswer" as const };
   const host = renderBody(

@@ -133,6 +133,11 @@
   fill: rgb(var(--fg));
 }
 
+/* A computer's screen glyph in its face: the colour of the initials. */
+.peer-computer-glyph {
+  stroke: rgb(var(--fg));
+}
+
 /* Names sit under the face; the surface-coloured stroke keeps lines off the letters. */
 .peer-name {
   font-size: 13px;

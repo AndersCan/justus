@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { copy } from "../../copy/copy";
 import type { Reach } from "./where-it-broke";
-import { statusWords, troubleWords } from "./peer-words";
+import { peerName, statusWords, troubleWords } from "./peer-words";
+import { COMPUTERS_ID } from "../../machines/peers/own-computers";
 
 const CONNECTED: Reach = { done: 4, isTrying: false };
 const LOOKING: Reach = { done: 1, isTrying: true };
@@ -115,5 +116,38 @@ describe("troubleWords", () => {
       what: copy("peers.unclear_what"),
       help: copy("peers.by_itself_help"),
     });
+  });
+});
+
+describe("peerName", () => {
+  const NONE = { friends: {} };
+  const SAVED = { friends: { ann: "Saved Ann" } };
+
+  it("names a person by the name saved for them, then their own name", () => {
+    const person = { id: "ann", name: "Ann Own" };
+    expect(peerName(person, SAVED)).toBe("Saved Ann");
+    expect(peerName(person, NONE)).toBe("Ann Own");
+  });
+
+  it("reads Someone for a person nothing names", () => {
+    expect(peerName({ id: "x", name: "" }, NONE)).toBe(copy("peers.somebody"));
+  });
+
+  it("names an own computer by what it calls itself, even when another name is saved for it", () => {
+    const computer: Parameters<typeof peerName>[0] = {
+      id: "ann",
+      name: "Mac",
+      isOwnComputer: true,
+    };
+    expect(peerName(computer, SAVED)).toBe("Mac");
+  });
+
+  it("names the group of computers by its title", () => {
+    const group: Parameters<typeof peerName>[0] = {
+      id: COMPUTERS_ID,
+      name: "",
+      isOwnComputer: true,
+    };
+    expect(peerName(group, SAVED)).toBe(copy("home_computers.title"));
   });
 });

@@ -1,12 +1,6 @@
 import type { Peer, PeerLink, PeerTraffic } from "@justus/core";
 import { expect, test } from "vite-plus/test";
-import {
-  COMPUTERS_ID,
-  connectedIn,
-  groupComputers,
-  shownPeer,
-  withGroupSpeed,
-} from "./own-computers";
+import { COMPUTERS_ID, groupComputers, shownPeer, withGroupSpeed } from "./own-computers";
 import type { PeerSpeed } from "./peer-speeds";
 
 const ben: Peer = { id: "ben", name: "Ben", albums: ["Trip"], link: { state: "looking" } };
@@ -142,13 +136,4 @@ test("the group has no speed when none of its computers has one", () => {
   const speeds = new Map<string, PeerSpeed>([["ben", { received: 3, sent: 4 }]]);
   const peers = groupComputers([ownAt("a"), ownAt("b")]);
   expect(withGroupSpeed(speeds, peers).has(COMPUTERS_ID)).toBe(false);
-});
-
-test("connectedIn counts the group's connected computers, and is 0 for a peer that is no group", () => {
-  const peers = groupComputers([
-    ownAt("a"),
-    ownAt("b", { link: { state: "looking" } }),
-    ownAt("c"),
-  ]);
-  expect([connectedIn(peers[0] ?? ben), connectedIn(ben)]).toEqual([2, 0]);
 });

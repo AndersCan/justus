@@ -10,13 +10,21 @@ interface PeerNameOptions {
   friends: Readonly<Record<string, string>>;
 }
 
+type NamedPeer = Pick<Peer, "id" | "name" | "isOwnComputer">;
+
 /**
- * The name this phone saved for them, else what they call themselves, else a word for somebody unknown. The group of
- * computers is called as its title.
+ * The name a peer is shown by, or "" when nothing names them: the name this phone saved for a person, else what they
+ * call themselves. An own computer goes by its own name only, also when it was saved as a friend; it always has one.
  */
-export function peerName(peer: Pick<Peer, "id" | "name">, options: PeerNameOptions): string {
+export function knownNameOf(peer: NamedPeer, options: PeerNameOptions): string {
+  if (peer.isOwnComputer === true) return peer.name;
+  return options.friends[peer.id] || peer.name;
+}
+
+/** See {@link knownNameOf}, else a word for somebody unknown. The group of computers is called as its title. */
+export function peerName(peer: NamedPeer, options: PeerNameOptions): string {
   if (peer.id === COMPUTERS_ID) return copy("home_computers.title");
-  return options.friends[peer.id] || peer.name || copy("peers.somebody");
+  return knownNameOf(peer, options) || copy("peers.somebody");
 }
 
 interface StatusOptions {

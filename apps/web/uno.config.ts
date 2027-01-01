@@ -58,6 +58,8 @@ export default defineConfig({
     // An avatar's or dot's background is the person's colour, set by the view.
     "ui-avatar": avatarClass({ fill: "coloured" }),
     "ui-avatar-outline": avatarClass({ fill: "outline" }),
+    // A computer of this person: a rounded square, so it does not read as a person.
+    "ui-avatar-square-outline": avatarClass({ fill: "outline", square: true }),
     "ui-avatar-photo": avatarClass({ fill: "photo" }),
     "ui-avatar-sm": avatarSizeClass("sm"),
     "ui-avatar-md": avatarSizeClass("md"),
