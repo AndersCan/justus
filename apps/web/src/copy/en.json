@@ -9170,8 +9170,8 @@
     "screen": "peers"
   },
   "peers.blocked_help_wifi": {
-    "text": "Switch your phone to WiFi.",
-    "status": "draft",
+    "text": "Try a WiFi network that isn't a phone hotspot.",
+    "status": "approved",
     "where": "Peers › a peer › what helps",
     "who": "People looking at who is not reached, on mobile data",
     "screen": "peers"
