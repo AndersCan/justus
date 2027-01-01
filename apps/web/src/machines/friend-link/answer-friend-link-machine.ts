@@ -17,7 +17,7 @@ export type AnswerFriendLinkPort = Pick<typeof gateway.friends, "acceptLink" | "
 };
 
 /** Why an accept could not be kept. */
-export type RefusedWhy = "ownLink" | "tooManyWaiting" | "listFull" | "failed";
+export type RefusedWhy = "ownLink" | "tooManyWaiting" | "listFull" | "notTheirPhone" | "failed";
 
 /** The links this person accepted, oldest first: those that wait, and those that were answered and not shown yet. */
 type AnswerFriendLinkContext = {
@@ -110,6 +110,7 @@ function requestOf(link: FriendLink, options: AnswerFriendLinkContext) {
 function whyRefused(code: string): RefusedWhy {
   if (code === FriendError.OWN_LINK) return "ownLink";
   if (code === FriendError.LIST_FULL) return "listFull";
+  if (code === FriendError.NOT_THEIR_PHONE) return "notTheirPhone";
   return code === FriendError.TOO_MANY_WAITING ? "tooManyWaiting" : "failed";
 }
 

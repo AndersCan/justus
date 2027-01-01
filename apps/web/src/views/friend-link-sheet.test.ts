@@ -16,6 +16,7 @@ const backend = vi.hoisted(() => ({
   full: undefined as string | undefined,
   calls: [] as unknown[][],
   blocked: [] as { identity: string; name: string; otherPhones?: string[] }[],
+  refuse: undefined as string | undefined,
 }));
 
 function done(name: string, ...args: unknown[]) {
@@ -35,7 +36,10 @@ vi.mock("../gateway", () => ({
       words: (identity: string) =>
         Promise.resolve([null, { words: { theirs: `words of ${identity}`, yours: "" } }]),
       met: () => Promise.resolve([null, { identities: backend.met }]),
-      acceptLink: () => Promise.resolve([null, { accepted: backend.accepted }]),
+      acceptLink: () =>
+        backend.refuse === undefined
+          ? Promise.resolve([null, { accepted: backend.accepted }])
+          : Promise.resolve([{ code: backend.refuse }, null]),
       acceptedLinks: () => Promise.resolve([null, { accepted: backend.accepted }]),
       newcomers: () => Promise.resolve([null, { friends: backend.came, full: backend.full }]),
       newcomerSeen: (identity: string) => done("newcomerSeen", identity),
@@ -55,6 +59,8 @@ const {
 } = await import("../machines/friend-link/friend-links");
 const { blocks, blocksActor } = await import("../machines/blocks-machine");
 const { buildFriendLink } = await import("../utils/friend-link");
+const { ownComputersActor } = await import("../machines/own-computer/own-computers");
+const { computersRead } = await import("../machines/own-computer/own-computers-machine");
 
 startFriendLinks();
 render(html`${addFriendRows({ isMain: true })} ${friendLinkSheets()}`, document.body);
@@ -248,4 +254,51 @@ test("the link of somebody who is a friend already says so", async () => {
   await settled();
   expect(title(), "somebody else's link still asks").toBe("Anders wants to be friends");
   tap("Decline");
+});
+
+test("on somebody's computer there is no Add a friend, and there is one again once it is not", async () => {
+  const owned = { identity: ANDERS, name: "Anders", isShutOut: false };
+  ownComputersActor.send(
+    computersRead.create({ summary: { computers: [], isComputer: true, owner: owned } }),
+  );
+  await vi.waitFor(() => expect(document.querySelector("[data-add-friend]")).toBeNull());
+  ownComputersActor.send(computersRead.create({ summary: { computers: [], isComputer: false } }));
+  await vi.waitFor(() => expect(document.querySelector("[data-add-friend]")).not.toBeNull());
+});
+
+test("a computer of somebody that is opened a link says so, with no Try again", async () => {
+  backend.accepted = acceptedAs("waiting");
+  backend.refuse = "justus.friends/not-their-phone";
+  openLinkFromOutside(buildFriendLink(LINK));
+  await settled();
+  tap("Accept");
+  await settled();
+  expect(document.querySelector("dialog [role='alert']")?.textContent).toBe(
+    "Open this link on your phone.",
+  );
+  const labels = [...document.querySelectorAll("button")].map((each) => each.textContent?.trim());
+  expect(labels).not.toContain("Try again");
+  backend.refuse = undefined;
+  tap("Close");
+  expect(backend.calls).toEqual([]);
+});
+
+test("a friend link opened on somebody's computer offers no Accept, only the way on", async () => {
+  const owner = { identity: ANDERS, name: "Anders", isShutOut: false };
+  ownComputersActor.send(
+    computersRead.create({ summary: { computers: [], isComputer: true, owner } }),
+  );
+  openLinkFromOutside(buildFriendLink(LINK));
+  await vi.waitFor(() =>
+    expect(document.querySelector("dialog [role='alert']")?.textContent).toBe(
+      "Open this link on your phone.",
+    ),
+  );
+  const labels = [...document.querySelectorAll("dialog button")].map((each) =>
+    each.textContent?.trim(),
+  );
+  expect(labels).toEqual(["Close"]);
+  tap("Close");
+  expect(title()).toBeUndefined();
+  ownComputersActor.send(computersRead.create({ summary: { computers: [], isComputer: false } }));
 });

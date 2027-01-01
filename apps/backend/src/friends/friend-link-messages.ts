@@ -88,8 +88,10 @@ export interface FriendLinkPorts extends TopicPorts {
   isShutOut(identity: string): boolean;
   /** Whose device it is. The device itself when nobody is known. */
   personOf(identity: string): string;
-  /** Another phone took this one's place, or the old phone refused it. Its links wait, as that can be undone. */
+  /** Another phone took this one's place, the old phone refused it, or it is a computer of somebody. Its links wait, as that can be undone. */
   isResting(): boolean;
+  /** A computer of somebody: their phone is who has friends, so it meets none and accepts no link. */
+  isComputer(): boolean;
   /** Joins the topic and looks for somebody there until `hasPeer`. */
   /** The link, an accept or a friend changed. */
   changed(): void;
@@ -120,6 +122,8 @@ export interface FriendLinkMessages {
   newcomerSeen(options: { identity: string }): void;
   /** The friends this phone has a topic with, so it finds them without an album. */
   met(): readonly string[];
+  /** Whether this is a computer of somebody, which accepts no link. */
+  isComputer(): boolean;
   /** False when too many accepts wait already. */
   accept(link: Omit<AcceptedLink, "state">): boolean;
   forget(options: { secret: string }): void;
@@ -218,7 +222,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
         return waiting === undefined || ownersOf(waiting).some(({ isProven }) => isProven);
       });
     }
-    for (const [identity, each] of Object.entries(meetings)) {
+    for (const [identity, each] of Object.entries(ports.isComputer() ? {} : meetings)) {
       if (!isMet(identity)) continue;
       for (const meeting of each) {
         topics.set(ports.digest(meetingText(meeting)), () => served.isConnected(identity));
@@ -482,6 +486,7 @@ export function createFriendLinkMessages(ports: FriendLinkPorts): FriendLinkMess
     newcomerSeen(options) {
       ports.kept.save(newcomerSeen(ports.kept.load(), options));
     },
+    isComputer: () => ports.isComputer(),
     accept(link) {
       const next = acceptLink(ports.kept.load(), link);
       if (next === undefined) return false;

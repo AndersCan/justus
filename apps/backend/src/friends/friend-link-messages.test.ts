@@ -40,6 +40,8 @@ interface Phone {
   shutOut: Set<string>;
   /** Another phone took its place, or it was refused. */
   isResting: boolean;
+  /** A computer of somebody. It rests too. */
+  isComputer: boolean;
   heard: FriendLinkMessage[];
   saved: () => FriendLinks;
 }
@@ -116,6 +118,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     isShutOut: (each) => shutOut.has(each),
     personOf: (each) => persons.get(each) ?? each,
     isResting: () => phones.get(identity)?.isResting ?? false,
+    isComputer: () => phones.get(identity)?.isComputer ?? false,
     serveTopic: (topic) => void topics.add(topic),
     leaveTopic: (topic) => void topics.delete(topic),
     changed() {},
@@ -134,6 +137,7 @@ function phoneOf(name: string, options: PhoneOptions): Phone {
     otherPhones,
     shutOut,
     isResting: false,
+    isComputer: false,
     heard,
     saved: () => saved,
   };
@@ -589,6 +593,23 @@ it("sends no accept from a phone that was replaced, until that is undone", async
   ben.links.peopleChanged();
   await timePasses();
   expect(stateAt(ben)).toBe("friends");
+});
+
+it("meets no friend while it is a computer of somebody, and does again once it is not", async () => {
+  acceptLinkOf(anders, { by: ben });
+  await timePasses();
+  expect(stateAt(ben)).toBe("friends");
+  const before = [...ben.topics];
+  expect(before).not.toEqual([]);
+  ben.isResting = true;
+  ben.isComputer = true;
+  ben.links.peopleChanged();
+  expect(ben.links.isComputer()).toBe(true);
+  expect([...ben.topics]).toEqual([]);
+  ben.isResting = false;
+  ben.isComputer = false;
+  ben.links.peopleChanged();
+  expect([...ben.topics].toSorted()).toEqual(before.toSorted());
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;

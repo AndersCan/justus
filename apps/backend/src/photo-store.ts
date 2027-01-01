@@ -11487,7 +11487,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     now: () => Date.now(),
     random: () => crypto.randomBytes(32).toString("hex"),
-    isResting: isOutOfPlace,
+    // A computer of somebody has no friend topic of its own (ADR 0009, rule 6): its person's phone is who is friends.
+    isResting: () => isOutOfPlace() || isSomebodysComputer(),
+    isComputer: isSomebodysComputer,
     kept: createKeptJsonFile({
       dir: deps.storageDir,
       name: "friend-links.json",
