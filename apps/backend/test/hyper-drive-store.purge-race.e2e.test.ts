@@ -1,5 +1,5 @@
-import { createHyperDriveStore, type HyperDriveStore } from "./hyper-drive-store.ts";
-import { trackTmpPath } from "../../test/tmp-dirs.ts";
+import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
+import { trackTmpPath } from "./tmp-dirs.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,6 +92,50 @@ it("two overlapping purges of one drive raise no uncaught error and both settle"
   } finally {
     process.off("uncaughtException", onUncaught);
     process.off("unhandledRejection", onUncaught);
+    await owner.close();
+  }
+}, 30_000);
+
+/**
+ * A drive this store has not opened is purged by its raw core path, which marks the
+ * drive's cores from the discovery key of the raw drive. Its purge must settle and
+ * leave no uncaught error, with the drive reopened from disk by a fresh store.
+ */
+it("purging a drive this store has not opened raises no uncaught error", async () => {
+  const dir = makeDir("purge-raw-");
+  const first: HyperDriveStore = createHyperDriveStore(dir);
+  const drive = await first.openOwn("album/raw-path");
+  await drive.put("/photo.jpg", Buffer.alloc(2000, 3));
+  await first.close();
+
+  const reopened: HyperDriveStore = createHyperDriveStore(dir);
+  const uncaught: string[] = [];
+  function onUncaught(error: unknown) {
+    uncaught.push(error instanceof Error ? error.message : String(error));
+  }
+  process.on("uncaughtException", onUncaught);
+  process.on("unhandledRejection", onUncaught);
+  try {
+    await reopened.purge(drive.key);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(uncaught).toEqual([]);
+  } finally {
+    process.off("uncaughtException", onUncaught);
+    process.off("unhandledRejection", onUncaught);
+    await reopened.close();
+  }
+}, 30_000);
+
+/**
+ * A drive with no content yet has no blob store, so its blob core has no discovery key.
+ * Purging it must still settle.
+ */
+it("purging a drive with no blobs yet settles", async () => {
+  const owner: HyperDriveStore = createHyperDriveStore(makeDir("purge-empty-"));
+  try {
+    const drive = await owner.openOwn("album/empty");
+    await expect(owner.purge(drive.key)).resolves.toBeUndefined();
+  } finally {
     await owner.close();
   }
 }, 30_000);
