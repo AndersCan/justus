@@ -83,6 +83,7 @@ function isNewlyNamed(before: Named, after: Named): boolean {
 function tellMachines(summary: NewPhoneSummary): void {
   const { bringing, code, named, questions, willStartOver } = summary;
   for (const { phone } of questions) void readId(phone);
+  bringBack.readAskedId();
   if (willStartOver) forgetPageChoices(localStorage);
   newPhoneActor.send(attemptRead.create({ attempt: bringing }));
   const isUsed = isNewlyNamed(phonePlaceActor.snapshot().context.stand.named, named);

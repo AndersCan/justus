@@ -95,15 +95,22 @@ interface TellOptions {
   isRepeated?: boolean;
 }
 
+/** What the pages compare: one that got no answer is asked for again each time the computers are read. */
+function readIds(summary: ComputersSummary): void {
+  const { isComputer, owner } = summary;
+  if (isComputer) void friends.readOwnId();
+  if (owner !== undefined) void readId(owner.identity);
+  addComputer.readAskedId();
+}
+
 function tellMachines(summary: ComputersSummary, options: TellOptions = {}): void {
+  readIds(summary);
   const told = JSON.stringify(summary);
   // The page asks each second: when nothing changed, nothing is drawn again.
   if (options.isRepeated && told === lastTold) return;
   lastTold = told;
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
-  if (summary.isComputer) void friends.readOwnId();
-  if (owner !== undefined) void readId(owner.identity);
   ownComputersActor.send(computersRead.create({ summary }));
   for (const listener of computersListeners) listener();
   addComputerActor.send(attemptRead.create({ attempt: adding }));

@@ -179,7 +179,7 @@ function reopenPart(): TemplateResult {
 function ownerId(owner: ComputerOwner): TemplateResult {
   const { identity, name } = owner;
   const label = name === "" ? t("album.check_code") : t("friend_sheet.words_of", { name });
-  return deviceId({ identity, label, how: t("own_computers.owner_id_is_for") });
+  return deviceId({ identity, label });
 }
 
 /** On somebody's computer: whose it is and both IDs, or how to finish starting it over. */

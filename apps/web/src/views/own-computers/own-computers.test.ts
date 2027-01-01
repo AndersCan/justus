@@ -38,6 +38,8 @@ const backend = vi.hoisted(() => ({
   /** What this computer says it did. */
   did: {},
   isSilent: false,
+  /** Whether it says no ID, as in Kid mode. */
+  hasNoIds: false,
   /** How many of the photos could not be saved. */
   failed: 0,
   /** Whether this is the phone app, and whether its person unlocks the phone when asked. */
@@ -66,6 +68,7 @@ vi.mock("../../gateway", () => ({
     },
     friends: {
       words: (identity: string) => {
+        if (backend.hasNoIds) return Promise.resolve([new Error("refused"), undefined]);
         const head = identity.slice(0, 2);
         return Promise.resolve([undefined, { words: { theirs: `id of ${head}`, yours: "" } }]);
       },
@@ -723,13 +726,27 @@ test("a computer shows its ID beside its code, and then its person's as well", a
   expect(shownIds()).toEqual([`${copy("own_computers.this_id")} own words`]);
   await backendSays({ isComputer: true, owner: ANDERS });
   await settled();
-  const howTo = copy("own_computers.owner_id_is_for");
   expect(shownIds()).toEqual([
-    `Anders's ID id of 0a ${howTo}`,
+    `Anders's ID id of 0a`,
     `${copy("own_computers.this_id")} own words`,
   ]);
   await backendSays({ isComputer: true, owner: { ...ANDERS, name: "" } });
-  expect(shownIds()[0]).toBe(`${copy("album.check_code")} id of 0a ${howTo}`);
+  expect(shownIds()[0]).toBe(`${copy("album.check_code")} id of 0a`);
   await backendSays({ isComputer: true, owner: { ...ANDERS, willStartOver: true } });
   expect(shownIds()).toEqual([]);
+});
+
+test("an ID that got no answer is asked for again when the computers are read", async () => {
+  await backendSays({});
+  vi.useFakeTimers();
+  backend.hasNoIds = true;
+  openLinkFromOutside(buildComputerLink({ ...CODE, computer: "2c".repeat(32) }));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(document.querySelector("dialog [data-id-words]")).toBeNull();
+  backend.hasNoIds = false;
+  await backendSays({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(textOf("dialog [data-id-words]")).toBe("id of 2c");
+  vi.useRealTimers();
+  tap("Cancel");
 });

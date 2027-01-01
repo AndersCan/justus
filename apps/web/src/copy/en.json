@@ -7931,24 +7931,17 @@
     "screen": ""
   },
   "own_computers.id_of_computer": {
-    "text": "ID of the computer",
+    "text": "The computer's ID",
     "status": "draft",
     "where": "Opened computer link, and a computer's sheet › label",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.compare_id": {
-    "text": "Compare it with the ID on your computer's screen. Not the same? Tap Cancel.",
+    "text": "Compare it with the ID on your computer. Not the same? Tap Cancel.",
     "status": "draft",
     "where": "Opened computer link › text under the ID",
     "who": "People adding their computer",
-    "screen": ""
-  },
-  "own_computers.where_id": {
-    "text": "On the computer, it's in Settings › Your computers.",
-    "status": "draft",
-    "where": "Settings › Your computers › a computer › text under the ID",
-    "who": "People with a computer",
     "screen": ""
   },
   "own_computers.looking_for": {
@@ -8455,13 +8448,6 @@
     "who": "People at a computer",
     "screen": ""
   },
-  "own_computers.owner_id_is_for": {
-    "text": "Compare it with “Your ID” in Settings on your phone. Not the same? Then another phone added this computer.",
-    "status": "draft",
-    "where": "Settings › Your computers › text on a computer, under the owner's ID",
-    "who": "People at a computer",
-    "screen": ""
-  },
   "own_computers.of_a_phone": {
     "text": "This computer saves every album on the phone that added it.",
     "status": "approved",
@@ -8764,7 +8750,7 @@
     "screen": ""
   },
   "new_phone.its_id": {
-    "text": "ID of the new phone",
+    "text": "The new phone's ID",
     "status": "draft",
     "where": "Question on the old phone › label",
     "who": "Person with their old phone",

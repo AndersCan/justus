@@ -105,7 +105,7 @@ function computerBody(computer: OwnComputer): TemplateResult {
         </button>
       </div>
     </form>
-    ${deviceId({ identity, label: t("own_computers.id_of_computer"), how: t("own_computers.where_id") })}
+    ${deviceId({ identity, label: t("own_computers.id_of_computer") })}
     ${requestsPart(computer)}
     <button
       class="ui-btn-ghost mt-6 text-danger-fg"
