@@ -1,4 +1,5 @@
 /** A person's own photo becomes a plain file for the phone's share sheet; another person's never does. */
+import { withTakenAt } from "../../../packages/core/src/photos/exif-date.ts";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { PhotoError } from "../src/photo-error.ts";
@@ -57,7 +58,9 @@ it("writes two photos of one share next to each other, and a new share clears th
   expect(one?.name).toMatch(/^justus-2024-07-01-120000-[a-z0-9]+\.jpg$/);
   expect(filesOf(ada, "one")).toEqual([one?.name]);
   const file = join(ada.deps.cacheDir, "shared-out", "one", one?.name ?? "");
-  expect(Buffer.from(ada.deps.fs.readFileSync(file))).toEqual(SHARED_COPY);
+  expect(Buffer.from(ada.deps.fs.readFileSync(file))).toEqual(
+    Buffer.from(withTakenAt(SHARED_COPY, { takenAt: "2024-07-01T12:00:00" })),
+  );
 
   const [again] = await ada.store.copyOut(first.id, { folderId, batch: "two" });
   expect(again).toBeNull();

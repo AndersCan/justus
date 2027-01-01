@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { join } from "node:path";
 import { createPhotoStore, PhotoError } from "../src/photo-store.ts";
+import { readTakenAt } from "../../../packages/core/src/photos/exif-date.ts";
 import { FakeLoopbackServer, fakeStoreDeps } from "./fakes/fake-store-deps.ts";
 
 function buildStore() {
@@ -73,6 +74,46 @@ describe("shared copies", () => {
         deps.fs.existsSync(staged.display) ||
         deps.fs.existsSync(staged.thumb),
     ).toBe(false);
+    await store.close();
+  });
+
+  it("writes the date taken into the stored display copy", async () => {
+    const { store, deps, server } = buildStore();
+    await activeCreator(store);
+    const staged = stage(deps, { tag: "dated" });
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3]);
+    deps.fs.writeFileSync(staged.display, jpeg);
+    const [error, photo] = await store.add(staged.display, "IMG_0002.JPG", undefined, {
+      thumb: staged.thumb,
+      original: staged.original,
+      takenAt: "2026-07-01T12:30:00+02:00",
+    });
+    expect(error).toBeNull();
+    if (!photo) throw new Error("add returned no photo");
+
+    const display = await server.getForTest(new URL(photo.url).pathname);
+    expect(readTakenAt(display.body)).toBe("2026-07-01T12:30:00");
+    expect(photo.size).toBe(display.body.length);
+    expect(photo.size).toBeGreaterThan(jpeg.length);
+    await store.close();
+  });
+
+  it("stores a copy without a date byte-identical to the staged file", async () => {
+    const { store, deps, server } = buildStore();
+    await activeCreator(store);
+    const staged = stage(deps, { tag: "undated" });
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 1, 2, 3]);
+    deps.fs.writeFileSync(staged.display, jpeg);
+    const [error, photo] = await store.add(staged.display, "IMG_0003.JPG", undefined, {
+      thumb: staged.thumb,
+      original: staged.original,
+    });
+    expect(error).toBeNull();
+    if (!photo) throw new Error("add returned no photo");
+
+    const display = await server.getForTest(new URL(photo.url).pathname);
+    expect([...display.body]).toEqual([...jpeg]);
+    expect(photo.size).toBe(jpeg.length);
     await store.close();
   });
 

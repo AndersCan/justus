@@ -10,6 +10,7 @@
 
 const MAX_SCAN = 256 * 1024;
 
+const TAG_ORIENTATION = 0x0112;
 const TAG_EXIF_IFD = 0x8769;
 const TAG_DATETIME_ORIGINAL = 0x9003;
 const TAG_DATETIME_DIGITIZED = 0x9004;
@@ -25,6 +26,126 @@ export function readTakenAt(bytes: Uint8Array): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+interface WithTakenAtOptions {
+  takenAt: string;
+}
+
+/**
+ * A re-encoded JPEG with the camera's clock time as its only EXIF. The offset stays out: in a file sent on, it hints
+ * at the place. Returns `jpeg` itself when its own EXIF has a date or turns the picture, or either argument is not valid.
+ */
+export function withTakenAt(jpeg: Uint8Array, options: WithTakenAtOptions): Uint8Array {
+  const { takenAt } = options;
+  if (!TAKEN_AT_RE.test(takenAt) || takenAt.startsWith("0000")) return jpeg;
+  const segments = jpegSegments(jpeg);
+  if (segments === undefined) return jpeg;
+  const old = segments.filter((segment) => segment.tiff !== undefined);
+  if (old.some(({ tiff }) => tiff === undefined || !isReplaceable(tiff))) return jpeg;
+
+  const day = takenAt.slice(0, 10).replaceAll("-", ":");
+  const clock = takenAt.slice(11, 19);
+  const tags: Array<[number, string]> = [[TAG_DATETIME_ORIGINAL, `${day} ${clock}\0`]];
+
+  // TIFF: header (8) | IFD0 with one pointer to the Exif IFD (18) | Exif IFD | values.
+  const exifAt = 26;
+  let at = exifAt + 2 + tags.length * 12 + 4;
+  const tiff = new Uint8Array(at + tags.reduce((n, [, value]) => n + value.length, 0));
+  const view = new DataView(tiff.buffer);
+  tiff.set([0x49, 0x49, 42, 0]); // "II", little-endian, 42
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 1, true);
+  view.setUint16(10, TAG_EXIF_IFD, true);
+  view.setUint16(12, 4, true); // LONG
+  view.setUint32(14, 1, true);
+  view.setUint32(18, exifAt, true);
+  view.setUint16(exifAt, tags.length, true);
+  for (const [index, [tag, value]] of tags.entries()) {
+    const entryAt = exifAt + 2 + index * 12;
+    view.setUint16(entryAt, tag, true);
+    view.setUint16(entryAt + 2, 2, true); // ASCII
+    view.setUint32(entryAt + 4, value.length, true);
+    view.setUint32(entryAt + 8, at, true);
+    for (let j = 0; j < value.length; j++) tiff[at + j] = value.charCodeAt(j);
+    at += value.length;
+  }
+
+  const payload = 2 + 6 + tiff.length; // the length field counts itself
+  const app1 = new Uint8Array(2 + payload);
+  app1.set([0xff, 0xe1, payload >> 8, payload & 0xff]);
+  app1.set([0x45, 0x78, 0x69, 0x66, 0, 0], 4); // "Exif\0\0"
+  app1.set(tiff, 10);
+
+  const first = segments.at(0);
+  const isJfif = first?.marker === 0xe0;
+  const parts = [jpeg.subarray(0, isJfif ? first.end : 2), app1];
+  let from = isJfif ? first.end : 2;
+  for (const { start, end } of old) {
+    parts.push(jpeg.subarray(from, start));
+    from = end;
+  }
+  parts.push(jpeg.subarray(from));
+  return joinBytes(parts);
+}
+
+/** One segment before the picture data, from its marker to the byte after it. */
+interface JpegSegment {
+  marker: number;
+  start: number;
+  end: number;
+  /** Set on an EXIF block. */
+  tiff: Uint8Array | undefined;
+}
+
+/** What stands before the picture data; undefined when it is no JPEG, or a length in it cannot be right. */
+function jpegSegments(b: Uint8Array): JpegSegment[] | undefined {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return undefined;
+  const segments: JpegSegment[] = [];
+  let start = 2;
+  while (b[start] === 0xff && b[start + 1] !== 0xda) {
+    const length = (b[start + 2] << 8) | b[start + 3];
+    const end = start + 2 + length;
+    const marker = b[start + 1];
+    const isBroken = marker === 0xff || length < 2 || end > b.length;
+    if (isBroken) return undefined;
+    const isExif = marker === 0xe1 && ascii(b, start + 4, 6) === "Exif\0\0";
+    segments.push({ marker, start, end, tiff: isExif ? b.subarray(start + 10, end) : undefined });
+    start = end;
+  }
+  return b[start] === 0xff ? segments : undefined;
+}
+
+/** Whether nothing is lost with this EXIF: it has no date, and does not turn the picture. */
+function isReplaceable(tiff: Uint8Array): boolean {
+  try {
+    const order = ascii(tiff, 0, 2);
+    if (order !== "II" && order !== "MM") return false;
+    if (takenAtFromTiff(tiff) !== undefined) return false;
+    const little = order === "II";
+    const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+    if (view.getUint16(2, little) !== 42) return false;
+    const ifd0 = view.getUint32(4, little);
+    const count = view.getUint16(ifd0, little);
+    for (let index = 0; index < count; index++) {
+      const entry = ifd0 + 2 + index * 12;
+      const isOrientation = view.getUint16(entry, little) === TAG_ORIENTATION;
+      if (isOrientation && view.getUint16(entry + 8, little) !== 1) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function joinBytes(parts: readonly Uint8Array[]): Uint8Array {
+  const joined = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.length;
+  }
+  return joined;
 }
 
 /** The raw TIFF structure inside a JPEG's Exif APP1 segment or a PNG eXIf chunk. */
