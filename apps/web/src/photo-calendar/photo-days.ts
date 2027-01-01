@@ -7,6 +7,12 @@ import { formatMonthGroup } from "../utils/time";
 /** A calendar day as `YYYY-MM-DD`. */
 export type DayKey = string;
 
+/** Months of any year, both ends included: 0 is January. `from` is never after `to`. */
+export interface MonthRange {
+  from: number;
+  to: number;
+}
+
 /** Everything taken on one day. */
 export interface PhotoDay {
   day: DayKey;

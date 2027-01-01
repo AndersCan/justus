@@ -2841,6 +2841,20 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": "gallery"
   },
+  "calendar.all_years": {
+    "text": "All years",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows every year, one under the other",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "calendar.pick_months": {
+    "text": "Months to highlight",
+    "status": "approved",
+    "where": "Photos › Calendar › All years › what a screen reader says for the row of 12 months",
+    "who": "Screen reader users, on the Photos tab and inside an album",
+    "screen": ""
+  },
   "calendar.added_day": {
     "text": "{date}, {items} added",
     "status": "approved",

@@ -63,7 +63,7 @@ import { gridPinch } from "../photo-grid/grid-pinch";
 import { stepGrid } from "../photo-grid/grid-resize";
 import { calendarButton, calendarLooks } from "../photo-calendar/calendar-toggle";
 import { photoCalendar } from "../photo-calendar/photo-calendar";
-import { dayOf } from "../photo-calendar/photo-days";
+import { dayOf, type MonthRange } from "../photo-calendar/photo-days";
 import "../photo-grid/grid-resize.css";
 import {
   addTargets,
@@ -322,7 +322,13 @@ function photosPageOf(
   albums: ReturnType<typeof albumListOf>,
   status: SyncStatus | null,
   requests: JoinRequest[],
-  prefs: { density: Density; sort: PhotoSort; calendar?: CalendarLook; isKidMode?: boolean },
+  prefs: {
+    density: Density;
+    sort: PhotoSort;
+    calendar?: CalendarLook;
+    pickedMonths?: MonthRange;
+    isKidMode?: boolean;
+  },
 ) {
   const list = galleryViewModel(g, status);
   return {
@@ -349,6 +355,7 @@ function pageView(body: (page: PhotosPage) => unknown) {
                   density: p.context.density,
                   sort: p.context.sort,
                   calendar: p.context.calendar,
+                  pickedMonths: p.context.pickedMonths,
                   isKidMode: isKidModeOn(kid),
                 }),
               ),
@@ -614,6 +621,7 @@ interface ScopePhotosView {
   density: Density;
   /** The photos as a calendar instead, by date taken. */
   calendar?: CalendarLook;
+  pickedMonths?: MonthRange;
   empty: () => unknown;
   /** The albums the photos are in. */
   folders?: readonly FolderSummary[];
@@ -645,7 +653,7 @@ export function scopePhotos(actor: GalleryActor, view: ScopePhotosView) {
 
 function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
   const members = view.members !== undefined && showsAdderDots(photos) ? view.members : undefined;
-  const { sort, density, calendar } = view;
+  const { sort, density, calendar, pickedMonths } = view;
   const scope = view.scope.kind;
   const hasControls = scope !== "album" && !view.isKidMode;
   if (calendar !== undefined) {
@@ -655,7 +663,7 @@ function sortedPhotos(photos: Photo[], view: ScopePhotosView) {
     return html`<div class="mb-2 flex items-center justify-end gap-1">
         ${calendarLooks(calendar)} ${hasControls ? calendarButton(true) : nothing}
       </div>
-      ${photoCalendar(photos, { look: calendar, albumNames })}`;
+      ${photoCalendar(photos, { look: calendar, albumNames, pickedMonths })}`;
   }
   const timeline = photoTimeline(photos, { sort, density, members, scope });
   if (!hasControls) return timeline;
@@ -1476,6 +1484,7 @@ function photosBody(page: PhotosPage, scope: PhotoScope) {
           sort: page.sort,
           density: page.density,
           calendar: page.calendar,
+          pickedMonths: page.pickedMonths,
           folders: page.folders,
           empty: () => scopeEmptyState(page, scope, album),
           members: dotMembers(scope, page.status),

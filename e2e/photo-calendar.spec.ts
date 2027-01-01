@@ -110,3 +110,54 @@ test("past the months come the years; a month there opens it, an event opens its
   await expect(months.first()).toBeVisible();
   await expect(page.locator("[data-calendar-look=year]")).toBeFocused();
 });
+
+test("all years: days take a color, months stand out, and a press opens the month", async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await page.locator("[data-calendar-button]").click();
+  await still(page);
+  await page.locator("[data-calendar-look=years]").click();
+  await still(page);
+  const day = page.locator("[data-year-strip] [data-day]").first();
+  await expect(day).toHaveAttribute("style", /background-color/);
+
+  const month = Number((await day.getAttribute("data-day"))?.slice(5, 7)) - 1;
+  const other = (month + 6) % 12;
+  await page.locator(`[data-pick-month="${other}"]`).click();
+  await expect(page.locator("[data-unpicked] [data-day]").first()).toHaveCSS("opacity", "0.13");
+  await page.locator(`[data-pick-month="${other}"]`).click();
+  await expect(page.locator("[data-unpicked]")).toHaveCount(0);
+
+  await day.click();
+  await still(page);
+  await expect(days(page).first()).toBeVisible();
+});
+
+test("all years: a finger that slides over a day shows its photo, and opens it when let go", async ({
+  page,
+}) => {
+  await openPhotos(page);
+  await page.locator("[data-calendar-button]").click();
+  await still(page);
+  await page.locator("[data-calendar-look=years]").click();
+  await still(page);
+  const day = page.locator("[data-year-strip] [data-day]").first();
+  const key = await day.getAttribute("data-day");
+  const box = await day.boundingBox();
+  if (box === null) throw new Error("the day has no box");
+  const cdp = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  for (const [type, x] of [
+    ["touchStart", box.x + 40],
+    ["touchMove", box.x + 20],
+    ["touchMove", box.x + 2],
+  ] as const) {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x, y }] });
+  }
+  await expect(page.locator("[data-day-card] img")).toBeVisible();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await still(page);
+  await expect(page.locator("[data-day-card]")).toHaveCount(0);
+  await expect(page.locator(`figure[data-day="${key}"]`).first()).toBeInViewport();
+});

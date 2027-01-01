@@ -1,0 +1,20 @@
+/* A year is 54 weeks side by side, a weekday a row. The lines between the days are the page's own color. */
+[data-year-strip] {
+  display: grid;
+  grid-template: repeat(7, 1fr) / repeat(54, 1fr);
+  aspect-ratio: 54 / 9;
+  background-image:
+    linear-gradient(to right, rgb(var(--canvas)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--canvas)) 1px, transparent 1px);
+  background-size:
+    calc(100% / 54) 100%,
+    100% calc(100% / 7);
+}
+
+[data-year-strip] [data-day] {
+  margin: 1px 0 0 1px;
+}
+
+[data-unpicked] > [data-day] {
+  opacity: 0.13;
+}

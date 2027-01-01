@@ -36,7 +36,7 @@ export function showCalendar(look: CalendarLook): void {
   changeZoom({ grid, next: look, step, at: toggleCalendarSpot(grid) });
 }
 
-/** Month or Year, above a calendar. */
+/** Month, Year or All years, above a calendar. */
 export function calendarLooks(shown: CalendarLook) {
   return html`<div
     class="inline-flex gap-0.5 rounded-lg bg-subtle p-0.5"
@@ -45,6 +45,7 @@ export function calendarLooks(shown: CalendarLook) {
   >
     ${calendarLook("month", { shown, label: copy("calendar.month") })}
     ${calendarLook("year", { shown, label: copy("calendar.year") })}
+    ${calendarLook("years", { shown, label: copy("calendar.all_years") })}
   </div>`;
 }
 
