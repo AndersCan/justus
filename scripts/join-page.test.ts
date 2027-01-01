@@ -405,17 +405,22 @@ describe("invite page in a browser", () => {
       { link, hash, device: "an Android phone", options: ANDROID },
       { link, hash, device: "a computer", options: COMPUTER },
     ]),
-  )("a $link link on $device has a footer with both stores", async ({ hash, options }) => {
-    const { page } = await open(hash, options);
-    // By role finds only what is visible.
-    const stores = page.getByRole("contentinfo").getByRole("link");
-    await expect(
-      stores.evaluateAll((links) => links.map((a) => [a.textContent, a.getAttribute("href")])),
-    ).resolves.toEqual([
-      ["App Store", APP_STORE_URL],
-      ["Google Play", PLAY_STORE_URL],
-    ]);
-  });
+  )(
+    "a $link link on $device has a footer with both stores, privacy and support",
+    async ({ hash, options }) => {
+      const { page } = await open(hash, options);
+      // By role finds only what is visible.
+      const links = page.getByRole("contentinfo").getByRole("link");
+      await expect(
+        links.evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute("href")])),
+      ).resolves.toEqual([
+        ["App Store", APP_STORE_URL],
+        ["Google Play", PLAY_STORE_URL],
+        ["Privacy", "../privacy/"],
+        ["Support", "../support/"],
+      ]);
+    },
+  );
 
   it("shows the link that is opened next in the same tab, like a fresh page, without a request", async () => {
     const hashes = LINKS.map(([, hash]) => hash);

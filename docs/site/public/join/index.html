@@ -98,7 +98,7 @@
       .words {
         max-width: 28rem;
         margin: 0 auto;
-        padding: 24px 20px 40px;
+        padding: 24px 20px 28px;
       }
       h1 {
         margin: 0 0 20px;
@@ -219,17 +219,19 @@
         content: "";
       }
 
+      /* Small lines under each other, on the left edge of the words. */
       footer {
-        display: flex;
-        justify-content: center;
-        gap: 24px;
-        margin-top: auto;
-        padding: 0 20px max(8px, env(safe-area-inset-bottom));
+        width: 100%;
+        max-width: 28rem;
+        margin: auto auto 0;
+        padding: 0 20px max(12px, env(safe-area-inset-bottom));
+        font-size: 0.6875rem;
+        line-height: 24px;
       }
       footer a {
-        padding: 12px 0;
+        display: block;
+        width: fit-content;
         color: rgb(var(--muted));
-        font-size: 0.8125rem;
         text-decoration: none;
       }
       footer a:hover {
@@ -416,6 +418,8 @@
     <footer>
       <a href="https://apps.apple.com/app/id6849627255">App Store</a>
       <a href="https://play.google.com/store/apps/details?id=no.cankode.justus">Google Play</a>
+      <a href="../privacy/">Privacy</a>
+      <a href="../support/">Support</a>
     </footer>
     <script type="module" src="./join.js"></script>
   </body>
