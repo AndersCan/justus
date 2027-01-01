@@ -5865,6 +5865,20 @@
     "who": "People opening a link from Justus",
     "screen": ""
   },
+  "join_page.footer_privacy": {
+    "text": "Privacy",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.footer_support": {
+    "text": "Support",
+    "status": "approved",
+    "where": "Join page (site) › footer",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
   "join_page.friend_heading": {
     "text": "{name} wants to be friends",
     "status": "approved",
