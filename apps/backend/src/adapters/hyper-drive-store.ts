@@ -1511,8 +1511,8 @@ export function createHyperDriveStore(
     return raw.core.keyPair?.secretKey;
   }
 
-  /** Cores a purge is deleting, by discovery key (hex). */
-  const purging = new Set<string>();
+  /** Purges deleting each core now, by discovery key (hex): a count, so overlapping purges of one drive keep the mark until the last ends. */
+  const purging = new Map<string, number>();
   /** Asks that are opening a core now, by its discovery key (hex). */
   const askingOpen = new Map<string, Set<Promise<void>>>();
 
@@ -1579,14 +1579,18 @@ export function createHyperDriveStore(
 
   /** Runs a purge with the drive's cores marked: no ask opens them meanwhile, and asks already opening them settle first. */
   async function whilePurging(keys: string[], deletion: WhilePurgingOptions): Promise<void> {
-    for (const key of keys) purging.add(key);
+    for (const key of keys) purging.set(key, (purging.get(key) ?? 0) + 1);
     try {
       const inFlight: Promise<void>[] = [];
       for (const key of keys) inFlight.push(...(askingOpen.get(key) ?? []));
       await Promise.all(inFlight.map((opening) => opening.catch(() => {})));
       await deletion.purge();
     } finally {
-      for (const key of keys) purging.delete(key);
+      for (const key of keys) {
+        const left = (purging.get(key) ?? 1) - 1;
+        if (left > 0) purging.set(key, left);
+        else purging.delete(key);
+      }
     }
   }
 

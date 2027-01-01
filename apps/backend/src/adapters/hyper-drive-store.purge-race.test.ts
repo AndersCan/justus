@@ -1,5 +1,5 @@
-import { createHyperDriveStore, type HyperDriveStore } from "../src/adapters/hyper-drive-store.ts";
-import { trackTmpPath } from "./tmp-dirs.ts";
+import { createHyperDriveStore, type HyperDriveStore } from "./hyper-drive-store.ts";
+import { trackTmpPath } from "../../test/tmp-dirs.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,3 +61,37 @@ it("a peer's ask for a drive being purged raises no uncaught error", async () =>
     await owner.close();
   }
 }, 60_000);
+
+/**
+ * Two purges of one drive overlap. The first to finish must not clear the mark the
+ * second still needs: no uncaught error may escape, and both purges settle.
+ */
+it("two overlapping purges of one drive raise no uncaught error and both settle", async () => {
+  const owner: HyperDriveStore = createHyperDriveStore(makeDir("purge-overlap-"));
+  const uncaught: string[] = [];
+  function onUncaught(error: unknown) {
+    uncaught.push(error instanceof Error ? error.message : String(error));
+  }
+  process.on("uncaughtException", onUncaught);
+  process.on("unhandledRejection", onUncaught);
+  try {
+    const drive = await owner.openOwn("album/overlap");
+    await drive.put("/photo.jpg", Buffer.alloc(2000, 7));
+    const first = owner.purge(drive.key).then(
+      () => "ok",
+      () => "failed",
+    );
+    const second = owner.purge(drive.key).then(
+      () => "ok",
+      () => "failed",
+    );
+    const settled = await Promise.all([first, second]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(settled).toHaveLength(2);
+    expect(uncaught).toEqual([]);
+  } finally {
+    process.off("uncaughtException", onUncaught);
+    process.off("unhandledRejection", onUncaught);
+    await owner.close();
+  }
+}, 30_000);
