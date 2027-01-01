@@ -30,7 +30,6 @@
         --action: 189 74 34;
         --on-action: 255 255 255;
         --field: #4b3fd6;
-        --field-low: #3d32ba;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -40,7 +39,6 @@
           --line: 51 65 85;
           --surface: 15 23 42;
           --field: #3a30b0;
-          --field-low: #2d258c;
         }
       }
       * {
@@ -82,7 +80,6 @@
         top: 8px;
         left: max(16px, calc(50% - 13.25rem));
         width: 88px;
-        aspect-ratio: 433 / 175;
       }
       .scene {
         display: none;
@@ -224,34 +221,22 @@
 
       footer {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 4px 16px;
+        justify-content: center;
+        gap: 24px;
         margin-top: auto;
-        padding: 10px max(20px, calc(50% - 12.75rem));
-        padding-bottom: max(10px, env(safe-area-inset-bottom));
-        background: var(--field-low);
+        padding: 0 20px max(8px, env(safe-area-inset-bottom));
       }
-      footer .brand {
-        position: static;
-        width: 72px;
-        margin-left: -4px;
+      footer a {
+        padding: 12px 0;
+        color: rgb(var(--muted));
+        font-size: 0.8125rem;
+        text-decoration: none;
       }
-      nav {
-        display: flex;
-        gap: 20px;
+      footer a:hover {
+        text-decoration: underline;
       }
-      nav a {
-        padding: 10px 0;
-        color: #fff;
-        font-size: 0.9375rem;
-        font-weight: 500;
-        text-underline-offset: 3px;
-      }
-      nav a:focus-visible {
-        outline: 3px solid #fff;
-        outline-offset: 3px;
+      footer a:focus-visible {
+        outline: 3px solid var(--field);
       }
 
       @media (min-width: 640px) {
@@ -322,7 +307,12 @@
           <path fill="#cbc6f7" d="M0 148h260v7q0 13-13 13H13Q0 168 0 155z" />
           <path fill="#a9a2e6" d="M104 148h52q-2 8-10 8h-32q-8 0-10-8z" />
         </symbol>
-        <symbol id="wordmark" viewBox="0 0 433 175">
+      </defs>
+    </svg>
+
+    <main id="page">
+      <div class="field">
+        <svg class="brand" viewBox="0 0 433 175" role="img" aria-label="Justus">
           <g fill="#F2F0FA">
             <path
               transform="translate(20.00,135) scale(0.05859,-0.05859)"
@@ -350,13 +340,7 @@
             />
           </g>
           <circle cx="253.56" cy="102.25" r="8.58" fill="#FF8A5B" />
-        </symbol>
-      </defs>
-    </svg>
-
-    <main id="page">
-      <div class="field">
-        <svg class="brand" role="img" aria-label="Justus"><use href="#wordmark" /></svg>
+        </svg>
         <svg class="scene album" viewBox="0 0 400 260" aria-hidden="true">
           <g class="settle">
             <use href="#hills" width="140" height="162" transform="translate(30 78) rotate(-12)" />
@@ -430,11 +414,8 @@
       </div>
     </main>
     <footer>
-      <svg class="brand" aria-hidden="true"><use href="#wordmark" /></svg>
-      <nav>
-        <a href="https://apps.apple.com/app/id6849627255">App Store</a>
-        <a href="https://play.google.com/store/apps/details?id=no.cankode.justus">Google Play</a>
-      </nav>
+      <a href="https://apps.apple.com/app/id6849627255">App Store</a>
+      <a href="https://play.google.com/store/apps/details?id=no.cankode.justus">Google Play</a>
     </footer>
     <script type="module" src="./join.js"></script>
   </body>
