@@ -15,6 +15,7 @@ import { confirmAction } from "./confirm";
 import { canShareInvite } from "./invite";
 import { qrPicture } from "./invite-qr";
 import { modalDialog } from "./modal-dialog";
+import { unlessSomebodys } from "./own-computers/unless-somebodys";
 import { copyText, shareText } from "./share-text";
 import { closeButton, sheet } from "./titled-sheet";
 import { toast } from "./toast";
@@ -211,6 +212,8 @@ function shareSheet(): TemplateResult {
 function refusedLine(why: RefusedWhy): TemplateResult {
   if (why === "ownLink") return t("friend_link.own_link");
   if (why === "listFull") return t("friend_link.list_full");
+  // A computer of somebody takes no link: the phone of its person is who does.
+  if (why === "notTheirPhone") return t("join_page.on_computer_line");
   return why === "tooManyWaiting" ? t("friend_link.too_many") : t("friend_link.couldn_t_accept");
 }
 
@@ -392,13 +395,15 @@ export function addFriendRows(options: AddFriendRowsOptions): TemplateResult {
       : html`<ul class="mt-2 divide-y divide-line border-t border-line">${rows}</ul>`;
   });
   const look = options.isMain ? "ui-btn-primary" : "ui-btn-ghost";
-  return html`${waiting}
-    <button
+  const add = unlessSomebodys(
+    () => html`<button
       class="${look} mt-3"
       type="button"
       data-add-friend
       @click=${openAddFriendSheet}
     >
       ${t("friend_link.add_a_friend")}
-    </button>`;
+    </button>`,
+  );
+  return html`${waiting} ${add}`;
 }

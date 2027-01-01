@@ -591,6 +591,21 @@ it("sends no accept from a phone that was replaced, until that is undone", async
   expect(stateAt(ben)).toBe("friends");
 });
 
+it("a computer of somebody rests while it is one, and its link comes back once it is not", () => {
+  const { secret } = linkOf(anders);
+  expect(anders.links.resting()).toBe(false);
+  anders.isResting = true;
+  anders.links.peopleChanged();
+  expect([anders.links.resting(), anders.links.link(), anders.links.renew()]).toEqual([
+    true,
+    undefined,
+    undefined,
+  ]);
+  anders.isResting = false;
+  anders.links.peopleChanged();
+  expect([anders.links.resting(), anders.links.link()?.secret]).toEqual([false, secret]);
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The topic everybody with the link meets on. */

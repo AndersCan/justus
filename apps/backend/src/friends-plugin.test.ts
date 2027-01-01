@@ -40,6 +40,7 @@ function fakeLinks() {
       if (at !== -1) accepted.splice(at, 1);
     },
     isOwn: (link) => link.owner === A,
+    resting: () => false,
     friendGone: (options) => void gone.push(options.identity),
     peopleChanged() {},
     meet() {},
@@ -218,6 +219,33 @@ describe("justus.friends plugin", () => {
         const [error] = await invoke(replaced, name, {});
         expect(error?.code).toBe("justus.friends/not-their-phone");
       }
+    });
+
+    test("a computer of somebody shows no link, makes none and accepts none", async () => {
+      const stored: unknown[] = [];
+      const computer = createFriendsPlugin({
+        store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+        ownIdentity: () => B,
+        crypto,
+        links: async () => ({
+          ...(await links()),
+          resting: () => true,
+          link: () => undefined,
+          renew: () => undefined,
+          accept: (accepted) => (stored.push(accepted), true),
+        }),
+      });
+      const [[shown], [renewed], [accepted]] = await Promise.all([
+        invoke(computer, "friends.link", {}),
+        invoke(computer, "friends.renewLink", {}),
+        invoke(computer, "friends.acceptLink", link),
+      ]);
+      expect([shown?.code, renewed?.code, accepted?.code]).toEqual([
+        "justus.friends/not-their-phone",
+        "justus.friends/not-their-phone",
+        "justus.friends/not-their-phone",
+      ]);
+      expect(stored).toEqual([]);
     });
 
     test("asking who has the link makes none", async () => {
