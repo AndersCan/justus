@@ -1,5 +1,11 @@
 import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
-import { FRIEND_NAME_MAX, FriendError, type FriendsFull, friendSpecs } from "@justus/core";
+import {
+  FRIEND_NAME_MAX,
+  type Friend,
+  FriendError,
+  type FriendsFull,
+  friendSpecs,
+} from "@justus/core";
 import type { FriendLinkMessages, FriendLinkShown } from "./friends/friend-link-messages";
 import type { FriendsStore } from "./friends-store";
 import { cutName } from "./cut-name";
@@ -14,8 +20,8 @@ export interface FriendsPluginOptions {
   /** `removed`: whom the person took off their list. */
   onChanged?: (change: { removed?: string }) => void;
   links: () => Promise<FriendLinkMessages>;
-  /** The identities of this person's own computers (lower case): they are not friends, so the lists leave them out. Rejected: the lists are unfiltered. */
-  ownComputerIdentities: () => Promise<readonly string[]>;
+  /** The identities of this person's own computers (lower case): they are not friends, so the lists leave them out. */
+  ownComputerIdentities: () => readonly string[];
 }
 
 type IfFull = { full?: FriendsFull };
@@ -25,20 +31,13 @@ function ifFull(links: FriendLinkMessages): IfFull {
   return full === undefined ? {} : { full };
 }
 
-interface WithoutOwnComputersOptions<T> {
-  friends: readonly T[];
+interface WithoutOwnComputersOptions {
+  own: readonly string[];
 }
 
-/** The friends without this person's own computers, in the same order. If the own computers cannot be told, all of them. */
-async function withoutOwnComputers<T extends { identity: string }>(
-  deps: FriendsPluginOptions,
-  options: WithoutOwnComputersOptions<T>,
-): Promise<T[]> {
-  const own = await deps.ownComputerIdentities().then(
-    (identities) => new Set(identities.map((identity) => identity.toLowerCase())),
-    () => new Set<string>(),
-  );
-  return options.friends.filter(({ identity }) => !own.has(identity.toLowerCase()));
+/** The friends without this person's own computers, in the same order. */
+function withoutOwnComputers(friends: readonly Friend[], options: WithoutOwnComputersOptions) {
+  return friends.filter(({ identity }) => !options.own.includes(identity.toLowerCase()));
 }
 
 interface LinkAnswerOptions {
@@ -62,7 +61,8 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
       list: async () => {
         const [e, friends] = deps.store.list();
         if (e) return [e, null];
-        return [null, { friends: await withoutOwnComputers(deps, { friends }) }];
+        const own = deps.ownComputerIdentities();
+        return [null, { friends: withoutOwnComputers(friends, { own }) }];
       },
       add: async (args) => {
         const [e, friend] = await deps.store.add(args.identity, args.name);
@@ -134,9 +134,10 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         if (error) return [error, null];
         const links = await deps.links();
         const came = links.newcomers();
-        const friends = await withoutOwnComputers(deps, {
-          friends: saved.filter(({ identity }) => came.includes(identity)),
-        });
+        const friends = withoutOwnComputers(
+          saved.filter(({ identity }) => came.includes(identity)),
+          { own: deps.ownComputerIdentities() },
+        );
         return [null, { friends, ...ifFull(links) }];
       },
       newcomerSeen: async (args) => {

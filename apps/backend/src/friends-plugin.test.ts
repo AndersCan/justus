@@ -14,8 +14,8 @@ const A = "a".repeat(64);
 const B = "b".repeat(64);
 const KIM = "c".repeat(64);
 const LEE = "d".repeat(64);
-function noOwnComputers(): Promise<readonly string[]> {
-  return Promise.resolve([]);
+function noOwnComputers(): readonly string[] {
+  return [];
 }
 
 /** The friend links of a phone that nobody talks to. It made the link with the fingerprint A. */
@@ -120,7 +120,7 @@ describe("justus.friends plugin", () => {
 
   describe("own computers are not friends", () => {
     interface WithFriendsOptions {
-      own: () => Promise<readonly string[]>;
+      own: () => readonly string[];
       newcomers?: readonly string[];
     }
 
@@ -145,7 +145,7 @@ describe("justus.friends plugin", () => {
 
     test("an own computer is left out of the list and of the newcomers, the rest keep their order", async () => {
       const plugin = await withFriends({
-        own: () => Promise.resolve([KIM]),
+        own: () => [KIM],
         newcomers: [A, KIM, LEE],
       });
       expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [sam, lee] }]);
@@ -153,32 +153,12 @@ describe("justus.friends plugin", () => {
       expect(newcomers).toEqual({ friends: [sam, lee] });
     });
 
-    test("the identity is matched in lower case", async () => {
-      const plugin = await withFriends({ own: () => Promise.resolve([KIM.toUpperCase()]) });
-      expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [sam, lee] }]);
-    });
-
     test("a computer that is no longer its person's own is a friend again", async () => {
       let own: readonly string[] = [KIM];
-      const plugin = await withFriends({ own: () => Promise.resolve(own) });
+      const plugin = await withFriends({ own: () => own });
       expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [sam, lee] }]);
       own = [];
       expect(await invoke(plugin, "friends.list", {})).toEqual([
-        null,
-        { friends: [sam, kim, lee] },
-      ]);
-    });
-
-    test("when the own computers cannot be told, the lists are unfiltered", async () => {
-      const plugin = await withFriends({
-        own: () => Promise.reject(new Error("identity drive not open")),
-        newcomers: [A, KIM, LEE],
-      });
-      expect(await invoke(plugin, "friends.list", {})).toEqual([
-        null,
-        { friends: [sam, kim, lee] },
-      ]);
-      expect(await invoke(plugin, "friends.newcomers", {})).toEqual([
         null,
         { friends: [sam, kim, lee] },
       ]);

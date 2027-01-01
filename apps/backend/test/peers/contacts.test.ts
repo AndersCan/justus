@@ -257,17 +257,17 @@ describe("own computers", () => {
     );
     await addComputer(ada, { computer: mac });
     const macIdentity = identityOf(mac.store);
-    await waitFor(async () => (await ada.store.ownComputerIdentities()).includes(macIdentity), {
+    await waitFor(async () => ada.store.ownComputerIdentities().includes(macIdentity), {
       what: "Mac among the own computer identities",
     });
-    expect(await ada.store.ownComputerIdentities()).toEqual([macIdentity]);
+    expect(ada.store.ownComputerIdentities()).toEqual([macIdentity]);
 
     const computers = await ada.store.computers();
     expect(await computers.shutOut({ identity: macIdentity })).toBeUndefined();
-    await waitFor(async () => (await ada.store.ownComputerIdentities()).length === 0, {
+    await waitFor(async () => ada.store.ownComputerIdentities().length === 0, {
       what: "Mac no longer among the own computer identities",
     });
-    expect(await ada.store.ownComputerIdentities()).toEqual([]);
+    expect(ada.store.ownComputerIdentities()).toEqual([]);
   });
 });
 
