@@ -9,6 +9,7 @@ type DeviceIdsContext = { ids: Readonly<Record<string, string>> };
 
 const noneRead: DeviceIdsContext = { ids: {} };
 
+/** Each ID that was read shows beside its phone or computer. */
 const keepingIds = state("keepingIds")();
 
 /** The backend said the ID of a phone or computer. */
