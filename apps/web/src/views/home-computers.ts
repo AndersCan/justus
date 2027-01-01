@@ -36,7 +36,7 @@ import { CHECK_ICON } from "./own-computers/album-on-computers";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
 import { namedProgress, progressWords } from "./own-computers/progress-words";
-import { personBadge } from "./person-badge";
+import { computerBadge } from "./badges/computer-badge";
 
 /** "Connected" or "Not connected": the one state word for a home computer. */
 export function computerStatusWords(computer: HomeComputer, clock: PresenceClock): string {
@@ -79,7 +79,7 @@ function computerRow(computer: HomeComputer, options: ComputerRowOptions) {
     class: "shrink-0",
   });
   return html`<li class="flex items-center gap-3 py-3">
-    ${personBadge({ name, identity: computer.identity })}
+    ${computerBadge()}
     <div class="min-w-0 flex-1">
       <p class="break-words text-sm font-medium text-fg">${name}</p>
       <p class="flex items-center gap-1.5 text-xs ${statusColor}">
@@ -222,7 +222,7 @@ function ownRow(computer: OwnComputer, options: PhotosOptions) {
       data-own-computer
       @click=${open}
     >
-      ${personBadge({ name, identity })}
+      ${computerBadge()}
       <span class="min-w-0 flex-1">
         <span class="block break-words text-sm font-medium text-fg">${name}</span>
         <span class="flex items-center gap-1.5 text-xs ${statusColor}">

@@ -3,6 +3,7 @@ import type { Peer, PeerLink } from "@justus/core";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
+import { drawnFace } from "../badges/drawn-face";
 import { brokenLine } from "./broken-line";
 import { FACE_RADIUS, type Point } from "./field-layout";
 import { statusWords, troubleWords, type TroubleWords } from "./peer-words";
@@ -85,6 +86,7 @@ interface DrawingOptions {
   reach: Reach;
   state: PeerLink["state"];
   name: string;
+  isOwnComputer: boolean;
 }
 
 /** The line between the two ends: open, trying, broken, or nothing while looking. */
@@ -113,7 +115,14 @@ function drawing(options: DrawingOptions): TemplateResult {
   const { reach } = options;
   // What stops on this phone's side is nothing of theirs, so their face is not red for it.
   const state = reach.side === "yours" ? "looking" : options.state;
-  const initials = initialsOf(options.name);
+  const face = drawnFace({
+    x: END.x,
+    y: END.y,
+    radius: FACE_RADIUS,
+    state,
+    isComputer: options.isOwnComputer,
+    initials: initialsOf(options.name),
+  });
   return html`<svg class="peer-drawing mt-4" viewBox="0 0 300 44" aria-hidden="true">
     ${linePart(reach)}
     <circle
@@ -123,13 +132,7 @@ function drawing(options: DrawingOptions): TemplateResult {
       r=${FACE_RADIUS}
     />
     <text class="peer-you-text" x=${START.x} y=${START.y}>${copy("peers.you")}</text>
-    <circle
-      class="peer-face peer-face-${state}"
-      cx=${END.x}
-      cy=${END.y}
-      r=${FACE_RADIUS}
-    />
-    <text class="peer-initials" x=${END.x} y=${END.y}>${initials}</text>
+    ${face}
   </svg>`;
 }
 
@@ -217,7 +220,12 @@ function belowPart(peer: Peer, options: StepListOptions): TemplateResult | typeo
  */
 export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
   const reach = reachOf(peer.link, { isOnline: options.isOnline });
-  return html`${drawing({ reach, state: peer.link.state, name: options.name })}
+  return html`${drawing({
+    reach,
+    state: peer.link.state,
+    name: options.name,
+    isOwnComputer: options.isOwnComputer,
+  })}
     ${sideLine({ side: reach.side, name: options.name })}
     ${statusPart(reach, { name: options.name, speed: options.speed, isOwnComputer: options.isOwnComputer })}
     ${belowPart(peer, { reach, name: options.name })}`;

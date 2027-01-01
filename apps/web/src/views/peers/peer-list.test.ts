@@ -3,7 +3,6 @@ import { render } from "lit-html";
 import { expect, test } from "vite-plus/test";
 import type { Peer, PeersReport } from "@justus/core";
 import { copy } from "../../copy/copy";
-import { COMPUTERS_ID, groupComputers } from "../../machines/peers/own-computers";
 import { initialsOf } from "../../utils/avatar";
 import type { FieldOptions } from "./field";
 import { peerList } from "./peer-list";
@@ -223,70 +222,50 @@ test("the row carries data-peer with the peer's id", () => {
 
 interface ComputerOfOptions {
   name: string;
-  state: Peer["link"];
 }
 
 /** A computer of this person, as the report holds it. */
 function computerOf(id: string, options: ComputerOfOptions): Peer {
-  return { id, name: options.name, albums: [], link: options.state, isOwnComputer: true };
+  return { id, name: options.name, albums: [], link: { state: "connected" }, isOwnComputer: true };
 }
 
-test("three own computers are one row, which says how many are connected", () => {
-  const computers = [
-    computerOf("m1", { name: "Mac", state: { state: "connected" } }),
-    computerOf("m2", { name: "Laptop", state: { state: "stuck", trouble: "noAnswer" } }),
-    computerOf("m3", { name: "Desk", state: { state: "looking" } }),
-  ];
-  const host = renderList(
-    reportOf({ peers: groupComputers(computers), isOnline: true }),
-    fieldOf({}),
-  );
-  expect(host.querySelectorAll("li[data-peer]")).toHaveLength(1);
-  expect(textsOf({ root: rowOf({ host, peerId: COMPUTERS_ID }), selector: ".text-sm" })).toEqual([
-    copy("peers.connected_of", { count: 1, total: 3 }),
-  ]);
-  expect(host.querySelectorAll("[data-computers-badge]")).toHaveLength(1);
-});
-
-test("the group says the usual words when all its computers are connected", () => {
-  const computers = [
-    computerOf("m1", { name: "Mac", state: { state: "connected" } }),
-    computerOf("m2", { name: "Laptop", state: { state: "connected" } }),
-  ];
-  const speed = { received: 2_000_000, sent: 0 };
-  const host = renderList(
-    reportOf({ peers: groupComputers(computers), isOnline: true }),
-    fieldOf({ speeds: new Map([[COMPUTERS_ID, speed]]) }),
-  );
-  expect(textsOf({ root: rowOf({ host, peerId: COMPUTERS_ID }), selector: ".text-sm" })).toEqual([
-    copy("peers.getting", { speed: "2.0" }),
-  ]);
-});
-
-test("tapping the group's row opens COMPUTERS_ID", () => {
-  const opened: string[] = [];
-  const computers = [
-    computerOf("m1", { name: "Mac", state: { state: "connected" } }),
-    computerOf("m2", { name: "Laptop", state: { state: "connected" } }),
-  ];
-  const host = renderList(
-    reportOf({ peers: groupComputers(computers), isOnline: true }),
-    fieldOf({ open: (id) => opened.push(id) }),
-  );
-  findIn({ root: rowOf({ host, peerId: COMPUTERS_ID }), selector: "button" }).click();
-  expect(opened).toEqual([COMPUTERS_ID]);
-});
-
-test("a single own computer is a row like a peer, with its own id", () => {
+test("an own computer is a row of its own, with the computers badge and not the person's", () => {
   const host = renderList(
     reportOf({
-      peers: groupComputers([computerOf("m1", { name: "Mac", state: { state: "connected" } })]),
+      peers: [computerOf("m1", { name: "Mac" }), peerOf("p1", { name: "Grace" })],
       isOnline: true,
     }),
     fieldOf({}),
   );
-  expect(host.querySelectorAll("li[data-peer]")).toHaveLength(1);
-  expect(textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".font-medium" })).toEqual([
-    "Mac",
-  ]);
+  const person = rowOf({ host, peerId: "p1" });
+  expect({
+    computer: rowOf({ host, peerId: "m1" }).querySelectorAll("[data-computers-badge]").length,
+    person: person.querySelectorAll("[data-computers-badge]").length,
+    personInitials: textsOf({ root: person, selector: "[class*='ui-avatar']" }),
+  }).toEqual({ computer: 1, person: 0, personInitials: [initialsOf("Grace")] });
+});
+
+test("an own computer row says its status words, with its own id", () => {
+  const speed = { received: 2_000_000, sent: 0 };
+  const host = renderList(
+    reportOf({ peers: [computerOf("m1", { name: "Mac" })], isOnline: true }),
+    fieldOf({ speeds: new Map([["m1", speed]]) }),
+  );
+  expect({
+    rows: host.querySelectorAll("li[data-peer]").length,
+    status: textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".text-sm" }),
+  }).toEqual({ rows: 1, status: [copy("peers.getting", { speed: "2.0" })] });
+});
+
+test("tapping an own computer's row opens that computer's id", () => {
+  const opened: string[] = [];
+  const host = renderList(
+    reportOf({
+      peers: [computerOf("m1", { name: "Mac" }), computerOf("m2", { name: "Laptop" })],
+      isOnline: true,
+    }),
+    fieldOf({ open: (id) => opened.push(id) }),
+  );
+  findIn({ root: rowOf({ host, peerId: "m2" }), selector: "button" }).click();
+  expect(opened).toEqual(["m2"]);
 });

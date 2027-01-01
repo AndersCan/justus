@@ -124,9 +124,3 @@ export function withGroupSpeed(
   withSpeeds.set(COMPUTERS_ID, total);
   return withSpeeds;
 }
-
-/** How many of the group's computers are connected; 0 for a peer that is no group. */
-export function connectedIn(group: ShownPeer): number {
-  if (group.computers === undefined) return 0;
-  return group.computers.filter((computer) => computer.link.state === "connected").length;
-}

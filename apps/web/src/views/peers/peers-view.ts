@@ -22,11 +22,11 @@ import { addFriendRows } from "../friend-link-sheet";
 import { friendSheetView, type PeersPart, rememberFocus, SHEET_ROW } from "../friend-sheet";
 import { friendRow, friendsAlone, outOfReachLine } from "../friends/friends-alone";
 import { readFriendAlbums, removeFriend } from "../friends/removal";
-import { peerField } from "./field";
+import { type FieldOptions, peerField } from "./field";
 import type { ShownReport } from "./field-layout";
 import { listCard, peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
-import { peerName } from "./peer-words";
+import { knownNameOf, peerName } from "./peer-words";
 
 type Friends = Readonly<Record<string, string>>;
 
@@ -35,11 +35,11 @@ interface PageOptions {
 }
 
 /**
- * Own computers before friends; each part in the order of the names on the page, which may be the friends' names, and
- * somebody without a name last.
+ * Own computers before friends, for the drawing, where the group of computers comes first. Each part in the order of
+ * the names on the page (see `knownNameOf`), and somebody without a name last.
  */
 function byShownName(all: readonly Peer[], options: PageOptions): Peer[] {
-  const people = all.map((peer) => ({ peer, name: options.friends[peer.id] || peer.name }));
+  const people = all.map((peer) => ({ peer, name: knownNameOf(peer, options) }));
   const named = people.filter(({ name }) => name !== "");
   const nameless = people.filter(({ name }) => name === "");
   named.sort((one, other) => one.name.localeCompare(other.name));
@@ -71,10 +71,13 @@ function openFriend(identity: string, options: OpenFriendOptions) {
   friends.open({ identity, ownName: options.ownName });
 }
 
-/** A saved friend opens their friend sheet; everybody else their peer sheet. */
-function openerOf(names: Friends) {
+/**
+ * A saved friend opens their friend sheet; everybody else their peer sheet. An own computer is never a friend here,
+ * even when its identity is saved.
+ */
+function openerOf(names: Friends, computerIds: ReadonlySet<string>) {
   return (id: string) => {
-    if (!Object.hasOwn(names, id)) return peers.open(id);
+    if (computerIds.has(id) || !Object.hasOwn(names, id)) return peers.open(id);
     return openFriend(id, { ownName: names[id] ?? "" });
   };
 }
@@ -99,24 +102,76 @@ interface ReportPartOptions {
   list: ListOptions;
 }
 
+/** The heading of the people on the page: everybody who is no own computer, friends included. */
+function peopleHeading() {
+  return html`<h2 id="peers-people-title" class="ui-label mt-6">${t("peers.people")}</h2>`;
+}
+
+interface ComputersSectionOptions {
+  read: ShownReport;
+  shared: FieldOptions;
+  /** Own computers of the report, as rows of their own. */
+  computers: readonly Peer[];
+}
+
+/** The own computers, one row each; nothing when there are none. */
+function computersSection(options: ComputersSectionOptions) {
+  const { read, shared, computers } = options;
+  if (computers.length === 0) return nothing;
+  const card = peerList({ ...read, peers: [...computers] }, shared);
+  return html`<section aria-labelledby="peers-computers-title" data-peers-computers>
+    <h2 id="peers-computers-title" class="ui-label mt-6">${t("home_computers.title")}</h2>
+    ${card}
+  </section>`;
+}
+
+interface PeopleSectionOptions {
+  read: ShownReport;
+  shared: FieldOptions;
+  /** The other peers of the report. */
+  people: readonly Peer[];
+  /** The friends who have no album in common with this phone: rows after the peers, in the same card. */
+  rows: TemplateResult[];
+  progress: TemplateResult | typeof nothing;
+}
+
+/** Everybody who is no own computer, then the friends without an album in common; nothing when nobody. */
+function peopleSection(options: PeopleSectionOptions) {
+  const { read, shared, people, rows, progress } = options;
+  if (people.length === 0 && rows.length === 0) return progress;
+  const card = peerList({ ...read, peers: [...people] }, { ...shared, extra: html`${rows}` });
+  return html`<section aria-labelledby="peers-people-title" data-peers-people>
+    ${peopleHeading()}
+    ${progress}
+    ${card}
+  </section>`;
+}
+
 function reportPart(read: ShownReport, options: ReportPartOptions) {
   const { context, list } = options;
-  const shown = groupComputers(byShownName(read.peers, list));
+  const ordered = byShownName(read.peers, list);
+  const shown = groupComputers(ordered);
   const report: ShownReport = { ...read, peers: shown };
   const speeds = withGroupSpeed(speedsOf(context.reports), shown);
-  const shared = { friends: list.friends, speeds, open: openerOf(list.friends) };
+  const computers = ordered.filter((peer) => peer.isOwnComputer === true);
+  const others = ordered.filter((peer) => peer.isOwnComputer !== true);
+  const computerIds = new Set(computers.map(({ id }) => id));
+  const shared = { friends: list.friends, speeds, open: openerOf(list.friends, computerIds) };
   const offline = report.isOnline
     ? nothing
     : html`<p class="mt-2 text-sm text-warn-fg" role="status">${t("peers.offline_what")} ${t("peers.offline_help")}</p>`;
   const rows = friendRows({ ...list, isRead: true });
-  const people =
+  const computersPart = computersSection({ read, shared, computers });
+  const peoplePart = peopleSection({ read, shared, people: others, rows, progress: list.progress });
+  const sections =
     report.peers.length === 0 && rows.length === 0
-      ? html`<p class="mt-6 text-sm text-fg">
+      ? html`${list.progress}
+        <p class="mt-6 text-sm text-fg">
           ${t("peers.none_yet")}
         </p>
         <a class="ui-btn-primary mt-3 mr-2 inline-flex items-center" href="${pathFor("photoAlbums")}">${t("peers.go_to_albums")}</a>`
-      : peerList(report, { ...shared, extra: html`${rows}` });
-  return html`${offline} ${peerField(report, shared)} ${list.progress} ${people}`;
+      : html`${computersPart} ${peoplePart}`;
+  return html`${offline} ${peerField(report, shared)} ${sections}`;
 }
 
 interface FriendsOnlyPartOptions {
@@ -129,7 +184,11 @@ function friendsOnlyPart(options: FriendsOnlyPartOptions) {
   const { list, failed } = options;
   const rows = friendRows({ ...list, isRead: false });
   if (!failed || rows.length === 0) return nothing;
-  return html`${list.progress} ${listCard(html`${rows}`)}`;
+  return html`<section aria-labelledby="peers-people-title" data-peers-people>
+    ${peopleHeading()}
+    ${list.progress}
+    ${listCard(html`${rows}`)}
+  </section>`;
 }
 
 function couldNotReadLine() {

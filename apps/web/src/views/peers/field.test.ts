@@ -298,7 +298,7 @@ describe("peerField", () => {
   });
 });
 
-it("a group of own computers is one face that says how many are connected, with its title in full", () => {
+it("a group of own computers is one computer face with no count, with its title in full", () => {
   const computers: Peer[] = [
     { ...peerOf("m1", { name: "Mac" }), isOwnComputer: true },
     { ...peerOf("m2", { name: "Laptop" }), isOwnComputer: true },
@@ -309,9 +309,16 @@ it("a group of own computers is one face that says how many are connected, with 
   expect({
     faces: host.querySelectorAll("[data-peer]").length,
     id: group?.getAttribute("data-peer"),
+    computerFaces: group?.querySelectorAll("[data-computer-face]").length,
     initials: group?.querySelector(".peer-initials")?.textContent,
     label: group?.querySelector(".peer-name")?.textContent,
-  }).toEqual({ faces: 1, id: COMPUTERS_ID, initials: "2/3", label: copy("home_computers.title") });
+  }).toEqual({
+    faces: 1,
+    id: COMPUTERS_ID,
+    computerFaces: 1,
+    initials: undefined,
+    label: copy("home_computers.title"),
+  });
 });
 
 it("a single own computer is drawn as a peer, with its own id", () => {
@@ -319,4 +326,23 @@ it("a single own computer is drawn as a peer, with its own id", () => {
   const host = drawn(reportOf({ peers: groupComputers(computers) }), optionsOf());
   expect(host.querySelector('[data-peer="m1"]')).not.toBeNull();
   expect(host.querySelector(`[data-peer="${COMPUTERS_ID}"]`)).toBeNull();
+});
+
+it("a single own computer has the computer face, with no initials", () => {
+  const computers: Peer[] = [{ ...peerOf("m1", { name: "Mac" }), isOwnComputer: true }];
+  const host = drawn(reportOf({ peers: groupComputers(computers) }), optionsOf());
+  const spot = host.querySelector<HTMLElement>('[data-peer="m1"]');
+  expect({
+    computerFaces: spot?.querySelectorAll("[data-computer-face]").length,
+    initials: spot?.querySelectorAll(".peer-initials").length,
+  }).toEqual({ computerFaces: 1, initials: 0 });
+});
+
+it("a person's face keeps its initials and no computer face", () => {
+  const host = drawn(reportOf({ peers: [peerOf("a", { name: "Jane Doe" })] }), optionsOf());
+  const spot = spotOf(host, { id: "a" });
+  expect({
+    computerFaces: spot.querySelectorAll("[data-computer-face]").length,
+    initials: spot.querySelector("text.peer-initials")?.textContent,
+  }).toEqual({ computerFaces: 0, initials: "JD" });
 });

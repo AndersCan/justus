@@ -71,6 +71,15 @@ describe("homeComputersView", () => {
     expect(host.textContent).not.toContain("last seen");
   });
 
+  test("a computer is drawn with the computer badge, with no initials", async () => {
+    await show([albumWith({ connected: true, name: "Tablet" })]);
+    const badges = host.querySelectorAll("[data-computers-badge]");
+    expect({ count: badges.length, letters: badges[0]?.textContent?.trim() }).toEqual({
+      count: 1,
+      letters: "",
+    });
+  });
+
   test("a saved friend name wins over the album name", async () => {
     await show([albumWith({ connected: true, name: "Tablet" })], { [HOME]: "Ben's desk" });
     expect(host.textContent).toContain("Ben's desk");

@@ -14,11 +14,19 @@ interface Shown {
 
 interface PeerOptions {
   link: PeerLink;
+  id?: string;
+  isOwnComputer?: true;
 }
 
 function peerOf(name: string, options: PeerOptions): Peer {
-  const { link } = options;
-  return { id: name.toLowerCase(), name, albums: ["Trip"], link };
+  const { link, id = name.toLowerCase(), isOwnComputer } = options;
+  return {
+    id,
+    name,
+    albums: ["Trip"],
+    link,
+    ...(isOwnComputer === undefined ? {} : { isOwnComputer }),
+  };
 }
 
 interface ReportOptions {
@@ -61,10 +69,16 @@ async function openPeers(page: Page, shown: Shown) {
 
 interface RowOptions {
   name: string;
+  isComputer?: true;
 }
 
+/** A row of the Peers page: one of your computers, or one of the people. */
 function rowOf(page: Page, options: RowOptions) {
-  return page.getByRole("listitem").filter({ hasText: options.name });
+  const heading = options.isComputer === true ? "home_computers.title" : "peers.people";
+  return page
+    .getByRole("region", { name: copyText(heading) })
+    .getByRole("listitem")
+    .filter({ hasText: options.name });
 }
 
 test("each peer says how it stands, and a tap says where it broke and what helps", async ({
@@ -135,4 +149,20 @@ test("without an album the page says when peers show up", async ({ page }) => {
   await expect(page.locator("[data-peers-page]")).toContainText(copyText("peers.none_yet"));
   await page.getByRole("link", { name: copyText("peers.go_to_albums") }).click();
   await expect(page).toHaveURL(/\/albums$/);
+});
+
+test("a computer and a person with the same name sit in different sections", async ({ page }) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [
+      peerOf("Ada", { id: "ada-computer", link: { state: "connected" }, isOwnComputer: true }),
+      peerOf("Ada", { id: "ada-person", link: { state: "looking" } }),
+    ],
+  });
+  const computer = rowOf(page, { name: "Ada", isComputer: true });
+  const person = rowOf(page, { name: "Ada" });
+  await expect(computer).toHaveCount(1);
+  await expect(person).toHaveCount(1);
+  await expect(computer.locator("[data-computers-badge]")).toHaveCount(1);
+  await expect(person.locator("[data-computers-badge]")).toHaveCount(0);
 });
