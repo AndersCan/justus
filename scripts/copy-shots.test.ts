@@ -1,5 +1,7 @@
 import {
   assignScreens,
+  boardIndex,
+  boardText,
   indexRow,
   parseArgs,
   selectEntries,
@@ -55,5 +57,33 @@ describe("copy:shots", () => {
     expect(next.a.screen).toBe("gallery");
     expect(next.b.screen).toBe("help");
     expect(next.c.screen).toBe("");
+  });
+
+  test("writes a screen's visible text with its ids in braces", () => {
+    expect(boardText([{ text: "  Save\n  album ", id: "a.save" }])).toBe("Save album {a.save}\n");
+    expect(boardText([])).toBe("");
+  });
+
+  test("indexes each board with the route it was reached at", () => {
+    const index = boardIndex([
+      { screen: "help", path: "/help", fresh: false },
+      { screen: "welcome", path: "/welcome", fresh: true },
+    ]);
+    expect(index).toBe(
+      [
+        "# Boards",
+        "",
+        "## help",
+        "",
+        "- Reached at `/help` on the sample album",
+        "- Files: `help.png` (the screen), `help.txt` (its visible text, ids in {braces})",
+        "",
+        "## welcome",
+        "",
+        "- Reached at `/welcome` on an empty worklet, from the welcome flow",
+        "- Files: `welcome.png` (the screen), `welcome.txt` (its visible text, ids in {braces})",
+        "",
+      ].join("\n"),
+    );
   });
 });

@@ -8,15 +8,17 @@ import type { Browser, Page } from "@playwright/test";
 import {
   CORAL,
   assignScreens,
+  boardIndex,
+  boardText,
   indexRow,
   parseArgs,
   selectEntries,
   unreachableReason,
 } from "./copy-shots-lib.ts";
-import type { Catalogue, IndexRow } from "./copy-shots-lib.ts";
+import type { Board, BoardLine, Catalogue, IndexRow } from "./copy-shots-lib.ts";
 
 /**
- * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
+ * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json; Each screen also gets <screen>.png and <screen>.txt, with index.md for the route. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,6 +133,15 @@ function idsOnPage(page: Page) {
   ]);
 }
 
+/** Visible text of the screen: each leaf element with a copy id, in page order. */
+function visibleText(page: Page): Promise<BoardLine[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-copy-id]")]
+      .filter((el) => el.getClientRects().length > 0 && !el.querySelector("[data-copy-id]"))
+      .map((el) => ({ text: el.innerText, id: el.dataset.copyId ?? "" })),
+  );
+}
+
 async function startServer(): Promise<ChildProcess> {
   const server = spawn("node", [join(root, "scripts/e2e-server.ts")], {
     cwd: root,
@@ -229,6 +240,7 @@ async function main() {
     rmSync(outDir, { recursive: true, force: true });
     mkdirSync(outDir, { recursive: true });
     const rows = new Map<string, IndexRow>();
+    const boards: Board[] = [];
     const byScreen = Map.groupBy(
       entries.filter((e) => e.screen in scenarios),
       (e) => e.screen,
@@ -242,6 +254,10 @@ async function main() {
             const reason = unreachableReason(entry, { scenarios, shown: shown.has(entry.id) });
             rows.set(entry.id, indexRow(entry, reason ? { reason } : await shoot(page, entry)));
           }
+          await page.screenshot({ path: join(outDir, `${name}.png`) });
+          writeFileSync(join(outDir, `${name}.txt`), boardText(await visibleText(page)));
+          const path = new URL(page.url()).pathname;
+          boards.push({ screen: name, path, fresh: scenarios[name].fresh === true });
         },
       });
     }
@@ -250,6 +266,7 @@ async function main() {
         rows.get(e.id) ??
         indexRow(e, { reason: unreachableReason(e, { scenarios, shown: false }) }),
     );
+    writeFileSync(join(outDir, "index.md"), boardIndex(boards));
     writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
     const shot = index.filter((r) => r.png !== "not reachable").length;
     console.log(`copy:shots: ${shot} shots, ${index.length - shot} not reachable → ${outDir}`);

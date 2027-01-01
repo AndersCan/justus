@@ -111,3 +111,35 @@ export function assignScreens(catalogue: Catalogue, seen: Record<string, Set<str
   }
   return next;
 }
+
+export interface BoardLine {
+  text: string;
+  id: string;
+}
+
+/** A screen's visible text, one line per id: the words, then the id in braces. */
+export function boardText(lines: BoardLine[]): string {
+  let out = "";
+  for (const line of lines) {
+    const words = line.text.replace(/\s+/g, " ").trim();
+    out += `${words} {${line.id}}\n`;
+  }
+  return out;
+}
+
+export interface Board {
+  screen: string;
+  path: string;
+  fresh: boolean;
+}
+
+/** index.md: per screen, the route the person reached and the files that show it. */
+export function boardIndex(boards: Board[]): string {
+  let out = "# Boards\n";
+  for (const b of boards) {
+    const start = b.fresh ? "on an empty worklet, from the welcome flow" : "on the sample album";
+    out += `\n## ${b.screen}\n\n- Reached at \`${b.path}\` ${start}\n`;
+    out += `- Files: \`${b.screen}.png\` (the screen), \`${b.screen}.txt\` (its visible text, ids in {braces})\n`;
+  }
+  return out;
+}
