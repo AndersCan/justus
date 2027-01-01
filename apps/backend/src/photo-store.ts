@@ -1284,6 +1284,8 @@ export interface PhotoStore {
   keyringFiles(): Promise<KeyringFilesSnapshot>;
   /** This phone's identity key (hex), the one other phones save it under as a friend; undefined until `ready()` has opened the identity drive. */
   identity(): string | undefined;
+  /** The identities (lower case) of this person's own computers, the ones `contacts()` lists as such. Empty before `ready()`. */
+  ownComputerIdentities(): string[];
   /** Everyone in this phone's albums but this phone and who is blocked, once per album, the Admins it waits for, and this person's computers. */
   contacts(): Promise<Contact[]>;
   /** Whether anything may be asked of the network now: not before the start is over. */
@@ -17397,6 +17399,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ownDrive ? ownDrive.key : undefined;
     },
 
+    ownComputerIdentities() {
+      if (closed || !setupDone) return [];
+      return ownComputers().map(({ id }) => id.toLowerCase());
+    },
+
     async contacts() {
       if (closed || !setupDone) return [];
       const shown = [...runtimes.values()].filter(
@@ -17602,6 +17609,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     blocksChanged: () => {},
     otherPhonesOf: () => [],
     contacts: async () => [],
+    ownComputerIdentities: () => [],
     mayUseNetwork: () => false,
     blockEnding: async () => {},
     friendsChanged: () => {},

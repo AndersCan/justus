@@ -248,6 +248,27 @@ describe("own computers", () => {
     ]);
     expect(await contactsOfMac(mac.store, { identity: macIdentity })).toEqual([]);
   });
+
+  it("ownComputerIdentities gives the added computer, and not one that was removed", async () => {
+    const hub = createFakeHub();
+    const ada = await start(fakeStoreDeps({ hub, deviceName: "Ada" }));
+    const mac = await start(
+      fakeStoreDeps({ hub, deviceName: "Mac", computerName: "Mac", isComputer: true }),
+    );
+    await addComputer(ada, { computer: mac });
+    const macIdentity = identityOf(mac.store);
+    await waitFor(async () => ada.store.ownComputerIdentities().includes(macIdentity), {
+      what: "Mac among the own computer identities",
+    });
+    expect(ada.store.ownComputerIdentities()).toEqual([macIdentity]);
+
+    const computers = await ada.store.computers();
+    expect(await computers.shutOut({ identity: macIdentity })).toBeUndefined();
+    await waitFor(async () => ada.store.ownComputerIdentities().length === 0, {
+      what: "Mac no longer among the own computer identities",
+    });
+    expect(ada.store.ownComputerIdentities()).toEqual([]);
+  });
 });
 
 interface ContactsOfMacOptions {

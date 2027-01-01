@@ -1,5 +1,11 @@
 import { type CoreError, definePlugin, type Either, err } from "@ekrooh/bare/core";
-import { FRIEND_NAME_MAX, FriendError, type FriendsFull, friendSpecs } from "@justus/core";
+import {
+  FRIEND_NAME_MAX,
+  type Friend,
+  FriendError,
+  type FriendsFull,
+  friendSpecs,
+} from "@justus/core";
 import type { FriendLinkMessages, FriendLinkShown } from "./friends/friend-link-messages";
 import type { FriendsStore } from "./friends-store";
 import { cutName } from "./cut-name";
@@ -14,6 +20,8 @@ export interface FriendsPluginOptions {
   /** `removed`: whom the person took off their list. */
   onChanged?: (change: { removed?: string }) => void;
   links: () => Promise<FriendLinkMessages>;
+  /** The identities of this person's own computers (lower case): they are not friends, so the lists leave them out. */
+  ownComputerIdentities: () => readonly string[];
 }
 
 type IfFull = { full?: FriendsFull };
@@ -21,6 +29,15 @@ type IfFull = { full?: FriendsFull };
 function ifFull(links: FriendLinkMessages): IfFull {
   const full = links.full();
   return full === undefined ? {} : { full };
+}
+
+interface WithoutOwnComputersOptions {
+  own: readonly string[];
+}
+
+/** The friends without this person's own computers, in the same order. */
+function withoutOwnComputers(friends: readonly Friend[], options: WithoutOwnComputersOptions) {
+  return friends.filter(({ identity }) => !options.own.includes(identity.toLowerCase()));
 }
 
 interface LinkAnswerOptions {
@@ -43,7 +60,9 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
     invoke: {
       list: async () => {
         const [e, friends] = deps.store.list();
-        return e ? [e, null] : [null, { friends }];
+        if (e) return [e, null];
+        const own = deps.ownComputerIdentities();
+        return [null, { friends: withoutOwnComputers(friends, { own }) }];
       },
       add: async (args) => {
         const [e, friend] = await deps.store.add(args.identity, args.name);
@@ -115,7 +134,10 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         if (error) return [error, null];
         const links = await deps.links();
         const came = links.newcomers();
-        const friends = saved.filter(({ identity }) => came.includes(identity));
+        const friends = withoutOwnComputers(
+          saved.filter(({ identity }) => came.includes(identity)),
+          { own: deps.ownComputerIdentities() },
+        );
         return [null, { friends, ...ifFull(links) }];
       },
       newcomerSeen: async (args) => {

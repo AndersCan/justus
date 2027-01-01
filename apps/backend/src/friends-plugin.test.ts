@@ -12,6 +12,11 @@ import { createFakeFiles } from "../test/fakes/fake-files.ts";
 const crypto = { createHash } as unknown as Parameters<typeof createFriendsPlugin>[0]["crypto"];
 const A = "a".repeat(64);
 const B = "b".repeat(64);
+const KIM = "c".repeat(64);
+const LEE = "d".repeat(64);
+function noOwnComputers(): readonly string[] {
+  return [];
+}
 
 /** The friend links of a phone that nobody talks to. It made the link with the fingerprint A. */
 function fakeLinks() {
@@ -83,6 +88,7 @@ describe("justus.friends plugin", () => {
       store,
       ownIdentity: () => B,
       crypto,
+      ownComputerIdentities: noOwnComputers,
       links,
     });
     expect(await invoke(plugin, "friends.add", { identity: A, name: "Sam" })).toEqual([
@@ -112,12 +118,60 @@ describe("justus.friends plugin", () => {
     expect(removed.at(-1)).toBe(A);
   });
 
+  describe("own computers are not friends", () => {
+    interface WithFriendsOptions {
+      own: () => readonly string[];
+      newcomers?: readonly string[];
+    }
+
+    /** A phone with the friends Sam (A), Kim and Lee, in that order; `own` says which are own computers. */
+    async function withFriends(options: WithFriendsOptions) {
+      const { links } = fakeLinks();
+      const plugin = createFriendsPlugin({
+        store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
+        ownIdentity: () => B,
+        crypto,
+        links: async () => ({ ...(await links()), newcomers: () => options.newcomers ?? [] }),
+        ownComputerIdentities: options.own,
+      });
+      await invoke(plugin, "friends.add", { identity: A, name: "Sam" });
+      await invoke(plugin, "friends.add", { identity: KIM, name: "Kim" });
+      await invoke(plugin, "friends.add", { identity: LEE, name: "Lee" });
+      return plugin;
+    }
+    const sam = { identity: A, name: "Sam" };
+    const kim = { identity: KIM, name: "Kim" };
+    const lee = { identity: LEE, name: "Lee" };
+
+    test("an own computer is left out of the list and of the newcomers, the rest keep their order", async () => {
+      const plugin = await withFriends({
+        own: () => [KIM],
+        newcomers: [A, KIM, LEE],
+      });
+      expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [sam, lee] }]);
+      const [, newcomers] = await invoke(plugin, "friends.newcomers", {});
+      expect(newcomers).toEqual({ friends: [sam, lee] });
+    });
+
+    test("a computer that is no longer its person's own is a friend again", async () => {
+      let own: readonly string[] = [KIM];
+      const plugin = await withFriends({ own: () => own });
+      expect(await invoke(plugin, "friends.list", {})).toEqual([null, { friends: [sam, lee] }]);
+      own = [];
+      expect(await invoke(plugin, "friends.list", {})).toEqual([
+        null,
+        { friends: [sam, kim, lee] },
+      ]);
+    });
+  });
+
   describe("friend links", () => {
     const { links } = fakeLinks();
     const plugin = createFriendsPlugin({
       store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
       ownIdentity: () => B,
       crypto,
+      ownComputerIdentities: noOwnComputers,
       links,
     });
     const link = { secret: "C".repeat(64), owner: B, name: " Ben".padEnd(64, "n") };
@@ -157,6 +211,7 @@ describe("justus.friends plugin", () => {
         store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
         ownIdentity: () => B,
         crypto,
+        ownComputerIdentities: noOwnComputers,
         links: async () => ({ ...(await links()), link: () => undefined, renew: () => undefined }),
       });
       for (const name of ["friends.link", "friends.renewLink"]) {
@@ -172,6 +227,7 @@ describe("justus.friends plugin", () => {
         store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
         ownIdentity: () => B,
         crypto,
+        ownComputerIdentities: noOwnComputers,
         links: async () => ({ ...kept, link: () => ((made += 1), kept.link()) }),
       });
       expect(await invoke(counted, "friends.linkHolders", {})).toEqual([null, { heldBy: [A] }]);
@@ -188,7 +244,13 @@ describe("justus.friends plugin", () => {
   describe("friends.words", () => {
     const store = {} as FriendsStore;
     const as = (own: string | undefined) =>
-      createFriendsPlugin({ store, ownIdentity: () => own, crypto, links: fakeLinks().links });
+      createFriendsPlugin({
+        store,
+        ownIdentity: () => own,
+        crypto,
+        links: fakeLinks().links,
+        ownComputerIdentities: noOwnComputers,
+      });
 
     test("each phone gets as its own words what the other reads for it", async () => {
       const [, ab] = await invoke(as(A), "friends.words", { identity: B });
