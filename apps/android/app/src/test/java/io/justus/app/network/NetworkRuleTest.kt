@@ -13,6 +13,47 @@ class NetworkRuleTest {
         assertFalse(meteredFrom(notMetered = false, temporarilyNotMetered = true))
     }
 
+    private fun facts(
+        notMetered: Boolean = false,
+        temporarilyNotMetered: Boolean = false,
+        isVpn: Boolean = false,
+        overWifi: Boolean = false,
+        overCellular: Boolean = false,
+    ) = DefaultNetworkFacts(notMetered, temporarilyNotMetered, isVpn, overWifi, overCellular)
+
+    @Test fun aNotMeteredDefaultNetworkIsNotMobileData() {
+        assertFalse(mobileDataFrom(facts(notMetered = true, isVpn = true, overCellular = true), listOf(true)))
+        assertFalse(mobileDataFrom(facts(temporarilyNotMetered = true, overCellular = true), emptyList()))
+    }
+
+    @Test fun aMeteredNetworkThatIsNotAVpnIsMobileData() {
+        assertTrue(mobileDataFrom(facts(overWifi = true), listOf(false)))
+        assertTrue(mobileDataFrom(facts(overCellular = true), emptyList()))
+    }
+
+    @Test fun aMeteredVpnOverWifiWithOnlyNotMeteredWifiIsNotMobileData() {
+        assertFalse(mobileDataFrom(facts(isVpn = true, overWifi = true), listOf(false)))
+        assertFalse(mobileDataFrom(facts(isVpn = true, overWifi = true), listOf(false, false)))
+    }
+
+    @Test fun aMeteredVpnOverAnyMeteredWifiIsMobileData() {
+        assertTrue(mobileDataFrom(facts(isVpn = true, overWifi = true), listOf(false, true)))
+        assertTrue(mobileDataFrom(facts(isVpn = true, overWifi = true), listOf(true)))
+    }
+
+    @Test fun aMeteredVpnOverCellularIsMobileDataWithOrWithoutWifi() {
+        assertTrue(mobileDataFrom(facts(isVpn = true, overCellular = true), listOf(false)))
+        assertTrue(mobileDataFrom(facts(isVpn = true, overWifi = true, overCellular = true), listOf(false)))
+    }
+
+    @Test fun aMeteredVpnWithNoWifiOrEthernetUnderItIsMobileData() {
+        assertTrue(mobileDataFrom(facts(isVpn = true), listOf(false)))
+    }
+
+    @Test fun aMeteredVpnOverWifiWithNoOwnNetworkKnownYetIsMobileData() {
+        assertTrue(mobileDataFrom(facts(isVpn = true, overWifi = true), emptyList()))
+    }
+
     @Test fun theFirstValueIsTold() = assertTrue(TellRule().changed(true))
 
     @Test fun anUnchangedValueIsNotToldAgain() {
