@@ -531,7 +531,12 @@ export const friends = {
     const [, result] = await gateway.friends.met();
     if (result) friendsActor.send(metRead.create(result));
   },
-  ownIdRead: (id: string) => friendsActor.send(ownIdRead.create({ id })),
+  /** Reads this device's ID once; without an answer nothing shows it until it is asked for again. */
+  readOwnId: async () => {
+    if (friendsActor.snapshot().context.ownId !== undefined) return;
+    const [, result] = await gateway.friends.ownWords();
+    if (result?.words) friendsActor.send(ownIdRead.create({ id: result.words }));
+  },
   remove: (identity: string, albums?: FriendAlbum[]) =>
     friendsActor.send(remove.create({ identity, albums })),
 };

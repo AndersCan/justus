@@ -8,6 +8,14 @@ vi.mock("../../gateway", () => ({
   gateway: {
     lock: { confirm: () => Promise.resolve([null, { available: false, confirmed: false }]) },
     computers: { read: () => Promise.resolve([null, summary]) },
+    friends: {
+      words: (identity: string) => {
+        const head = identity.slice(0, 2);
+        const theirs = `id of ${head}`;
+        return Promise.resolve([undefined, { words: { theirs, yours: "" } }]);
+      },
+      ownWords: () => Promise.resolve([undefined, { words: "own words" }]),
+    },
   },
 }));
 

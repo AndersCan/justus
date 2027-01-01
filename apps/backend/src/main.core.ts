@@ -62,6 +62,7 @@ import { sendHandoff, watchParentDeath } from "./desktop";
 import { appVersion } from "./app-version";
 import { openCommandSocket } from "./command-line/command-socket";
 import { createCommands } from "./command-line/commands";
+import { checkCode } from "./membership/check-code";
 
 declare const Bare: {
   readonly platform: string;
@@ -493,6 +494,8 @@ if (config.handoffFd !== undefined) {
       hasWindow: config.hasWindow !== false,
       folder: storageDir,
       computers: store.computers,
+      ownIdentity: () => store.identity(),
+      idOf: (identity) => checkCode(identity, crypto),
       savedAlbums: store.savedAlbums,
       activity,
       freeBytes: () => freeBytesIn(fs, storageDir),

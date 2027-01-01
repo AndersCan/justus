@@ -10,6 +10,7 @@ import { copyText } from "../share-text";
 import { spinner } from "../download-card";
 import { toast } from "../toast";
 import { stepsOnComputer } from "../computer-saving/add-steps";
+import { deviceId, type IdLinesOptions, ownDeviceId } from "./device-id";
 
 export type ComputerOwner = NonNullable<ComputersSummary["owner"]>;
 
@@ -25,6 +26,11 @@ interface CodeBodyOptions {
   label: string;
   how: TemplateResult;
   hide: () => void;
+}
+
+/** This computer's ID, which the phone shows too. */
+function thisComputersId(options: Pick<IdLinesOptions, "isSecond"> = {}): TemplateResult {
+  return ownDeviceId({ ...options, label: t("own_computers.this_id") });
 }
 
 /** A link as a QR code and to copy; without one while it is being made. */
@@ -48,6 +54,7 @@ function codeBody(link: string | undefined, options: CodeBodyOptions): TemplateR
         ${mark}<span>${how}</span>
       </p>
     </div>
+    ${thisComputersId()}
     <div class="mt-4 flex flex-col gap-2">${buttons}</div>`;
 }
 
@@ -168,10 +175,20 @@ function reopenPart(): TemplateResult {
     </button>`;
 }
 
-/** On somebody's computer: whose it is, or how to finish starting it over. */
+/** The ID of the phone this computer belongs to: anybody can use the name it says. */
+function ownerId(owner: ComputerOwner): TemplateResult {
+  const { identity, name } = owner;
+  const label = name === "" ? t("album.check_code") : t("friend_sheet.words_of", { name });
+  return deviceId({ identity, label });
+}
+
+/** On somebody's computer: whose it is and both IDs, or how to finish starting it over. */
 export function ownerPart(owner: ComputerOwner): TemplateResult {
   if (owner.willStartOver) return reopenPart();
-  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
+  return html`<div>
+    <p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
+    ${ownerId(owner)} ${thisComputersId({ isSecond: true })}
+  </div>`;
 }
 
 /** On a computer that is nobody's: the code for a phone. */

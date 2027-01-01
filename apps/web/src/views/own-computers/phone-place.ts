@@ -16,6 +16,7 @@ import { confirmAction } from "../confirm";
 import { modalDialog } from "../modal-dialog";
 import { sheet } from "../titled-sheet";
 import { computerNameIn } from "./code-sheet";
+import { deviceId } from "./device-id";
 
 const modal = modalDialog();
 
@@ -60,6 +61,7 @@ function questionBody(question: NewPhoneQuestion, options: QuestionBodyOptions):
     ? t("new_phone.if_not_mine_removes", { name })
     : t("new_phone.if_not_mine");
   return html`<p class="mt-3 text-sm text-fg">${whatCame(question)}</p>
+    ${deviceId({ identity: phone, label: t("new_phone.its_id"), how: t("new_phone.compare_id") })}
     ${problem}
     <div class="mt-4 flex flex-col gap-2">
       <button

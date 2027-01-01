@@ -23,6 +23,10 @@ export interface CommandPorts {
   folder: string;
   computers(): Promise<Pick<ComputerCodes, "read" | "showCode" | "hideCode">>;
   savedAlbums(): Promise<SavedAlbums>;
+  /** The identity key of this computer; undefined until the store has read it. */
+  ownIdentity(): string | undefined;
+  /** The six words of a phone or computer, worked out from its identity. */
+  idOf(identity: string): string;
   /** What this computer did for its person; undefined when it is nobody's. */
   activity: ReadActivity;
   freeBytes(): number | undefined;
@@ -100,14 +104,28 @@ export function createCommands(ports: CommandPorts): RunCommand {
     return cleanSummary(computers.read());
   }
 
+  /** While a computer that is nobody's any more waits to start over, it is its own owner: no phone has that ID. */
+  function ownerIdIn(summary: ComputersSummary): string | undefined {
+    const { owner } = summary;
+    const isTheirs = owner !== undefined && owner.identity !== ports.ownIdentity();
+    return isTheirs ? ports.idOf(owner.identity) : undefined;
+  }
+
   async function status(call: CommandCall): Promise<ExitCode> {
     const summary = await readSummary();
     const saved = cleanSaved(await ports.savedAlbums());
     const did = await ports.activity();
     const activity = did && cleanActivity(did);
     const { version, hasWindow } = ports;
+    // Read after `readSummary`, which has waited for the store to know its identity.
+    const ownIdentity = ports.ownIdentity();
+    const ids = {
+      id: ownIdentity === undefined ? undefined : ports.idOf(ownIdentity),
+      ownerId: ownerIdIn(summary),
+    };
     if (!call.isJson) {
-      sayAll(statusLines({ version, hasWindow, summary, saved, program: call.program }), call);
+      const facts = { version, hasWindow, summary, saved, program: call.program, ...ids };
+      sayAll(statusLines(facts), call);
       const owner = summary.owner?.name ?? "";
       if (activity) sayAll(activityLines(activity, { owner, now: Date.now() }), call);
       return 0;
@@ -119,8 +137,10 @@ export function createCommands(ports: CommandPorts): RunCommand {
       running: true,
       window: hasWindow,
       version,
+      id: ids.id,
       owner: owner && {
         name: owner.name,
+        id: ids.ownerId,
         connected: saved.isPersonConnected,
         removed: owner.isShutOut,
         startsOver: owner.willStartOver === true,
@@ -163,7 +183,7 @@ export function createCommands(ports: CommandPorts): RunCommand {
   const forPeople = new Map([
     ["status", status],
     ["albums", albums],
-    ["pair", (call: CommandCall) => pair(call, { ...ports, readSummary })],
+    ["pair", (call: CommandCall) => pair(call, { ...ports, readSummary, ownerIdIn })],
   ]);
 
   /** Between two starts of Justus on the same folder. A person never types these. */

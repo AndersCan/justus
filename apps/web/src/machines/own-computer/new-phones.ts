@@ -11,6 +11,7 @@ import { toast } from "../../views/toast";
 import { folders, foldersActor } from "../folders-machine";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import { sync } from "../sync-machine";
+import { readId } from "../device-ids/device-ids";
 import { askLast } from "./ask-last";
 import { attemptRead, forgetCode, showAlbums } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
@@ -80,7 +81,9 @@ function isNewlyNamed(before: Named, after: Named): boolean {
 }
 
 function tellMachines(summary: NewPhoneSummary): void {
-  const { bringing, code, named, willStartOver } = summary;
+  const { bringing, code, named, questions, willStartOver } = summary;
+  for (const { phone } of questions) void readId(phone);
+  bringBack.readAskedId();
   if (willStartOver) forgetPageChoices(localStorage);
   newPhoneActor.send(attemptRead.create({ attempt: bringing }));
   const isUsed = isNewlyNamed(phonePlaceActor.snapshot().context.stand.named, named);

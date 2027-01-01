@@ -1,6 +1,7 @@
 /** The real worklet under Bare, asked over its real socket as `justus` asks it. */
 import { build } from "esbuild";
 import { type ChildProcess, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { workletBuildOptions } from "../scripts/build.ts";
+import { checkCode } from "../src/membership/check-code.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const bare: string = createRequire(import.meta.url)("bare-runtime")();
@@ -90,8 +92,14 @@ test("albums answers, for a person and as JSON", { timeout: 60_000 }, async () =
 test("pair shows a code, and waits until it ends", { timeout: 60_000 }, async () => {
   const first = ask("pair", "--json");
   await expect.poll(() => first.out().length, WAIT).toBe(1);
-  const { link, endsAt } = JSON.parse(first.out()[0] ?? "{}");
+  const { link, id, endsAt } = JSON.parse(first.out()[0] ?? "{}");
   expect(link).toMatch(/^https:\/\//);
+  // Whoever opens the link reads the ID of the key in it, and `status` says the same one.
+  const computer = new URLSearchParams(new URL(link).hash.slice(1)).get("m") ?? "";
+  expect(id).toBe(checkCode(computer, { createHash } as unknown as typeof import("bare-crypto")));
+  const status = ask("status", "--json");
+  await expect.poll(() => status.code(), WAIT).toBe(0);
+  expect(JSON.parse(status.out().join("")).id).toBe(id);
   expect(Date.parse(endsAt)).toBeGreaterThan(Date.now());
   expect(first.code()).toBeUndefined();
 

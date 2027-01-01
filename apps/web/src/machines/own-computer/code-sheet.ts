@@ -1,6 +1,7 @@
 import type { ComputerCode } from "@justus/core";
 import { isAnswer } from "../../utils/is-answer";
 import { codeOf } from "../actor-utils";
+import { readId } from "../device-ids/device-ids";
 import {
   agreeToCode,
   bringCodeMachine,
@@ -40,10 +41,19 @@ export function codeSheet(options: CodeSheetOptions) {
   /** The link was opened. */
   function follow(code: ComputerCode): void {
     actor.send(codeRead.create({ code, isInUse: isInUse?.() }));
+    readAskedId();
+  }
+
+  /** Of the identity the backend is given, never of the name beside it. Nobody can agree before it is read. */
+  function readAskedId(): void {
+    const { asked } = actor.snapshot().context;
+    if (asked !== undefined) void readId(asked.computer);
   }
 
   return {
     actor,
+    /** Asks for the ID the sheet waits for again: in Kid mode there is no answer. */
+    readAskedId,
     follow,
     open: () => actor.send(openCodeSheet.create()),
     /** Takes what the person pasted. */

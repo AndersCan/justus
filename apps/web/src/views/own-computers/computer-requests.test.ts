@@ -11,7 +11,18 @@ import { computerSheet } from "./computer-sheet";
 
 vi.mock("../confirm", () => ({ confirmAction: vi.fn() }));
 vi.mock("../../gateway", () => ({
-  gateway: { computers: { read: vi.fn() }, folders: vi.fn(), setHelper: vi.fn() },
+  gateway: {
+    computers: { read: vi.fn() },
+    folders: vi.fn(),
+    setHelper: vi.fn(),
+    friends: {
+      words: (identity: string) => {
+        const head = identity.slice(0, 2);
+        return Promise.resolve([undefined, { words: { theirs: `id of ${head}`, yours: "" } }]);
+      },
+      ownWords: () => Promise.resolve([undefined, { words: "own words" }]),
+    },
+  },
 }));
 
 const HOME_MAC: OwnComputer = { identity: "a".repeat(64), name: "Home Mac", isOnline: true };

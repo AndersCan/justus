@@ -7,6 +7,9 @@ import type { CodeSheet } from "../../machines/own-computer/code-sheet";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
 import { toast } from "../toast";
+import { deviceIdsActor } from "../../machines/device-ids/device-ids";
+import { idIn } from "../../machines/device-ids/device-ids-machine";
+import { idLines, idWait } from "./device-id";
 
 /** What the computer calls itself, which can be empty in a link. */
 export function computerNameIn(code: Pick<ComputerCode, "name">): string {
@@ -110,6 +113,37 @@ function agreeButtons(codes: CodeSheet, options: ButtonsOptions): TemplateResult
   </div>`;
 }
 
+interface ConfirmBodyOptions extends CodeSheetOptions {
+  asked: ComputerCode;
+  isUnlocking: boolean;
+}
+
+/**
+ * What the person agrees to, and the ID of the computer in the link to compare: the backend talks only to a computer
+ * that proves to be that one. The name in a link can be anything. Nobody agrees before the ID shows.
+ */
+function confirmBody(options: ConfirmBodyOptions): TemplateResult {
+  const { codes, asked, isUnlocking, agree, effect } = options;
+  const label = t("own_computers.id_of_computer");
+
+  function draw(snapshot: ReturnType<typeof deviceIdsActor.snapshot>): TemplateResult {
+    const id = idIn(snapshot.context, { identity: asked.computer });
+    const shown =
+      id === undefined
+        ? idWait({ label })
+        : idLines(id, { label, how: t("own_computers.compare_id") });
+    const buttons = agreeButtons(codes, {
+      quiet: t("invite.cancel"),
+      main: agree(computerNameIn(asked)),
+      isWaiting: isUnlocking || id === undefined,
+    });
+    return html`${shown} ${buttons}`;
+  }
+
+  return html`<p class="mt-3 text-sm text-fg">${effect()}</p>
+    ${watch(deviceIdsActor, draw)}`;
+}
+
 /** The phone looks for the computer, and goes on once the sheet is closed. */
 function lookingBody(line: TemplateResult, codes: CodeSheet): TemplateResult {
   return html`<p class="mt-3 text-sm text-fg">${line}</p>
@@ -179,13 +213,8 @@ export function drawCodeSheet(options: CodeSheetOptions): () => TemplateResult {
     switch (state) {
       case "confirmingComputer":
       case "unlockingPhone": {
-        const buttons = agreeButtons(codes, {
-          quiet: t("invite.cancel"),
-          main: options.agree(name),
-          isWaiting: state === "unlockingPhone",
-        });
-        const body = html`<p class="mt-3 text-sm text-fg">${options.effect()}</p>
-            ${buttons}`;
+        const isUnlocking = state === "unlockingPhone";
+        const body = confirmBody({ ...options, asked, isUnlocking });
         return sheet(options.question(name), { modal, body });
       }
       case "reachingComputer":

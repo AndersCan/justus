@@ -12,6 +12,8 @@ import { toast } from "../../views/toast";
 import { deletedPhotosTold } from "../deleted-photos/deleted-photos";
 import { kidModeTurnedOff } from "../kid-mode-machine";
 import type { Reply } from "../actor-utils";
+import { readId } from "../device-ids/device-ids";
+import { friends } from "../friends-machine";
 import { askLast } from "./ask-last";
 import { addsComputer, attemptRead, forgetCode } from "./bring-code-machine";
 import { codeSheet } from "./code-sheet";
@@ -55,7 +57,10 @@ export const computerCode = shownCode<ComputersSummary>({
 export const computerCodeActor = computerCode.actor;
 
 export const ownComputers = {
-  open: (identity: string) => ownComputersActor.send(openComputer.create({ identity })),
+  open(identity: string): void {
+    void readId(identity);
+    ownComputersActor.send(openComputer.create({ identity }));
+  },
   close: () => ownComputersActor.send(closeComputer.create()),
 };
 
@@ -90,7 +95,16 @@ interface TellOptions {
   isRepeated?: boolean;
 }
 
+/** What the pages compare: one that got no answer is asked for again each time the computers are read. */
+function readIds(summary: ComputersSummary): void {
+  const { isComputer, owner } = summary;
+  if (isComputer) void friends.readOwnId();
+  if (owner !== undefined) void readId(owner.identity);
+  addComputer.readAskedId();
+}
+
 function tellMachines(summary: ComputersSummary, options: TellOptions = {}): void {
+  readIds(summary);
   const told = JSON.stringify(summary);
   // The page asks each second: when nothing changed, nothing is drawn again.
   if (options.isRepeated && told === lastTold) return;
