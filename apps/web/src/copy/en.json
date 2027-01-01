@@ -2827,6 +2827,20 @@
     "who": "Everyone outside Kid mode, on the Photos tab and in an album's menu",
     "screen": "gallery"
   },
+  "calendar.month": {
+    "text": "Month",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows months of days",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "calendar.year": {
+    "text": "Year",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows years of months",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
   "calendar.added_day": {
     "text": "{date}, {items} added",
     "status": "approved",

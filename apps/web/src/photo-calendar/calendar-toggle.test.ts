@@ -76,7 +76,7 @@ function toggleFixture() {
   old.dataset.photoTile = "old";
   const held = togglePlaced(document.createElement("figure"), {
     rect: () =>
-      prefsActor.snapshot().context.isCalendar === true
+      prefsActor.snapshot().context.calendar !== undefined
         ? toggleBox(100, { height: 100 })
         : toggleBox(300, { height: 200 }),
   });
@@ -115,7 +115,7 @@ describe("toggleCalendar", () => {
   test("from the photos it shows the calendar, and keeps the size", () => {
     toggleFixture();
     toggleCalendar();
-    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: true, density: "compact" });
+    expect(prefsActor.snapshot().context).toMatchObject({ calendar: "month", density: "compact" });
   });
 
   test("from the calendar it shows the photos at the saved size", () => {
@@ -123,12 +123,12 @@ describe("toggleCalendar", () => {
     prefs.setZoom("dense");
     prefs.setZoom("month");
     toggleCalendar();
-    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: false, density: "dense" });
+    expect(prefsActor.snapshot().context).toMatchObject({ calendar: undefined, density: "dense" });
   });
 
   test("no album photos on the page -> nothing changes", () => {
     toggleCalendar();
-    expect(prefsActor.snapshot().context.isCalendar).toBe(false);
+    expect(prefsActor.snapshot().context.calendar).toBeUndefined();
   });
 
   test("while photos move -> nothing changes, and no second move starts", async () => {
@@ -138,8 +138,8 @@ describe("toggleCalendar", () => {
     toggleCalendar();
     expect({
       started: starts.length,
-      isCalendar: prefsActor.snapshot().context.isCalendar,
-    }).toEqual({ started: 1, isCalendar: false });
+      calendar: prefsActor.snapshot().context.calendar,
+    }).toEqual({ started: 1, calendar: undefined });
     runs[0].finish();
     await toggleSettle();
   });
@@ -181,6 +181,6 @@ describe("calendarButton", () => {
     document.body.append(container);
     render(calendarButton(false), container);
     container.querySelector<HTMLButtonElement>("button")?.click();
-    expect(prefsActor.snapshot().context.isCalendar).toBe(true);
+    expect(prefsActor.snapshot().context.calendar).toBe("month");
   });
 });

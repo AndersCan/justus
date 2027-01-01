@@ -1,6 +1,6 @@
 import type { Photo } from "@justus/core";
 import { expect, test } from "vite-plus/test";
-import { calendarMonths, dayOf, photoDays, weekStartOf } from "./photo-days";
+import { calendarMonths, calendarYears, dayOf, photoDays, weekStartOf } from "./photo-days";
 
 function photoDaysTestPhoto(overrides: Partial<Photo>): Photo {
   return {
@@ -246,4 +246,17 @@ test("weekStartOf reads the first day of the week of a language tag, Sunday as 0
 
 test("weekStartOf falls back to Monday for a tag that is not valid", () => {
   expect(weekStartOf("not a tag")).toBe(1);
+});
+
+test("calendarYears lists the years newest first, from the oldest photo's month to the newest's", () => {
+  const taken = ["2026-02-03T10:00:00", "2025-07-01T10:00:00", "2024-11-30T10:00:00"];
+  const days = photoDays(taken.map((takenAt) => photoDaysTestPhoto({ id: takenAt, takenAt })));
+  const years = calendarYears(days, { weekStart: 1 });
+  const seen = years.map(({ year, months, count }) => [year, count, months.map(({ key }) => key)]);
+  const all2025 = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
+  expect(seen).toEqual([
+    [2026, 1, ["2026-01", "2026-02"]],
+    [2025, 1, all2025.map((month) => `2025-${month}`)],
+    [2024, 1, ["2024-11", "2024-12"]],
+  ]);
 });

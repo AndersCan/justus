@@ -349,20 +349,20 @@ describe("stepGrid with view transitions", () => {
     expect(stepGrid(pinchOn(grid))).toBe(true);
     expect(start).toHaveBeenCalledTimes(1);
     runs[0].draw();
-    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: true, density: "dense" });
+    expect(prefsActor.snapshot().context).toMatchObject({ calendar: "month", density: "dense" });
     runs[0].finish();
     await settle();
     prefs.leaveCalendar();
   });
 
-  test("past the calendar nothing comes -> true, nothing changes", () => {
+  test("past the last calendar nothing comes -> true, nothing changes", () => {
     noTransitions();
-    prefs.setZoom("month");
+    prefs.setZoom("year");
     const { grid } = fixture();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     expect(stepGrid(pinchOn(grid))).toBe(true);
     expect(prefsActor.snapshot().context).toMatchObject({
-      isCalendar: true,
+      calendar: "year",
       density: "comfortable",
     });
     expect(scrollBy).not.toHaveBeenCalled();
