@@ -3,6 +3,7 @@ import { copy } from "../../copy/copy";
 import type { Reach } from "./where-it-broke";
 import { peerName, statusWords, troubleWords } from "./peer-words";
 import { COMPUTERS_ID } from "../../machines/peers/own-computers";
+import en from "../../copy/en.json";
 
 const CONNECTED: Reach = { done: 4, isTrying: false };
 const LOOKING: Reach = { done: 1, isTrying: true };
@@ -114,6 +115,11 @@ describe("troubleWords", () => {
       what: copy("peers.blocked_what", { name: "Ann" }),
       help: copy("peers.blocked_help_wifi"),
     });
+  });
+
+  it("says the approved WiFi help line for a blocked peer on mobile data", () => {
+    expect(copy("peers.blocked_help_wifi")).toBe("Try a WiFi network that isn't a phone hotspot.");
+    expect(en["peers.blocked_help_wifi"].status).toBe("approved");
   });
 
   it("keeps the general blocked help when this phone is not known to be on mobile data", () => {
