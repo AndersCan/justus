@@ -17,6 +17,8 @@ export interface PeerBodyOptions {
   speed: PeerSpeed | undefined;
   /** A computer of this person, not a friend: its help says Justus must be open on it. */
   isOwnComputer: boolean;
+  /** This phone is known to be on mobile data. */
+  isOnMobileData: boolean;
 }
 
 /** The line runs between these two ends, the same as in the field. */
@@ -64,6 +66,7 @@ interface StatusPartOptions {
   name: string;
   speed: PeerSpeed | undefined;
   isOwnComputer: boolean;
+  isOnMobileData: boolean;
 }
 
 interface StepListOptions {
@@ -175,7 +178,11 @@ function troubleCard(words: TroubleWords): TemplateResult {
 
 /** What happened and what helps when there is a trouble; the status line otherwise. */
 function statusPart(reach: Reach, options: StatusPartOptions): TemplateResult {
-  const words = troubleWords(reach, { name: options.name, isOwnComputer: options.isOwnComputer });
+  const words = troubleWords(reach, {
+    name: options.name,
+    isOwnComputer: options.isOwnComputer,
+    isOnMobileData: options.isOnMobileData,
+  });
   if (words === undefined) {
     return html`<p class="mt-4 text-sm font-semibold">${statusWords(reach, { speed: options.speed })}</p>`;
   }
@@ -227,6 +234,11 @@ export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
     isOwnComputer: options.isOwnComputer,
   })}
     ${sideLine({ side: reach.side, name: options.name })}
-    ${statusPart(reach, { name: options.name, speed: options.speed, isOwnComputer: options.isOwnComputer })}
+    ${statusPart(reach, {
+      name: options.name,
+      speed: options.speed,
+      isOwnComputer: options.isOwnComputer,
+      isOnMobileData: options.isOnMobileData,
+    })}
     ${belowPart(peer, { reach, name: options.name })}`;
 }

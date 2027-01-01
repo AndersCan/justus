@@ -84,6 +84,8 @@ interface TroubleOptions {
   name: string;
   /** A computer of this person: its help says Justus must be open on it. */
   isOwnComputer: boolean;
+  /** This phone is known to be on mobile data: a blocked peer is then helped by WiFi only. */
+  isOnMobileData: boolean;
 }
 
 /** Justus must be open on the computer, or on the friend's phone, for them to be reached. */
@@ -108,7 +110,8 @@ const TROUBLE_COPY: Record<Trouble, (options: TroubleOptions) => TroubleWords> =
   }),
   blocked: (options) => ({
     what: copy("peers.blocked_what", { name: options.name }),
-    help: copy("peers.blocked_help"),
+    // On mobile data already, so the one other way is WiFi.
+    help: options.isOnMobileData ? copy("peers.blocked_help_wifi") : copy("peers.blocked_help"),
   }),
   mustWait: (options) => ({
     what: copy("peers.must_wait_what", { name: options.name }),

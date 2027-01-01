@@ -33,7 +33,14 @@ function peerOf(peerId: string, overrides: Partial<Peer>): Peer {
 }
 
 function bodyOptions(overrides: Partial<PeerBodyOptions>): PeerBodyOptions {
-  return { name: NAME, isOnline: true, speed: undefined, isOwnComputer: false, ...overrides };
+  return {
+    name: NAME,
+    isOnline: true,
+    speed: undefined,
+    isOwnComputer: false,
+    isOnMobileData: false,
+    ...overrides,
+  };
 }
 
 function renderBody(peer: Peer, options: PeerBodyOptions): HTMLDivElement {
