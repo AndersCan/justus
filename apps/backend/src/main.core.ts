@@ -363,6 +363,7 @@ runtime.pluginRegistry.register(
     crypto,
     onChanged: (change) => store.friendsChanged(change),
     links: () => store.friendLinks(),
+    ownComputerIdentities: () => store.ownComputerIdentities(),
   }),
 );
 

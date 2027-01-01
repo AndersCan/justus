@@ -1284,6 +1284,8 @@ export interface PhotoStore {
   keyringFiles(): Promise<KeyringFilesSnapshot>;
   /** This phone's identity key (hex), the one other phones save it under as a friend; undefined until `ready()` has opened the identity drive. */
   identity(): string | undefined;
+  /** The identities (lower case) of this person's own computers, the ones `contacts()` lists as such. Known once the identity drive is open, not once the albums are: it does not wait for them. Empty before that, and on a device with no person. */
+  ownComputerIdentities(): Promise<string[]>;
   /** Everyone in this phone's albums but this phone and who is blocked, once per album, the Admins it waits for, and this person's computers. */
   contacts(): Promise<Contact[]>;
   /** Whether anything may be asked of the network now: not before the start is over. */
@@ -1750,6 +1752,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
    * ever reaches the people in the album it was added to (#195). (Installs from
    * before #195 may still use it as the "My Photos" album drive.) */
   let ownDrive: Drive;
+  /** Settles once `ownDrive` is opened, or is known not to open (the store is unopened or the drives fail). */
+  let settleOwnDrive: () => void = () => {};
+  const ownDriveSettled = new Promise<void>((resolve) => {
+    settleOwnDrive = resolve;
+  });
   const runtimes = new Map<string, FolderRuntime>();
   /** Requester keys the creator denied this session. Denials write no durable
    * state (the request only lives on the requester's own drive), so a denied
@@ -10402,9 +10409,14 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   async function setup(): Promise<void> {
-    await deps.drives.ready();
-    if (unopened) return;
-    ownDrive = await deps.drives.openOwn();
+    try {
+      await deps.drives.ready();
+      if (unopened) return;
+      ownDrive = await deps.drives.openOwn();
+    } finally {
+      // Before the albums open: the own computers need only this drive, and the friends list waits for them.
+      settleOwnDrive();
+    }
     await ensureOwnDriveIdentity();
     await settleIdentityAndStart();
   }
@@ -17397,6 +17409,21 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       return ownDrive ? ownDrive.key : undefined;
     },
 
+    async ownComputerIdentities() {
+      // Never started, or the identity drive is still opening after this long (a remote `drive.ready()` can wait for ever): unfiltered, not a hang.
+      const OWN_DRIVE_WAIT_MS = 3_000;
+      if (!readyPromise || closed) return [];
+      const isOpened = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), OWN_DRIVE_WAIT_MS);
+        void ownDriveSettled.then(() => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
+      if (!isOpened || !ownDrive || closed) return [];
+      return ownComputers().map(({ identity = "" }) => identity.toLowerCase());
+    },
+
     async contacts() {
       if (closed || !setupDone) return [];
       const shown = [...runtimes.values()].filter(
@@ -17602,6 +17629,7 @@ function unopenedStore(inner: PhotoStore, reason: Unopened): PhotoStore {
     blocksChanged: () => {},
     otherPhonesOf: () => [],
     contacts: async () => [],
+    ownComputerIdentities: async () => [],
     mayUseNetwork: () => false,
     blockEnding: async () => {},
     friendsChanged: () => {},

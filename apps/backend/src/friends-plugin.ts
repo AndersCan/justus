@@ -14,6 +14,8 @@ export interface FriendsPluginOptions {
   /** `removed`: whom the person took off their list. */
   onChanged?: (change: { removed?: string }) => void;
   links: () => Promise<FriendLinkMessages>;
+  /** The identities of this person's own computers (lower case): they are not friends, so the lists leave them out. Rejected: the lists are unfiltered. */
+  ownComputerIdentities: () => Promise<readonly string[]>;
 }
 
 type IfFull = { full?: FriendsFull };
@@ -21,6 +23,22 @@ type IfFull = { full?: FriendsFull };
 function ifFull(links: FriendLinkMessages): IfFull {
   const full = links.full();
   return full === undefined ? {} : { full };
+}
+
+interface WithoutOwnComputersOptions<T> {
+  friends: readonly T[];
+}
+
+/** The friends without this person's own computers, in the same order. If the own computers cannot be told, all of them. */
+async function withoutOwnComputers<T extends { identity: string }>(
+  deps: FriendsPluginOptions,
+  options: WithoutOwnComputersOptions<T>,
+): Promise<T[]> {
+  const own = await deps.ownComputerIdentities().then(
+    (identities) => new Set(identities.map((identity) => identity.toLowerCase())),
+    () => new Set<string>(),
+  );
+  return options.friends.filter(({ identity }) => !own.has(identity.toLowerCase()));
 }
 
 interface LinkAnswerOptions {
@@ -43,7 +61,8 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
     invoke: {
       list: async () => {
         const [e, friends] = deps.store.list();
-        return e ? [e, null] : [null, { friends }];
+        if (e) return [e, null];
+        return [null, { friends: await withoutOwnComputers(deps, { friends }) }];
       },
       add: async (args) => {
         const [e, friend] = await deps.store.add(args.identity, args.name);
@@ -115,7 +134,9 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         if (error) return [error, null];
         const links = await deps.links();
         const came = links.newcomers();
-        const friends = saved.filter(({ identity }) => came.includes(identity));
+        const friends = await withoutOwnComputers(deps, {
+          friends: saved.filter(({ identity }) => came.includes(identity)),
+        });
         return [null, { friends, ...ifFull(links) }];
       },
       newcomerSeen: async (args) => {
