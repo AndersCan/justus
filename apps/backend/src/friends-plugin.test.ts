@@ -227,6 +227,7 @@ describe("justus.friends plugin", () => {
         store: createFriendsStore({ dir: "/data", files: createFakeFiles(), paths: posix }),
         ownIdentity: () => B,
         crypto,
+        ownComputerIdentities: noOwnComputers,
         links: async () => ({
           ...(await links()),
           isComputer: () => true,
