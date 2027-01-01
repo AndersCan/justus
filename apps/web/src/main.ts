@@ -356,6 +356,7 @@ startTellingNetwork({
     return gateway.setNetwork(status);
   },
   page: window,
+  document,
 });
 
 render(
