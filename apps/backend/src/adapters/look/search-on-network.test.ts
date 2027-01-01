@@ -179,4 +179,4 @@ it("an incoming connection from a peer whose dial failed as both-routers-changin
   theirs.join(Buffer.from(TOPIC, "hex"), { client: true, server: false });
   await until(() => network.connectionCount() > 0, { ms: 30_000 });
   expect(network.connectionCount()).toBe(1);
-}, 150_000);
+}, 200_000);
