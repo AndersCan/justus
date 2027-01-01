@@ -7,7 +7,7 @@ import { parse, scanSource, walk, type Ast } from "./scan";
 const SRC = join(import.meta.dirname, "..");
 
 function sources(): string[] {
-  const dirs = ["kid-mode", "views", "machines", "utils"];
+  const dirs = ["kid-mode", "views", "machines", "utils", "photo-calendar"];
   const files = dirs.flatMap((d) =>
     (readdirSync(join(SRC, d), { recursive: true }) as string[]).map((f) => join(d, f)),
   );

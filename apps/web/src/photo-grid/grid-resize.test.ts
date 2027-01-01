@@ -340,16 +340,33 @@ describe("stepGrid with view transitions", () => {
     await settle();
   });
 
-  test("already the last size -> true, nothing changes", () => {
+  test("the smallest size -> the calendar comes next, and the size is kept", async () => {
     reduceMotion(false);
     prefs.setDensity("dense");
-    const { start } = manualTransitions();
+    const { start, runs } = manualTransitions();
+    const { grid } = fixture();
+    vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    expect(stepGrid(pinchOn(grid))).toBe(true);
+    expect(start).toHaveBeenCalledTimes(1);
+    runs[0].draw();
+    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: true, density: "dense" });
+    runs[0].finish();
+    await settle();
+    prefs.leaveCalendar();
+  });
+
+  test("past the calendar nothing comes -> true, nothing changes", () => {
+    noTransitions();
+    prefs.setZoom("month");
     const { grid } = fixture();
     const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     expect(stepGrid(pinchOn(grid))).toBe(true);
-    expect(currentDensity()).toBe("dense");
-    expect(start).not.toHaveBeenCalled();
+    expect(prefsActor.snapshot().context).toMatchObject({
+      isCalendar: true,
+      density: "comfortable",
+    });
     expect(scrollBy).not.toHaveBeenCalled();
     expect(allUnnamed()).toBe(true);
+    prefs.leaveCalendar();
   });
 });

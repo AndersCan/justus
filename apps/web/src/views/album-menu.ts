@@ -1,3 +1,4 @@
+import { toggleCalendar } from "../photo-calendar/calendar-toggle";
 import {
   type FolderSummary,
   type KeepAll,
@@ -309,6 +310,19 @@ function sortItems(sort: PhotoSort): MenuItem[] {
   ];
 }
 
+const CALENDAR = "calendar";
+
+/** Shows the photos as months of days; ticked while it does. */
+function calendarItem(isCalendar: boolean): MenuItem {
+  return {
+    value: CALENDAR,
+    label: copy("calendar.show"),
+    danger: false,
+    isChosen: isCalendar,
+    isApart: !isCalendar,
+  };
+}
+
 const KEEP_ALL = "keepAll";
 const KEEP_MOBILE_DATA = "keepMobileData";
 const KEEP_VIDEOS_FIRST = "keepVideosFirst";
@@ -452,6 +466,10 @@ async function chooseAlbumAction(value: string, status: Status, people: readonly
     prefs.setSort(value === SORT_ADDED ? "added" : "taken");
     return;
   }
+  if (value === CALENDAR) {
+    toggleCalendar();
+    return;
+  }
   const { keepAll } = status.folder;
   if (value === KEEP_ALL) {
     folders.setKeepAll({ folderId: id, isOn: !keepAll, mobileData: false }, name);
@@ -565,6 +583,7 @@ interface AlbumMenuOptions {
   pickLabel: string | undefined;
   /** The order of the photos; undefined while there are none to sort. */
   sort: PhotoSort | undefined;
+  isCalendar?: boolean;
   /** How much of the album this phone has; undefined while the list is not loaded. */
   saved: SavedCount | undefined;
 }
@@ -590,7 +609,7 @@ function sharingOffLine(status: Status) {
 }
 
 function menuButton(status: Status, options: AlbumMenuOptions) {
-  const { people, blocked, busy, own, pickLabel, sort, saved } = options;
+  const { people, blocked, busy, own, pickLabel, sort, isCalendar = false, saved } = options;
   const isLeaveHeld = leaveHeld(status.folder);
   function heldBack(item: MenuItem): MenuItem {
     if (item.value !== "leave" || !isLeaveHeld) return item;
@@ -625,7 +644,9 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
   // Somebody's computer saves everything, always.
   const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
   const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
-  const sorting = sort === undefined ? [] : sortItems(sort);
+  // The calendar goes by date taken, whatever the order of the photos.
+  const orders = sort === undefined || isCalendar ? [] : sortItems(sort);
+  const sorting = sort === undefined ? [] : [...orders, calendarItem(isCalendar)];
   const isFirst = sorting.length + keep.length === 0;
   const entries = [
     ...sorting,
@@ -680,6 +701,8 @@ function pickLabelOf(
 
 interface AlbumMenuView {
   sort: PhotoSort;
+  /** The photos stand as months of days. */
+  isCalendar?: boolean;
 }
 
 /** The album's ••• menu: how its photos are sorted, and what this phone can do with the whole album. */
@@ -695,6 +718,7 @@ export function albumMenu(status: Status, options: AlbumMenuView) {
             const hasPhotos = inAlbum.length > 0;
             return menuButton(status, {
               sort: hasPhotos ? options.sort : undefined,
+              isCalendar: options.isCalendar,
               people: buildPeople(status, [], f.context.friends, pc.context).people,
               blocked: bs.context.blocked,
               busy: !menuReady(foldersViewModel(fs)),

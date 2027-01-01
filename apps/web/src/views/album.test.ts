@@ -2486,16 +2486,17 @@ describe("album menu items", () => {
     expect(items.map(itemLabel)).toEqual([
       "Date added",
       "Date taken",
+      "Calendar",
       "Download all",
       "Copy your photos to another album",
       "Archive",
       "New album with these people",
       "Delete album",
     ]);
-    expect(items[4]?.querySelector("span")?.textContent).toBe(
+    expect(items[5]?.querySelector("span")?.textContent).toBe(
       copy("album.archive_hint", { name: status.folder.name }),
     );
-    expect(items[5]?.querySelector("span")).toBeNull();
+    expect(items[6]?.querySelector("span")).toBeNull();
   });
 
   test("the menu ticks the sort in use, and the other one changes it", () => {
@@ -2513,6 +2514,14 @@ describe("album menu items", () => {
     host.querySelector("wa-dropdown")?.dispatchEvent(choice);
     expect(prefsActor.snapshot().context.sort).toBe("taken");
     prefs.setSort("added");
+  });
+
+  test("in the calendar there is no order to choose, and the calendar is ticked", () => {
+    const host = document.createElement("div");
+    render(albumMenu(status, { sort: "added", isCalendar: true }), host);
+    const [first] = [...host.querySelectorAll("wa-dropdown-item")];
+    expect([first.getAttribute("value"), first.checked]).toEqual(["calendar", true]);
+    expect(first.previousElementSibling?.getAttribute("role")).not.toBe("separator");
   });
 
   describe("keeping everything on this phone", () => {

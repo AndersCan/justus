@@ -39,7 +39,7 @@ function passTabsOn(transition: ViewTransition): void {
 
 interface PageChange {
   /** Puts the new page on screen. */
-  apply: () => void;
+  apply: () => void | Promise<void>;
   /** Runs at the end, unless a newer change has taken over. */
   done?: () => void;
 }

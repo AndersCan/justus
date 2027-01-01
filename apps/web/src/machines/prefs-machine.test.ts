@@ -21,6 +21,22 @@ describe("prefs", () => {
     expect(prefsActor.snapshot().context.density).toBe("compact");
   });
 
+  it("the calendar is shown but not saved, and the size stays for the way back", () => {
+    prefs.setDensity("compact");
+    prefs.setZoom("month");
+    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: true, density: "compact" });
+    expect(prefsMachine.create({}).snapshot().context.isCalendar).toBeUndefined();
+    prefs.leaveCalendar();
+    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: false, density: "compact" });
+  });
+
+  it("a size from the calendar leaves it, and is saved", () => {
+    prefs.setZoom("month");
+    prefs.setZoom("dense");
+    expect(prefsActor.snapshot().context).toMatchObject({ isCalendar: false, density: "dense" });
+    expect(localStorage.getItem("justus:gallery-density")).toBe("dense");
+  });
+
   it("setSort and setTheme write storage and context", () => {
     prefs.setSort("taken");
     prefs.setTheme("dark");

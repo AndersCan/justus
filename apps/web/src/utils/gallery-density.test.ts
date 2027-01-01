@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { densityAfter, gridColsFor } from "./gallery-density";
+import { zoomAfter, gridColsFor } from "./gallery-density";
 
 describe("gridColsFor", () => {
   test("comfortable is the default, roomier grid", () => {
@@ -17,16 +17,18 @@ describe("gridColsFor", () => {
   });
 });
 
-describe("densityAfter", () => {
-  test("smaller photos: 2, 3, then 5 in a row, and none after", () => {
-    expect(densityAfter("comfortable", "smaller")).toBe("compact");
-    expect(densityAfter("compact", "smaller")).toBe("dense");
-    expect(densityAfter("dense", "smaller")).toBeUndefined();
+describe("zoomAfter", () => {
+  test("smaller photos: 2, 3, then 5 in a row, then the calendar, and none after", () => {
+    expect(zoomAfter("comfortable", "smaller")).toBe("compact");
+    expect(zoomAfter("compact", "smaller")).toBe("dense");
+    expect(zoomAfter("dense", "smaller")).toBe("month");
+    expect(zoomAfter("month", "smaller")).toBeUndefined();
   });
 
   test("bigger photos: the same way back", () => {
-    expect(densityAfter("dense", "bigger")).toBe("compact");
-    expect(densityAfter("compact", "bigger")).toBe("comfortable");
-    expect(densityAfter("comfortable", "bigger")).toBeUndefined();
+    expect(zoomAfter("month", "bigger")).toBe("dense");
+    expect(zoomAfter("dense", "bigger")).toBe("compact");
+    expect(zoomAfter("compact", "bigger")).toBe("comfortable");
+    expect(zoomAfter("comfortable", "bigger")).toBeUndefined();
   });
 });

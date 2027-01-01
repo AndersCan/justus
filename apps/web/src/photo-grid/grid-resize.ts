@@ -1,7 +1,7 @@
 import { prefs, prefsActor } from "../machines/prefs-machine";
-import { type Density, densityAfter, type GridStep } from "../utils/gallery-density";
+import { type GridStep, type PhotoZoom, zoomAfter } from "../utils/gallery-density";
 import type { GridStepAsk, ScreenPoint } from "./grid-pinch";
-import { canMove, movePages } from "../views/page-transition";
+import { arePhotosMoving, movePhotos, sameSpot, type ScreenRange } from "./move-photos";
 
 /** A photo's box on screen. */
 export type TileRect = { top: number; left: number; width: number; height: number };
@@ -19,14 +19,8 @@ export interface MovingRangeAsk {
   screenHeight: number;
 }
 
-/** From `top` to `bottom`, in px from the top of the screen. */
-export type ScreenRange = { top: number; bottom: number };
-
 /** One step to smaller photos shows at most this many times as many: 5 in a row after 3, squared, rounded up. */
 const MOST_GROWTH = 3;
-
-/** True while a step's transition runs. */
-let stepGridMoving = false;
 
 /** The tile to hold still: the one `at` is on, else the nearest one. */
 export function tileAt(tiles: readonly TileRect[], at: ScreenPoint): number | undefined {
@@ -76,71 +70,56 @@ export function movingRange(ask: MovingRangeAsk): ScreenRange {
   };
 }
 
+export interface ZoomChange {
+  grid: HTMLElement;
+  next: PhotoZoom;
+  /** Whether that makes the photos bigger or smaller. */
+  step: GridStep;
+  /** The photo here stays here. Undefined: the page does not scroll. */
+  at: ScreenPoint | undefined;
+  /** Called once the photos are drawn in their new places. */
+  onDrawn?: () => void;
+}
+
+/** Shows the photos at another size, or as a calendar; each moves to its new place. Not while others still move. */
+export function changeZoom(change: ZoomChange): void {
+  const { grid, next, step, at, onDrawn } = change;
+  const { isCalendar } = prefsActor.snapshot().context;
+  const held = at === undefined ? undefined : changeZoomHeld(grid, at);
+
+  function apply(): void {
+    // The calendar goes by date taken, and so do the photos it opens on.
+    if (isCalendar) prefs.showSortForNow("taken");
+    prefs.setZoom(next);
+    onDrawn?.();
+    if (held === undefined || at === undefined) return;
+    const now = sameSpot({ root: grid, held: held.element });
+    if (now === undefined) return;
+    const after = now.getBoundingClientRect();
+    window.scrollBy(0, scrollToHold({ before: held.before, after, at }));
+  }
+
+  const spot = at ?? { x: 0, y: 0 };
+  const range = movingRange({ step, at: spot, screenHeight: window.innerHeight });
+  movePhotos({ root: grid, range, apply });
+}
+
+/** The tile at the spot, with its box as it is now. */
+function changeZoomHeld(grid: HTMLElement, at: ScreenPoint) {
+  const tiles = [...grid.querySelectorAll<HTMLElement>("[data-photo-tile]")];
+  const rects = tiles.map((tile) => tile.getBoundingClientRect());
+  const index = tileAt(rects, at);
+  return index === undefined ? undefined : { element: tiles[index], before: rects[index] };
+}
+
 /**
- * Changes the size of the photos by one step; each moves to its new place, and the one at `at` stays there.
+ * Changes the size of the photos by one step; past the smallest they become a calendar. The one at `at` stays there.
  * False while the last step still moves.
  */
 export function stepGrid(ask: GridStepAsk): boolean {
-  if (stepGridMoving) return false;
-  const next = densityAfter(prefsActor.snapshot().context.density, ask.step);
-  if (next === undefined) return true;
-
-  const tiles = [...ask.grid.querySelectorAll<HTMLElement>("[data-photo-tile]")];
-  const rects: DOMRect[] = [];
-  for (const tile of tiles) rects.push(tile.getBoundingClientRect());
-  const heldIndex = tileAt(rects, ask.at);
-  const held =
-    heldIndex === undefined ? undefined : { element: tiles[heldIndex], before: rects[heldIndex] };
-
-  function change(density: Density): void {
-    prefs.setDensity(density);
-    if (held === undefined) return;
-    const stillOnPage = held.element.isConnected;
-    if (!stillOnPage) return;
-    const after = held.element.getBoundingClientRect();
-    window.scrollBy(0, scrollToHold({ before: held.before, after, at: ask.at }));
-  }
-
-  if (!canMove()) {
-    change(next);
-    return true;
-  }
-
-  const range = movingRange({ step: ask.step, at: ask.at, screenHeight: window.innerHeight });
-  const movers: HTMLElement[] = [];
-  for (const element of ask.grid.querySelectorAll<HTMLElement>("[data-motion-key]")) {
-    const rect = element.getBoundingClientRect();
-    const overlaps = rect.top < range.bottom && rect.bottom > range.top;
-    if (overlaps) movers.push(element);
-  }
-  for (let moverIndex = 0; moverIndex < movers.length; moverIndex++) {
-    movers[moverIndex].style.setProperty("view-transition-name", `grid-${moverIndex}`);
-  }
-
-  function end(): void {
-    window.removeEventListener("wheel", stepGridPinchWheel);
-    window.removeEventListener("gesturestart", stepGridNoZoom);
-    window.removeEventListener("gesturechange", stepGridNoZoom);
-    for (const mover of movers) mover.style.removeProperty("view-transition-name");
-    stepGridMoving = false;
-  }
-
-  // Until it is over they land on the page's root, not on the grid, and would zoom the page.
-  window.addEventListener("wheel", stepGridPinchWheel, { passive: false });
-  window.addEventListener("gesturestart", stepGridNoZoom, { passive: false });
-  window.addEventListener("gesturechange", stepGridNoZoom, { passive: false });
-  stepGridMoving = true;
-  const transition = movePages("photo-grid", { apply: () => change(next) });
-  transition.finished.then(end, end);
+  if (arePhotosMoving()) return false;
+  const { density, isCalendar } = prefsActor.snapshot().context;
+  const next = zoomAfter(isCalendar ? "month" : density, ask.step);
+  if (next !== undefined) changeZoom({ grid: ask.grid, next, at: ask.at, step: ask.step });
   return true;
-}
-
-/** A pinch on the trackpad arrives as a wheel with ctrlKey; it must not zoom the page. */
-function stepGridPinchWheel(event: WheelEvent): void {
-  if (event.ctrlKey) event.preventDefault();
-}
-
-/** Browser gesture zoom, which the grid takes over while photos move. */
-function stepGridNoZoom(event: Event): void {
-  event.preventDefault();
 }

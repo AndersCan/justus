@@ -55,6 +55,8 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
   const { signal } = pinch;
   /** The distance between the two fingers at the last step; undefined while no touch pinch runs. */
   let touchBase: number | undefined;
+  /** What the fingers went down on. Their moves are heard there, as a step may take a touched tile off the page. */
+  const touched = new Set<HTMLElement>();
   /** An iPhone sends gesture events for the same fingers; they count only for a trackpad. */
   let isTouched = false;
   /** The scale at the last step of a trackpad pinch. */
@@ -87,7 +89,8 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
 
   function followPinchesEndPinch() {
     touchBase = undefined;
-    grid.removeEventListener("touchmove", followPinchesTouchMove);
+    for (const element of touched) element.removeEventListener("touchmove", followPinchesTouchMove);
+    touched.clear();
   }
 
   /** Heard on the touched tile, as a grid drawn again may have taken it off the page. */
@@ -107,10 +110,15 @@ export function followPinches(grid: HTMLElement, pinch: PinchOptions): void {
     tile.addEventListener("touchcancel", followPinchesTouchEnd, endOptions);
     if (followPinchesZoomed()) return;
     const { touches } = event;
+    if (touches.length === 1) touched.clear();
+    touched.add(tile);
     if (touches.length === 2) {
       if (event.cancelable) event.preventDefault();
       touchBase = followPinchesDistance(touches[0], touches[1]);
-      grid.addEventListener("touchmove", followPinchesTouchMove, { passive: false, signal });
+      const moveOptions = { passive: false, signal };
+      for (const element of touched) {
+        element.addEventListener("touchmove", followPinchesTouchMove, moveOptions);
+      }
     } else if (touches.length > 2) {
       followPinchesEndPinch();
     }

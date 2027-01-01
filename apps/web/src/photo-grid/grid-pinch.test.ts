@@ -208,6 +208,30 @@ describe("followPinches", () => {
     expect(lastAsk()).toEqual({ grid, step: "smaller", at: { x: 125, y: 100 } });
   });
 
+  it("touch: a touched tile that left the page still tells of the pinch, and of its end", () => {
+    const tile = document.createElement("figure");
+    tile.dataset.photoTile = "a";
+    grid.append(tile);
+    function apart(distance: number) {
+      return {
+        touches: fingers([
+          [0, 0],
+          [distance, 0],
+        ]),
+      };
+    }
+    send(tile, { type: "touchstart", fields: { touches: fingers([[0, 0]]) } });
+    send(tile, { type: "touchstart", fields: apart(100) });
+    send(tile, { type: "touchmove", fields: apart(50) });
+    tile.remove();
+    send(tile, { type: "touchmove", fields: apart(100) });
+    expect(fake.asks.map((ask) => ask.step)).toEqual(["smaller", "bigger"]);
+
+    send(tile, { type: "touchend", fields: { touches: [] } });
+    send(tile, { type: "touchmove", fields: apart(300) });
+    expect(fake.asks).toHaveLength(2);
+  });
+
   it("touch: a touchend leaving fewer than two fingers ends the pinch", () => {
     touch({
       type: "touchstart",

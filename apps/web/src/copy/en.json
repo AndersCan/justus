@@ -2820,6 +2820,20 @@
     "who": "Everyone, on the Photos tab and inside an album",
     "screen": ""
   },
+  "calendar.show": {
+    "text": "Calendar",
+    "status": "approved",
+    "where": "Photos and album menu › button and menu line that show the photos as months of days",
+    "who": "Everyone outside Kid mode, on the Photos tab and in an album's menu",
+    "screen": "gallery"
+  },
+  "calendar.added_day": {
+    "text": "{date}, {items} added",
+    "status": "approved",
+    "where": "Photos › Calendar › what a screen reader says for a day whose photos have no date taken",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": ""
+  },
   "gallery.new_photos_from_one": {
     "text": "New from {name}: {items}",
     "status": "approved",
