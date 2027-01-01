@@ -1,0 +1,219 @@
+{
+  "support": [
+    {
+      "name": "a rejection makes the report ready without peers",
+      "end": "ready",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "READ_FAILED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "an answer makes the report ready, with the peers in it",
+      "end": "ready",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEERS_READ",
+          "payload": {
+            "peers": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an error reply makes the report ready without peers",
+      "end": "ready",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "READ_FAILED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "closing and opening again starts without the old report",
+      "end": "ready",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEERS_READ",
+          "payload": {
+            "peers": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SUPPORT_CLOSED",
+          "payload": {}
+        },
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 2000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEERS_READ",
+          "payload": {
+            "peers": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "closing while reading shuts the sheet, and a late answer changes nothing",
+      "end": "closed",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "SUPPORT_CLOSED",
+          "payload": {}
+        }
+      ]
+    },
+    {
+      "name": "opening the sheet asks the phone once, and waits for the answer",
+      "end": "reading",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "at": 1000
+          }
+        }
+      ]
+    },
+    {
+      "name": "the peer the sheet is about and the time it opened are kept with the report",
+      "end": "ready",
+      "steps": [
+        {
+          "kind": "event",
+          "event": "SUPPORT_OPENED",
+          "payload": {
+            "aboutId": "ben",
+            "at": 1000
+          }
+        },
+        {
+          "kind": "event",
+          "event": "PEERS_READ",
+          "payload": {
+            "peers": {
+              "now": 1000,
+              "isOnline": true,
+              "known": [],
+              "answered": [],
+              "peers": [
+                {
+                  "id": "ben",
+                  "name": "Ben",
+                  "albums": [
+                    "Trip"
+                  ],
+                  "link": {
+                    "state": "looking"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

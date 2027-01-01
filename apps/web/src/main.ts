@@ -42,6 +42,7 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { askWhilePeersShow } from "./machines/peers/peers";
 import { peerSheet, peersView } from "./views/peers/peers-view";
+import { supportSheetView } from "./views/support/support-sheet";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { logsPage } from "./views/logs";
@@ -403,7 +404,7 @@ render(
     ${statusRegion()} ${hiddenWhenStopped(lightboxView)}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${peerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
+        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${peerSheet()} ${supportSheetView()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
         ${hiddenWhenStopped(copyPhotosSheet)}`,
     )}
   `,

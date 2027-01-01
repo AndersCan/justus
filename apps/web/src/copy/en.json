@@ -3422,11 +3422,11 @@
     "who": "People who open Help from Settings",
     "screen": ""
   },
-  "help.to_check_open_the_album": {
-    "text": "To check, tap People in the album. A green dot means connected, an empty ring not connected.",
+  "help.open_peers": {
+    "text": "Open Peers",
     "status": "approved",
-    "where": "Help › text",
-    "who": "People who open Help from Settings",
+    "where": "Help › Why don't I see what my friend added? › button",
+    "who": "People who miss a photo",
     "screen": ""
   },
   "help.do_i_need_wifi": {
@@ -9245,6 +9245,41 @@
     "where": "Peers › a peer › step, screen reader only",
     "who": "People looking at who is not reached",
     "screen": "peers"
+  },
+  "support.contact": {
+    "text": "Contact support",
+    "status": "approved",
+    "where": "Help and the sheet of a peer › button, and the title of the sheet it opens",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.send": {
+    "text": "Send by email",
+    "status": "approved",
+    "where": "Contact support › main button",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.copy": {
+    "text": "Copy report",
+    "status": "approved",
+    "where": "Contact support › button",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.copied": {
+    "text": "Report copied.",
+    "status": "approved",
+    "where": "Contact support › toast",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.mail_subject": {
+    "text": "Help with Justus",
+    "status": "approved",
+    "where": "Contact support › email subject",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
   },
   "download.video": {
     "text": "Video, {length}",

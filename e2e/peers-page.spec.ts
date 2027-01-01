@@ -166,3 +166,33 @@ test("a computer and a person with the same name sit in different sections", asy
   await expect(computer.locator("[data-computers-badge]")).toHaveCount(1);
   await expect(person.locator("[data-computers-badge]")).toHaveCount(0);
 });
+
+test("somebody nothing gets through to leads to a report for support, without names", async ({
+  page,
+}) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [
+      peerOf("Ada", { link: { state: "connected" } }),
+      peerOf("Ben", { link: { state: "stuck", trouble: "noAnswer" } }),
+      peerOf("Cleo", { link: { state: "stuck", trouble: "blocked" } }),
+    ],
+  });
+  const sheet = page.getByRole("dialog");
+  const contact = sheet.getByRole("button", { name: copyText("support.contact") });
+  // He only has to open Justus: nothing for support.
+  await rowOf(page, { name: "Ben" }).getByRole("button").click();
+  await expect(sheet).toContainText(copyText("peers.no_answer_what", { name: "Ben" }));
+  await expect(contact).toHaveCount(0);
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+
+  await rowOf(page, { name: "Cleo" }).getByRole("button").click();
+  await contact.click();
+  await expect(sheet).toContainText(`This person: ${copyText("peers.blocked")}`);
+  await expect(sheet).toContainText(`Person 1: ${copyText("peers.connected")}`);
+  await expect(sheet).not.toContainText(/Ada|Ben|Cleo|Trip/);
+  await expect(sheet.getByRole("link", { name: copyText("support.send") })).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+});

@@ -41,6 +41,14 @@ const NOT_COPY = [
   // The report under an error's Details: read by us, so the same in every language.
   /^\[(invite link|path)\]$/,
   /^(Error|Call|Time|Justus|Browser): \{\w+\}$/,
+  // The report for support, for the same reason.
+  /^Justus \{version\}$/,
+  /^(Internet|Mobile data): \{\w+\}$/,
+  /^\{day\} \{minute\} UTC$/,
+  /^Peers: (couldn't read|none)$/,
+  /^(This )?(person|computer)$/i,
+  /^and \{more\} more$/,
+  /^\{status\} \(before: \{before\}\)$/,
   /^gridMotion/,
   /^Internal error/,
   /^(January|February|March|April|May|June|July|August|September|October|November|December)$/,

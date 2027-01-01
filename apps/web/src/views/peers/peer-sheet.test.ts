@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from "lit-html";
 import { expect, test } from "vite-plus/test";
-import type { Peer } from "@justus/core";
+import type { Peer, PeerLink } from "@justus/core";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
 import { peerBody, type PeerBodyOptions } from "./peer-sheet";
@@ -39,6 +39,7 @@ function bodyOptions(overrides: Partial<PeerBodyOptions>): PeerBodyOptions {
     speed: undefined,
     isOwnComputer: false,
     isOnMobileData: false,
+    askSupport: () => {},
     ...overrides,
   };
 }
@@ -306,4 +307,58 @@ test("a computer of this person that is not reached says to open Justus on it", 
       classes: ["mt-1", "text-sm"],
     },
   ]);
+});
+
+/** How many support buttons the sheet draws. */
+function supportCount(host: ParentNode): number {
+  return host.querySelectorAll("[data-support]").length;
+}
+
+test("a blocked or unclear try has the support button, also while a new try is under way with that trouble", () => {
+  const links: PeerLink[] = [
+    { state: "stuck", trouble: "blocked" },
+    { state: "stuck", trouble: "unclear" },
+    { state: "trying", trouble: "blocked" },
+    { state: "trying", trouble: "unclear" },
+  ];
+  const counts = links.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({}))),
+  );
+  expect(counts).toEqual([1, 1, 1, 1]);
+});
+
+test("no support button for connected, looking, notFound, noAnswer or mustWait, nor while this phone is offline", () => {
+  const links: PeerLink[] = [
+    { state: "connected" },
+    { state: "looking" },
+    { state: "stuck", trouble: "notFound" },
+    { state: "stuck", trouble: "noAnswer" },
+    { state: "stuck", trouble: "mustWait" },
+  ];
+  const counts = links.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({}))),
+  );
+  const offlineLinks: PeerLink[] = [
+    { state: "stuck", trouble: "blocked" },
+    { state: "stuck", trouble: "unclear" },
+  ];
+  const offline = offlineLinks.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({ isOnline: false }))),
+  );
+  expect([...counts, ...offline]).toEqual([0, 0, 0, 0, 0, 0, 0]);
+});
+
+test("tapping the support button asks for support once", () => {
+  let asked = 0;
+  const link: PeerLink = { state: "stuck", trouble: "blocked" };
+  const host = renderBody(
+    peerOf("p1", { link }),
+    bodyOptions({
+      askSupport: () => {
+        asked++;
+      },
+    }),
+  );
+  findIn({ root: host, selector: "[data-support]" }).click();
+  expect(asked).toBe(1);
 });
