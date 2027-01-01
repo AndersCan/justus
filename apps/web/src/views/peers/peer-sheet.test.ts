@@ -273,6 +273,26 @@ test("a person is drawn with initials and no computer face", () => {
   }).toEqual({ computerFaces: 0, initials: initialsOf(NAME) });
 });
 
+test("a blocked peer on a phone on mobile data is told to switch to WiFi", () => {
+  const link = { state: "stuck" as const, trouble: "blocked" as const };
+  const onData = renderBody(peerOf("p1", { link }), bodyOptions({ isOnMobileData: true }));
+  expect(viewsOf({ root: onData, selector: "p.mt-1" })).toEqual([
+    {
+      text: copy("peers.blocked_help_wifi"),
+      isBroke: false,
+      classes: ["mt-1", "text-sm"],
+    },
+  ]);
+  const notKnown = renderBody(peerOf("p1", { link }), bodyOptions({ isOnMobileData: false }));
+  expect(viewsOf({ root: notKnown, selector: "p.mt-1" })).toEqual([
+    {
+      text: copy("peers.blocked_help"),
+      isBroke: false,
+      classes: ["mt-1", "text-sm"],
+    },
+  ]);
+});
+
 test("a computer of this person that is not reached says to open Justus on it", () => {
   const link = { state: "stuck" as const, trouble: "noAnswer" as const };
   const host = renderBody(
