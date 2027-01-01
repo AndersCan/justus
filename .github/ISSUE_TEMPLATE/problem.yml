@@ -1,0 +1,36 @@
+name: Something doesn't work
+description: Photos don't arrive, or something else in Justus goes wrong.
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Photos don't arrive? [Try these steps](https://anderscan.github.io/justus/support/) first.
+        Everybody can read this page: leave out names, invite links and photos.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from Justus
+      description: If the app gave you a report, paste it here.
+      render: text
+  - type: input
+    id: phones
+    attributes:
+      label: Which phones?
+      placeholder: Mine is a Pixel 8 with Android 15, theirs is an iPhone 15
+  - type: dropdown
+    id: network
+    attributes:
+      label: How are the phones connected?
+      options:
+        - Both on the same WiFi
+        - On different WiFi networks
+        - One on WiFi, one on mobile data
+        - Both on mobile data
+        - I don't know
