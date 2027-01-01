@@ -2,11 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Browser, Locator, Page } from "@playwright/test";
-import { openPeople, startAlbum } from "../album-pages.ts";
+import { startAlbum } from "../album-pages.ts";
 import { copyText } from "../copy.js";
 import { expect, test } from "../hub/fixtures.ts";
-import { openInviteSheet } from "../invite-sheet.ts";
-import { askToJoin, copyInviteLink, setName, skipIntro, words } from "../p2p/steps.ts";
+import { askToJoin, copyInviteLink, setName, skipIntro } from "../p2p/steps.ts";
 import { actAsPhoneApp } from "../phone-app.ts";
 import { stillVideo } from "./still-video.ts";
 
@@ -43,15 +42,6 @@ const PHONES = {
 type Platform = keyof typeof PHONES;
 type Phone = (typeof PHONES)[Platform];
 
-/**
- * The phones that show the invite. The Play image cuts a phone about 544 CSS pixels down, so its phone
- * is a 16:9 one with three navigation buttons: the QR code and the text under it end above the cut.
- */
-const INVITE_PHONES: Record<Platform, Phone> = {
-  ios: PHONES.ios,
-  android: { ...PHONES.android, height: 640, shown: 640, bottom: 48 },
-};
-
 interface FileOptions {
   /** Its name in assets/store-photos or assets/sample-photos. */
   file: string;
@@ -67,6 +57,8 @@ interface ShootOptions {
   phone: Phone;
   /** The picture's file name, without .png. */
   name: string;
+  /** The screen is dark, so the phone shows its status bar light on dark. */
+  isDark?: boolean;
 }
 
 interface AlbumOptions {
@@ -149,20 +141,25 @@ async function openPhone(browser: Browser, options: PhoneOptions) {
 }
 
 async function shoot(page: Page, options: ShootOptions) {
-  const { platform, phone, name } = options;
+  const { platform, phone, name, isDark = false } = options;
   const { width, shown } = phone;
   const bar = readFileSync(path.join(import.meta.dirname, `status-bar-${platform}.png`));
-  await page.evaluate((barPng) => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    document.querySelector("[data-status-bar]")?.remove();
-    const image = new Image();
-    image.dataset.statusBar = "";
-    image.src = `data:image/png;base64,${barPng}`;
-    // Under a sheet's backdrop, which then dims it as on a phone.
-    image.style.cssText = "position:fixed;inset:0 0 auto;width:100%;z-index:40;pointer-events:none";
-    document.body.append(image);
-    return image.decode();
-  }, bar.toString("base64"));
+  await page.evaluate(
+    ({ barPng, filter }) => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      document.querySelector("[data-status-bar]")?.remove();
+      const image = new Image();
+      image.dataset.statusBar = "";
+      image.src = `data:image/png;base64,${barPng}`;
+      // Under a sheet's backdrop, which then dims it as on a phone.
+      image.style.cssText =
+        "position:fixed;inset:0 0 auto;width:100%;z-index:40;pointer-events:none";
+      image.style.filter = filter;
+      document.body.append(image);
+      return image.decode();
+    },
+    { barPng: bar.toString("base64"), filter: isDark ? "invert(1) hue-rotate(180deg)" : "none" },
+  );
   await expect
     .poll(() => page.evaluate(() => [...document.images].every((image) => image.complete)))
     .toBe(true);
@@ -171,11 +168,6 @@ async function shoot(page: Page, options: ShootOptions) {
     clip: { x: 0, y: 0, width, height: shown },
     animations: "disabled",
   });
-}
-
-async function openMenu(page: Page) {
-  await page.getByRole("button", { name: copyText("album.more_options") }).click();
-  return page.getByRole("menuitemcheckbox", { name: words("keep_all.title") });
 }
 
 async function takeAll(page: Page, options: AlbumOptions) {
@@ -194,49 +186,9 @@ async function takeAll(page: Page, options: AlbumOptions) {
   await page.evaluate(() => scrollTo(0, 0));
   await shoot(page, { platform, phone, name: "album" });
 
-  const allSaved = copyText("gallery.saved_count", { here: ADDED.length, total: ADDED.length });
-  const keep = await openMenu(page);
-  if ((await keep.getAttribute("aria-checked")) !== "true") {
-    await keep.click();
-    await expect(keep).toBeHidden();
-  }
-  // An open menu keeps the count it opened with, so it is opened again until all are saved.
-  await expect(async () => {
-    await page.goto(album);
-    await openMenu(page);
-    await expect(keep).toContainText(allSaved, { timeout: 2_000 });
-  }).toPass(ARRIVES);
-  await expect(keep).toHaveAttribute("aria-checked", "true");
-  await shoot(page, { platform, phone, name: "keep" });
-
-  await page.goto("/settings");
-  const lock = copyText("app_lock.require_unlock_to_open_justus");
-  await expect(page.getByRole("switch", { name: lock })).toBeChecked();
-  const kidMode = page.getByRole("heading", { name: copyText("kid_mode.kid_mode"), exact: true });
-  await kidMode.evaluate((heading, top) => {
-    const card = heading.closest("section") ?? heading;
-    card.style.scrollMarginTop = `${top}px`;
-    card.scrollIntoView({ block: "start" });
-  }, phone.top + 16);
-  await shoot(page, { platform, phone, name: "settings" });
-
-  await page.goto("/albums");
-  await page.getByRole("button", { name: copyText("gallery.new_album"), exact: true }).click();
-  await page.getByLabel(copyText("start_album.album_name")).fill("Beach week");
-  await page.getByRole("radio", { name: copyText("originals.originals"), exact: true }).check();
-  await shoot(page, { platform, phone, name: "originals" });
-}
-
-async function takeInvite(page: Page, options: AlbumOptions) {
-  const { platform, album } = options;
-  await page.goto(album);
-  await openPeople(page);
-  await openInviteSheet(page);
-  await page.getByRole("button", { name: copyText("invite.show_qr_code") }).click();
-  await expect(
-    page.getByRole("img", { name: copyText("invite.qr_code_for_the_invite") }),
-  ).toBeVisible();
-  await shoot(page, { platform, phone: INVITE_PHONES[platform], name: "invite" });
+  await tile(page, { file: "happy-dog.jpg" }).click();
+  await expect(page.getByRole("button", { name: copyText("lightbox.more_options") })).toBeVisible();
+  await shoot(page, { platform, phone, name: "photo", isDark: true });
 }
 
 test("the app pictures of the store images", async ({ browser, instances, instancePages }) => {
@@ -271,8 +223,5 @@ test("the app pictures of the store images", async ({ browser, instances, instan
     const page = await openPhone(browser, { phone: PHONES[platform], url });
     await takeAll(page, { platform, album });
     await page.context().close();
-    const invitePage = await openPhone(browser, { phone: INVITE_PHONES[platform], url });
-    await takeInvite(invitePage, { platform, album });
-    await invitePage.context().close();
   }
 });

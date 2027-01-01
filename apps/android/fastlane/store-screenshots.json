@@ -2,25 +2,16 @@
   "01_share": {
     "approved": true
   },
-  "02_direct": {
+  "02_no_sign_up": {
     "approved": true
   },
-  "03_you_decide": {
+  "03_invite_only": {
     "approved": true
   },
-  "04_album": {
+  "04_private": {
     "approved": true
   },
-  "05_invite": {
-    "approved": true
-  },
-  "06_keep": {
-    "approved": true
-  },
-  "07_app_lock": {
-    "approved": true
-  },
-  "08_originals": {
+  "05_full_quality": {
     "approved": true
   },
   "sevenInchScreenshots/01_album.png": {

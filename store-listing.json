@@ -16,55 +16,34 @@
     {
       "id": "01_share",
       "layout": "panorama",
-      "headline": "Private albums for family",
-      "subline": "Share photos and videos with the people you choose."
+      "headline": "Unlimited photo sharing",
+      "subline": "With family and friends."
     },
     {
-      "id": "02_direct",
+      "id": "02_no_sign_up",
       "layout": "panorama",
-      "headline": "No cloud",
-      "subline": "Direct from your phone to theirs. No server in the middle that can look at your photos."
+      "headline": "No sign-up",
+      "subline": "Send a link. They tap Join."
     },
     {
-      "id": "03_you_decide",
+      "id": "03_invite_only",
       "layout": "panorama",
       "headline": "Albums are invite only",
-      "subline": "Nobody sees a photo unless you let them in."
+      "subline": "You choose who joins."
     },
     {
-      "id": "04_album",
+      "id": "04_private",
       "layout": "device-below",
       "capture": "album",
-      "headline": "Unlimited photos",
-      "subline": "No storage plan. Photos are stored on your phones."
+      "headline": "We can't see your photos",
+      "subline": "No ads. No tracking."
     },
     {
-      "id": "05_invite",
+      "id": "05_full_quality",
       "layout": "device-below",
-      "capture": "invite",
-      "headline": "Invite friends and family",
-      "subline": "Send a link in a chat, or show a QR code."
-    },
-    {
-      "id": "06_keep",
-      "layout": "device-below",
-      "capture": "keep",
-      "headline": "See albums offline",
-      "subline": "Download the whole album."
-    },
-    {
-      "id": "07_app_lock",
-      "layout": "device-below",
-      "capture": "settings",
-      "headline": "App lock and Kid mode",
-      "subline": "In Kid mode, children can look but not delete anything."
-    },
-    {
-      "id": "08_originals",
-      "layout": "headline-below",
-      "capture": "originals",
+      "capture": "photo",
       "headline": "Photos in full quality",
-      "subline": "HDR included. Or choose smaller copies to save space."
+      "subline": "Not shrunk to send."
     }
   ],
   "panorama": {

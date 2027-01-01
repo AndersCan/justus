@@ -2,8 +2,32 @@
   <!-- Play feature graphic source. Render: node apps/android/scripts/render-store-art.mjs -->
   <rect width="1024" height="500" fill="#4B3FD6"/>
 
+  <!-- Paths are from this file; the render script puts the photos in. -->
+  <g>
+    <g transform="rotate(6 900.0 100.0)">
+      <rect x="792" y="-28" width="216" height="256" rx="16" fill="#FFFFFF"/>
+      <clipPath id="photo-1"><rect x="800" y="-20" width="200" height="240" rx="10"/></clipPath>
+      <image href="../../../../../../../assets/store-photos/baby.jpg" x="800" y="-20" width="200" height="240" preserveAspectRatio="xMidYMid slice" clip-path="url(#photo-1)"/>
+    </g>
+    <g transform="rotate(-7 675.0 380.0)">
+      <rect x="577" y="257" width="196" height="246" rx="16" fill="#FFFFFF"/>
+      <clipPath id="photo-2"><rect x="585" y="265" width="180" height="230" rx="10"/></clipPath>
+      <image href="../../../../../../../assets/store-photos/friends-trip.jpg" x="585" y="265" width="180" height="230" preserveAspectRatio="xMidYMax slice" clip-path="url(#photo-2)"/>
+    </g>
+    <g transform="rotate(4 915.0 365.0)">
+      <rect x="782" y="262" width="266" height="206" rx="16" fill="#FFFFFF"/>
+      <clipPath id="photo-3"><rect x="790" y="270" width="250" height="190" rx="10"/></clipPath>
+      <image href="../../../../../../../assets/store-photos/beach-kids.jpg" x="790" y="270" width="250" height="190" preserveAspectRatio="xMidYMid slice" clip-path="url(#photo-3)"/>
+    </g>
+    <g transform="rotate(-4 710.0 140.0)">
+      <rect x="602" y="22" width="216" height="236" rx="16" fill="#FFFFFF"/>
+      <clipPath id="photo-4"><rect x="610" y="30" width="200" height="220" rx="10"/></clipPath>
+      <image href="../../../../../../../assets/sample-photos/happy-dog.jpg" x="610" y="30" width="200" height="220" preserveAspectRatio="xMidYMin slice" clip-path="url(#photo-4)"/>
+    </g>
+  </g>
+
   <!-- The just·us wordmark (assets/brand/justus-wordmark.svg), in white. -->
-  <g transform="translate(235.25 48.45) scale(1.3)">
+  <g transform="translate(31 45) scale(0.8)">
     <g fill="#FFFFFF">
       <path transform="translate(20.00,135) scale(0.05859,-0.05859)" d="M137 1118V-62C137 -156 97 -205 -4 -205H-42V-418H11C255 -418 398 -307 398 -65V1118ZM268 1276C351 1276 420 1340 420 1419C420 1498 351 1561 268 1561C185 1561 117 1498 117 1419C117 1340 185 1276 268 1276Z"/>
       <path transform="translate(51.41,135) scale(0.05859,-0.05859)" d="M521 -14C683 -14 800 64 867 224L869 0H1116V1118H855V463C855 301 755 207 617 207C481 207 398 297 398 447V1118H138V407C138 138 291 -14 521 -14Z"/>
@@ -15,8 +39,9 @@
     <circle cx="253.56" cy="102.25" r="8.58" fill="#FF8A5B"/>
   </g>
 
-  <g font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" fill="#FFFFFF" text-anchor="middle">
-    <text x="512" y="330" font-size="34" font-weight="500" opacity="0.95">Photo sharing with no server</text>
-    <text x="512" y="374" font-size="23" font-weight="400" opacity="0.75">Phone to phone. Only the people you choose.</text>
+  <g font-family="Inter, sans-serif" fill="#FFFFFF">
+    <text x="48" y="270" font-size="50" font-weight="700">Share photos with</text>
+    <text x="48" y="330" font-size="50" font-weight="700">family and friends</text>
+    <text x="48" y="392" font-size="30" font-weight="500">No sign-up. No ads.</text>
   </g>
 </svg>

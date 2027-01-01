@@ -5348,28 +5348,28 @@
     "screen": ""
   },
   "store.short_description": {
-    "text": "Share unlimited photos with family and friends. No account, no cloud.",
+    "text": "Unlimited private photo sharing for family and friends. No sign-up, no ads.",
     "status": "approved",
     "where": "Play Store listing › Short description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""
   },
   "store.full_description": {
-    "text": "Private photo sharing for family and friends. No account, no sign-up, no cloud.\n\nPhotos and videos go straight from your phone to theirs. Photos keep their full quality.\n\n1. Make an album and add photos.\n2. Send a link or show a QR code. They install Justus and tap Join.\n3. You accept them, and they see the whole album.\n\nPeople\n• Only you can let people in.\n• You choose who can add, and who can only look.\n• Remove someone any time.\n\nPhotos and videos\n• Unlimited photos and videos. They use space on the phones and computers in the album.\n• Pick Originals or Smaller copies for each album. Originals can be up to 100 MB each and include their metadata, such as location, date taken, and other fields your camera adds.\n• Download the whole album to see it offline.\n• You choose who can save or share photos.\n• Only what you add is shared, not the rest of your photos.\n\nPrivacy\n• Connections are encrypted. No server receives your photos or videos.\n• Lock Justus as you lock your phone.\n• In Kid mode, children can look but not delete anything.\n• No tracking, no analytics.\n\nGood to know\n• Photos arrive while both phones have Justus open and online. If one is off, they arrive later.\n• Videos are always made smaller. Your original stays as is.\n• Download all uses WiFi unless you allow mobile data.\n• Justus is not a backup. If every phone loses a photo, it is gone. Keep your own copy.",
+    "text": "Share unlimited photos and videos with family and friends, in private albums.\n\nMake an album. Send a link. They tap Join.\n\n• No sign-up. No ads. No tracking.\n• Full quality photos, not shrunk to send\n• Invite only: you choose who joins\n• We can't see your photos\n• Let people add photos, or only look\n• App lock and Kid mode\n\nPhotos live on your phones, so keep your own copy. They arrive while you both have Justus open.",
     "status": "approved",
     "where": "Play Store and App Store listing › Full description",
     "who": "Everyone who finds Justus on Google Play",
     "screen": ""
   },
   "store.app_store_subtitle": {
-    "text": "No account, no cloud",
+    "text": "Unlimited photos, no sign-up",
     "status": "approved",
     "where": "App Store listing › Subtitle",
     "who": "Everyone who finds Justus on the App Store",
     "screen": ""
   },
   "store.app_store_promotional_text": {
-    "text": "Share photos and videos with family and friends. No account, no sign-up, no cloud. You decide who sees them.",
+    "text": "Share unlimited photos and videos in private albums with family and friends. No sign-up. No ads.",
     "status": "approved",
     "where": "App Store listing › Promotional text",
     "who": "Everyone who finds Justus on the App Store",

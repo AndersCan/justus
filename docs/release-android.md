@@ -192,13 +192,14 @@ every release build waits for a click.
    phone images by name, the tablet and Chromebook sets by path. The 512×512 icon
    (`images/icon.png`) and 1024×500 feature graphic (`images/featureGraphic.png`)
    are rendered from their `.svg` sources by
-   `node apps/android/scripts/render-store-art.mjs`. Phone screenshots:
+   `node apps/android/scripts/render-store-art.mjs` (design checked out at `../design`,
+   or pass its path). Phone screenshots:
    `pnpm store:render` (design checked out at `../design`)
-   draws the eight images in `store-listing.json` into `store-listing/out/play/`: the
+   draws the five images in `store-listing.json` into `store-listing/out/play/`: the
    first three are one drawn scene with no captures, the others frame captures from
    `store-listing/captures/android/`. Copy them into `images/phoneScreenshots/` and
    commit them; the lane skips every screenshot when that folder holds anything but
-   the eight names at 1080×1920 RGB. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
+   the five names at 1080×1920 RGB. No workflow publishes them to the `store-screenshots` GitHub release any more; `pnpm site:build` still downloads the copies already there, so upload new ones by hand (`gh release upload store-screenshots <png files> --clobber`) when the listing changes.
    The 7-inch, 10-inch and Chromebook sets (`images/sevenInchScreenshots`, `tenInchScreenshots`, `chromebookScreenshots`) are captured by the manual `store-captures` workflow, not by `fastlane screenshots`. Running `bash scripts/store-captures.sh <serial> seven|ten|chromebook` from `apps/android` writes the set straight into `images/`; from the workflow, unzip the `store-captures-<profile>` artifact into `apps/android/fastlane/metadata/android/en-US/images/`, then commit it. Retake them with the phone set whenever the app's screens change. `fastlane listing` checks them (`scripts/check-play-listing.mjs`) and uploads the 7-inch and 10-inch sets. Chromebook has no upload type in supply, so after `fastlane listing` add the `chromebookScreenshots` PNGs by hand in Play Console > Store listing > Chromebook.
 
 ### A6. First upload (manual, required once)
