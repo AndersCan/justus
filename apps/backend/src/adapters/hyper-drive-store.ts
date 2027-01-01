@@ -74,6 +74,10 @@ import Hyperdrive from "hyperdrive";
 import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
+/** The cores a drive is made of; their discovery keys are set once the drive is open. */
+type DriveCores = { discoveryKey?: Buffer; blobs?: { core?: { discoveryKey?: Buffer } } };
+type WhilePurgingOptions = { purge: () => Promise<void> };
+
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
 type Entry = {
   raw: any;
@@ -1507,6 +1511,11 @@ export function createHyperDriveStore(
     return raw.core.keyPair?.secretKey;
   }
 
+  /** Cores a purge is deleting, by discovery key (hex). */
+  const purging = new Set<string>();
+  /** Asks that are opening a core now, by its discovery key (hex). */
+  const askingOpen = new Map<string, Set<Promise<void>>>();
+
   function holdAsks(conn: { destroy(): void }): { answer(): void } {
     let answer = () => {};
     let held = 0;
@@ -1534,6 +1543,22 @@ export function createHyperDriveStore(
 
   /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
   async function answerAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+    const key = toHex(discoveryKey);
+    // A purge is deleting this core: opening it now would race the delete.
+    if (purging.has(key)) return;
+    const opening = openForAsk(conn, discoveryKey);
+    const inFlight = askingOpen.get(key) ?? new Set<Promise<void>>();
+    askingOpen.set(key, inFlight);
+    inFlight.add(opening);
+    try {
+      await opening;
+    } finally {
+      inFlight.delete(opening);
+      if (inFlight.size === 0) askingOpen.delete(key);
+    }
+  }
+
+  async function openForAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
     const core: any = corestore.get({ discoveryKey: Buffer.from(discoveryKey), active: false });
     const [missing] = await settled<void>(core.ready());
     if (missing) return;
@@ -1541,6 +1566,28 @@ export function createHyperDriveStore(
     // The channel opens a tick later, and holds the core open from then on.
     await sleep(0);
     await core.close();
+  }
+
+  /** Discovery keys (hex) of the cores a drive is made of, as far as they are open. */
+  function driveDiscoveryKeys(raw: DriveCores): string[] {
+    const found: string[] = [];
+    for (const key of [raw.discoveryKey, raw.blobs?.core?.discoveryKey]) {
+      if (key !== undefined) found.push(toHex(key));
+    }
+    return found;
+  }
+
+  /** Runs a purge with the drive's cores marked: no ask opens them meanwhile, and asks already opening them settle first. */
+  async function whilePurging(keys: string[], deletion: WhilePurgingOptions): Promise<void> {
+    for (const key of keys) purging.add(key);
+    try {
+      const inFlight: Promise<void>[] = [];
+      for (const key of keys) inFlight.push(...(askingOpen.get(key) ?? []));
+      await Promise.all(inFlight.map((opening) => opening.catch(() => {})));
+      await deletion.purge();
+    } finally {
+      for (const key of keys) purging.delete(key);
+    }
   }
 
   /** The x25519 pair for sealed messages, derived from the identity key pair. */
@@ -1718,7 +1765,7 @@ export function createHyperDriveStore(
         byKey.delete(key);
         entry.refs = 0;
         const bytes = entry.raw.blobs?.core.byteLength ?? 0;
-        await entry.raw.purge();
+        await whilePurging(driveDiscoveryKeys(entry.raw), { purge: () => entry.raw.purge() });
         compactor.cleared(bytes);
         return;
       }
@@ -1727,7 +1774,7 @@ export function createHyperDriveStore(
       });
       try {
         await raw.ready();
-        await raw.purge();
+        await whilePurging(driveDiscoveryKeys(raw), { purge: () => raw.purge() });
       } finally {
         await raw.close().catch(() => {});
       }
