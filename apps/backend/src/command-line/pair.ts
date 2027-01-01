@@ -68,7 +68,9 @@ function sayCode(code: ShownComputerCode, options: SayCodeOptions): void {
     return;
   }
   client.say(ownIdLine(id));
-  client.say("Compare it with the ID on your phone. Not the same? Don't add this computer.");
+  client.say(
+    "Compare it with the computer's ID on your phone. Not the same? Don't add this computer.",
+  );
   client.say("");
   // The link first: the code must be in view as a whole, right above the cursor.
   client.say("Open this link on your phone within 15 minutes:");

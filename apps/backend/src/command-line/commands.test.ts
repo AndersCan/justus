@@ -330,7 +330,7 @@ test("pair shows the words of the code, a link and a QR code, and ends when a ph
   // The words are those of the computer in the link, not of this computer's own identity.
   expect(justus.said.slice(0, 5)).toEqual([
     "This computer's ID: words of c",
-    "Compare it with the ID on your phone. Not the same? Don't add this computer.",
+    "Compare it with the computer's ID on your phone. Not the same? Don't add this computer.",
     "",
     "Open this link on your phone within 15 minutes:",
     link,

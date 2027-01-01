@@ -7932,14 +7932,14 @@
   },
   "own_computers.id_of_computer": {
     "text": "The computer's ID",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened computer link, and a computer's sheet › label",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.compare_id": {
     "text": "Compare it with the ID on your computer. Not the same? Tap Cancel.",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened computer link › text under the ID",
     "who": "People adding their computer",
     "screen": ""
@@ -8443,7 +8443,7 @@
   },
   "own_computers.this_id": {
     "text": "This computer's ID",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your computers › label on a computer",
     "who": "People at a computer",
     "screen": ""
@@ -8751,14 +8751,14 @@
   },
   "new_phone.its_id": {
     "text": "The new phone's ID",
-    "status": "draft",
+    "status": "approved",
     "where": "Question on the old phone › label",
     "who": "Person with their old phone",
     "screen": ""
   },
   "new_phone.compare_id": {
     "text": "Compare it with “Your ID” in Settings on your new phone. Not the same? Then it isn't yours.",
-    "status": "draft",
+    "status": "approved",
     "where": "Question on the old phone › text under the ID",
     "who": "Person with their old phone",
     "screen": ""
