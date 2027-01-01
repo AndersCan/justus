@@ -232,12 +232,12 @@ describe("album menu on somebody's own computer", () => {
     folder: { ...status.folder, role: "reader", keptForPerson: {} },
   } as unknown as SyncStatus;
 
-  test("only sorts, with no line under it", async () => {
+  test("only how the photos show, with no line under it", async () => {
     const host = await menuWith([othersPhoto], kept);
     expect(
       [...host.querySelectorAll("wa-dropdown-item")].map((entry) => entry.getAttribute("value")),
-    ).toEqual(["sortAdded", "sortTaken"]);
-    expect(host.querySelector("[role=separator]")).toBeNull();
+    ).toEqual(["sortAdded", "sortTaken", "calendar"]);
+    expect(host.querySelector("wa-dropdown-item:last-of-type ~ [role=separator]")).toBeNull();
   });
 
   test("is not there while the album has no photos", async () => {

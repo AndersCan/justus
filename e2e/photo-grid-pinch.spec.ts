@@ -1,35 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
-import { copyText } from "./copy.js";
+import { ctrlScroll, MIDDLE, openPhotos, pinch } from "./pinch.js";
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-
-const MIDDLE = { x: 195, y: 420 };
-
-interface Pinch {
-  from: number;
-  to: number;
-}
-
-/** Two fingers around the middle of the screen, `from` px apart, moved until they are `to` px apart. */
-async function pinch(page: Page, { from, to }: Pinch) {
-  const cdp = await page.context().newCDPSession(page);
-  function fingers(apart: number) {
-    return [-0.5, 0.5].map((side, id) => ({ x: MIDDLE.x + side * apart, y: MIDDLE.y, id }));
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(from) });
-  for (let part = 1; part <= 10; part += 1) {
-    const touchPoints = fingers(from + ((to - from) * part) / 10);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-}
-
-async function ctrlScroll(page: Page, down: number) {
-  await page.mouse.move(MIDDLE.x, MIDDLE.y);
-  await page.keyboard.down("Control");
-  await page.mouse.wheel(0, down);
-  await page.keyboard.up("Control");
-}
 
 /** How many photos fit in a row, once nothing moves. */
 async function perRow(page: Page) {
@@ -38,15 +10,6 @@ async function perRow(page: Page) {
     const grid = document.querySelector("[data-photo-tile]")!.closest(".grid")!;
     return getComputedStyle(grid).gridTemplateColumns.split(" ").length;
   });
-}
-
-async function openPhotos(page: Page) {
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: copyText("app.main") }).last();
-  await nav.getByRole("link", { name: copyText("app.photos") }).click();
-  const views = page.getByRole("navigation", { name: copyText("gallery.show_photos") });
-  await views.getByRole("link", { name: copyText("gallery.all"), exact: true }).click();
-  await expect(page.locator("[data-photo-tile]").first()).toBeVisible({ timeout: 20_000 });
 }
 
 function pageScale(page: Page) {
@@ -61,8 +24,6 @@ test("two fingers change how many photos are in a row, and the size is kept", as
   await expect.poll(() => perRow(page)).toBe(3);
   await pinch(page, { from: 200, to: 140 });
   await expect.poll(() => perRow(page)).toBe(5);
-  await pinch(page, { from: 200, to: 140 });
-  expect(await perRow(page)).toBe(5);
   await pinch(page, { from: 140, to: 200 });
   await expect.poll(() => perRow(page)).toBe(3);
   expect(await pageScale(page)).toBe(1);

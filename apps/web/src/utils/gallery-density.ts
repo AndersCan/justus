@@ -21,10 +21,15 @@ export function gridColsFor(density: Density): string {
   return GRID_COLS[density];
 }
 
-/** The density one step from this one; none past either end. */
-export function densityAfter(density: Density, step: GridStep): Density | undefined {
-  const at = DENSITIES.indexOf(density);
-  return DENSITIES[step === "smaller" ? at + 1 : at - 1];
+/** What the photos can look like, from the closest to the furthest out: a size, or the calendar past the smallest. */
+export type PhotoZoom = Density | "month";
+
+const ZOOMS: readonly PhotoZoom[] = [...DENSITIES, "month"];
+
+/** The look one step from this one; none past either end. */
+export function zoomAfter(zoom: PhotoZoom, step: GridStep): PhotoZoom | undefined {
+  const at = ZOOMS.indexOf(zoom);
+  return ZOOMS[step === "smaller" ? at + 1 : at - 1];
 }
 
 /** Read the persisted density preference. Falls back to "comfortable". */
