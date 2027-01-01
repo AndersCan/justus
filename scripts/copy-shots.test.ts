@@ -1,8 +1,10 @@
 import {
   assignScreens,
+  boardFor,
   boardIndex,
   boardText,
   indexRow,
+  leafLines,
   parseArgs,
   selectEntries,
   unreachableReason,
@@ -85,5 +87,33 @@ describe("copy:shots", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  test("keeps only visible leaf copy ids, in page order", () => {
+    const lines = leafLines([
+      { text: "Outer", id: "a.outer", visible: true, hasIdChild: true },
+      { text: "Inner", id: "a.inner", visible: true, hasIdChild: false },
+      { text: "Hidden", id: "a.hidden", visible: false, hasIdChild: false },
+      { text: "Last", id: "a.last", visible: true, hasIdChild: false },
+    ]);
+    expect(lines).toEqual([
+      { text: "Inner", id: "a.inner" },
+      { text: "Last", id: "a.last" },
+    ]);
+    expect(leafLines([])).toEqual([]);
+  });
+
+  test("marks a board fresh only when its scenario is fresh", () => {
+    expect(boardFor("welcome", { path: "/welcome", scenario: { fresh: true } })).toEqual({
+      screen: "welcome",
+      path: "/welcome",
+      fresh: true,
+    });
+    expect(boardFor("help", { path: "/help", scenario: {} })).toEqual({
+      screen: "help",
+      path: "/help",
+      fresh: false,
+    });
+    expect(boardFor("help", { path: "/help", scenario: { fresh: false } }).fresh).toBe(false);
   });
 });

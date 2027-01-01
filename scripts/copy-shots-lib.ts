@@ -127,10 +127,35 @@ export function boardText(lines: BoardLine[]): string {
   return out;
 }
 
+/** A copy-id element on the page, as the browser reports it. */
+export interface TextNode extends BoardLine {
+  visible: boolean;
+  hasIdChild: boolean;
+}
+
+/** Visible leaf elements only (an element holding another copy id repeats its text), in page order. */
+export function leafLines(nodes: TextNode[]): BoardLine[] {
+  const lines: BoardLine[] = [];
+  for (const node of nodes) {
+    if (node.visible && !node.hasIdChild) lines.push({ text: node.text, id: node.id });
+  }
+  return lines;
+}
+
 export interface Board {
   screen: string;
   path: string;
   fresh: boolean;
+}
+
+export interface BoardForOptions {
+  path: string;
+  scenario: { fresh?: boolean };
+}
+
+/** The board for a screen shot at `options.path`; `fresh` is true only when its scenario is fresh. */
+export function boardFor(screen: string, options: BoardForOptions): Board {
+  return { screen, path: options.path, fresh: options.scenario.fresh === true };
 }
 
 /** index.md: per screen, the route the person reached and the files that show it. */

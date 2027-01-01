@@ -8,17 +8,19 @@ import type { Browser, Page } from "@playwright/test";
 import {
   CORAL,
   assignScreens,
+  boardFor,
   boardIndex,
   boardText,
   indexRow,
+  leafLines,
   parseArgs,
   selectEntries,
   unreachableReason,
 } from "./copy-shots-lib.ts";
-import type { Board, BoardLine, Catalogue, IndexRow } from "./copy-shots-lib.ts";
+import type { Board, BoardLine, Catalogue, IndexRow, TextNode } from "./copy-shots-lib.ts";
 
 /**
- * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json; Each screen also gets <screen>.png and <screen>.txt, with index.md for the route. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
+ * Captures a 2x screenshot per catalogue entry, outlining its data-copy-id element, into test-results/copy-shots/<id>.png with index.json. Each screen also gets <screen>.png, <screen>.txt and index.md. Boots the stack from scripts/e2e-server.ts. Unreachable entries are listed with the reason; --assign rewrites each entry's screen from the scenarios that render. Run with pnpm copy:shots [--status draft] [--id <id>] [--assign].
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -134,12 +136,16 @@ function idsOnPage(page: Page) {
 }
 
 /** Visible text of the screen: each leaf element with a copy id, in page order. */
-function visibleText(page: Page): Promise<BoardLine[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("[data-copy-id]")]
-      .filter((el) => el.getClientRects().length > 0 && !el.querySelector("[data-copy-id]"))
-      .map((el) => ({ text: el.innerText, id: el.dataset.copyId ?? "" })),
+async function visibleText(page: Page): Promise<BoardLine[]> {
+  const nodes: TextNode[] = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("[data-copy-id]")].map((el) => ({
+      text: el.innerText,
+      id: el.dataset.copyId ?? "",
+      visible: el.getClientRects().length > 0,
+      hasIdChild: el.querySelector("[data-copy-id]") !== null,
+    })),
   );
+  return leafLines(nodes);
 }
 
 async function startServer(): Promise<ChildProcess> {
@@ -257,7 +263,7 @@ async function main() {
           await page.screenshot({ path: join(outDir, `${name}.png`) });
           writeFileSync(join(outDir, `${name}.txt`), boardText(await visibleText(page)));
           const path = new URL(page.url()).pathname;
-          boards.push({ screen: name, path, fresh: scenarios[name].fresh === true });
+          boards.push(boardFor(name, { path, scenario: scenarios[name] }));
         },
       });
     }
