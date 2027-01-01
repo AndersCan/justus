@@ -10,7 +10,7 @@ import { copyText } from "../share-text";
 import { spinner } from "../download-card";
 import { toast } from "../toast";
 import { stepsOnComputer } from "../computer-saving/add-steps";
-import { deviceId, ownDeviceId } from "./device-id";
+import { deviceId, type IdLinesOptions, ownDeviceId } from "./device-id";
 
 export type ComputerOwner = NonNullable<ComputersSummary["owner"]>;
 
@@ -29,8 +29,8 @@ interface CodeBodyOptions {
 }
 
 /** This computer's ID, which the phone shows too. */
-function thisComputersId(): TemplateResult {
-  return ownDeviceId({ label: t("own_computers.this_id") });
+function thisComputersId(options: Pick<IdLinesOptions, "isSecond"> = {}): TemplateResult {
+  return ownDeviceId({ ...options, label: t("own_computers.this_id") });
 }
 
 /** A link as a QR code and to copy; without one while it is being made. */
@@ -187,7 +187,7 @@ export function ownerPart(owner: ComputerOwner): TemplateResult {
   if (owner.willStartOver) return reopenPart();
   return html`<div>
     <p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
-    ${ownerId(owner)} ${thisComputersId()}
+    ${ownerId(owner)} ${thisComputersId({ isSecond: true })}
   </div>`;
 }
 

@@ -5,20 +5,23 @@ import { idIn } from "../../machines/device-ids/device-ids-machine";
 import { friendsActor } from "../../machines/friends-machine";
 import { spinner } from "../download-card";
 
-interface IdLinesOptions {
+export interface IdLinesOptions {
   /** Whose ID it is. */
   label: TemplateResult;
   /** What to compare it with. */
   how?: TemplateResult;
+  /** It stands under another ID, which is the one to look at. */
+  isSecond?: boolean;
 }
 
 /** An ID as a person's sheet shows it. */
 export function idLines(id: string, options: IdLinesOptions): TemplateResult {
-  const { label, how } = options;
+  const { label, how, isSecond } = options;
+  const tone = isSecond ? "text-sm text-muted" : "text-lg font-semibold text-fg";
   const compare = how ? html`<p class="mt-1 text-sm text-muted">${how}</p>` : nothing;
   return html`<div class="mt-4" data-device-id>
     <p class="text-sm font-medium text-fg [overflow-wrap:anywhere]">${label}</p>
-    <p class="mt-1 select-text break-words text-lg font-semibold text-fg" data-id-words>${id}</p>
+    <p class="mt-1 select-text break-words ${tone}" data-id-words>${id}</p>
     ${compare}
   </div>`;
 }
