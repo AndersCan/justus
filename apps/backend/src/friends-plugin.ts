@@ -119,8 +119,8 @@ export function createFriendsPlugin(deps: FriendsPluginOptions) {
         const name = cutName(peerName(args.name, ""), { max: FRIEND_NAME_MAX });
         const link = { secret: secret.toLowerCase(), owner: owner.toLowerCase(), name };
         const links = await deps.links();
-        if (links.resting()) {
-          return err(FriendError.NOT_THEIR_PHONE, "this phone is not its person's any more");
+        if (links.isComputer()) {
+          return err(FriendError.NOT_THEIR_PHONE, "a computer of somebody accepts no friend link");
         }
         if (links.isOwn(link)) return err(FriendError.OWN_LINK, "this phone's own friend link");
         if (links.full() === "friends") {

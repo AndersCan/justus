@@ -40,7 +40,7 @@ function fakeLinks() {
       if (at !== -1) accepted.splice(at, 1);
     },
     isOwn: (link) => link.owner === A,
-    resting: () => false,
+    isComputer: () => false,
     friendGone: (options) => void gone.push(options.identity),
     peopleChanged() {},
     meet() {},
@@ -229,7 +229,7 @@ describe("justus.friends plugin", () => {
         crypto,
         links: async () => ({
           ...(await links()),
-          resting: () => true,
+          isComputer: () => true,
           link: () => undefined,
           renew: () => undefined,
           accept: (accepted) => (stored.push(accepted), true),
