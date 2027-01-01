@@ -10,11 +10,6 @@ export interface MonthPickerOptions {
   pick: (range: MonthRange | undefined) => void;
 }
 
-export interface StripBox {
-  left: number;
-  width: number;
-}
-
 interface PickedMonths {
   picked: MonthRange | undefined;
 }
@@ -38,13 +33,6 @@ const drag: DragState = {
   skipClick: false,
 };
 
-/** The month under `clientX` on a row of 12 equal parts, clamped to 0 to 11. */
-export function monthAt(clientX: number, box: StripBox): number {
-  const part = Math.floor((clientX - box.left) / (box.width / MONTH_COUNT));
-  if (Number.isNaN(part)) return 0;
-  return Math.min(MONTH_COUNT - 1, Math.max(0, part));
-}
-
 /** What a press on a month picks: clears the picks when it is picked, else that month alone. */
 export function afterPress(
   month: number,
@@ -54,7 +42,10 @@ export function afterPress(
   return { from: month, to: month };
 }
 
-/** A row of the 12 month buttons: a press picks one, a drag over them picks a range. */
+/**
+ * The 12 month buttons: two rows of six on a phone, one row of twelve from `sm` up. A press picks one, a drag over
+ * them picks a range.
+ */
 export function monthPicker(options: MonthPickerOptions): TemplateResult {
   const moving = moveListener(options);
   const months = repeat(
@@ -63,7 +54,7 @@ export function monthPicker(options: MonthPickerOptions): TemplateResult {
     (month) => monthButton(month, options),
   );
   return html`<div
-    class="grid touch-none select-none grid-cols-12 rounded-lg bg-subtle p-0.5"
+    class="grid touch-none select-none grid-cols-6 sm:grid-cols-12 rounded-lg bg-subtle p-0.5"
     role="group"
     aria-label=${copy("calendar.pick_months")}
     data-month-picker
@@ -88,8 +79,6 @@ function longName(month: number): string {
 function monthButton(month: number, options: MonthPickerOptions): TemplateResult {
   const picked = isPicked(month, options);
   const colors = picked ? "bg-accent text-on-fill" : "text-muted hover:text-fg";
-  const short = MONTHS_SHORT[month] ?? "";
-  const letter = short.charAt(0);
   const press = clickListener(month, options);
   return html`<button
     class="ui-focus min-h-11 rounded-md p-0 text-xs font-medium transition ${colors}"
@@ -99,8 +88,7 @@ function monthButton(month: number, options: MonthPickerOptions): TemplateResult
     aria-label=${longName(month)}
     @click=${press}
   >
-    <span class="sm:hidden" aria-hidden="true">${letter}</span>
-    <span class="hidden sm:inline" aria-hidden="true">${short}</span>
+    ${MONTHS_SHORT[month] ?? ""}
   </button>`;
 }
 
@@ -114,9 +102,16 @@ function clickListener(month: number, options: MonthPickerOptions) {
   };
 }
 
-function rowBox(row: HTMLElement): StripBox {
-  const rect = row.getBoundingClientRect();
-  return { left: rect.left, width: rect.width };
+/**
+ * The month under the pointer: the month button at the point, when it is in this row. Undefined over a gap, or over a
+ * button that is not one of this picker's.
+ */
+function monthUnder(row: HTMLElement, event: PointerEvent): number | undefined {
+  const under = document.elementFromPoint(event.clientX, event.clientY);
+  const button = under?.closest("[data-pick-month]");
+  if (!(button instanceof HTMLElement) || !row.contains(button)) return undefined;
+  const month = Number(button.dataset.pickMonth);
+  return Number.isInteger(month) ? month : undefined;
 }
 
 function startDrag(event: PointerEvent): void {
@@ -125,7 +120,9 @@ function startDrag(event: PointerEvent): void {
   if (isBusy || event.button !== 0) return;
   const row = event.currentTarget;
   if (!(row instanceof HTMLElement)) return;
-  const month = monthAt(event.clientX, rowBox(row));
+  const month = monthUnder(row, event);
+  // A press on no month of this picker starts no drag.
+  if (month === undefined) return;
   drag.pointerId = event.pointerId;
   drag.first = month;
   drag.last = month;
@@ -143,8 +140,9 @@ function moveListener(options: MonthPickerOptions) {
     }
     const row = event.currentTarget;
     if (!(row instanceof HTMLElement)) return;
-    const month = monthAt(event.clientX, rowBox(row));
-    if (month === drag.last) return;
+    // Over a gap, or outside the picker, the last month stays.
+    const month = monthUnder(row, event);
+    if (month === undefined || month === drag.last) return;
     drag.last = month;
     drag.moved = true;
     // Only now: a captured press would click the row, not its month.
