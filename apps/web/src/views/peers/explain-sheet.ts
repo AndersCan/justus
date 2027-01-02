@@ -154,7 +154,6 @@ export function explainBody(): TemplateResult {
       t("own_computers.photos_left_here", { n: EXAMPLE_PHOTOS }),
       t("peers.explain_photos_left"),
     )}
-    ${statusRow(t("own_computers.has_everything_here"), t("peers.explain_has_everything"))}
     ${statusRow(t("peers.not_found"), t("peers.explain_not_found"))}
   </ul>`;
 }

@@ -1,4 +1,5 @@
 import { Actor, event, machine, state } from "@mantaq/core";
+import { onPageChange } from "../router-machine";
 
 /** The sheet that says what the Peers page shows: open while the person reads it. */
 
@@ -39,3 +40,8 @@ export const explain = {
   open: () => explainActor.send(explainOpened.create()),
   close: () => explainActor.send(explainClosed.create()),
 };
+
+/** The sheet goes with the page under it, as on Back. Called once, at the start. */
+export function closeExplainWithPage(): void {
+  onPageChange(explain.close);
+}

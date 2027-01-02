@@ -245,7 +245,10 @@ function livePart() {
 export function peersView(): TemplateResult {
   void friends.readMet();
   return html`<section class="mx-auto max-w-xl" data-peers-page>
-    <div class="flex items-center justify-between gap-2"><h1 class="text-2xl font-semibold tracking-tight text-fg">${t("app.peers")}</h1>${explainButton()}</div>
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("app.peers")}</h1>
+      ${explainButton()}
+    </div>
     ${explainSheetView()}
     ${livePart()}
     ${friendSheetView({ peersPart })} ${addFriendSheetView()}

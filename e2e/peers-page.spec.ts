@@ -212,3 +212,19 @@ test("the question mark explains the page, and focus goes back to it", async ({ 
   await expect(sheet).toBeHidden();
   await expect(button).toBeFocused();
 });
+
+test("leaving the page closes the question mark sheet, so it stays shut on return", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await page.getByRole("button", { name: copyText("peers.explain_title") }).click();
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toHaveCount(0);
+});

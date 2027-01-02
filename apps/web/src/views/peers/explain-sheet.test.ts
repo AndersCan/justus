@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("explainBody", () => {
-  it("has a row for each of the seven things the page shows, in order", () => {
+  it("has a row for each of the six things the page shows, in order", () => {
     const rows = [...renderInto(explainBody()).querySelectorAll("li")];
     expect(rows.map((row) => row.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       `${copy("peers.explain_dots")} ${copy("peers.explain_dots_lit")} ${copy("peers.explain_dots_photos")}`,
@@ -25,7 +25,6 @@ describe("explainBody", () => {
       copy("peers.explain_trying"),
       copy("peers.explain_broken"),
       `${copy("own_computers.photos_left_here", { n: 3 })} ${copy("peers.explain_photos_left")}`,
-      `${copy("own_computers.has_everything_here")} ${copy("peers.explain_has_everything")}`,
       `${copy("peers.not_found")} ${copy("peers.explain_not_found")}`,
     ]);
   });
@@ -67,7 +66,7 @@ describe("explainSheetView", () => {
     render(explainSheetView(), host);
     const dialog = host.querySelector("dialog");
     expect(dialog?.getAttribute("aria-label")).toBe(copy("peers.explain_title"));
-    expect(dialog?.querySelectorAll("[data-explain-list] > li").length).toBe(7);
+    expect(dialog?.querySelectorAll("[data-explain-list] > li").length).toBe(6);
 
     explain.close();
     await Promise.resolve();
