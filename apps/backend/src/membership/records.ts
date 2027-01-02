@@ -767,6 +767,8 @@ export type FriendMessage =
       word: Signed;
       meeting: string;
       name: string;
+      /** It is a phone. Unset for a computer, and from a version before phones could be added. */
+      isPhone?: true;
     }
   /** The code ran out, or somebody else used it first. */
   | { kind: "computerCodeOff"; topic: string; proof: string; why: "tooOld" | "used" }
@@ -1133,7 +1135,8 @@ function readComputerCodeMessage(kind: ComputerCodeKind, entry: Entry): FriendMe
   const word = parseSigned(entry.word);
   if (word === undefined || !isHexOf(meeting, 64)) return undefined;
   const shown = peerName(name, "Computer");
-  return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown };
+  const isPhone = entry.isPhone === true ? { isPhone: true as const } : {};
+  return { kind, ...base, word, meeting: meeting.toLowerCase(), name: shown, ...isPhone };
 }
 
 const NEW_PHONE_CODE_KINDS = [

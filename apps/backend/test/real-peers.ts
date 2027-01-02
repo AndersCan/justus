@@ -126,6 +126,8 @@ export async function realNet(): Promise<Net> {
       convert?: PhotoStoreDeps["convert"];
       fs?: PhotoStoreDeps["fs"];
       isUnmetered?: boolean;
+      /** Every other peer passes for a computer, so that it can show a code whatever it has. */
+      isPhone?: boolean;
       /** Lets bytes through this slowly, for what shows while they come. */
       kbitPerSecond?: number;
       /** Profile pictures on disk under the storage dir; sharing is off without it. */
@@ -183,7 +185,7 @@ export async function realNet(): Promise<Net> {
       isBlocked: opts.isBlocked,
       convert: opts.convert,
       isUnmetered: opts.isUnmetered,
-      isComputer: true,
+      isComputer: opts.isPhone !== true,
       downloadsDir: join(dir, "downloads"),
       ...(opts.server ? { server: opts.server } : {}),
       ...(opts.pictures

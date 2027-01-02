@@ -38,7 +38,7 @@ import { createPeerLinks } from "./peers/peer-links";
 import { createPeersPlugin } from "./peers/peers-plugin";
 import { createComputersPlugin } from "./computers-plugin";
 import { createNewPhonePlugin } from "./new-phone/new-phone-plugin";
-import { isComputerPlatform, nameOfComputer } from "./devices/computer-name";
+import { isComputerPlatform, nameOfDevice } from "./devices/computer-name";
 import { createFriendsPlugin } from "./friends-plugin";
 import { createFriendsStore } from "./friends-store";
 import { createPictureStore } from "./profile-pictures/picture-store";
@@ -279,7 +279,7 @@ const store: PhotoStore = createPhotoStore({
     ...(config.inbox ? [config.inbox] : []),
   ],
   server: runtime.server,
-  computerName: nameOfComputer(Bare.platform),
+  computerName: nameOfDevice(Bare.platform, { isPhone: config.isPhone === true }),
   downloadsDir: config.downloadsDir,
   isComputer: isComputerPlatform(Bare.platform) && config.isPhone !== true,
   deviceName: `Device-${Math.floor(Math.random() * 100000)}`,

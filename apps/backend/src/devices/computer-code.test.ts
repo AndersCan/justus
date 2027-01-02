@@ -67,7 +67,12 @@ function random(): string {
   return randoms.toString(16).padStart(64, "0");
 }
 
-async function deviceOf(name: string): Promise<Device> {
+/** A phone that saves as a computer: the test changes whether it may still show a code. */
+interface PhoneState {
+  mayShowCode: boolean;
+}
+
+async function deviceOf(name: string, phone?: PhoneState): Promise<Device> {
   const drives = createFakeDriveStore({ hub, node: addFakeNode(hub) });
   const identity = (await drives.openOwn()).key.toLowerCase();
   const topics = new Set<string>();
@@ -124,9 +129,10 @@ async function deviceOf(name: string): Promise<Device> {
     ...shared,
     ownName: () => name,
     personName: () => name,
-    isComputer: true,
+    isComputer: phone === undefined,
+    mayShowCode: () => phone?.mayShowCode ?? true,
     isLeftOut: () => whoseDevice(known, { identity }).person === leftOutBy,
-    startsOverAsComputer: () => name === "Mac",
+    startsOverAsComputer: () => name === "Mac" || phone !== undefined,
     toCome: () => toCome,
     digest: sha256,
     random,
@@ -338,7 +344,11 @@ describe("adding a computer with the code it shows", () => {
     anders.computers.add(codeOf(mac));
     anders.computers.stopAdding();
     await timePasses();
-    expect(anders.computers.read()).toEqual({ isComputer: true, computers: [] });
+    expect(anders.computers.read()).toEqual({
+      isComputer: true,
+      canShowCode: true,
+      computers: [],
+    });
   });
 
   it("shows no code on a computer that is somebody's, and none on a phone with computers", async () => {
@@ -487,7 +497,11 @@ describe("when something goes wrong", () => {
       return signAsIdentity.call(anders.drives, message);
     };
     await timePasses();
-    expect(anders.computers.read()).toEqual({ isComputer: true, computers: [] });
+    expect(anders.computers.read()).toEqual({
+      isComputer: true,
+      canShowCode: true,
+      computers: [],
+    });
   });
 });
 
@@ -676,6 +690,102 @@ describe("the person's computers", () => {
     ]);
     const names = anders.computers.read().computers.map(({ name }) => name);
     expect(names.toSorted()).toEqual(["One", "Two"]);
+  });
+});
+
+describe("a phone that saves as a computer", () => {
+  it("a computer that is nobody's can show a code, and the key is gone once it has an owner", async () => {
+    expect(mac.computers.read()).toMatchObject({ canShowCode: true });
+    await added();
+    expect(mac.computers.read()).not.toHaveProperty("canShowCode");
+    expect(anders.computers.read()).not.toHaveProperty("canShowCode");
+  });
+
+  it("a phone that may show a code shows one", async () => {
+    const kari = await deviceOf("Kari's phone", { mayShowCode: true });
+    const before = kari.computers.read();
+    const refusal = kari.computers.showCode();
+    expect({ before, refusal, code: kari.computers.read().code !== undefined }).toEqual({
+      before: { isComputer: false, canShowCode: true, computers: [] },
+      refusal: undefined,
+      code: true,
+    });
+  });
+
+  it("a phone that may not show a code says it is owned", async () => {
+    const kari = await deviceOf("Kari's phone", { mayShowCode: false });
+    expect(kari.computers.read()).not.toHaveProperty("canShowCode");
+    expect(kari.computers.read()).toMatchObject({ isComputer: false });
+    expect(kari.computers.showCode()).toBe("owned");
+  });
+
+  it("an added phone is listed with isPhone, and an added computer is not", async () => {
+    const kari = await deviceOf("Kari's phone", { mayShowCode: true });
+    kari.computers.showCode();
+    anders.computers.add(codeOf(kari));
+    await timePasses();
+    expect(anders.computers.read()).toMatchObject({
+      adding: { state: "added" },
+      computers: [{ identity: kari.identity, name: "Kari's phone", isPhone: true }],
+    });
+    await added();
+    const onMac = anders.computers
+      .read()
+      .computers.find(({ identity }) => identity === mac.identity);
+    expect(onMac).not.toHaveProperty("isPhone");
+  });
+
+  it("renaming an added phone keeps isPhone", async () => {
+    const kari = await deviceOf("Kari's phone", { mayShowCode: true });
+    kari.computers.showCode();
+    anders.computers.add(codeOf(kari));
+    await timePasses();
+    await anders.computers.rename({ identity: kari.identity, name: "Kari J" });
+    await timePasses();
+    expect(anders.computers.read().computers).toEqual([
+      expect.objectContaining({ identity: kari.identity, name: "Kari J", isPhone: true }),
+    ]);
+  });
+
+  it("a phone that showed a code and then got albums before the claim is used, and has no owner", async () => {
+    const phone = { mayShowCode: true };
+    const kari = await deviceOf("Kari's phone", phone);
+    kari.computers.showCode();
+    const code = codeOf(kari);
+    phone.mayShowCode = false;
+    anders.computers.add(code);
+    await timePasses();
+    expect(anders.computers.read()).toMatchObject({ computers: [], adding: { state: "used" } });
+    expect(kari.computers.read().owner).toBeUndefined();
+  });
+
+  it("a phone that gave its word and has albums since answers the same person's claim again, and not with used", async () => {
+    const phone = { mayShowCode: true };
+    const kari = await deviceOf("Kari's phone", phone);
+    kari.computers.showCode();
+    const code = codeOf(kari);
+    const { hear } = anders.computers;
+    anders.computers.hear = () => Promise.resolve();
+    anders.computers.add(code);
+    await timePasses();
+    expect(anders.computers.read().adding?.state).toBe("reaching");
+    phone.mayShowCode = false;
+    anders.computers.hear = hear;
+    await timePasses(COMPUTER_CODE_MS);
+    expect({
+      state: anders.computers.read().adding?.state,
+      owner: kari.computers.read().owner?.identity,
+    }).toEqual({ state: "added", owner: anders.identity });
+  });
+
+  it("starts over once added, and says notOwned while nobody's", async () => {
+    const kari = await deviceOf("Kari's phone", { mayShowCode: true });
+    expect(kari.computers.startOver({ isWanted: true })).toBe("notOwned");
+    kari.computers.showCode();
+    anders.computers.add(codeOf(kari));
+    await timePasses();
+    expect(kari.computers.startOver({ isWanted: true })).toBeUndefined();
+    expect(kari.computers.read().owner).toMatchObject({ willStartOver: true });
   });
 });
 

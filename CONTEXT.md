@@ -77,7 +77,7 @@ The one device the Admin picks to stand in while their own phone is off. It is a
 _Avoid_: server, relay, second Admin
 
 **Own computer**:
-A computer on the device list its person's phone signed. It gets every album the person is in without being on an album's lists, writes to none, and is shown under the person, not counted. See `docs/adr/0009-a-person-has-devices.md`.
+A computer, or a phone that was added as one (`isPhone`), on the device list its person's phone signed. It gets every album the person is in without being on an album's lists, writes to none, and is shown under the person, not counted. See `docs/adr/0009-a-person-has-devices.md`.
 _Avoid_: member, server, backup, instance
 
 **Device list**:

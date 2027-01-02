@@ -7355,22 +7355,25 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   }
 
   /**
-   * Set only on a computer without mobile data; everywhere else an open page lists the albums. An album
+   * Used on a computer without mobile data, and on a phone that saves somebody's albums as a computer does;
+   * everywhere else an open page lists the albums. An album
    * not kept in full is left alone, previews too: nobody asked for its photos here, and its page
    * fetches the previews when it is opened.
    */
-  const listAgain = deps.isUnmetered
-    ? createListAgain({
-        async list(id) {
-          await readyPromise;
-          const rt = runtimes.get(id);
-          if (!rt || whyStopKeeping(rt) !== undefined) return;
-          log("keepAll.list", { folder: short(id) });
-          await listPhotosIn(rt, { isForScreen: false });
-        },
-        log,
-      })
-    : undefined;
+  const listAgain = createListAgain({
+    async list(id) {
+      await readyPromise;
+      const rt = runtimes.get(id);
+      if (!rt || whyStopKeeping(rt) !== undefined) return;
+      log("keepAll.list", { folder: short(id) });
+      await listPhotosIn(rt, { isForScreen: false });
+    },
+    log,
+  });
+
+  function listsByItself(): boolean {
+    return deps.isUnmetered === true || isSomebodysComputer();
+  }
 
   const keepProgress = createKeepProgress({
     onProgress: (progress) => deps.onProgress?.(progress),
@@ -7383,7 +7386,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
 
   /** The album may have photos to fetch now. A start needs no call: nothing can be fetched before somebody's phone is learned. */
   function keepSoon(rt: FolderRuntime) {
-    if (rt.record.keepAll) listAgain?.soon(rt.record.id);
+    if (rt.record.keepAll && listsByItself()) listAgain.soon(rt.record.id);
   }
 
   /**
@@ -7472,7 +7475,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       }
       if (stopped === undefined && gaveUp > 0) keepAgainLater(rt, KEEP_AGAIN_MS);
       // Elsewhere the next look is when a page lists the album.
-      if (stopped === "noSpace" && listAgain) keepAgainLater(rt, FULL_DISK_AGAIN_MS);
+      if (stopped === "noSpace" && listsByItself()) keepAgainLater(rt, FULL_DISK_AGAIN_MS);
     }
     const waiting = keepsWaiting.get(id);
     keepsWaiting.delete(id);
@@ -11641,7 +11644,18 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     const isPhone = newPhones.all().some(({ said: { old, phone } }) => {
       return old === ownDrive.key || phone === ownDrive.key;
     });
-    return deps.isComputer === true && (isSomebodysComputer() || !isPhone);
+    return isSomebodysComputer() || (deps.isComputer === true && !isPhone);
+  }
+
+  /** Whether anything on this device is somebody's own: then it joins as nobody's new phone and nobody's computer. */
+  function isUsed(): boolean {
+    return (
+      runtimes.size > 0 ||
+      state.asks.length > 0 ||
+      isSomebodysComputer() ||
+      ownNamings().length > 0 ||
+      computersOf(devices.trusted(), { person: ownDrive.key }).length > 0
+    );
   }
 
   const phoneCodes = createNewPhoneCodes({
@@ -11655,12 +11669,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       if (!isTheirs || newPhones.isLeftOut(ownDrive.key)) return undefined;
       return { person, name: meetings.load()[person]?.name ?? "" };
     },
-    isUsed: () =>
-      runtimes.size > 0 ||
-      state.asks.length > 0 ||
-      isSomebodysComputer() ||
-      ownNamings().length > 0 ||
-      computersOf(devices.trusted(), { person: ownDrive.key }).length > 0,
+    isUsed,
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -11774,6 +11783,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     ownName: () => deps.computerName ?? "Computer",
     personName: () => state.name,
     isComputer: deps.isComputer === true,
+    mayShowCode() {
+      // The albums on one that was left out are of its last person.
+      const isLeftOut = isSomebodysComputer() && newPhones.isLeftOut(ownDrive.key);
+      return deps.isComputer === true || isLeftOut || !isUsed();
+    },
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
     sign: (message) => deps.drives.signAsIdentity(message),
@@ -11949,12 +11963,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         albumKeys: [...album.keys],
         note: album.note,
         // A new phone fetches what is looked at, as any phone.
-        ...(isSomebodysComputer() ? { keepAll: { mobileData: true } } : {}),
+        ...(isSomebodysComputer() ? { keepAll: keepAllHere() } : {}),
         given: { person, id: album.id, drive: album.ownDrive },
       });
       if (error) log("computer.albumWaits", { folder: short(album.id), why: error.message });
       return !error;
     });
+  }
+
+  /** How an album is saved here until somebody chooses. A phone waits for WiFi: nobody asked it to use mobile data. */
+  function keepAllHere(): NonNullable<FolderRecord["keepAll"]> {
+    return { mobileData: deps.isComputer === true };
   }
 
   interface GivenOptions {
@@ -11974,7 +11993,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (!record.ofPerson) {
       // It joined the old way, or it is the Admin's: it keeps its place, and now keeps every photo too.
       if (!isSomebodysComputer() || record.isBackupOff) return;
-      if (!record.keepAll) patchRecord(rt, { keepAll: { mobileData: true } });
+      if (!record.keepAll) patchRecord(rt, { keepAll: keepAllHere() });
       return keepSoon(rt);
     }
     if (album.note) await hearNote(rt, { sender: ownPerson(), text: album.note });
@@ -17533,7 +17552,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       unreadNotes.close();
       for (const stop of waitingWatchers.values()) stop();
       saidYes.close();
-      listAgain?.stop();
+      listAgain.stop();
       keepProgress.stop();
       stopHearingPlaced();
       for (const rt of runtimes.values()) rt.servingWatch?.stop();
