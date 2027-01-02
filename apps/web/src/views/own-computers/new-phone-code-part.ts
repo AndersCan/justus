@@ -33,7 +33,7 @@ export function newPhoneCodePart(): TemplateResult {
         isQuiet: true,
         line: waiting ?? t("new_phone.how_to_show"),
         // A new phone has the albums, and it can break as well.
-        label: waiting ? t("own_computers.show_new_code") : t("own_computers.show_code"),
+        label: waiting ? t("own_computers.show_new_code") : t("new_phone.show_code"),
       },
     });
   }

@@ -62,7 +62,7 @@ function peerRow(peer: Peer, options: RowOptions): TemplateResult {
   const status = statusWords(reach, { speed: options.speeds.get(peer.id), saves });
   const badge =
     peer.isOwnComputer === true
-      ? computerBadge({ size: "ui-avatar-sm" })
+      ? computerBadge({ size: "ui-avatar-sm", isPhone: peer.isPhone === true })
       : personBadge({ name, identity: peer.id, size: "ui-avatar-sm" });
   function open() {
     return options.open(peer.id);

@@ -356,6 +356,7 @@ function peerOf(entry: PeerEntry, options: TrafficView): Peer {
     name: person.name,
     albums: person.albums,
     ...(person.isOwnComputer && { isOwnComputer: true }),
+    ...(person.isPhone && { isPhone: true }),
     link: linkOf(entry.actor),
   };
   if (entry.connected) peer.traffic = trafficOf(person, options);

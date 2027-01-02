@@ -72,8 +72,10 @@ it("an added phone saves every album over WiFi with no page open, and can start 
   // Long enough for a photo to come: the ones before took less.
   await new Promise((done) => setTimeout(done, 5_000));
   expect(await photosOn(old)).toEqual(["a.jpg", "wifi.jpg"]);
+  expect(own.read().saving).toMatchObject({ photosLeft: 1, isWaitingForWifi: true });
   expect((await old.store.setNetwork({ mobileData: false }))[0]).toBeNull();
   await expect.poll(() => photosOn(old), WAIT).toEqual(["a.jpg", "later.jpg", "wifi.jpg"]);
+  expect(own.read().saving?.isWaitingForWifi).toBeUndefined();
 
   expect(own.startOver({ isWanted: true })).toBeUndefined();
   expect(own.read().owner?.willStartOver).toBe(true);

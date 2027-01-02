@@ -432,7 +432,7 @@ test("pair on somebody's computer shows no code", async () => {
     "This is Anders's computer. It saves every album Anders is in.",
     "Anders's ID: words of a",
     "To add it to a phone again, open Justus here and choose",
-    "Settings › Your computers › Delete albums from this computer.",
+    "Settings › Your backups › Delete albums from this computer.",
   ]);
   expect(justus.summary().code).toBeUndefined();
   await justus.ask("pair --json");

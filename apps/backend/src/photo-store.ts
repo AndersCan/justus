@@ -11743,6 +11743,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     let notKept = 0;
     let albumsOff = 0;
     let isFull = false;
+    let photosWaiting = 0;
     for (const album of given) {
       const runtime = runtimeGivenAs(album);
       // The person is out of it, so there is nothing left to save.
@@ -11762,12 +11763,15 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       saving.photosLeft += runtime.lacking.size;
       notKept += runtime.notKept ?? 0;
       isFull ||= runtime.keepAllPaused === "noSpace";
+      if (runtime.keepAllPaused === "mobileData") photosWaiting += runtime.lacking.size;
     }
+    const isWaitingForWifi = photosWaiting > 0 && photosWaiting === saving.photosLeft;
     return {
       ...saving,
       ...(notKept > 0 && { notKept }),
       ...(albumsOff > 0 && { albumsOff }),
       ...(isFull && { isFull }),
+      ...(isWaitingForWifi && { isWaitingForWifi }),
       isPhoneConnected: isPhoneConnected(devices.whose(ownDrive.key).person),
     };
   }
@@ -14889,11 +14893,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           const whose = devices.whose(each.identity);
           return whose.person === person && !whose.isShutOut;
         })
-        .map(({ identity, name }) => ({
+        .map(({ identity, name, isPhone }) => ({
           id: identity,
           identity,
           topic: deps.drives.discoveryKeyOf(identity),
           isOwnComputer: true,
+          isPhone,
           name,
           album: "",
         }))

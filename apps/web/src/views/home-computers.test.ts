@@ -101,7 +101,9 @@ describe("homeComputersView", () => {
 
   test("no computer: one line on what adding one does", async () => {
     await show([{ id: "f1", name: "Trip", role: "creator" } as FolderSummary]);
-    expect(host.textContent).toContain("A computer you add saves every album you're in.");
+    expect(host.querySelector("main p")?.textContent).toBe(
+      "A computer or phone you add saves every album you're in.",
+    );
     const links = [...host.querySelectorAll("main a")].map((link) => link.getAttribute("href"));
     expect(links).toEqual(["/settings"]);
   });
@@ -140,9 +142,12 @@ describe("homeComputersView", () => {
 describe("homeComputersRow", () => {
   test("says Connected, and Not connected once 30 seconds have passed", async () => {
     await show([albumWith({ connected: false, lastSeenAt: T0 - 10_000 })]);
-    expect(rowText()).toContain("Your computersConnected");
+    const before = rowText()?.trim();
     await clockAt(T0 + 31_000);
-    expect(rowText()?.trim()).toBe("Your computersNot connected · last seen just now›");
+    expect([before, rowText()?.trim()]).toEqual([
+      "Your backupsConnected›",
+      "Your backupsNot connected · last seen just now›",
+    ]);
   });
 
   test("says neither with no computer, or with two", async () => {
@@ -167,11 +172,11 @@ describe("thisComputerRow", () => {
 
   test("is there only while the computer saves for somebody, and the other row is not", async () => {
     const [here, below] = await rowsWith({ owner });
-    expect([here, below]).toEqual(["Your computersWhat this computer saved and sent›", ""]);
+    expect([here, below]).toEqual(["Your backupsWhat this computer saved and sent›", ""]);
     for (const summary of [{}, { owner: { ...owner, isShutOut: true } }]) {
       const [none, row] = await rowsWith(summary);
       expect(none).toBe("");
-      expect(row).toContain("Your computers");
+      expect(row).toBe("Your backups›");
     }
   });
 });

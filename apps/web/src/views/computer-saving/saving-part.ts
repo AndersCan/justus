@@ -1,3 +1,4 @@
+import { thisMachine } from "../this-device";
 import type { ComputerSaving, FolderSummary, Photo } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -128,8 +129,16 @@ function fileRowPicture(thumbUrl: string | undefined): TemplateResult {
 }
 
 /** What the person can do so that saving goes on. */
-export function savingHint(saving: Pick<ComputerSaving, "isFull">): TemplateResult {
-  if (saving.isFull) return html`<p class="text-warn-fg">${t("own_computers.is_full")}</p>`;
+export function savingHint(
+  saving: Pick<ComputerSaving, "isFull" | "isWaitingForWifi">,
+): TemplateResult {
+  if (saving.isFull) {
+    const here = thisMachine();
+    return html`<p class="text-warn-fg">${t("own_computers.is_full", { here })}</p>`;
+  }
+  if (saving.isWaitingForWifi) {
+    return html`<p class="text-warn-fg">${t("download.waiting_for_wifi")}</p>`;
+  }
   return html`<p class="text-muted">${t("own_computers.keep_phone_open")}</p>`;
 }
 
@@ -141,11 +150,11 @@ export function savingPart(saving: ComputerSaving): TemplateResult | typeof noth
   if (saving.albums === 0) return nothing;
   const stage = savingStage(saving);
   if (stage === "done") return savingPartDone(saving);
-  // Nothing is said to go on while the phone is away or the disk is full.
-  const heading =
-    saving.isPhoneConnected && !saving.isFull
-      ? html`<h2 class="text-base font-semibold text-fg">${t("own_computers.saving_albums")}</h2>`
-      : nothing;
+  // Nothing is said to go on while the phone is away, the disk is full or there is no WiFi.
+  const goesOn = saving.isPhoneConnected && !saving.isFull && !saving.isWaitingForWifi;
+  const heading = goesOn
+    ? html`<h2 class="text-base font-semibold text-fg">${t("own_computers.saving_albums")}</h2>`
+    : nothing;
   return html`<section data-computer-saving=${stage}>
     ${heading}
     <div class="mt-2 flex flex-col gap-3 text-sm">${savingPartWatched(saving)}</div>
@@ -191,7 +200,7 @@ function savingPartDetail(
   const { file, list } = options;
   const bar = savingPartBar(saving, file);
   const left = savingPartLeft(saving);
-  const row = saving.isFull ? nothing : fileRow(file, list);
+  const row = saving.isFull || saving.isWaitingForWifi ? nothing : fileRow(file, list);
   return html`${bar}${left}${row}${savingHint(saving)}`;
 }
 

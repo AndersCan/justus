@@ -379,7 +379,7 @@ test("a computer shows a QR code and a link to copy", async () => {
     null,
     { questions: [], code: { ...CODE, endsAt: Date.now() + 15 * 60_000 } },
   ];
-  tap(copy("own_computers.show_code"));
+  tap(copy("new_phone.show_code"));
   await settled();
   expect(document.querySelector("[data-computer-code] svg")?.getAttribute("aria-label")).toBe(
     copy("new_phone.qr_code"),
@@ -405,7 +405,7 @@ test("a code that was not made says so", async () => {
   mount(app.code.newPhoneCodePart());
   await settled();
   backend.replies.showCode = [{ code: NewPhoneError.WRITE_FAILED, message: "" }, undefined];
-  tap(copy("own_computers.show_code"));
+  tap(copy("new_phone.show_code"));
   await settled();
   expect(textOf("[data-new-phone-code] [role=status]")).toBe(copy("own_computers.no_code"));
 });
@@ -446,7 +446,7 @@ test("a phone the answer to Show code names already did not use that code", asyn
   mount(app.code.newPhoneCodePart());
   await settled();
   backend.replies.showCode = [null, { questions: [], code, named }];
-  tap(copy("own_computers.show_code"));
+  tap(copy("new_phone.show_code"));
   await settled();
   backend.summary = { questions: [], named };
   await app.started.readNewPhone();

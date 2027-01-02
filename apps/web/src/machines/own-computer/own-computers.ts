@@ -1,10 +1,12 @@
+import { createAwakeWhileSaving } from "../computer-saving/awake-while-saving";
+import { keepScreenAwake } from "../../video-encoder/screen-wake";
 import { CoreError } from "@ekrooh/bare/core";
 import type { ComputersSummary, DownloadProgress, DownloadSpeed } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
 import { askPhone } from "../../kid-mode/ask-phone";
-import { kidModeActor } from "../../kid-mode/kid-mode";
+import { isKidMode, kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
@@ -83,9 +85,14 @@ export function onOwnComputersRead(listener: () => void): () => void {
  */
 export function isOwnComputerOnline(): boolean {
   const { summary } = ownComputersActor.snapshot().context;
-  if (summary === undefined || summary.isComputer) return false;
+  const isBackup = summary?.owner !== undefined || summary?.isComputer === true;
+  if (summary === undefined || isBackup) return false;
   return summary.computers.some((computer) => computer.isOnline);
 }
+
+const awakeWhileSaving = createAwakeWhileSaving({
+  keepScreenAwake: () => keepScreenAwake({ wakeLock: navigator.wakeLock, page: document }),
+});
 
 let deletedTold: number | undefined;
 /** What the page shows now, as text. */
@@ -97,8 +104,9 @@ interface TellOptions {
 
 /** What the pages compare: one that got no answer is asked for again each time the computers are read. */
 function readIds(summary: ComputersSummary): void {
-  const { isComputer, owner } = summary;
-  if (isComputer) void friends.readOwnId();
+  const { isComputer, canShowCode, owner } = summary;
+  const showsOwnId = isComputer || canShowCode === true || owner !== undefined;
+  if (showsOwnId) void friends.readOwnId();
   if (owner !== undefined) void readId(owner.identity);
   addComputer.readAskedId();
 }
@@ -112,6 +120,7 @@ function tellMachines(summary: ComputersSummary, options: TellOptions = {}): voi
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
+  awakeWhileSaving.read(summary);
   for (const listener of computersListeners) listener();
   addComputerActor.send(attemptRead.create({ attempt: adding }));
   // A computer that is somebody's shows no code.
@@ -220,6 +229,11 @@ export function isPersonsComputer(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner !== undefined;
 }
 
+/** Whether Justus runs on a computer here. On a phone that was added as one it is false. */
+export function isOnComputer(): boolean {
+  return ownComputersActor.snapshot().context.summary?.isComputer === true;
+}
+
 /** Whether this phone has a computer, or is one: then it is no new phone. */
 export function hasOwnComputers(): boolean {
   const { summary } = ownComputersActor.snapshot().context;
@@ -258,6 +272,11 @@ export function startOwnComputers(): void {
   onPageChange(pageMayShow);
   document.addEventListener("visibilitychange", pageMayShow);
   // The backend tells nothing about computers while Kid mode is on.
+  kidModeActor.on("change", {
+    fn: () => {
+      if (isKidMode()) awakeWhileSaving.stop();
+    },
+  });
   onOutput(kidModeActor, (output) => {
     if (kidModeTurnedOff.is(output)) void readOwnComputers();
   });

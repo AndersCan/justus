@@ -8,8 +8,13 @@ export interface ScreenWakeOptions {
 export function keepScreenAwake({ wakeLock, page }: ScreenWakeOptions): () => void {
   let held: WakeLockSentinel | undefined;
   let isOver = false;
+  let isAsking = false;
   const take = async () => {
+    // Two locks at once: only the last one would be let go.
+    if (isAsking) return;
+    isAsking = true;
     const lock = await wakeLock?.request("screen").catch(() => undefined);
+    isAsking = false;
     if (isOver) {
       await lock?.release();
       return;
@@ -22,11 +27,17 @@ export function keepScreenAwake({ wakeLock, page }: ScreenWakeOptions): () => vo
       void take();
     }
   };
+  // Safari refuses it until somebody taps.
+  const onTap = () => {
+    if (held === undefined) void take();
+  };
   page.addEventListener("visibilitychange", onVisible);
+  page.addEventListener("click", onTap);
   void take();
   return () => {
     isOver = true;
     page.removeEventListener("visibilitychange", onVisible);
+    page.removeEventListener("click", onTap);
     void held?.release();
   };
 }

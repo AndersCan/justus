@@ -10,6 +10,7 @@ import {
   makeNew,
   newPhoneLink,
   putAllBack,
+  THIS_COMPUTER,
 } from "./computer-steps.ts";
 import { createAlbum, pattern, setName, skipIntro, startPhone, stopPhone, words } from "./steps.ts";
 
@@ -120,7 +121,7 @@ test("a new phone gets Ada's albums from her computer, and loses them when the o
   await question.locator("[data-not-mine]").click();
   await showsOnly(newPhone, { title: "new_phone.refused" });
   await expect(mac.locator("[data-computer-owner]")).toHaveText(
-    words("own_computers.removed_by", { name: "Ada" }),
+    words("own_computers.removed_by", { name: "Ada", ...THIS_COMPUTER }),
     { timeout: 60_000 },
   );
   await expect(mac.locator("[data-new-phone-code]")).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { thisMachine } from "../this-device";
 import type { ActivityItem, ComputerActivity } from "@justus/core";
 import { presenceDot } from "#design/components/presence-dot.ts";
 import { watch } from "@mantaq/lit";
@@ -131,7 +132,11 @@ function rowsNow(activity: ComputerActivity, options: ActivityOptions): Template
   return [
     ...(photos === undefined
       ? []
-      : [row(t("computer_activity.photos_here"), { value: String(photos) })]),
+      : [
+          row(t("computer_activity.photos_here", { here: thisMachine() }), {
+            value: String(photos),
+          }),
+        ]),
     ...(freeBytes === undefined
       ? []
       : [row(t("computer_activity.free_space"), { value: videoSize(freeBytes) })]),

@@ -4,7 +4,8 @@ import { html, render } from "lit-html";
 import { describe, expect, test } from "vite-plus/test";
 
 import { copy } from "../../copy/copy";
-import { savingFileActor } from "../../machines/own-computer/own-computers";
+import { ownComputersActor, savingFileActor } from "../../machines/own-computer/own-computers";
+import { computersRead } from "../../machines/own-computer/own-computers-machine";
 import {
   albumSpeedSeen,
   type SavingFileContext,
@@ -176,7 +177,24 @@ describe("savingHint", () => {
     const host = mount(savingHint({ isFull: true }));
     const found = root(host, "p");
     expect(found.classList.contains("text-warn-fg")).toBe(true);
-    expect(found.textContent).toBe(copy("own_computers.is_full"));
+    expect(found.textContent).toBe(
+      copy("own_computers.is_full", { here: copy("storage.this_phone") }),
+    );
+  });
+
+  test("on a full computer of its own the text says this computer", () => {
+    const before = ownComputersActor.snapshot().context.summary;
+    ownComputersActor.send(computersRead.create({ summary: { isComputer: true, computers: [] } }));
+    try {
+      const host = mount(savingHint({ isFull: true }));
+      expect(root(host, "p").textContent).toBe(
+        copy("own_computers.is_full", { here: copy("storage.this_computer") }),
+      );
+    } finally {
+      ownComputersActor.send(
+        computersRead.create({ summary: before ?? { isComputer: false, computers: [] } }),
+      );
+    }
   });
 
   test("otherwise the person is told to keep the phone open, in muted text", () => {
@@ -274,8 +292,18 @@ describe("savingPart", () => {
 
   test("a full computer shows the hint about what is full", () => {
     const host = mount(savingPart(saving({ photosLeft: 4, isFull: true })));
-    expect(host.textContent).toContain(copy("own_computers.is_full"));
+    expect(host.textContent).toContain(
+      copy("own_computers.is_full", { here: copy("storage.this_phone") }),
+    );
     expect(host.textContent).not.toContain(copy("own_computers.keep_phone_open"));
+  });
+
+  test("without WiFi it says what it waits for, and not that it saves", () => {
+    const host = mount(savingPart(saving({ photosLeft: 4, isWaitingForWifi: true })));
+    expect([host.querySelector("h2"), host.textContent]).toEqual([
+      null,
+      expect.stringContaining(copy("download.waiting_for_wifi")),
+    ]);
   });
 
   test("otherwise the hint says to keep the phone open", () => {

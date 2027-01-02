@@ -1,3 +1,4 @@
+import { thisMachine } from "../this-device";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { t } from "../../copy/copy";
 import { spinner } from "../download-card";
@@ -76,8 +77,8 @@ function stepsOf(stage: AddStage, words: StepWords): TemplateResult {
 export function stepsOnComputer(stage: AddStage): TemplateResult {
   return stepsOf(stage, {
     found: () => t("own_computers.found_phone"),
-    adding: () => t("own_computers.adding_this"),
-    added: () => t("own_computers.added_this"),
+    adding: () => t("own_computers.adding_this", { here: thisMachine() }),
+    added: () => t("own_computers.added_this", { here: thisMachine() }),
   });
 }
 

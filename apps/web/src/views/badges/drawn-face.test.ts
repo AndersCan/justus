@@ -10,6 +10,7 @@ const FACE: DrawnFaceOptions = {
   radius: 17,
   state: "connected",
   isComputer: false,
+  isPhone: false,
   initials: "AL",
 };
 
