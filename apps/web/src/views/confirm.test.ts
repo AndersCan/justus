@@ -208,7 +208,7 @@ test("a person without an identity shows that the ID could not be read", () => {
     about: [{ identity: undefined, name: "" }],
   });
   expect(askedWords()).toEqual([
-    "Their ID Couldn't read this ID. Close this and open the question again to try once more.",
+    "Their ID Couldn't read this ID yet. The app tries again for a short while. To check again, close this and open the question again.",
   ]);
 });
 
@@ -221,7 +221,7 @@ test("an attempt that failed shows that the ID could not be read, until it is re
     about: [{ identity, name: "Di" }],
   });
   expect(askedWords()).toEqual([
-    "Di's ID Couldn't read this ID. Close this and open the question again to try once more.",
+    "Di's ID Couldn't read this ID yet. The app tries again for a short while. To check again, close this and open the question again.",
   ]);
   deviceIdsActor.send(idRead.create({ identity, id: "words now" }));
   expect(askedWords()).toEqual(["Di's ID words now"]);

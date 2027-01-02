@@ -2373,7 +2373,7 @@
     "screen": ""
   },
   "confirm.id_not_read": {
-    "text": "Couldn't read this ID. Close this and open the question again to try once more.",
+    "text": "Couldn't read this ID yet. The app tries again for a short while. To check again, close this and open the question again.",
     "status": "draft",
     "where": "Confirm dialog › under the name of the person asked about",
     "who": "People checking a friend or computer is really theirs before they remove or block it",
