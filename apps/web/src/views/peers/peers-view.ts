@@ -1,6 +1,6 @@
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
-import type { Friend, Peer } from "@justus/core";
+import type { ComputerProgress, Friend, Peer } from "@justus/core";
 import { copy, t } from "../../copy/copy";
 import {
   albumsChanging,
@@ -15,6 +15,8 @@ import { newestReport, openPeer, type PeersContext } from "../../machines/peers/
 import { speedsOf } from "../../machines/peers/peer-speeds";
 import { support } from "../../machines/support/support";
 import { groupComputers, withGroupSpeed } from "../../machines/peers/own-computers";
+import { galleryActor } from "../../machines/gallery-machine";
+import { ownComputersActor } from "../../machines/own-computer/own-computers";
 import { nameList } from "../../utils/people";
 import { modalDialog } from "../modal-dialog";
 import { closeButton, sheet } from "../titled-sheet";
@@ -23,11 +25,11 @@ import { addFriendRows } from "../friend-link-sheet";
 import { friendSheetView, type PeersPart, rememberFocus, SHEET_ROW } from "../friend-sheet";
 import { friendRow, friendsAlone, outOfReachLine } from "../friends/friends-alone";
 import { readFriendAlbums, removeFriend } from "../friends/removal";
-import { type FieldOptions, peerField } from "./field";
+import { peerField } from "./field";
 import type { ShownReport } from "./field-layout";
-import { listCard, peerList } from "./peer-list";
+import { listCard, type PeerListOptions, peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
-import { knownNameOf, peerName } from "./peer-words";
+import { knownNameOf, peerName, savesOfComputers } from "./peer-words";
 import { isKnownMobileData } from "../../network/this-network";
 
 type Friends = Readonly<Record<string, string>>;
@@ -102,6 +104,23 @@ function friendRows(options: FriendRowsOptions): TemplateResult[] {
 interface ReportPartOptions {
   context: PeersContext;
   list: ListOptions;
+  /** What is left to save on each of the person's computers, by identity. */
+  saves: ReadonlyMap<string, ComputerProgress>;
+}
+
+/** Draws with what is left to save on each of the person's computers, again when a computer says so or photos come. */
+function savesPart(draw: (saves: ReadonlyMap<string, ComputerProgress>) => unknown) {
+  return watch(ownComputersActor, ({ context: { summary } }) =>
+    watch(galleryActor, ({ context: { hasList, photos } }) =>
+      draw(savesOfComputers(summary?.computers, { photos: hasList ? photos : undefined })),
+    ),
+  );
+}
+
+/** The page's two columns: the drawing column, then the lists column with "Add a friend" under them. */
+function pageOf(parts: PageParts, extra: { failure: unknown; adding: unknown }) {
+  return html`<div class="peer-stage">${extra.failure} ${parts.stage}</div>
+    <div class="peer-lists">${parts.lists} ${extra.adding}</div>`;
 }
 
 /** The heading of the people on the page: everybody who is no own computer, friends included. */
@@ -111,7 +130,7 @@ function peopleHeading() {
 
 interface ComputersSectionOptions {
   read: ShownReport;
-  shared: FieldOptions;
+  shared: PeerListOptions;
   /** Own computers of the report, as rows of their own. */
   computers: readonly Peer[];
 }
@@ -129,7 +148,7 @@ function computersSection(options: ComputersSectionOptions) {
 
 interface PeopleSectionOptions {
   read: ShownReport;
-  shared: FieldOptions;
+  shared: PeerListOptions;
   /** The other peers of the report. */
   people: readonly Peer[];
   /** The friends who have no album in common with this phone: rows after the peers, in the same card. */
@@ -156,7 +175,7 @@ interface PageParts {
 }
 
 function reportPart(read: ShownReport, options: ReportPartOptions): PageParts {
-  const { context, list } = options;
+  const { context, list, saves } = options;
   const ordered = byShownName(read.peers, list);
   const shown = groupComputers(ordered);
   const report: ShownReport = { ...read, peers: shown };
@@ -164,7 +183,12 @@ function reportPart(read: ShownReport, options: ReportPartOptions): PageParts {
   const computers = ordered.filter((peer) => peer.isOwnComputer === true);
   const others = ordered.filter((peer) => peer.isOwnComputer !== true);
   const computerIds = new Set(computers.map(({ id }) => id));
-  const shared = { friends: list.friends, speeds, open: openerOf(list.friends, computerIds) };
+  const shared = {
+    friends: list.friends,
+    speeds,
+    open: openerOf(list.friends, computerIds),
+    saves,
+  };
   const offline = report.isOnline
     ? nothing
     : html`<p class="mt-2 text-sm text-warn-fg" role="status">${t("peers.offline_what")} ${t("peers.offline_help")}</p>`;
@@ -233,15 +257,15 @@ function livePart() {
         };
         const failed = path[0] === "couldNotRead";
         const failure = failed ? couldNotReadLine() : nothing;
-        const parts: PageParts =
-          read === undefined
-            ? { stage: nothing, lists: friendsOnlyPart({ list: options, failed }) }
-            : reportPart(read, { context, list: options });
         // With nobody on the page the albums come first: sharing one is what brings people here.
         const isEmpty = read !== undefined && read.peers.length === 0 && alone.length === 0;
         const adding = addFriendRows({ isMain: !isEmpty });
-        return html`<div class="peer-stage">${failure} ${parts.stage}</div>
-          <div class="peer-lists">${parts.lists} ${adding}</div>`;
+        const extra = { failure, adding };
+        return read === undefined
+          ? pageOf({ stage: nothing, lists: friendsOnlyPart({ list: options, failed }) }, extra)
+          : savesPart((saves) =>
+              pageOf(reportPart(read, { context, list: options, saves }), extra),
+            );
       }),
     ),
   );
@@ -331,7 +355,12 @@ function peersPart(friend: Friend, options: PeersPartOptions): PeersPart {
 
 const modal = modalDialog();
 
-function openSheet(context: PeersContext, options: PageOptions) {
+interface SheetOptions extends PageOptions {
+  /** What is left to save on each of the person's computers, by identity. */
+  saves: ReadonlyMap<string, ComputerProgress>;
+}
+
+function openSheet(context: PeersContext, options: SheetOptions) {
   const peer = openPeer(context);
   const report = newestReport(context);
   if (peer === undefined || report === undefined) return nothing;
@@ -344,6 +373,7 @@ function openSheet(context: PeersContext, options: PageOptions) {
           name,
           isOnline,
           speed: speeds.get(peer.id),
+          saves: peer.isOwnComputer === true ? options.saves.get(peer.id) : undefined,
           isOwnComputer: peer.isOwnComputer === true,
           isOnMobileData: isKnownMobileData(),
           askSupport: () => askAboutPeer(peer.id),
@@ -362,7 +392,9 @@ function openSheet(context: PeersContext, options: PageOptions) {
 /** The sheet of the peer the person tapped. It follows them while it is open. */
 export function peerSheet(): TemplateResult {
   const open = watch(friendsActor, ({ context: { friends } }) =>
-    watch(peersActor, ({ context }) => openSheet(context, { friends })),
+    watch(peersActor, ({ context }) =>
+      savesPart((saves) => openSheet(context, { friends, saves })),
+    ),
   );
   return html`${open}`;
 }

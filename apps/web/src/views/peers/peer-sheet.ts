@@ -1,5 +1,5 @@
 import { html, nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit-html";
-import type { Peer, PeerLink } from "@justus/core";
+import type { ComputerProgress, Peer, PeerLink } from "@justus/core";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
@@ -22,6 +22,8 @@ export interface PeerBodyOptions {
   isOnMobileData: boolean;
   /** Opens the Contact support sheet, about this peer. */
   askSupport: () => void;
+  /** What is left to save on this computer of the person's, as it says; undefined for anybody else or while unknown. */
+  saves?: ComputerProgress | undefined;
 }
 
 /** The line runs between these two ends, the same as in the field. */
@@ -68,6 +70,7 @@ interface SideItemOptions {
 interface StatusPartOptions {
   name: string;
   speed: PeerSpeed | undefined;
+  saves: ComputerProgress | undefined;
   isOwnComputer: boolean;
   isOnMobileData: boolean;
 }
@@ -191,7 +194,8 @@ function statusPart(reach: Reach, options: StatusPartOptions): TemplateResult {
     isOnMobileData: options.isOnMobileData,
   });
   if (words === undefined) {
-    return html`<p class="mt-4 text-sm font-semibold">${statusWords(reach, { speed: options.speed })}</p>`;
+    const words = statusWords(reach, { speed: options.speed, saves: options.saves });
+    return html`<p class="mt-4 text-sm font-semibold">${words}</p>`;
   }
   return troubleCard(words);
 }
@@ -253,6 +257,7 @@ export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
     ${statusPart(reach, {
       name: options.name,
       speed: options.speed,
+      saves: options.saves,
       isOwnComputer: options.isOwnComputer,
       isOnMobileData: options.isOnMobileData,
     })}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { copy } from "../../copy/copy";
 import type { Reach } from "./where-it-broke";
-import { peerName, statusWords, troubleWords } from "./peer-words";
+import type { OwnComputer } from "@justus/core";
+import { peerName, savesOfComputers, statusWords, troubleWords } from "./peer-words";
 import { COMPUTERS_ID } from "../../machines/peers/own-computers";
 import en from "../../copy/en.json";
 
@@ -203,5 +204,60 @@ describe("peerName", () => {
       isOwnComputer: true,
     };
     expect(peerName(group, SAVED)).toBe(copy("home_computers.title"));
+  });
+});
+
+describe("statusWords of an own computer", () => {
+  it("reads what is left to save there, instead of the speed, while connected", () => {
+    const speed = { received: 1_200_000, sent: 0 };
+    const saves = { photosLeft: 42, albumsLeft: 0 };
+    expect(statusWords(CONNECTED, { speed, saves })).toBe(
+      copy("own_computers.photos_left_here", { n: 42 }),
+    );
+  });
+
+  it("reads that it has everything when nothing is left", () => {
+    const saves = { photosLeft: 0, albumsLeft: 0 };
+    expect(statusWords(CONNECTED, { speed: undefined, saves })).toBe(
+      copy("own_computers.has_everything_here"),
+    );
+  });
+
+  it("reads Connected without what is left, as before", () => {
+    expect(statusWords(CONNECTED, { speed: undefined, saves: undefined })).toBe(
+      copy("peers.connected"),
+    );
+  });
+
+  it("reads the trouble, not what is left, while the link is not connected", () => {
+    const saves = { photosLeft: 42, albumsLeft: 0 };
+    const stuck: Reach = { done: 1, trouble: "notFound", side: "theirs", isTrying: false };
+    expect(statusWords(stuck, { speed: undefined, saves })).toBe(copy("peers.not_found"));
+  });
+});
+
+describe("savesOfComputers", () => {
+  const COMPUTER = {
+    identity: "mac-drive",
+    name: "Mac",
+    isOnline: true,
+  } satisfies Partial<OwnComputer>;
+
+  it("is empty while the computers are not read", () => {
+    expect(savesOfComputers(undefined, { photos: undefined }).size).toBe(0);
+  });
+
+  it("keys what each computer has left by its identity, for those that say", () => {
+    const computers: OwnComputer[] = [
+      { ...COMPUTER, saves: { photosLeft: 42, albumsLeft: 0 } },
+      { ...COMPUTER, identity: "laptop", name: "Laptop" },
+    ];
+    const saves = savesOfComputers(computers, { photos: undefined });
+    expect([...saves.entries()]).toEqual([["mac-drive", { photosLeft: 42, albumsLeft: 0 }]]);
+  });
+
+  it("says nothing of everything before the photos are listed, so it is never too early", () => {
+    const computers: OwnComputer[] = [{ ...COMPUTER, saves: { photosLeft: 0, albumsLeft: 0 } }];
+    expect(savesOfComputers(computers, { photos: undefined }).size).toBe(0);
   });
 });
