@@ -265,6 +265,20 @@ test("a computer of this person is drawn with the computer face and no initials"
   }).toEqual({ computerFaces: 1, initials: 0 });
 });
 
+test("a connected computer of this person says what is left to save there, not Connected", () => {
+  const connected = peerOf("p1", { link: { state: "connected" } });
+  const saves = { photosLeft: 42, albumsLeft: 0 };
+  const host = renderBody(connected, bodyOptions({ name: "Mac", isOwnComputer: true, saves }));
+  expect(host.textContent).toContain(copy("own_computers.photos_left_here", { n: 42 }));
+  expect(host.textContent).not.toContain(copy("peers.connected"));
+});
+
+test("a connected peer with no count says Connected, as before", () => {
+  const connected = peerOf("p1", { link: { state: "connected" } });
+  const host = renderBody(connected, bodyOptions({ name: "Mac", isOwnComputer: true }));
+  expect(host.textContent).toContain(copy("peers.connected"));
+});
+
 test("a person is drawn with initials and no computer face", () => {
   const host = renderBody(peerOf("p1", {}), bodyOptions({ name: NAME }));
   const drawing = findIn({ root: host, selector: "svg.peer-drawing" });
