@@ -17,6 +17,7 @@ import {
   type Point,
   type ShownReport,
 } from "./field-layout";
+import type { ShownPeer } from "../../machines/peers/own-computers";
 import { peerName } from "./peer-words";
 import { reachOf } from "./where-it-broke";
 
@@ -34,7 +35,12 @@ export interface FieldOptions {
  */
 export function peerField(report: ShownReport, options: FieldOptions): TemplateResult {
   const field = fieldOf(report);
-  const spotOptions: SpotOptions = { ...options, you: field.you, isOnline: report.isOnline };
+  const spotOptions: SpotOptions = {
+    ...options,
+    you: field.you,
+    isOnline: report.isOnline,
+    faceCount: field.spots.length,
+  };
   const spotParts = repeat(
     field.spots,
     ({ peer }) => peer.id,
@@ -49,12 +55,17 @@ export function peerField(report: ShownReport, options: FieldOptions): TemplateR
 
 /** Radius of a dot at rest; the CSS makes a lit one bigger. */
 const DOT_RADIUS = 2.2;
-/** A touch target of 44px across, also where the page is 320px wide. */
-const HIT_RADIUS = 28;
+/**
+ * A touch target of 48px across. A face's neighbour sits about 63 away on the ring, so this circle and the face
+ * beside it stay apart.
+ */
+const HIT_RADIUS = 24;
 /** Distance from a face's centre down to its name. */
 const NAME_BELOW = 30;
-/** The longest name drawn in full, in letters. */
-const NAME_LETTERS = 10;
+/** The longest name drawn in full, in letters: with small names it stays clear of its neighbours at every number of faces. */
+const NAME_LETTERS = 11;
+/** With more faces than this the names come close, so they are set smaller. */
+const MOST_ROOMY_FACES = 5;
 /** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
 const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */
@@ -69,6 +80,7 @@ const NO_SPEED: PeerSpeed = { received: 0, sent: 0 };
 interface SpotOptions extends FieldOptions {
   you: Point;
   isOnline: boolean;
+  faceCount: number;
 }
 
 interface FlowOptions {
@@ -154,13 +166,22 @@ function lineOf(spot: PeerSpot, options: SpotOptions): LinePart {
   return nothing;
 }
 
-/** Shortens a name to `NAME_LETTERS` letters, with "…" when it was longer. */
+/**
+ * The name as it stands under a face:
+ * - up to `NAME_LETTERS` letters -> the whole name
+ * - longer, with several words -> its first word, the first name
+ * - still longer -> cut, with "…"
+ */
 function shortNameOf(name: string): string {
-  const letters = Array.from(name);
-  if (letters.length <= NAME_LETTERS) return name;
-  const kept = letters.slice(0, NAME_LETTERS);
-  const head = kept.join("").trimEnd();
-  return `${head}…`;
+  if (Array.from(name).length <= NAME_LETTERS) return name;
+  const letters = Array.from(name.trim().split(/\s+/)[0] ?? "");
+  if (letters.length <= NAME_LETTERS) return letters.join("");
+  return `${letters.slice(0, NAME_LETTERS).join("")}…`;
+}
+
+/** What stands under a face: a name, or the word for the group of computers. */
+function labelOf(peer: ShownPeer, name: string): string {
+  return peer.computers === undefined ? shortNameOf(name) : copy("peers.computers_face");
 }
 
 /** A click handler for one peer, made here so the template holds no function body. */
@@ -180,8 +201,8 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     isComputer: spot.peer.isOwnComputer === true,
     initials: initialsOf(name),
   });
-  // The group's name is its title, drawn in full: a cut title says nothing.
-  const label = spot.peer.computers === undefined ? shortNameOf(name) : name;
+  const label = labelOf(spot.peer, name);
+  const sizeClass = options.faceCount > MOST_ROOMY_FACES ? "peer-name-small" : "";
   const nameY = spot.y + NAME_BELOW;
   return svg`<g
     class="peer-spot"
@@ -197,7 +218,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     />
     ${line}
     ${face}
-    <text class="peer-name" x=${spot.x} y=${nameY}>${label}</text>
+    <text class="peer-name ${sizeClass}" x=${spot.x} y=${nameY}>${label}</text>
   </g>`;
 }
 

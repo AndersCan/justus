@@ -8,6 +8,48 @@
   overflow: visible;
 }
 
+/* The Peers drawing is its own size, 260px, centred; a narrower column makes it smaller, never bigger. */
+.peer-field {
+  width: min(100%, 260px);
+  margin-inline: auto;
+}
+
+/* A phone on its side is too low for the drawing above the lists: the drawing stands on the left, the lists and
+ * "Add a friend" on the right, both from the top, under the title. Anything else in the page (the title, a
+ * sheet) spans both columns. Without a drawing the page stays one column. */
+@media (orientation: landscape) and (max-height: 30rem) {
+  section[data-peers-page]:has(.peer-field) {
+    display: grid;
+    grid-template-columns: [drawing-start] 260px [drawing-end lists-start] minmax(
+        0,
+        1fr
+      ) [lists-end];
+    column-gap: 20px;
+    align-items: start;
+    max-width: 48rem;
+  }
+
+  section[data-peers-page]:has(.peer-field) > :not(.peer-stage, .peer-lists) {
+    grid-column: drawing-start / lists-end;
+  }
+
+  section[data-peers-page]:has(.peer-field) > .peer-stage {
+    grid-column: drawing-start / drawing-end;
+    min-width: 0;
+  }
+
+  section[data-peers-page]:has(.peer-field) > .peer-lists {
+    grid-column: lists-start / lists-end;
+    min-width: 0;
+  }
+
+  /* The lists start level with the drawing: the first heading's top margin would push them down. */
+  section[data-peers-page]:has(.peer-field) > .peer-lists > :first-child,
+  section[data-peers-page]:has(.peer-field) > .peer-lists > :first-child > :first-child {
+    margin-top: 0;
+  }
+}
+
 /* Dots: small and muted at rest, accent and bigger while lit. Going back is slow. */
 .peer-dot {
   fill: rgb(var(--muted));
@@ -147,6 +189,10 @@
   stroke: rgb(var(--canvas));
   stroke-width: 3px;
   paint-order: stroke;
+}
+
+.peer-name-small {
+  font-size: 11px;
 }
 
 /* You: the accent circle in the middle. */

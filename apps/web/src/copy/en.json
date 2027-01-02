@@ -9246,6 +9246,13 @@
     "who": "People looking at who is not reached",
     "screen": "peers"
   },
+  "peers.computers_face": {
+    "text": "Computers",
+    "status": "approved",
+    "where": "Peers › the drawing, under the face that stands for two or more of your computers",
+    "who": "People with two or more computers",
+    "screen": "peers"
+  },
   "peers.explain_title": {
     "text": "What this page shows",
     "status": "approved",
