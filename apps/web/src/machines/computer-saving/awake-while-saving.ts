@@ -1,16 +1,18 @@
 import type { ComputersSummary } from "@justus/core";
 
 /**
- * Whether the screen stays on, as a phone stops an app once its screen goes dark:
- * - `isComputer` true -> false: a computer saves with its screen off
- * - no `owner`, one that `isShutOut`, or one with `willStartOver` -> false
- * - no `saving`, or its `isPhoneConnected` false, or its `isFull` -> false: nothing comes
- * - `photosLeft` and `albumsLeft` both 0 -> false
- * - any other -> true
+ * Whether the screen stays on while a phone saves. A computer saves with its screen off, so it is false there.
+ * It is also false when nothing comes: no owner, shut out or starting over, no saving, phone not connected, full, or nothing left.
  */
 export function staysAwake(summary: ComputersSummary): boolean {
-  void summary;
-  throw new Error("skeleton-notimplemented");
+  if (summary.isComputer) return false;
+  const owner = summary.owner;
+  const isOwnerUsable = owner !== undefined && !owner.isShutOut && !owner.willStartOver;
+  if (!isOwnerUsable) return false;
+  const saving = summary.saving;
+  const isSavingRunning = saving !== undefined && saving.isPhoneConnected && !saving.isFull;
+  if (!isSavingRunning) return false;
+  return saving.photosLeft !== 0 || saving.albumsLeft !== 0;
 }
 
 export interface AwakeWhileSavingPorts {
@@ -24,13 +26,19 @@ export interface AwakeWhileSaving {
 }
 
 /**
- * Keeps the screen of an added phone on while it saves:
- * - the first read with {@link staysAwake} true -> `keepScreenAwake()` once; later ones with true -> nothing more
- * - a read with it false while awake -> the function that it answered is called once
- * - false while not awake -> nothing
- * - true again after that -> `keepScreenAwake()` again
+ * Keeps an added phone's screen on while it saves. It asks for the screen on once per stretch of true reads;
+ * the first false read ends that stretch and releases the screen.
  */
 export function createAwakeWhileSaving(ports: AwakeWhileSavingPorts): AwakeWhileSaving {
-  void ports;
-  throw new Error("skeleton-notimplemented");
+  let release: (() => void) | undefined;
+  return {
+    read(summary) {
+      if (staysAwake(summary)) {
+        if (!release) release = ports.keepScreenAwake();
+      } else if (release) {
+        release();
+        release = undefined;
+      }
+    },
+  };
 }

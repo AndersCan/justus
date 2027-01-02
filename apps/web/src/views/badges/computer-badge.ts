@@ -1,4 +1,4 @@
-import { html, type SVGTemplateResult } from "lit-html";
+import { html, svg, type SVGTemplateResult } from "lit-html";
 
 /** The screen of the computer glyph, in its 16 by 16 box. Shared with the drawing of the Peers page. */
 export const SCREEN_RECT = { x: 1.5, y: 2.5, width: 13, height: 8.5, rx: 1.5 } as const;
@@ -22,14 +22,29 @@ export interface BackupGlyphOptions {
 }
 
 /**
- * The shapes of the glyph, in its {@link GLYPH_BOX} box, for {@link computerBadge} and for `drawnFace`:
- * - `isPhone` false -> a rect of {@link SCREEN_RECT} and a path {@link STAND_PATH} with `stroke-linecap="round"`, as both draw it today
- * - `isPhone` true -> a rect of {@link PHONE_RECT} with `data-testid="phone-glyph"`, and a path {@link PHONE_FOOT_PATH}
- *   with `stroke-linecap="round"`
+ * The shapes of the glyph in its GLYPH_BOX box: for `isPhone` false the SCREEN_RECT and STAND_PATH;
+ * for true the PHONE_RECT (data-testid="phone-glyph") and PHONE_FOOT_PATH. Both callers use it.
  */
 export function backupGlyph(options: BackupGlyphOptions): SVGTemplateResult {
-  void options;
-  throw new Error("skeleton-notimplemented");
+  if (options.isPhone) {
+    return svg`<rect
+        data-testid="phone-glyph"
+        x=${PHONE_RECT.x}
+        y=${PHONE_RECT.y}
+        width=${PHONE_RECT.width}
+        height=${PHONE_RECT.height}
+        rx=${PHONE_RECT.rx}
+      ></rect>
+      <path d=${PHONE_FOOT_PATH} stroke-linecap="round"></path>`;
+  }
+  return svg`<rect
+        x=${SCREEN_RECT.x}
+        y=${SCREEN_RECT.y}
+        width=${SCREEN_RECT.width}
+        height=${SCREEN_RECT.height}
+        rx=${SCREEN_RECT.rx}
+      ></rect>
+      <path d=${STAND_PATH} stroke-linecap="round"></path>`;
 }
 
 const GLYPH_SIZE: Record<"ui-avatar-sm" | "ui-avatar-md", string> = {

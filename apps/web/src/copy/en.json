@@ -1086,21 +1086,21 @@
   },
   "album.leave_led_by_lost_phone": {
     "text": "The album disappears from this phone now, and from your backups after 30 days. You can't get it back.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone",
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
   },
   "album.leave_last_copies_lost_phone": {
     "text": "{count} may be only on this phone or your backups, and gone for everyone after you leave.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone, first line",
     "who": "Person whose phone was lost, in an album they were the Admin of, when no other person's phone has some of the photos",
     "screen": ""
   },
   "album.leave_unchecked_lost_phone": {
     "text": "Justus couldn't check which photos are only on this phone or your backups. Try again in a minute.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › Leave dialog, on a new phone, first line when the check failed",
     "who": "Person whose phone was lost, in an album they were the Admin of",
     "screen": ""
@@ -3458,22 +3458,22 @@
     "screen": ""
   },
   "help.your_photos_are_stored_on": {
-    "text": "What was only on the lost phone is gone. A photo is safe once another phone in the album or one of your backups has it, a video once someone else has played all of it or one of your backups has saved it.",
-    "status": "draft",
+    "text": "What was only on the lost phone is gone. A photo is safe once another phone in the album or one of your backups has it. A video is safe once someone else has played all of it, or one of your backups has saved it.",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.on_a_new_phone_join": {
     "text": "If you added a backup, it can bring your albums back. Tap “I had Justus before” on the new phone before you join or make an album there. Without a backup, join each album again with its invite link.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
   },
   "help.if_the_lost_phone_belonged": {
     "text": "If you were the Admin and have no backup, nobody new can join the album, not even you. The people in it keep their photos and videos and still get new ones. One of them can tap “New album with these people” in the album's menu and send you an invite link.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -3641,7 +3641,7 @@
   },
   "help.is_my_video_safe_answer": {
     "text": "Only if someone else in the album has played it all, or one of your backups has saved it. Until then it's only on your phone. Under the video you see who has it.",
-    "status": "draft",
+    "status": "approved",
     "where": "Help › text",
     "who": "People who open Help from Settings",
     "screen": ""
@@ -4467,7 +4467,7 @@
   },
   "lightbox.your_computer_keeps_it": {
     "text": "Your backups may keep a copy for 30 days or longer.",
-    "status": "draft",
+    "status": "approved",
     "where": "Photo viewer › Delete › text",
     "who": "People who delete a photo they added, when they have a computer of their own",
     "screen": ""
@@ -6903,7 +6903,7 @@
   },
   "storage.your_phone_or_computer": {
     "text": "your phone or backups",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage: where the originals are that nobody else has",
     "who": "People who have a computer that saves their albums, on their phone and on the computer",
     "screen": ""
@@ -6924,7 +6924,7 @@
   },
   "storage.only_here_computer": {
     "text": "If you lose this phone, only your backups may still have them.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Storage › text under May be only on your phone or computer",
     "who": "People with a computer that saves their albums, on their phone",
     "screen": ""
@@ -7547,7 +7547,7 @@
   },
   "home_computers.title": {
     "text": "Your backups",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › row; Settings › Your backups › title",
     "who": "Everyone",
     "screen": ""
@@ -7568,7 +7568,7 @@
   },
   "home_computers.none": {
     "text": "A computer or phone you add saves every album you're in.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › text",
     "who": "Everyone without a computer",
     "screen": ""
@@ -7841,7 +7841,7 @@
   },
   "own_computers.add": {
     "text": "Add a backup",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › button and sheet title",
     "who": "People adding their computer",
     "screen": ""
@@ -7988,28 +7988,28 @@
   },
   "own_computers.the_computer": {
     "text": "your backup",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › Add a backup › in place of a missing name",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.how_to_scan": {
     "text": "On the computer or phone to add, open Settings › Your backups in Justus and choose Show code. Scan it with this phone's camera.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.or_paste": {
     "text": "Or paste its link",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › Add a backup › label",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.not_a_link": {
     "text": "This isn't a link for adding a backup. Choose Copy link under the code.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › Add a backup › error",
     "who": "People adding their computer",
     "screen": ""
@@ -8023,7 +8023,7 @@
   },
   "own_computers.it_can_open_everything": {
     "text": "It saves every album you're in and can open all the photos. Only add your own computer or phone.",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened computer link › text",
     "who": "People adding their computer",
     "screen": ""
@@ -8037,14 +8037,14 @@
   },
   "own_computers.id_of_computer": {
     "text": "Its ID",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened computer link, and a computer's sheet › label",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.compare_id": {
     "text": "Compare it with the ID it shows. Not the same? Tap Cancel.",
-    "status": "draft",
+    "status": "approved",
     "where": "Opened computer link › text under the ID",
     "who": "People adding their computer",
     "screen": ""
@@ -8058,7 +8058,7 @@
   },
   "own_computers.keep_both_open": {
     "text": "Keep Justus open there and on this phone.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
@@ -8071,8 +8071,8 @@
     "screen": ""
   },
   "own_computers.check_the_computer": {
-    "text": "Check its internet and open Justus there. If it was closed, scan a new code.",
-    "status": "draft",
+    "text": "Check it has internet and open Justus there. If it was closed, show a new code there and scan it.",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
@@ -8100,7 +8100,7 @@
   },
   "own_computers.saving_now": {
     "text": "Keep Justus open there and on this phone while your albums are saved.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
@@ -8114,7 +8114,7 @@
   },
   "own_computers.adding_this": {
     "text": "Adding {here}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer › second step of adding it while it goes on",
     "who": "A person adding their computer",
     "screen": ""
@@ -8128,7 +8128,7 @@
   },
   "own_computers.added_this": {
     "text": "Added {here}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer › second step of adding it once it is done",
     "who": "A person adding their computer",
     "screen": ""
@@ -8170,7 +8170,7 @@
   },
   "own_computers.is_full": {
     "text": "No space left on {here}. Free up space to save all your albums.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer that belongs to somebody › under the bar, when the disk is full",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
@@ -8184,28 +8184,28 @@
   },
   "own_computers.code_too_old": {
     "text": "This code no longer works. Show a new one.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.code_used": {
-    "text": "It already belongs to someone else, or has albums of its own.",
-    "status": "draft",
+    "text": "Couldn't add it. It already belongs to someone else, or has albums of its own.",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.too_many": {
     "text": "You can have 8 backups. Remove one first.",
-    "status": "draft",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
   },
   "own_computers.was_removed": {
-    "text": "You removed this one before. Delete the albums from it, then show a new code.",
-    "status": "draft",
+    "text": "You removed this one before. Delete the albums on it, then show a new code.",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People adding their computer",
     "screen": ""
@@ -8218,8 +8218,8 @@
     "screen": ""
   },
   "own_computers.is_owned": {
-    "text": "This is already a backup. Add the other one from your phone.",
-    "status": "draft",
+    "text": "This is already a backup. Add the other one from your main phone.",
+    "status": "approved",
     "where": "Add a backup › text",
     "who": "People at a computer",
     "screen": ""
@@ -8282,14 +8282,14 @@
   },
   "own_computers.use_as_backup": {
     "text": "Use this phone as a backup",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups on a phone without albums, title; Welcome › Start sharing › button",
     "who": "People with a second phone that has no albums",
     "screen": ""
   },
   "own_computers.saves_while_open": {
-    "text": "It saves the albums on your own phone over WiFi, while Justus is open here. Show a code and scan it with your own phone.",
-    "status": "draft",
+    "text": "It saves your albums over WiFi while Justus is open here. Show a code, and scan it with your main phone.",
+    "status": "approved",
     "where": "Settings › Your backups on a phone without albums, text",
     "who": "People with a second phone that has no albums",
     "screen": ""
@@ -8317,7 +8317,7 @@
   },
   "own_computers.qr_code": {
     "text": "QR code for adding this backup",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › screen reader label on a computer",
     "who": "People at a computer",
     "screen": ""
@@ -8387,7 +8387,7 @@
   },
   "computer_activity.photos_here": {
     "text": "Photos and videos on {here}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › what this computer did",
     "who": "People at a computer",
     "screen": ""
@@ -8450,7 +8450,7 @@
   },
   "computer_activity.what_it_did": {
     "text": "What {here} saved and sent",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on somebody's computer",
     "who": "People at a computer",
     "screen": ""
@@ -8555,56 +8555,56 @@
   },
   "own_computers.of_person": {
     "text": "{name}'s albums are saved here.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "own_computers.this_id": {
     "text": "ID of {here}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › label on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "own_computers.of_a_phone": {
     "text": "Albums from another phone are saved here.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "own_computers.removed_by": {
     "text": "{name} removed {here}. It keeps what it has saved and gets nothing new.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "own_computers.removed_by_phone": {
     "text": "The phone that added {here} removed it. It keeps what it has saved and gets nothing new.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups › text on a computer",
     "who": "People at a computer",
     "screen": ""
   },
   "own_computers.start_over": {
     "text": "Delete albums from {here}",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer that belongs to somebody, button",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.start_over_question": {
     "text": "Delete albums from {here}?",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer that belongs to somebody › Delete albums, title of the question",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
   },
   "own_computers.start_over_detail": {
     "text": "The next time Justus opens, it deletes everything it saved here. Photos and videos that are only on {here} are gone for good.",
-    "status": "draft",
+    "status": "approved",
     "where": "Settings › Your backups, on a computer that belongs to somebody › Delete albums, under the question",
     "who": "Who sits at a computer that saves somebody's albums",
     "screen": ""
@@ -8737,7 +8737,7 @@
   },
   "own_computers.album_goes": {
     "text": "This album is no longer on your phone. It stays here until {date}.",
-    "status": "draft",
+    "status": "approved",
     "where": "Album › text on a computer",
     "who": "People at a computer",
     "screen": ""
@@ -8758,14 +8758,14 @@
   },
   "new_phone.only_your_computer": {
     "text": "A backup that saved your albums can bring them back.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › text",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.not_a_link": {
     "text": "This isn't a link for a new phone. On the backup, choose Copy link under the code.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
@@ -8807,14 +8807,14 @@
   },
   "new_phone.code_used": {
     "text": "This code was already used. Show a new one on the backup.",
-    "status": "draft",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
   },
   "new_phone.not_new": {
-    "text": "Only a phone with no albums or backups yet can get them back.",
-    "status": "draft",
+    "text": "Only a phone with no albums and no backups yet can get them back.",
+    "status": "approved",
     "where": "New phone sheet › error",
     "who": "Person whose phone was lost",
     "screen": ""
@@ -9325,7 +9325,7 @@
   },
   "peers.computers_face": {
     "text": "Backups",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the drawing, under the face that stands for two or more of your computers",
     "who": "People with two or more computers",
     "screen": "peers"
