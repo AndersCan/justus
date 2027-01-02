@@ -75,8 +75,12 @@ import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
 /** The cores a drive is made of; their discovery keys are set once the drive is open. */
-type DriveCores = { discoveryKey?: Buffer; blobs?: { core?: { discoveryKey?: Buffer } } };
-type WhilePurgingOptions = { purge: () => Promise<void> };
+type DriveCores = {
+  discoveryKey?: Buffer;
+  blobs?: { core?: { discoveryKey?: Buffer } };
+  close(): Promise<void>;
+  purge(): Promise<void>;
+};
 
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
 type Entry = {
@@ -1577,16 +1581,27 @@ export function createHyperDriveStore(
     return found;
   }
 
-  /** Runs a purge with the drive's cores marked: no ask opens them meanwhile, and asks already opening them settle first. */
-  async function whilePurging(keys: string[], deletion: WhilePurgingOptions): Promise<void> {
-    for (const key of keys) purging.set(key, (purging.get(key) ?? 0) + 1);
+  /** Purges a drive with its cores marked: no ask opens them meanwhile, and asks already opening them settle first. */
+  async function purgeMarked(raw: DriveCores): Promise<void> {
+    const marked = new Set<string>();
     try {
-      const inFlight: Promise<void>[] = [];
-      for (const key of keys) inFlight.push(...(askingOpen.get(key) ?? []));
-      await Promise.all(inFlight.map((opening) => opening.catch(() => {})));
-      await deletion.purge();
+      let unmarked = driveDiscoveryKeys(raw);
+      while (unmarked.length > 0) {
+        const inFlight: Promise<void>[] = [];
+        for (const key of unmarked) {
+          marked.add(key);
+          purging.set(key, (purging.get(key) ?? 0) + 1);
+          inFlight.push(...(askingOpen.get(key) ?? []));
+        }
+        await Promise.allSettled(inFlight);
+        // The blob core opens once the drive's header arrives, which may be during that wait.
+        unmarked = driveDiscoveryKeys(raw).filter((key) => !marked.has(key));
+      }
+      // A closing drive takes no blob core any more, so `purge` deletes only marked ones.
+      await raw.close();
+      await raw.purge();
     } finally {
-      for (const key of keys) {
+      for (const key of marked) {
         const left = (purging.get(key) ?? 1) - 1;
         if (left > 0) purging.set(key, left);
         else purging.delete(key);
@@ -1769,7 +1784,7 @@ export function createHyperDriveStore(
         byKey.delete(key);
         entry.refs = 0;
         const bytes = entry.raw.blobs?.core.byteLength ?? 0;
-        await whilePurging(driveDiscoveryKeys(entry.raw), { purge: () => entry.raw.purge() });
+        await purgeMarked(entry.raw);
         compactor.cleared(bytes);
         return;
       }
@@ -1778,7 +1793,7 @@ export function createHyperDriveStore(
       });
       try {
         await raw.ready();
-        await whilePurging(driveDiscoveryKeys(raw), { purge: () => raw.purge() });
+        await purgeMarked(raw);
       } finally {
         await raw.close().catch(() => {});
       }
