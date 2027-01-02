@@ -34,7 +34,13 @@ export interface FieldOptions {
  */
 export function peerField(report: ShownReport, options: FieldOptions): TemplateResult {
   const field = fieldOf(report);
-  const spotOptions: SpotOptions = { ...options, you: field.you, isOnline: report.isOnline };
+  const nameLetters = nameLettersOf(field.spots.length);
+  const spotOptions: SpotOptions = {
+    ...options,
+    you: field.you,
+    isOnline: report.isOnline,
+    nameLetters,
+  };
   const spotParts = repeat(
     field.spots,
     ({ peer }) => peer.id,
@@ -56,11 +62,12 @@ const DOT_RADIUS = 2.2;
 const HIT_RADIUS = 24;
 /** Distance from a face's centre down to its name. */
 const NAME_BELOW = 30;
-/**
- * The longest name drawn in full, in letters. With the most faces, two neighbours' names stand about 62 units apart:
- * a longer name would run into the next one.
- */
-const NAME_LETTERS = 7;
+/** The longest name drawn in full with few faces, in letters. */
+const ROOMY_NAME_LETTERS = 10;
+/** The longest name drawn in full with many faces, in letters: see `nameLettersOf`. */
+const CROWDED_NAME_LETTERS = 7;
+/** Up to this many faces the neighbours' names have room for `ROOMY_NAME_LETTERS`. */
+const MOST_ROOMY_FACES = 5;
 /** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
 const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */
@@ -75,6 +82,7 @@ const NO_SPEED: PeerSpeed = { received: 0, sent: 0 };
 interface SpotOptions extends FieldOptions {
   you: Point;
   isOnline: boolean;
+  nameLetters: number;
 }
 
 interface FlowOptions {
@@ -160,11 +168,20 @@ function lineOf(spot: PeerSpot, options: SpotOptions): LinePart {
   return nothing;
 }
 
-/** Shortens a name to `NAME_LETTERS` letters, with "…" when it was longer. */
-function shortNameOf(name: string): string {
+/**
+ * The longest name drawn in full, for a drawing with `faceCount` faces. With five faces or fewer the names of two
+ * neighbours stay about 96 units apart, room for 10 letters. With six or more they come closer: a name of 10 letters
+ * would run into the next one, so 7 letters.
+ */
+function nameLettersOf(faceCount: number): number {
+  return faceCount <= MOST_ROOMY_FACES ? ROOMY_NAME_LETTERS : CROWDED_NAME_LETTERS;
+}
+
+/** Shortens a name to `letterCount` letters, with "…" when it was longer. */
+function shortNameOf(name: string, letterCount: number): string {
   const letters = Array.from(name);
-  if (letters.length <= NAME_LETTERS) return name;
-  const kept = letters.slice(0, NAME_LETTERS);
+  if (letters.length <= letterCount) return name;
+  const kept = letters.slice(0, letterCount);
   const head = kept.join("").trimEnd();
   return `${head}…`;
 }
@@ -187,7 +204,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     initials: initialsOf(name),
   });
   // The group's name is its title, drawn in full: a cut title says nothing.
-  const label = spot.peer.computers === undefined ? shortNameOf(name) : name;
+  const label = spot.peer.computers === undefined ? shortNameOf(name, options.nameLetters) : name;
   const nameY = spot.y + NAME_BELOW;
   return svg`<g
     class="peer-spot"

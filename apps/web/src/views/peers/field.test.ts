@@ -295,16 +295,33 @@ describe("peerField", () => {
     expect(spotOf(host, { id: "a" }).querySelector("text.peer-initials")?.textContent).toBe("JD");
   });
 
-  it("names a peer by the friend's name first, cut to 7 letters with an ellipsis", () => {
+  it("names a peer by the friend's name first, cut to 10 letters with an ellipsis, with few faces", () => {
     const friends = { a: "Abcdefghijklmnop" };
     const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe("Abcdefg…");
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
+      "Abcdefghij…",
+    );
   });
 
-  it("keeps a name of 7 letters whole", () => {
-    const friends = { a: "Abcdefg" };
+  it("keeps a name of 10 letters whole, with few faces", () => {
+    const friends = { a: "Abcdefghij" };
     const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe("Abcdefg");
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
+      "Abcdefghij",
+    );
+  });
+
+  it("cuts the names to 10 letters with five faces, and to 7 with six", () => {
+    const friends = { a: "Abcdefghijklmnop" };
+    const nameWith = (count: number) => {
+      const peers = Array.from({ length: count }, (_, index) =>
+        index === 0 ? peerOf("a") : peerOf(`p${index}`),
+      );
+      const host = drawn(reportOf({ peers }), optionsOf({ friends }));
+      return spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent;
+    };
+    expect(nameWith(5)).toBe("Abcdefghij…");
+    expect(nameWith(6)).toBe("Abcdefg…");
   });
 
   it("draws you last, as an accent circle labelled with peers.you", () => {

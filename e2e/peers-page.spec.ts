@@ -228,13 +228,14 @@ test("the drawing keeps its size; on a phone on its side it stands beside the li
   expect(drawing.x + drawing.width).toBeLessThanOrEqual(people.x);
   expect(drawing.y).toBeGreaterThanOrEqual(0);
   expect(drawing.y + drawing.height).toBeLessThanOrEqual(390);
+  const addButton = page
+    .getByRole("button", { name: copyText("friend_link.add_a_friend") })
+    .first();
+  await expect(addButton).toBeInViewport({ ratio: 1 });
 
   await page.setViewportSize({ width: 390, height: 844 });
   const upright = await page.locator("svg.peer-field").boundingBox();
-  const addFriend = await page
-    .getByRole("button", { name: copyText("friend_link.add_a_friend") })
-    .first()
-    .boundingBox();
+  const addFriend = await addButton.boundingBox();
   const tabBar = await page.locator("[data-tab-bar]").boundingBox();
   expect(upright?.width).toBeLessThanOrEqual(260);
   expect(addFriend).not.toBeNull();
