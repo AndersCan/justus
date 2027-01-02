@@ -8,6 +8,33 @@
   overflow: visible;
 }
 
+/* The Peers drawing is its own size, 260px, centred; a narrower column makes it smaller, never bigger. */
+.peer-field {
+  width: min(100%, 260px);
+  margin-inline: auto;
+}
+
+/* A phone on its side is too low for the drawing above the lists: the drawing stands on the left, the lists and
+ * "Add a friend" on the right, both from the top, under the title. Without a drawing the page stays one column. */
+@media (orientation: landscape) and (max-height: 30rem) {
+  section[data-peers-page]:has(.peer-field) {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: 20px;
+    align-items: start;
+    max-width: 48rem;
+  }
+
+  section[data-peers-page]:has(.peer-field) > h1 {
+    grid-column: 1 / -1;
+  }
+
+  section[data-peers-page]:has(.peer-field) > .peer-stage,
+  section[data-peers-page]:has(.peer-field) > .peer-lists {
+    min-width: 0;
+  }
+}
+
 /* Dots: small and muted at rest, accent and bigger while lit. Going back is slow. */
 .peer-dot {
   fill: rgb(var(--muted));

@@ -8,10 +8,13 @@ import { type FieldOptions, peerField } from "./field";
 import { COMPUTERS_ID, groupComputers } from "../../machines/peers/own-computers";
 import {
   DOT_RING_RADIUS,
+  FACE_RADIUS,
   FACE_RING_RADIUS,
   FIELD_HEIGHT,
   FIELD_WIDTH,
   fieldOf,
+  MOST_FACES,
+  YOU_RISE,
 } from "./field-layout";
 
 const NOW = 100_000;
@@ -43,6 +46,7 @@ function drawn(report: PeersReport, options: FieldOptions): HTMLElement {
 }
 
 const CENTRE = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
+const YOU = { x: CENTRE.x, y: CENTRE.y - YOU_RISE };
 
 interface DistanceOfOptions {
   from: { x: number; y: number };
@@ -133,7 +137,7 @@ describe("peerField", () => {
     const distances = ["a", "b", "c"].map((id) => {
       const face = spotOf(host, { id }).querySelector("circle.peer-face");
       return distanceOf({
-        from: CENTRE,
+        from: YOU,
         target: { x: Number(face?.getAttribute("cx")), y: Number(face?.getAttribute("cy")) },
       });
     });
@@ -170,6 +174,26 @@ describe("peerField", () => {
     const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf());
     const hit = spotOf(host, { id: "a" }).querySelector("circle.peer-hit");
     expect(Number(hit?.getAttribute("r"))).toBeGreaterThanOrEqual(22);
+  });
+
+  it("with MOST_FACES faces, no hit area covers another face", () => {
+    const peers = Array.from({ length: MOST_FACES }, (_, index) => peerOf(`p${index}`));
+    const host = drawn(reportOf({ peers }), optionsOf());
+    const spots = peers.map((peer) => spotOf(host, { id: peer.id }));
+    const centreOf = (element: Element | null): { x: number; y: number } => ({
+      x: Number(element?.getAttribute("cx")),
+      y: Number(element?.getAttribute("cy")),
+    });
+    for (const [index, spot] of spots.entries()) {
+      const hit = spot.querySelector("circle.peer-hit");
+      const hitRadius = Number(hit?.getAttribute("r"));
+      for (const [other, otherSpot] of spots.entries()) {
+        if (other === index) continue;
+        const otherFace = centreOf(otherSpot.querySelector("circle.peer-face"));
+        const distance = distanceOf({ from: centreOf(hit), target: otherFace });
+        expect(distance).toBeGreaterThan(hitRadius + FACE_RADIUS);
+      }
+    }
   });
 
   it("widens an open line by the faster direction in MB/s", () => {
@@ -271,20 +295,16 @@ describe("peerField", () => {
     expect(spotOf(host, { id: "a" }).querySelector("text.peer-initials")?.textContent).toBe("JD");
   });
 
-  it("names a peer by the friend's name first, cut to 10 letters with an ellipsis", () => {
+  it("names a peer by the friend's name first, cut to 7 letters with an ellipsis", () => {
     const friends = { a: "Abcdefghijklmnop" };
     const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
-      "Abcdefghij…",
-    );
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe("Abcdefg…");
   });
 
-  it("keeps a name of 10 letters whole", () => {
-    const friends = { a: "Abcdefghij" };
+  it("keeps a name of 7 letters whole", () => {
+    const friends = { a: "Abcdefg" };
     const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
-      "Abcdefghij",
-    );
+    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe("Abcdefg");
   });
 
   it("draws you last, as an accent circle labelled with peers.you", () => {

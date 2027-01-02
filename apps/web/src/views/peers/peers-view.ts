@@ -149,7 +149,13 @@ function peopleSection(options: PeopleSectionOptions) {
   </section>`;
 }
 
-function reportPart(read: ShownReport, options: ReportPartOptions) {
+/** The two columns of the page: the drawing with what is said above it, and the lists. */
+interface PageParts {
+  stage: TemplateResult | typeof nothing;
+  lists: TemplateResult | typeof nothing;
+}
+
+function reportPart(read: ShownReport, options: ReportPartOptions): PageParts {
   const { context, list } = options;
   const ordered = byShownName(read.peers, list);
   const shown = groupComputers(ordered);
@@ -173,7 +179,7 @@ function reportPart(read: ShownReport, options: ReportPartOptions) {
         </p>
         <a class="ui-btn-primary mt-3 mr-2 inline-flex items-center" href="${pathFor("photoAlbums")}">${t("peers.go_to_albums")}</a>`
       : html`${computersPart} ${peoplePart}`;
-  return html`${offline} ${peerField(report, shared)} ${sections}`;
+  return { stage: html`${offline} ${peerField(report, shared)}`, lists: sections };
 }
 
 interface FriendsOnlyPartOptions {
@@ -182,7 +188,7 @@ interface FriendsOnlyPartOptions {
 }
 
 /** Without a report: the friends alone, once the first read has failed. Nothing while it runs. */
-function friendsOnlyPart(options: FriendsOnlyPartOptions) {
+function friendsOnlyPart(options: FriendsOnlyPartOptions): TemplateResult | typeof nothing {
   const { list, failed } = options;
   const rows = friendRows({ ...list, isRead: false });
   if (!failed || rows.length === 0) return nothing;
@@ -227,14 +233,15 @@ function livePart() {
         };
         const failed = path[0] === "couldNotRead";
         const failure = failed ? couldNotReadLine() : nothing;
-        const body =
+        const parts: PageParts =
           read === undefined
-            ? friendsOnlyPart({ list: options, failed })
+            ? { stage: nothing, lists: friendsOnlyPart({ list: options, failed }) }
             : reportPart(read, { context, list: options });
         // With nobody on the page the albums come first: sharing one is what brings people here.
         const isEmpty = read !== undefined && read.peers.length === 0 && alone.length === 0;
         const adding = addFriendRows({ isMain: !isEmpty });
-        return html`${failure} ${body} ${adding}`;
+        return html`<div class="peer-stage">${failure} ${parts.stage}</div>
+          <div class="peer-lists">${parts.lists} ${adding}</div>`;
       }),
     ),
   );

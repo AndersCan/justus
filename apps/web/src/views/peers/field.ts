@@ -49,12 +49,18 @@ export function peerField(report: ShownReport, options: FieldOptions): TemplateR
 
 /** Radius of a dot at rest; the CSS makes a lit one bigger. */
 const DOT_RADIUS = 2.2;
-/** A touch target of 44px across, also where the page is 320px wide. */
-const HIT_RADIUS = 28;
+/**
+ * A touch target of 48px across. A face's neighbour sits about 63 away on the ring, so this circle and the face
+ * beside it stay apart.
+ */
+const HIT_RADIUS = 24;
 /** Distance from a face's centre down to its name. */
 const NAME_BELOW = 30;
-/** The longest name drawn in full, in letters. */
-const NAME_LETTERS = 10;
+/**
+ * The longest name drawn in full, in letters. With the most faces, two neighbours' names stand about 62 units apart:
+ * a longer name would run into the next one.
+ */
+const NAME_LETTERS = 7;
 /** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
 const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */

@@ -6,17 +6,19 @@ export interface ShownReport extends Omit<PeersReport, "peers"> {
   peers: ShownPeer[];
 }
 
-/** The drawing's own units, a square: the page scales it to its width. */
-export const FIELD_WIDTH = 360;
-export const FIELD_HEIGHT = 360;
+/** The drawing's own units, CSS px, a square: the page never scales it up. */
+export const FIELD_WIDTH = 260;
+export const FIELD_HEIGHT = 260;
 /** More faces would cover each other; the list below has everybody. */
 export const MOST_FACES = 8;
 /** Radius of a face, in the drawing and on the sheet. */
 export const FACE_RADIUS = 17;
+/** You sit this far above the centre, so the names under the bottom faces clear the dots. */
+export const YOU_RISE = 4;
 /** Every face sits this far from you, on one circle. */
-export const FACE_RING_RADIUS = 110;
-/** The network dots sit on one outer ring this far from you. */
-export const DOT_RING_RADIUS = 172;
+export const FACE_RING_RADIUS = 82;
+/** The network dots sit on one outer ring this far from the centre of the drawing. */
+export const DOT_RING_RADIUS = 126;
 /** A computer stays lit this long after its answer. */
 export const LIT_MS = 1_500;
 
@@ -43,10 +45,11 @@ export interface Field {
  * says nothing about it.
  */
 export function fieldOf(report: ShownReport): Field {
-  const you: Point = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
+  const centre: Point = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
+  const you: Point = { x: centre.x, y: centre.y - YOU_RISE };
   const drawn = report.peers.filter((peer) => isDrawn(peer, { isOnline: report.isOnline }));
   const spots = spotsOf(firstFaces(drawn), you);
-  const dots = dotsOf(report, you);
+  const dots = dotsOf(report, centre);
   return { you, dots, spots };
 }
 
@@ -112,13 +115,13 @@ function newestAnswerOf(report: PeersReport): Map<string, number> {
 }
 
 /** Every known or answered computer once, evenly around the ring in name order. */
-function dotsOf(report: PeersReport, you: Point): NodeDot[] {
+function dotsOf(report: PeersReport, centre: Point): NodeDot[] {
   const nodes = new Set([...report.known, ...report.answered.map((answer) => answer.node)]);
   const newestAnswer = newestAnswerOf(report);
   return [...nodes].toSorted().map((node, index) => {
     const degrees = -90 + (360 * index) / nodes.size;
     const answeredAt = newestAnswer.get(node);
     const isLit = answeredAt !== undefined && report.now - answeredAt <= LIT_MS;
-    return { node, ...pointOnRing(you, { radius: DOT_RING_RADIUS, degrees }), isLit };
+    return { node, ...pointOnRing(centre, { radius: DOT_RING_RADIUS, degrees }), isLit };
   });
 }
