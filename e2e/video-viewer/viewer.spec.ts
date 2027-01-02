@@ -6,10 +6,11 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { pickViewerItem } from "../album-pages.ts";
+import { openViewerMenu, pickViewerItem, viewerItem } from "../album-pages.ts";
 import { closeFrom } from "../closing-start.ts";
 import type { Photo } from "../../packages/core/src/photos/types.ts";
 import { copyText } from "../copy.ts";
+import { actAsPhoneApp } from "../phone-app.ts";
 import { spokenNames, spokenSheet } from "../spoken.ts";
 import { clip, type MediaServer, startMediaServer } from "./media-server.ts";
 import { changePhotosInList } from "./video-in-list.ts";
@@ -59,6 +60,9 @@ const onAPhoneThatLeft: Partial<Photo> = {
     left: [],
   },
 };
+
+/** This person's own video from an old phone that is off: it can be shared, and waits for a press on play. */
+const waitingFromOldPhone: Partial<Photo> = { ...onAPhoneThatLeft, fromOldPhone: true };
 
 /** A width and a height, in CSS pixels. */
 interface Size {
@@ -381,6 +385,57 @@ async function playingThroughTurn(page: Page, options: PlayingThroughTurnOptions
   expect(await isOnPage(video)).toBe(false);
   await expect(viewerOf(page)).toHaveAccessibleName(new RegExp(SUNSET));
   await expectStopped(video);
+}
+
+/** The smallest phones the app is tested on, on their side: the first has no room for the steps. */
+const SMALL_SIDES: Size[] = [
+  { width: 568, height: 320 },
+  { width: 667, height: 375 },
+];
+
+/** The phone's size on its side, and the video's shape. */
+interface ButtonsBesideOptions {
+  size: Size;
+  shape: Size;
+}
+
+/**
+ * The video is as large as the room between the two columns of buttons allows. Share, the menu, Close and,
+ * where it shows, the next step are each a finger wide, clear of the unsafe areas, the video and each other.
+ */
+async function expectButtonsBeside(page: Page, options: ButtonsBesideOptions): Promise<void> {
+  const { size, shape } = options;
+  const video = await boxOf(page.locator("[data-video-frame]"));
+  const room = size.width - SIDE_INSETS.left - SIDE_INSETS.right - 2 * 56;
+  const scale = Math.min(room / shape.width, size.height / shape.height);
+  expectWithin2(video.width, { expected: shape.width * scale });
+  expectWithin2(video.height, { expected: shape.height * scale });
+
+  const names = ["share_photos.share", "lightbox.more_options", "add_friend_sheet.close"];
+  if (size.width >= 640) names.push("welcome.next");
+  const boxes = [video];
+  for (const name of names) {
+    const button = viewerOf(page).getByRole("button", { name: copyText(name), exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = await boxOf(button);
+    expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(size.width - SIDE_INSETS.right);
+    expect(box.y + box.height, name).toBeLessThanOrEqual(size.height - SIDE_INSETS.bottom);
+    expect(
+      boxes.some((other) => overlaps(other, box)),
+      name,
+    ).toBe(false);
+    boxes.push(box);
+  }
+}
+
+/** Opens the menu: Details, Copy to another album and Delete are on the screen. Closes it again. */
+async function expectMenuOnScreen(page: Page): Promise<void> {
+  await openViewerMenu(page);
+  for (const id of ["lightbox.details", "copy_photos.one_photo", "lightbox.delete_2"] as const) {
+    await expect(viewerItem(page, { id })).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press("Escape");
 }
 
 test("closing shrinks the video itself, without the black around it", async ({ page }) => {
@@ -893,17 +948,14 @@ test.describe("on a phone screen", () => {
   }) => {
     await tileOf(page).click();
     const video = page.locator("video");
-    const details = page.getByRole("button", { name: copyText("lightbox.more_options") });
     const upright = await video.boundingBox();
     expect(upright?.width).toBe(390);
-    await expect(details).toBeVisible();
     // Another connected phone has it, so it starts by itself, muted: no press.
     await expect.poll(async () => timeOf(await videoOn(page))).toBeGreaterThan(0.2);
 
     await page.setViewportSize({ width: 844, height: 390 });
     // The clip is 16:9: as high as the screen it is 693 px wide.
     await expect.poll(async () => (await video.boundingBox())?.width).toBeGreaterThan(690);
-    await expect(details).toBeHidden();
     const next = page.getByRole("button", { name: copyText("welcome.next") });
     await expect(next).toBeInViewport({ ratio: 1 });
     expect((await next.boundingBox())?.y).toBeCloseTo(175, -1);
@@ -934,6 +986,41 @@ test.describe("on a phone screen", () => {
   }) => {
     // 16:9, as wide as the room between Close and the steps.
     await playingThroughTurn(page, { shape: WIDE, fit: { width: 614, height: 345 } });
+  });
+
+  for (const [shapeName, shape] of Object.entries({ wide: WIDE, portrait: PORTRAIT })) {
+    test(`on a small phone on its side, Share and the menu lie beside a ${shapeName} video before and while it plays`, async ({
+      page,
+    }) => {
+      await actAsPhoneApp(page, {});
+      const phone = await page.context().newCDPSession(page);
+      for (const size of SMALL_SIDES) {
+        await turnPhone(page, { phone, size, insets: SIDE_INSETS });
+        await showClips(page, { clips: [{ name: NAME, where: waitingFromOldPhone, shape }] });
+        await openIt(page);
+        await expectButtonsBeside(page, { size, shape });
+
+        await showClips(page, { clips: [{ name: NAME, where: { mine: true }, shape }] });
+        await playIt(page);
+        await expectButtonsBeside(page, { size, shape });
+        await expectMenuOnScreen(page);
+      }
+    });
+  }
+
+  test("on a phone on its side a video stays above the bar while its file is made ready", async ({
+    page,
+  }) => {
+    const phone = await page.context().newCDPSession(page);
+    await turnPhone(page, { phone, size: SIDE, insets: SIDE_INSETS });
+    await playIt(page);
+    // As in the photo's test below: a button put in by hand where Cancel would be.
+    await page.locator("[data-lightbox] [data-viewer-share]").evaluate((share) => {
+      share.append(document.createElement("button"));
+    });
+    const bar = await boxOf(page.locator("[data-lightbox] [data-part=info]"));
+    expect(bar.width).toBe(SIDE.width);
+    expect(overlaps(bar, await boxOf(page.locator("video")))).toBe(false);
   });
 
   test("on a phone on its side the bar leaves the middle of a photo free, and its ends clear of the camera", async ({
