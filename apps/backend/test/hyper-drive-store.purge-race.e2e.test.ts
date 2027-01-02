@@ -18,6 +18,7 @@ type Ask = (discoveryKey: Uint8Array) => Promise<void>;
 type Core = { discoveryKey: Buffer; close(): Promise<void> };
 type GetOptions = { discoveryKey?: Buffer };
 type StreamOptions = { ondiscoverykey: Ask };
+type PurgeOptions = { driveKey: string };
 type HeaderOptions = { wait?: boolean };
 type RawDrive = {
   discoveryKey: Buffer;
@@ -102,8 +103,8 @@ function holdAskedCores() {
   return { ...asks, held: held.opened, release: release.open };
 }
 
-/** Purges the drive, with an ask for each of its cores made as the delete starts. */
-async function expectAsksRefused(store: HyperDriveStore, driveKey: string): Promise<void> {
+/** Purges the drive, with an ask for each of its cores made as the delete starts: how often the asks opened each core. */
+async function purgeWhileAsked(store: HyperDriveStore, options: PurgeOptions): Promise<number[]> {
   const { ask, conn } = askingPeer(store);
   const asks = watchAsks();
   const asked: Buffer[] = [];
@@ -114,9 +115,8 @@ async function expectAsksRefused(store: HyperDriveStore, driveKey: string): Prom
     await Promise.all([realPurge.call(this), ...asked.map(ask)]);
   };
   try {
-    await store.purge(driveKey);
-    expect(asked).toHaveLength(2);
-    expect(asked.map(asks.timesOpened)).toEqual([0, 0]);
+    await store.purge(options.driveKey);
+    return asked.map(asks.timesOpened);
   } finally {
     restoreAll();
     conn.destroy();
@@ -128,7 +128,7 @@ it("an ask does not open a core of an open drive being purged", async () => {
   try {
     const drive = await store.openOwn("album/open");
     await drive.put("/photo.jpg", Buffer.alloc(2000, 1));
-    await expectAsksRefused(store, drive.key);
+    expect(await purgeWhileAsked(store, { driveKey: drive.key })).toEqual([0, 0]);
   } finally {
     await store.close();
   }
@@ -143,7 +143,7 @@ it("an ask does not open a core of a stored drive being purged", async () => {
 
   const store = createHyperDriveStore(dir);
   try {
-    await expectAsksRefused(store, drive.key);
+    expect(await purgeWhileAsked(store, { driveKey: drive.key })).toEqual([0, 0]);
   } finally {
     await store.close();
   }
