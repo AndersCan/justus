@@ -196,3 +196,19 @@ test("somebody nothing gets through to leads to a report for support, without na
     /^mailto:/,
   );
 });
+
+test("the question mark explains the page, and focus goes back to it", async ({ page }) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [peerOf("Ada", { link: { state: "connected" } })],
+  });
+  const button = page.getByRole("button", { name: copyText("peers.explain_title") });
+  await button.click();
+  const sheet = page.getByRole("dialog", { name: copyText("peers.explain_title") });
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(copyText("peers.explain_connected"));
+  await expect(sheet).toContainText(copyText("peers.not_found"));
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+  await expect(sheet).toBeHidden();
+  await expect(button).toBeFocused();
+});
