@@ -85,7 +85,7 @@ export type ComputersSummary = {
   isComputer: boolean;
   /**
    * This device can show a code, so that a phone adds it: it is nobody's and has added none itself. A phone also has
-   * nothing on it yet: no album, no ask for one.
+   * nothing on it yet: no album, no ask for one, no friend.
    */
   canShowCode?: true;
   /** This person's computers, on their phone and on each of the computers. */

@@ -69,7 +69,7 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    take the album for saved.
    **A phone can be one too** (2027-01-02, #1944). Somebody with a second phone adds it as they add a computer, and
    everything here holds for it. Its word and the list say that it is a phone (`isPhone`), which only changes its
-   name and picture. Only a phone without an album, an ask or a computer of its own shows a code, as what was on it
+   name and picture. Only a phone without an album, an ask, a friend or a computer of its own shows a code, as what was on it
    would have no person after that. It uses no mobile data until somebody there allows it for an album, and it saves
    only while Justus runs, as a phone stops an app that is not open.
 

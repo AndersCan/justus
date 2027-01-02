@@ -11786,7 +11786,9 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     mayShowCode() {
       // The albums on one that was left out are of its last person.
       const isLeftOut = isSomebodysComputer() && newPhones.isLeftOut(ownDrive.key);
-      return deps.isComputer === true || isLeftOut || !isUsed();
+      // Starting over would delete the friends somebody has here.
+      const hasFriends = (deps.friends?.() ?? []).length > 0;
+      return deps.isComputer === true || isLeftOut || !(isUsed() || hasFriends);
     },
     digest: (text) => crypto.createHash("sha-256").update(text).digest("hex"),
     random: () => crypto.randomBytes(32).toString("hex"),
