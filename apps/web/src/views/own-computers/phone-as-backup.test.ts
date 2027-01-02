@@ -6,7 +6,12 @@ import { copy } from "../../copy/copy";
 import { foldersActor } from "../../machines/folders-machine";
 import { friendsActor } from "../../machines/friends-machine";
 import { computersRead } from "../../machines/own-computer/own-computers-machine";
-import { isOwnComputerOnline, ownComputersActor } from "../../machines/own-computer/own-computers";
+import {
+  computerCodeActor,
+  isOwnComputerOnline,
+  ownComputersActor,
+} from "../../machines/own-computer/own-computers";
+import { shownCodeRead } from "../../machines/own-computer/shown-code-machine";
 import { homeComputersView } from "../home-computers";
 
 const HOME = "0c".repeat(32);
@@ -91,6 +96,16 @@ describe("a phone that can be a backup", () => {
       host.querySelector("main h2")?.textContent?.trim(),
       host.querySelector("[data-add-computer]"),
     ]).toEqual([copy("own_computers.save_here"), null]);
+  });
+
+  test("says it when the time of its code is over", async () => {
+    read({ canShowCode: true });
+    computerCodeActor.send(shownCodeRead.create({ code: CODE }));
+    computerCodeActor.send(shownCodeRead.create({}));
+    await show();
+    expect(host.querySelector("[data-phone-as-backup] [role=status]")?.textContent?.trim()).toBe(
+      copy("own_computers.code_ran_out"),
+    );
   });
 });
 

@@ -2,7 +2,7 @@ import type { ComputersSummary } from "@justus/core";
 
 /**
  * Whether the screen stays on while a phone saves. A computer saves with its screen off, so it is false there.
- * It is also false when nothing comes: no owner, shut out or starting over, no saving, phone not connected, full, or nothing left.
+ * It is also false when nothing comes: no owner, shut out or starting over, no saving, phone not connected, full, waiting for WiFi, or nothing left.
  */
 export function staysAwake(summary: ComputersSummary): boolean {
   if (summary.isComputer) return false;
@@ -10,8 +10,9 @@ export function staysAwake(summary: ComputersSummary): boolean {
   const isOwnerUsable = owner !== undefined && !owner.isShutOut && !owner.willStartOver;
   if (!isOwnerUsable) return false;
   const saving = summary.saving;
-  const isSavingRunning = saving !== undefined && saving.isPhoneConnected && !saving.isFull;
-  if (!isSavingRunning) return false;
+  if (!saving?.isPhoneConnected) return false;
+  const isStuck = saving.isFull || saving.isWaitingForWifi;
+  if (isStuck) return false;
   return saving.photosLeft !== 0 || saving.albumsLeft !== 0;
 }
 
@@ -23,6 +24,8 @@ export interface AwakeWhileSavingPorts {
 export interface AwakeWhileSaving {
   /** The computers were read. Called each second while their page shows, and with each change. */
   read(summary: ComputersSummary): void;
+  /** Nothing is read from now on, so the screen may go off. */
+  stop(): void;
 }
 
 /**
@@ -31,14 +34,15 @@ export interface AwakeWhileSaving {
  */
 export function createAwakeWhileSaving(ports: AwakeWhileSavingPorts): AwakeWhileSaving {
   let release: (() => void) | undefined;
+  function stop(): void {
+    release?.();
+    release = undefined;
+  }
   return {
     read(summary) {
-      if (staysAwake(summary)) {
-        if (!release) release = ports.keepScreenAwake();
-      } else if (release) {
-        release();
-        release = undefined;
-      }
+      if (staysAwake(summary)) release ??= ports.keepScreenAwake();
+      else stop();
     },
+    stop,
   };
 }

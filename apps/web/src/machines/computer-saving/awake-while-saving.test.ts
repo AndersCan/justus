@@ -49,10 +49,11 @@ test("staysAwake is false without an owner, when shut out, or when starting over
   expect(staysAwake(summaryOf({ owner: startingOver }))).toBe(false);
 });
 
-test("staysAwake is false without a saving, with the phone disconnected, or with the disk full", () => {
+test("staysAwake is false without a saving, with the phone disconnected, or with the disk full or without WiFi", () => {
   expect(staysAwake(summaryOf({ saving: undefined }))).toBe(false);
   expect(staysAwake(summaryOf({ saving: savingOf({ isPhoneConnected: false }) }))).toBe(false);
   expect(staysAwake(summaryOf({ saving: savingOf({ isFull: true }) }))).toBe(false);
+  expect(staysAwake(summaryOf({ saving: savingOf({ isWaitingForWifi: true }) }))).toBe(false);
 });
 
 test("staysAwake is false when neither photos nor albums are left", () => {
@@ -79,6 +80,15 @@ test("createAwakeWhileSaving calls the released function once on a false read wh
   awake.read(summaryOf());
   awake.read(summaryOf({ isComputer: true }));
   awake.read(summaryOf({ isComputer: true }));
+  expect(calls).toEqual({ kept: 1, released: 1 });
+});
+
+test("createAwakeWhileSaving lets the screen go off when it is stopped", () => {
+  const { calls, ports } = fakePorts();
+  const awake = createAwakeWhileSaving(ports);
+  awake.read(summaryOf());
+  awake.stop();
+  awake.stop();
   expect(calls).toEqual({ kept: 1, released: 1 });
 });
 

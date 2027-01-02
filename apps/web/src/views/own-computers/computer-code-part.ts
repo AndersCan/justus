@@ -197,16 +197,24 @@ export function ownerIds(owner: ComputerOwner): TemplateResult {
   </section>`;
 }
 
-/** On a computer that is nobody's: the code for a phone. */
-export function computerCodePart(): TemplateResult {
-  const body = shownCodeBody({
+/** The code a phone adds this device with, or `start` before there is one. */
+function shownComputerCode(start: ShownCodeBodyOptions["start"]): TemplateResult {
+  return shownCodeBody({
     codes: computerCode,
     link: buildComputerLink,
     label: copy("own_computers.qr_code"),
     how: t("own_computers.waiting_for_phone"),
     isWaiting: true,
     found: stepsOnComputer("adding"),
-    start: { line: t("own_computers.how_to_show"), label: t("own_computers.show_code") },
+    start,
+  });
+}
+
+/** On a computer that is nobody's: the code for a phone. */
+export function computerCodePart(): TemplateResult {
+  const body = shownComputerCode({
+    line: t("own_computers.how_to_show"),
+    label: t("own_computers.show_code"),
   });
   return html`<section class="border-t border-line pt-4">
     <h2 class="text-base font-semibold text-fg">${t("own_computers.save_here")}</h2>
@@ -218,10 +226,7 @@ export function computerCodePart(): TemplateResult {
 export function phoneAsBackupPart(): TemplateResult {
   return html`<section class="border-t border-line pt-4" data-phone-as-backup>
     <h2 class="text-base font-semibold text-fg">${t("own_computers.use_as_backup")}</h2>
-    <p class="mt-1 text-sm text-muted">${t("own_computers.saves_while_open")}</p>
-    <button class="ui-btn-primary mt-3" type="button" data-show-code @click=${computerCode.show}>
-      ${t("own_computers.show_code")}
-    </button>
+    ${shownComputerCode({ line: t("own_computers.saves_while_open"), label: t("own_computers.show_code") })}
   </section>`;
 }
 

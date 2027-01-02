@@ -76,6 +76,8 @@ export type ComputerSaving = {
   albumsOff?: number;
   /** Nothing more is saved, as the disk is full. */
   isFull?: true;
+  /** Nothing more is saved until this phone is on WiFi: every album that lacks photos waits for it. */
+  isWaitingForWifi?: true;
   /** The phone of its person is connected. */
   isPhoneConnected: boolean;
 };

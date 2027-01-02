@@ -6,7 +6,7 @@ import { onOutput } from "@mantaq/sugar";
 import { copy } from "../../copy/copy";
 import { gateway } from "../../gateway";
 import { askPhone } from "../../kid-mode/ask-phone";
-import { kidModeActor } from "../../kid-mode/kid-mode";
+import { isKidMode, kidModeActor } from "../../kid-mode/kid-mode";
 import { parseComputerLink } from "../../utils/computer-link";
 import { forgetPageChoices } from "../../utils/device-prefs";
 import { isStoreApp } from "../../utils/is-store-app";
@@ -272,6 +272,11 @@ export function startOwnComputers(): void {
   onPageChange(pageMayShow);
   document.addEventListener("visibilitychange", pageMayShow);
   // The backend tells nothing about computers while Kid mode is on.
+  kidModeActor.on("change", {
+    fn: () => {
+      if (isKidMode()) awakeWhileSaving.stop();
+    },
+  });
   onOutput(kidModeActor, (output) => {
     if (kidModeTurnedOff.is(output)) void readOwnComputers();
   });

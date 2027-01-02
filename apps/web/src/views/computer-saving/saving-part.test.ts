@@ -298,6 +298,14 @@ describe("savingPart", () => {
     expect(host.textContent).not.toContain(copy("own_computers.keep_phone_open"));
   });
 
+  test("without WiFi it says what it waits for, and not that it saves", () => {
+    const host = mount(savingPart(saving({ photosLeft: 4, isWaitingForWifi: true })));
+    expect([host.querySelector("h2"), host.textContent]).toEqual([
+      null,
+      expect.stringContaining(copy("download.waiting_for_wifi")),
+    ]);
+  });
+
   test("otherwise the hint says to keep the phone open", () => {
     const host = mount(savingPart(saving({ photosLeft: 4 })));
     expect(host.textContent).toContain(copy("own_computers.keep_phone_open"));

@@ -87,6 +87,27 @@ describe("keepScreenAwake", () => {
     expect(wake.released).toEqual([]);
   });
 
+  it("asks again at a tap after the browser refused, and not once it has the lock", async () => {
+    let isTapped = false;
+    let requests = 0;
+    const wakeLock = {
+      request: async () => {
+        requests += 1;
+        if (!isTapped) throw new DOMException("no tap yet", "NotAllowedError");
+        return { release: async () => undefined };
+      },
+    } as unknown as ScreenWakeOptions["wakeLock"];
+    const page = new EventTarget() as unknown as ScreenWakeOptions["page"] & EventTarget;
+    keepScreenAwake({ wakeLock, page });
+    await flush();
+    isTapped = true;
+    page.dispatchEvent(new Event("click"));
+    await flush();
+    page.dispatchEvent(new Event("click"));
+    await flush();
+    expect(requests).toBe(2);
+  });
+
   it("works where the browser has no wake lock", async () => {
     const page = fakePage();
     const letSleep = keepScreenAwake({ wakeLock: undefined, page: page.options });
