@@ -9303,7 +9303,7 @@
     "screen": "peers"
   },
   "peers.explain_not_found": {
-    "text": "Usually their phone or computer is off, has no internet, or doesn't have Justus open.",
+    "text": "Justus must be open on their phone or computer, with internet.",
     "status": "draft",
     "where": "Peers › the ? sheet › status under the word",
     "who": "Everyone",
