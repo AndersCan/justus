@@ -84,12 +84,12 @@ export interface ZoomChange {
 /** Shows the photos at another size, or as a calendar; each moves to its new place. Not while others still move. */
 export function changeZoom(change: ZoomChange): void {
   const { grid, next, step, at, onDrawn } = change;
-  const { isCalendar } = prefsActor.snapshot().context;
+  const { calendar } = prefsActor.snapshot().context;
   const held = at === undefined ? undefined : changeZoomHeld(grid, at);
 
   function apply(): void {
     // The calendar goes by date taken, and so do the photos it opens on.
-    if (isCalendar) prefs.showSortForNow("taken");
+    if (calendar !== undefined) prefs.showSortForNow("taken");
     prefs.setZoom(next);
     onDrawn?.();
     if (held === undefined || at === undefined) return;
@@ -118,8 +118,8 @@ function changeZoomHeld(grid: HTMLElement, at: ScreenPoint) {
  */
 export function stepGrid(ask: GridStepAsk): boolean {
   if (arePhotosMoving()) return false;
-  const { density, isCalendar } = prefsActor.snapshot().context;
-  const next = zoomAfter(isCalendar ? "month" : density, ask.step);
+  const { density, calendar } = prefsActor.snapshot().context;
+  const next = zoomAfter(calendar ?? density, ask.step);
   if (next !== undefined) changeZoom({ grid: ask.grid, next, at: ask.at, step: ask.step });
   return true;
 }

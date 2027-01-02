@@ -146,8 +146,8 @@ only 6.9-inch iPhone screenshots (1320×2868) and scales them down for smaller p
 
 3. Upload text and screenshots: run the **listing-ios** workflow from the
    Actions tab (`workflow_dispatch`, `app-store` environment). It runs
-   `bundle exec fastlane listing` on the branch you pick, so run it from `main`
-   after merging. Locally, the same lane runs from `apps/ios` with
+   the lane in its `lane` input (`listing` unless you change it) on the branch
+   you pick, so run it from `main` after merging. Locally, the same lane runs from `apps/ios` with
    `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` set.
 
    The lane checks there are exactly the five PNGs at 1320×2868; otherwise it

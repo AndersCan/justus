@@ -1,12 +1,17 @@
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 
 import { copy, t } from "../copy/copy";
 import { BUNDLED_SOFTWARE, type BundledSoftware } from "../software/bundled-software";
+import { pathFor } from "../machines/router-machine";
+import { support } from "../machines/support/support";
 import { settingsLink } from "./back-links";
+import { supportButton } from "./support/support-sheet";
 
 interface HelpItem {
   q: string;
   a: string[];
+  /** Leads to Peers, which says whom this phone reaches and what helps. */
+  hasPeersLink?: true;
 }
 
 export const HELP_QA: HelpItem[] = [
@@ -32,7 +37,8 @@ export const HELP_QA: HelpItem[] = [
   },
   {
     q: copy("help.why_don_t_i_see"),
-    a: [copy("help.photos_only_travel_while_both"), copy("help.to_check_open_the_album")],
+    a: [copy("help.photos_only_travel_while_both")],
+    hasPeersLink: true,
   },
   {
     q: copy("help.when_does_a_video_come"),
@@ -84,27 +90,42 @@ export const HELP_QA: HelpItem[] = [
   },
 ];
 
-/** The Help destination: a short FAQ, starting with what peer to peer means. */
+function peersLink() {
+  return html`<a class="ui-btn-primary inline-flex items-center" href=${pathFor("peers")} data-help-peers>
+    ${t("help.see_whose_phone")}
+  </a>`;
+}
+
+function answerLine(text: string) {
+  return html`<p>${text}</p>`;
+}
+
+function questionRow(item: HelpItem) {
+  const lines = item.a.map(answerLine);
+  const way = item.hasPeersLink === true ? peersLink() : nothing;
+  return html`<details class="ui-card px-4 py-1">
+    <summary class="ui-focus ui-fold text-sm font-medium text-fg">
+      ${item.q}
+    </summary>
+    <div class="mb-3 space-y-2 text-sm text-fg">
+      ${lines} ${way}
+    </div>
+  </details>`;
+}
+
+/** The Help destination: a short FAQ, starting with what peer to peer means. Under it the way to support. */
 export function helpView() {
+  const questions = HELP_QA.map(questionRow);
   return html`
     <div class="mx-auto max-w-2xl space-y-6">
       ${settingsLink()}
       <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("help.help")}</h1>
 
       <section class="space-y-2" aria-label=${copy("help.frequently_asked_questions")}>
-        ${HELP_QA.map(
-          (item) => html`<details class="ui-card px-4 py-1">
-            <summary class="ui-focus ui-fold text-sm font-medium text-fg">
-              ${item.q}
-            </summary>
-            <div class="mb-3 space-y-2 text-sm text-fg">
-              ${item.a.map((p) => html`<p>${p}</p>`)}
-            </div>
-          </details>`,
-        )}
+        ${questions}
       </section>
 
-      ${softwareList()}
+      ${supportButton({ open: () => support.open() })} ${softwareList()}
     </div>
   `;
 }

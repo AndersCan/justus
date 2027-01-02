@@ -21,10 +21,24 @@ export function gridColsFor(density: Density): string {
   return GRID_COLS[density];
 }
 
-/** What the photos can look like, from the closest to the furthest out: a size, or the calendar past the smallest. */
-export type PhotoZoom = Density | "month";
+/** From the closest to the furthest out: months of days, years of months, and all years as strips of days. */
+const CALENDAR_LOOKS = ["month", "year", "years"] as const;
 
-const ZOOMS: readonly PhotoZoom[] = [...DENSITIES, "month"];
+export type CalendarLook = (typeof CALENDAR_LOOKS)[number];
+
+/** What the photos can look like, from the closest to the furthest out: a size, or a calendar past the smallest. */
+export type PhotoZoom = Density | CalendarLook;
+
+const ZOOMS: readonly PhotoZoom[] = [...DENSITIES, ...CALENDAR_LOOKS];
+
+export function isCalendarLook(zoom: PhotoZoom): zoom is CalendarLook {
+  return CALENDAR_LOOKS.some((look) => look === zoom);
+}
+
+/** The step that leads from one look to the other. */
+export function stepBetween(from: PhotoZoom, next: PhotoZoom): GridStep {
+  return ZOOMS.indexOf(next) > ZOOMS.indexOf(from) ? "smaller" : "bigger";
+}
 
 /** The look one step from this one; none past either end. */
 export function zoomAfter(zoom: PhotoZoom, step: GridStep): PhotoZoom | undefined {

@@ -2827,6 +2827,34 @@
     "who": "Everyone outside Kid mode, on the Photos tab and in an album's menu",
     "screen": "gallery"
   },
+  "calendar.month": {
+    "text": "Month",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows months of days",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "calendar.year": {
+    "text": "Year",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows years of months",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "calendar.all_years": {
+    "text": "All years",
+    "status": "approved",
+    "where": "Photos › Calendar › button that shows every year, one under the other",
+    "who": "Everyone, on the Photos tab and inside an album",
+    "screen": "gallery"
+  },
+  "calendar.pick_months": {
+    "text": "Months to highlight",
+    "status": "approved",
+    "where": "Photos › Calendar › All years › what a screen reader says for the row of 12 months",
+    "who": "Screen reader users, on the Photos tab and inside an album",
+    "screen": ""
+  },
   "calendar.added_day": {
     "text": "{date}, {items} added",
     "status": "approved",
@@ -3394,11 +3422,11 @@
     "who": "People who open Help from Settings",
     "screen": ""
   },
-  "help.to_check_open_the_album": {
-    "text": "To check, tap People in the album. A green dot means connected, an empty ring not connected.",
+  "help.see_whose_phone": {
+    "text": "See whose phone is connected",
     "status": "approved",
-    "where": "Help › text",
-    "who": "People who open Help from Settings",
+    "where": "Help › Why don't I see what my friend added? › button",
+    "who": "People who miss a photo",
     "screen": ""
   },
   "help.do_i_need_wifi": {
@@ -7849,14 +7877,14 @@
   "own_computers.photos_left_here": {
     "text": "{n} {n?photo:photos} left to save",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
   "own_computers.albums_left_here": {
     "text": "{n} {n?album:albums} left to save",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
@@ -7870,14 +7898,14 @@
   "own_computers.has_everything_here": {
     "text": "Has everything",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
   "own_computers.has_everything_except_here": {
     "text": "Has everything except {n} {n?original:originals}",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet, after originals were cleared on it",
     "who": "People with a computer",
     "screen": ""
   },
@@ -9141,6 +9169,13 @@
     "who": "People looking at who is not reached",
     "screen": "peers"
   },
+  "peers.blocked_help_wifi": {
+    "text": "Try a WiFi network that isn't a phone hotspot.",
+    "status": "approved",
+    "where": "Peers › a peer › what helps",
+    "who": "People looking at who is not reached, on mobile data",
+    "screen": "peers"
+  },
   "peers.must_wait_what": {
     "text": "{name} is found. Connecting takes longer than usual.",
     "status": "approved",
@@ -9210,6 +9245,83 @@
     "where": "Peers › a peer › step, screen reader only",
     "who": "People looking at who is not reached",
     "screen": "peers"
+  },
+  "peers.explain_title": {
+    "text": "What this page shows",
+    "status": "approved",
+    "where": "Peers › the ? button beside the title, and the title of the sheet it opens",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots": {
+    "text": "Each small dot is a machine on the internet that helps find your peers.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_lit": {
+    "text": "It lights up when it answers.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_photos": {
+    "text": "Your photos never pass through them.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_connected": {
+    "text": "Green line: connected. Marks run along it while photos move.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › second row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_trying": {
+    "text": "Dashed line: connecting.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › third row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_broken": {
+    "text": "Red cross: it stopped here. Tap the face to see what helps.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › fourth row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_not_found": {
+    "text": "Justus must be open on that phone or computer, with internet.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › status under the word",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "support.contact": {
+    "text": "Contact support",
+    "status": "approved",
+    "where": "Help and the sheet of a peer › button, and the title of the sheet it opens",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.send": {
+    "text": "Send by email",
+    "status": "approved",
+    "where": "Contact support › main button",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
+  },
+  "support.mail_subject": {
+    "text": "Help with Justus",
+    "status": "approved",
+    "where": "Contact support › email subject",
+    "who": "People who can't reach somebody, after they did what the app says",
+    "screen": ""
   },
   "download.video": {
     "text": "Video, {length}",

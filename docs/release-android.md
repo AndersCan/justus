@@ -39,7 +39,7 @@ The run does this, in order:
   first and keep its commit when `main` moves on. A failure posted in that time ends the wait at once.
 - `android` and `ios` upload to Play internal and TestFlight, only if the simulator tests passed: on `mac`, or on a passed `mac/simulator` status for this commit.
 - `ios-production` submits to App Review, only if both uploads succeeded.
-- `android-production` promotes on Play, only once Apple has accepted the submission.
+- `android-production` promotes on Play, only once Apple has accepted the submission and `hold_android` is off.
 - `tag` creates `v<version>` on that commit once both uploads succeeded.
 
 Do not push the tag by hand for this release. A tag you push yourself starts a
@@ -49,9 +49,10 @@ Inputs:
 
 - `test_build` is off by default: see [Test builds](#test-builds).
 - `production` is off by default: the run stops after Play internal and TestFlight, and nothing reaches public users.
+- `hold_android` is off by default. With `production` on, it keeps Android on Play internal, to promote by hand once iOS is public.
 - `android_rollout`: keep `1`. Phones sync only on equal `PEER_PROTOCOL`, so a partial rollout splits users.
 
-With `production` on, Android goes live in the run. iOS waits after approval until a person presses
+With `production` on and `hold_android` off, Android goes live in the run. iOS waits after approval until a person presses
 **Release this version** in App Store Connect, so the stores can run different versions for a while. Phones on different protocols
 do not sync in between.
 

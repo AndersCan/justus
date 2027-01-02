@@ -145,8 +145,8 @@ describe("openDay", () => {
     await runs[0].draw();
     expect({
       sort: prefsActor.snapshot().context.sort,
-      isCalendar: prefsActor.snapshot().context.isCalendar,
-    }).toEqual({ sort: "taken", isCalendar: false });
+      calendar: prefsActor.snapshot().context.calendar,
+    }).toEqual({ sort: "taken", calendar: undefined });
     expect(localStorage.getItem("justus:photo-sort")).toBeNull();
     runs[0].finish();
     await openDaySettle();
@@ -174,10 +174,10 @@ describe("openDay", () => {
     openDay("2026-06-09", square);
     await runs[0].draw();
     expect({
-      isCalendar: prefsActor.snapshot().context.isCalendar,
+      calendar: prefsActor.snapshot().context.calendar,
       scrolls: [first, second, far].map((tile) => tile.scrolls.length),
       focuses: [first, second, far].map((tile) => tile.focuses.length),
-    }).toEqual({ isCalendar: false, scrolls: [0, 0, 0], focuses: [0, 0, 0] });
+    }).toEqual({ calendar: undefined, scrolls: [0, 0, 0], focuses: [0, 0, 0] });
     runs[0].finish();
     await openDaySettle();
   });

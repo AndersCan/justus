@@ -21,3 +21,13 @@ export function onNetworkSeen(listener: () => void): () => void {
 export function isOnMobileData(): boolean {
   return lastStatus?.mobileData ?? true;
 }
+
+/** What this phone reported last of being on mobile data; undefined when it has not. */
+export function reportedMobileData(): boolean | undefined {
+  return lastStatus?.mobileData;
+}
+
+/** Whether this phone has reported that it is on mobile data. Not known yet counts as not. */
+export function isKnownMobileData(): boolean {
+  return reportedMobileData() === true;
+}

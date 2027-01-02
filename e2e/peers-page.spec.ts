@@ -1,6 +1,7 @@
-/** The Peers page in each state a phone can report. The real worklet serves the app; its report is made up here. */
+/** The Peers page in each state a phone can report. The real worklet serves the app; its report and its computers are made up here. */
 import { MessageProtocol } from "@ekrooh/bare/core";
 import type { Peer, PeerLink, PeersReport } from "../packages/core/src/peers/types.ts";
+import type { OwnComputer } from "../packages/core/src/computers/types.ts";
 import { expect, type Page, test } from "@playwright/test";
 import { copyText } from "./copy.ts";
 
@@ -10,6 +11,8 @@ const SPEED = 3_000_000;
 interface Shown {
   peers: Peer[];
   isOnline: boolean;
+  /** The person's computers, when the case says them; the worklet's own answer otherwise. */
+  computers?: OwnComputer[];
 }
 
 interface PeerOptions {
@@ -55,6 +58,12 @@ async function openPeers(page: Page, shown: Shown) {
       const message = typeof frame === "string" ? undefined : protocol.decode(frame);
       const header = message?.header;
       const isReport = header?.type === "INVOKE_RESPONSE" && header.event === "peers.report";
+      const isComputers = header?.type === "INVOKE_RESPONSE" && header.event === "computers.read";
+      if (message && isComputers && shown.computers !== undefined) {
+        const result = { isComputer: false, computers: shown.computers };
+        socket.send(Buffer.from(protocol.encode(message.type, { ...header, result })));
+        return;
+      }
       if (!message || !isReport) {
         socket.send(frame);
         return;
@@ -165,4 +174,81 @@ test("a computer and a person with the same name sit in different sections", asy
   await expect(person).toHaveCount(1);
   await expect(computer.locator("[data-computers-badge]")).toHaveCount(1);
   await expect(person.locator("[data-computers-badge]")).toHaveCount(0);
+});
+
+test("somebody nothing gets through to leads to a report for support, without names", async ({
+  page,
+}) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [
+      peerOf("Ada", { link: { state: "connected" } }),
+      peerOf("Ben", { link: { state: "stuck", trouble: "noAnswer" } }),
+      peerOf("Cleo", { link: { state: "stuck", trouble: "blocked" } }),
+    ],
+  });
+  const sheet = page.getByRole("dialog");
+  const contact = sheet.getByRole("button", { name: copyText("support.contact") });
+  // He only has to open Justus: nothing for support.
+  await rowOf(page, { name: "Ben" }).getByRole("button").click();
+  await expect(sheet).toContainText(copyText("peers.no_answer_what", { name: "Ben" }));
+  await expect(contact).toHaveCount(0);
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+
+  await rowOf(page, { name: "Cleo" }).getByRole("button").click();
+  await contact.click();
+  await expect(sheet).toContainText(`This person: ${copyText("peers.blocked")}`);
+  await expect(sheet).toContainText(`Person 1: ${copyText("peers.connected")}`);
+  await expect(sheet).not.toContainText(/Ada|Ben|Cleo|Trip/);
+  await expect(sheet.getByRole("link", { name: copyText("support.send") })).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+});
+
+test("the question mark explains the page, and focus goes back to it", async ({ page }) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [peerOf("Ada", { link: { state: "connected" } })],
+  });
+  const button = page.getByRole("button", { name: copyText("peers.explain_title") });
+  await button.click();
+  const sheet = page.getByRole("dialog", { name: copyText("peers.explain_title") });
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(copyText("peers.explain_connected"));
+  await expect(sheet).toContainText(copyText("peers.not_found"));
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+  await expect(sheet).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test("leaving the page closes the question mark sheet, so it stays shut on return", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await page.getByRole("button", { name: copyText("peers.explain_title") }).click();
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toHaveCount(0);
+});
+
+test("a connected computer of yours says what is left to save there, not Connected", async ({
+  page,
+}) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [peerOf("Mac", { id: "mac", link: { state: "connected" }, isOwnComputer: true })],
+    computers: [
+      { identity: "mac", name: "Mac", isOnline: true, saves: { photosLeft: 42, albumsLeft: 0 } },
+    ],
+  });
+  const computer = rowOf(page, { name: "Mac", isComputer: true });
+  await expect(computer).toContainText(copyText("own_computers.photos_left_here", { n: 42 }));
+  await expect(computer).not.toContainText(copyText("peers.connected"));
 });

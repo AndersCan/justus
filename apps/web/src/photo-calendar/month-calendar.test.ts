@@ -19,6 +19,7 @@ interface PhotoAtOptions {
 
 interface MountOptions {
   weekStart?: number;
+  albumNames?: ReadonlyMap<string, string>;
   openDay?: MonthCalendarOptions["openDay"];
 }
 
@@ -45,7 +46,14 @@ function photoAt(id: string, options: PhotoAtOptions): Photo {
 function mount(photos: readonly Photo[], options: MountOptions = {}): HTMLElement {
   const host = document.createElement("div");
   const openDay = options.openDay ?? (() => undefined);
-  render(monthCalendar(photos, { weekStart: options.weekStart ?? 1, openDay }), host);
+  render(
+    monthCalendar(photos, {
+      weekStart: options.weekStart ?? 1,
+      albumNames: options.albumNames ?? new Map(),
+      openDay,
+    }),
+    host,
+  );
   return host;
 }
 
@@ -60,7 +68,9 @@ function attributesOf(element: Element): Record<string, string> {
 }
 
 function squaresOf(host: HTMLElement): Element[] {
-  return [...query(host, { selector: "section > div.grid:not([aria-hidden])" }).children];
+  return [...query(host, { selector: "section > div:not([aria-hidden])" }).children].flatMap(
+    (week) => [...week.children],
+  );
 }
 
 interface SquareAtOptions {
@@ -224,7 +234,11 @@ test("a press on a day with photos calls openDay once, with the day and its butt
 
 test("re-rendering keeps each day's square element", () => {
   const host = document.createElement("div");
-  const options: MonthCalendarOptions = { weekStart: 1, openDay: () => undefined };
+  const options: MonthCalendarOptions = {
+    weekStart: 1,
+    albumNames: new Map(),
+    openDay: () => undefined,
+  };
   render(monthCalendar([photoAt("a", JAN_5_PICTURE)], options), host);
   const before = query(host, { selector: 'button[data-day="2023-01-05"]' });
   render(
@@ -239,7 +253,7 @@ test("re-rendering keeps each day's square element", () => {
 
 test("a day whose photo changed gets a new square, the others keep theirs", () => {
   const host = document.createElement("div");
-  const options = { weekStart: 1, openDay: () => undefined };
+  const options = { weekStart: 1, albumNames: new Map<string, string>(), openDay: () => undefined };
   const first = photoAt("first", { takenAt: "2023-05-03T10:00:00" });
   const other = photoAt("other", { takenAt: "2023-05-04T10:00:00" });
   render(monthCalendar([first, other], options), host);
@@ -248,4 +262,30 @@ test("a day whose photo changed gets a new square, the others keep theirs", () =
   render(monthCalendar([first, other, newer], options), host);
   const after = [...host.querySelectorAll("button")];
   expect(after.map((square, at) => square === before[at])).toEqual([false, true]);
+});
+
+test("an event's bar stands under its days, once a week, with its album's name", () => {
+  const days = ["2023-05-06", "2023-05-07", "2023-05-08", "2023-05-09"];
+  const busy = days.flatMap((day) =>
+    Array.from({ length: 7 }, (_, index) => {
+      const photo = photoAt(`${day}-${index}`, { takenAt: `${day}T10:0${index}:00` });
+      return { ...photo, folderId: "crete" };
+    }),
+  );
+  const quiet = ["11", "12", "13", "14", "15"].map((date) =>
+    photoAt(`quiet-${date}`, { takenAt: `2023-06-${date}T10:00:00` }),
+  );
+  const host = mount([...busy, ...quiet], { albumNames: new Map([["crete", "Crete"]]) });
+  const bars = [...host.querySelectorAll<HTMLElement>("[data-event-bar]")];
+  const drawn = bars.map(({ textContent, style }) => [
+    textContent?.trim(),
+    style.gridColumnStart,
+    style.gridColumnEnd,
+  ]);
+  expect(drawn).toEqual([
+    ["Crete", "6", "8"],
+    ["Crete", "1", "3"],
+  ]);
+  const week = [...(bars[0]?.parentElement?.children ?? [])];
+  expect(week.at(-1)).toBe(bars[0]);
 });

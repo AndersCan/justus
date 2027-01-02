@@ -41,7 +41,10 @@ import "./views/ask-toast";
 import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { askWhilePeersShow } from "./machines/peers/peers";
+import { closeSupportWithPage } from "./machines/support/support";
+import { closeExplainWithPage } from "./machines/peers/explain";
 import { peerSheet, peersView } from "./views/peers/peers-view";
+import { supportSheetView } from "./views/support/support-sheet";
 import { readStorageOnOpen, storageView } from "./views/storage";
 import { comparePhotoView, releaseOnLeave } from "./views/compare-photo";
 import { logsPage } from "./views/logs";
@@ -356,6 +359,7 @@ startTellingNetwork({
     return gateway.setNetwork(status);
   },
   page: window,
+  document,
 });
 
 render(
@@ -402,7 +406,7 @@ render(
     ${statusRegion()} ${hiddenWhenStopped(lightboxView)}
     ${exceptInKidMode(
       () =>
-        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${peerSheet()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
+        html`${afterTerms(() => html`${hiddenWhenStopped(() => html`${joinSheet()} ${sharedPhotosSheet()}`)} ${afterWelcome(() => html`${friendLinkSheets()} ${addComputerSheet()} ${computerSheet()} ${peerSheet()} ${supportSheetView()} ${newPhoneQuestionSheet()}`)} ${hiddenWhenStopped(newPhoneSheet)}`)}
         ${hiddenWhenStopped(copyPhotosSheet)}`,
     )}
   `,
@@ -412,6 +416,8 @@ releaseOnLeave();
 keepFieldInView();
 readStorageOnOpen();
 askWhilePeersShow(document);
+closeSupportWithPage();
+closeExplainWithPage();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
 

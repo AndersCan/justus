@@ -1,5 +1,5 @@
 import { html, nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit-html";
-import type { Peer, PeerLink } from "@justus/core";
+import type { ComputerProgress, Peer, PeerLink } from "@justus/core";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
@@ -7,8 +7,9 @@ import { drawnFace } from "../badges/drawn-face";
 import { brokenLine } from "./broken-line";
 import { FACE_RADIUS, type Point } from "./field-layout";
 import { statusWords, troubleWords, type TroubleWords } from "./peer-words";
-import type { Reach, ReachStep, Side } from "./where-it-broke";
+import type { Reach, ReachStep, Side, Trouble } from "./where-it-broke";
 import { REACH_STEPS, reachOf } from "./where-it-broke";
+import { supportButton } from "../support/support-sheet";
 
 export interface PeerBodyOptions {
   /** From {@link peerName}. */
@@ -17,6 +18,12 @@ export interface PeerBodyOptions {
   speed: PeerSpeed | undefined;
   /** A computer of this person, not a friend: its help says Justus must be open on it. */
   isOwnComputer: boolean;
+  /** This phone is known to be on mobile data. */
+  isOnMobileData: boolean;
+  /** Opens the Contact support sheet, about this peer. */
+  askSupport: () => void;
+  /** What is left to save on this computer of the person's, as it says; undefined for anybody else or while unknown. */
+  saves?: ComputerProgress | undefined;
 }
 
 /** The line runs between these two ends, the same as in the field. */
@@ -63,7 +70,13 @@ interface SideItemOptions {
 interface StatusPartOptions {
   name: string;
   speed: PeerSpeed | undefined;
+  saves: ComputerProgress | undefined;
   isOwnComputer: boolean;
+  isOnMobileData: boolean;
+}
+
+interface SupportPartOptions {
+  askSupport: () => void;
 }
 
 interface StepListOptions {
@@ -175,9 +188,14 @@ function troubleCard(words: TroubleWords): TemplateResult {
 
 /** What happened and what helps when there is a trouble; the status line otherwise. */
 function statusPart(reach: Reach, options: StatusPartOptions): TemplateResult {
-  const words = troubleWords(reach, { name: options.name, isOwnComputer: options.isOwnComputer });
+  const words = troubleWords(reach, {
+    name: options.name,
+    isOwnComputer: options.isOwnComputer,
+    isOnMobileData: options.isOnMobileData,
+  });
   if (words === undefined) {
-    return html`<p class="mt-4 text-sm font-semibold">${statusWords(reach, { speed: options.speed })}</p>`;
+    const words = statusWords(reach, { speed: options.speed, saves: options.saves });
+    return html`<p class="mt-4 text-sm font-semibold">${words}</p>`;
   }
   return troubleCard(words);
 }
@@ -214,6 +232,15 @@ function belowPart(peer: Peer, options: StepListOptions): TemplateResult | typeo
   return html`<p class="mt-4 text-sm text-muted">${peer.albums.join(", ")}</p>`;
 }
 
+/** What can last although both have Justus open. The others end once it is open, or this phone has internet again. */
+const NEEDS_SUPPORT: ReadonlySet<Trouble> = new Set(["blocked", "unclear"]);
+
+/** The way to support, where following the help may not be enough; nothing otherwise. */
+function supportPart(reach: Reach, options: SupportPartOptions): TemplateResult | typeof nothing {
+  if (reach.trouble === undefined || !NEEDS_SUPPORT.has(reach.trouble)) return nothing;
+  return html`<div class="mt-4">${supportButton({ open: options.askSupport })}</div>`;
+}
+
 /**
  * What the sheet of one peer shows under its title: the line to them, and on whose side it broke. Then what happened and
  * what helps, and each step on the way to them. For somebody connected it is the line, the speed and the albums.
@@ -227,6 +254,12 @@ export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
     isOwnComputer: options.isOwnComputer,
   })}
     ${sideLine({ side: reach.side, name: options.name })}
-    ${statusPart(reach, { name: options.name, speed: options.speed, isOwnComputer: options.isOwnComputer })}
-    ${belowPart(peer, { reach, name: options.name })}`;
+    ${statusPart(reach, {
+      name: options.name,
+      speed: options.speed,
+      saves: options.saves,
+      isOwnComputer: options.isOwnComputer,
+      isOnMobileData: options.isOnMobileData,
+    })}
+    ${belowPart(peer, { reach, name: options.name })} ${supportPart(reach, options)}`;
 }

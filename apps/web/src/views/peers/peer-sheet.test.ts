@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from "lit-html";
 import { expect, test } from "vite-plus/test";
-import type { Peer } from "@justus/core";
+import type { Peer, PeerLink } from "@justus/core";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
 import { peerBody, type PeerBodyOptions } from "./peer-sheet";
@@ -33,7 +33,15 @@ function peerOf(peerId: string, overrides: Partial<Peer>): Peer {
 }
 
 function bodyOptions(overrides: Partial<PeerBodyOptions>): PeerBodyOptions {
-  return { name: NAME, isOnline: true, speed: undefined, isOwnComputer: false, ...overrides };
+  return {
+    name: NAME,
+    isOnline: true,
+    speed: undefined,
+    isOwnComputer: false,
+    isOnMobileData: false,
+    askSupport: () => {},
+    ...overrides,
+  };
 }
 
 function renderBody(peer: Peer, options: PeerBodyOptions): HTMLDivElement {
@@ -257,6 +265,20 @@ test("a computer of this person is drawn with the computer face and no initials"
   }).toEqual({ computerFaces: 1, initials: 0 });
 });
 
+test("a connected computer of this person says what is left to save there, not Connected", () => {
+  const connected = peerOf("p1", { link: { state: "connected" } });
+  const saves = { photosLeft: 42, albumsLeft: 0 };
+  const host = renderBody(connected, bodyOptions({ name: "Mac", isOwnComputer: true, saves }));
+  expect(host.textContent).toContain(copy("own_computers.photos_left_here", { n: 42 }));
+  expect(host.textContent).not.toContain(copy("peers.connected"));
+});
+
+test("a connected peer with no count says Connected, as before", () => {
+  const connected = peerOf("p1", { link: { state: "connected" } });
+  const host = renderBody(connected, bodyOptions({ name: "Mac", isOwnComputer: true }));
+  expect(host.textContent).toContain(copy("peers.connected"));
+});
+
 test("a person is drawn with initials and no computer face", () => {
   const host = renderBody(peerOf("p1", {}), bodyOptions({ name: NAME }));
   const drawing = findIn({ root: host, selector: "svg.peer-drawing" });
@@ -264,6 +286,26 @@ test("a person is drawn with initials and no computer face", () => {
     computerFaces: drawing.querySelectorAll("[data-computer-face]").length,
     initials: drawing.querySelector(".peer-initials")?.textContent,
   }).toEqual({ computerFaces: 0, initials: initialsOf(NAME) });
+});
+
+test("a blocked peer on a phone on mobile data is told to switch to WiFi", () => {
+  const link = { state: "stuck" as const, trouble: "blocked" as const };
+  const onData = renderBody(peerOf("p1", { link }), bodyOptions({ isOnMobileData: true }));
+  expect(viewsOf({ root: onData, selector: "p.mt-1" })).toEqual([
+    {
+      text: copy("peers.blocked_help_wifi"),
+      isBroke: false,
+      classes: ["mt-1", "text-sm"],
+    },
+  ]);
+  const notKnown = renderBody(peerOf("p1", { link }), bodyOptions({ isOnMobileData: false }));
+  expect(viewsOf({ root: notKnown, selector: "p.mt-1" })).toEqual([
+    {
+      text: copy("peers.blocked_help"),
+      isBroke: false,
+      classes: ["mt-1", "text-sm"],
+    },
+  ]);
 });
 
 test("a computer of this person that is not reached says to open Justus on it", () => {
@@ -279,4 +321,58 @@ test("a computer of this person that is not reached says to open Justus on it", 
       classes: ["mt-1", "text-sm"],
     },
   ]);
+});
+
+/** How many support buttons the sheet draws. */
+function supportCount(host: ParentNode): number {
+  return host.querySelectorAll("[data-support]").length;
+}
+
+test("a blocked or unclear try has the support button, also while a new try is under way with that trouble", () => {
+  const links: PeerLink[] = [
+    { state: "stuck", trouble: "blocked" },
+    { state: "stuck", trouble: "unclear" },
+    { state: "trying", trouble: "blocked" },
+    { state: "trying", trouble: "unclear" },
+  ];
+  const counts = links.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({}))),
+  );
+  expect(counts).toEqual([1, 1, 1, 1]);
+});
+
+test("no support button for connected, looking, notFound, noAnswer or mustWait, nor while this phone is offline", () => {
+  const links: PeerLink[] = [
+    { state: "connected" },
+    { state: "looking" },
+    { state: "stuck", trouble: "notFound" },
+    { state: "stuck", trouble: "noAnswer" },
+    { state: "stuck", trouble: "mustWait" },
+  ];
+  const counts = links.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({}))),
+  );
+  const offlineLinks: PeerLink[] = [
+    { state: "stuck", trouble: "blocked" },
+    { state: "stuck", trouble: "unclear" },
+  ];
+  const offline = offlineLinks.map((link) =>
+    supportCount(renderBody(peerOf("p1", { link }), bodyOptions({ isOnline: false }))),
+  );
+  expect([...counts, ...offline]).toEqual([0, 0, 0, 0, 0, 0, 0]);
+});
+
+test("tapping the support button asks for support once", () => {
+  let asked = 0;
+  const link: PeerLink = { state: "stuck", trouble: "blocked" };
+  const host = renderBody(
+    peerOf("p1", { link }),
+    bodyOptions({
+      askSupport: () => {
+        asked++;
+      },
+    }),
+  );
+  findIn({ root: host, selector: "[data-support]" }).click();
+  expect(asked).toBe(1);
 });

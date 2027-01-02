@@ -1,6 +1,7 @@
 import type { Photo } from "@justus/core";
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
+import { styleMap } from "lit-html/directives/style-map.js";
 import { when } from "lit-html/directives/when.js";
 import type { AlbumCover } from "../cover-photo/cover-photo";
 import { copy } from "../copy/copy";
@@ -14,11 +15,16 @@ import {
   type DayKey,
   type PhotoDay,
   photoDays,
+  shownPhoto,
+  squareKey,
 } from "./photo-days";
+import { type EventBar, eventBars, type PhotoEvent, photoEvents } from "./photo-events";
 
 export interface MonthCalendarOptions {
   /** 0 is Sunday, as in `CalendarMonthsOptions`. */
   weekStart: number;
+  /** Album names by `folderId`; empty on an album's own page. */
+  albumNames: ReadonlyMap<string, string>;
   /** A day with photos was tapped; `square` is its button. */
   openDay: (day: DayKey, square: HTMLElement) => void;
 }
@@ -36,19 +42,30 @@ export function monthCalendar(
   photos: readonly Photo[],
   options: MonthCalendarOptions,
 ): TemplateResult {
-  const months = calendarMonths(photoDays(photos), { weekStart: options.weekStart });
+  const days = photoDays(photos);
+  const months = calendarMonths(days, { weekStart: options.weekStart });
+  const events = photoEvents(days, { albumNames: options.albumNames });
+  const monthOptions = { ...options, events };
   return html`<div class=${MONTHS_GRID}>
     ${repeat(
       months,
       (month) => month.label,
-      (month) => monthCalendarMonth(month, options),
+      (month) => monthCalendarMonth(month, monthOptions),
     )}
   </div>`;
 }
 
-function monthCalendarMonth(month: CalendarMonth, options: MonthCalendarOptions): TemplateResult {
+interface MonthCalendarMonthOptions extends MonthCalendarOptions {
+  events: readonly PhotoEvent[];
+}
+
+function monthCalendarMonth(
+  month: CalendarMonth,
+  options: MonthCalendarMonthOptions,
+): TemplateResult {
   const motionKey = monthCalendarGroupKey(month.label);
-  const blanks = Array.from({ length: month.blanks }, (_, index) => index);
+  const weeks = monthCalendarWeeks(month);
+  const weekOptions = { ...options, bars: eventBars(options.events, month) };
   return html`<section>
     <h2
       class="mb-2 flex items-baseline gap-2 text-sm font-semibold text-fg outline-none"
@@ -60,32 +77,85 @@ function monthCalendarMonth(month: CalendarMonth, options: MonthCalendarOptions)
       <span class="text-xs font-normal text-muted">${month.count}</span>
     </h2>
     ${monthCalendarWeekdays(options.weekStart)}
-    <div class="grid grid-cols-7 gap-1">
-      ${repeat(
-        blanks,
-        (index) => index,
-        () => monthCalendarBlank(),
-      )}
-      ${repeat(month.days, monthCalendarSquareKey, (square) =>
-        monthCalendarSquare(square, options),
-      )}
+    <div class="space-y-1">
+      ${repeat(weeks, monthCalendarWeekKey, (week) => monthCalendarWeek(week, weekOptions))}
     </div>
   </section>`;
 }
 
+/** One row of a month. */
+interface MonthCalendarWeek {
+  /** Empty squares before its first day. */
+  blanks: number;
+  days: CalendarDay[];
+}
+
+interface MonthCalendarWeekOptions extends MonthCalendarOptions {
+  bars: ReadonlyMap<DayKey, EventBar>;
+}
+
+function monthCalendarWeeks(month: CalendarMonth): MonthCalendarWeek[] {
+  const weeks: MonthCalendarWeek[] = [];
+  let from = 0;
+  while (from < month.days.length) {
+    const blanks = from === 0 ? month.blanks : 0;
+    const days = month.days.slice(from, from + 7 - blanks);
+    weeks.push({ blanks, days });
+    from += days.length;
+  }
+  return weeks;
+}
+
+function monthCalendarWeekKey(week: MonthCalendarWeek): string {
+  return week.days[0]?.day ?? "";
+}
+
+/** The days of a week, and under them the bars of its events. */
+function monthCalendarWeek(week: MonthCalendarWeek, options: MonthCalendarWeekOptions) {
+  const blanks = Array.from({ length: week.blanks }, (_, index) => index);
+  const pieces: MonthCalendarPiece[] = [];
+  for (const [index, square] of week.days.entries()) {
+    const bar = options.bars.get(square.day);
+    if (bar !== undefined) pieces.push({ bar, column: week.blanks + index + 1 });
+  }
+  return html`<div class="grid grid-cols-7 gap-1">
+    ${repeat(
+      blanks,
+      (index) => index,
+      () => monthCalendarBlank(),
+    )}
+    ${repeat(week.days, squareKey, (square) => monthCalendarSquare(square, options))}
+    ${repeat(pieces, (piece) => piece.column, monthCalendarBar)}
+  </div>`;
+}
+
+/** Where a bar stands in its week: `column` is 1 to 7. */
+interface MonthCalendarPiece {
+  bar: EventBar;
+  column: number;
+}
+
+/** An event's name, else its photos, under its days. An end is round where the event starts or ends. */
+function monthCalendarBar(piece: MonthCalendarPiece): TemplateResult {
+  const { bar, column } = piece;
+  const { event, span } = bar;
+  const words = event.name ?? itemsText(countItems(event.photos));
+  const start = bar.isStart ? "rounded-l-md" : "";
+  const end = bar.isEnd ? "rounded-r-md" : "";
+  const place = styleMap({ gridColumnStart: String(column), gridColumnEnd: String(column + span) });
+  // One square is too narrow for a name.
+  const shown = span > 1 ? words : nothing;
+  return html`<span
+    class="h-4 truncate bg-accent/15 px-1 text-xs font-semibold leading-4 text-accent ${start} ${end}"
+    style=${place}
+    data-event-bar
+    aria-hidden="true"
+    >${shown}</span
+  >`;
+}
+
 function monthCalendarGroupKey(label: string): string {
   return "group:" + label;
-}
-
-/** Goes by the photo too: a square whose photo changed is a new one, as the old photo leaves with its square. */
-function monthCalendarSquareKey(square: CalendarDay): string {
-  const shown = square.photos === undefined ? undefined : monthCalendarShown(square.photos);
-  return shown === undefined ? square.day : `${square.day} ${photoKey(shown)}`;
-}
-
-/** The photo a day shows: its cover, else its newest. */
-function monthCalendarShown(photoDay: PhotoDay): Photo | undefined {
-  return photoDay.cover?.photo ?? photoDay.photos[0];
 }
 
 function monthCalendarWeekdays(weekStart: number): TemplateResult {
@@ -116,7 +186,7 @@ function monthCalendarBlank(): TemplateResult {
 
 function monthCalendarSquare(square: CalendarDay, options: MonthCalendarOptions): TemplateResult {
   const photoDay = square.photos;
-  const shown = photoDay === undefined ? undefined : monthCalendarShown(photoDay);
+  const shown = photoDay === undefined ? undefined : shownPhoto(photoDay);
   if (photoDay === undefined || shown === undefined) return monthCalendarEmpty(square.date);
   const key = photoKey(shown);
   const numberClass = photoDay.cover === undefined ? NUMBER_ON_SUBTLE : NUMBER_ON_PICTURE;

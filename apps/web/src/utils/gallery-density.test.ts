@@ -18,14 +18,18 @@ describe("gridColsFor", () => {
 });
 
 describe("zoomAfter", () => {
-  test("smaller photos: 2, 3, then 5 in a row, then the calendar, and none after", () => {
+  test("smaller photos: 2, 3, then 5 in a row, then months, a year, all years, and none after", () => {
     expect(zoomAfter("comfortable", "smaller")).toBe("compact");
     expect(zoomAfter("compact", "smaller")).toBe("dense");
     expect(zoomAfter("dense", "smaller")).toBe("month");
-    expect(zoomAfter("month", "smaller")).toBeUndefined();
+    expect(zoomAfter("month", "smaller")).toBe("year");
+    expect(zoomAfter("year", "smaller")).toBe("years");
+    expect(zoomAfter("years", "smaller")).toBeUndefined();
   });
 
   test("bigger photos: the same way back", () => {
+    expect(zoomAfter("years", "bigger")).toBe("year");
+    expect(zoomAfter("year", "bigger")).toBe("month");
     expect(zoomAfter("month", "bigger")).toBe("dense");
     expect(zoomAfter("dense", "bigger")).toBe("compact");
     expect(zoomAfter("compact", "bigger")).toBe("comfortable");

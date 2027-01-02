@@ -21,6 +21,9 @@ export interface SameSpotAsk {
 /** The longest the new places wait for their pictures, in ms: the page stands still for it. */
 export const PICTURES_WAIT_MS = 200;
 
+/** At most this many photos and headings move; with more, those nearest the middle of the screen. */
+export const MOST_MOVERS = 300;
+
 /** The attributes a square is found by after a change, in the order they are tried. */
 type SameSpotAttribute = "data-photo-tile" | "data-day";
 
@@ -114,18 +117,23 @@ export function movePhotos(move: PhotosMove): void {
   transition.finished.then(end, end);
 }
 
-/** Gives each photo or heading in reach of `range` a name, counting from 0 in page order. */
+/** Gives the photos and headings in reach of `range` a name each, at most {@link MOST_MOVERS}. */
 function movePhotosNameMovers(ask: MovePhotosRangeAsk): MovePhotosMover[] {
   const { root, range } = ask;
-  const movers: MovePhotosMover[] = [];
+  const middle = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const near: { element: HTMLElement; gap: number }[] = [];
   for (const element of root.querySelectorAll<HTMLElement>("[data-motion-key]")) {
     const rect = element.getBoundingClientRect();
     if (rect.top >= range.bottom || rect.bottom <= range.top) continue;
-    const name = `grid-${movers.length}`;
-    element.style.setProperty(movePhotosNameProperty, name);
-    movers.push({ element, name });
+    near.push({ element, gap: Math.hypot(rect.left - middle.x, rect.top - middle.y) });
   }
-  return movers;
+  const isCrowded = near.length > MOST_MOVERS;
+  const moving = isCrowded ? near.sort((a, b) => a.gap - b.gap).slice(0, MOST_MOVERS) : near;
+  return moving.map(({ element }, index) => {
+    const name = `grid-${index}`;
+    element.style.setProperty(movePhotosNameProperty, name);
+    return { element, name };
+  });
 }
 
 /** The new element for each mover whose old one left the page: it takes the old name. */
