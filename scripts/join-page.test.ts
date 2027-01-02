@@ -4,7 +4,7 @@ import type { Browser, BrowserContext, BrowserContextOptions } from "@playwright
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { nameOfComputer } from "../apps/backend/src/devices/computer-name.ts";
+import { nameOfDevice } from "../apps/backend/src/devices/computer-name.ts";
 import { PEER_PROTOCOL } from "../apps/backend/src/versions.ts";
 import {
   buildInviteLink,
@@ -641,8 +641,11 @@ describe("invite page in a browser", () => {
     { platform: "win32", ending: "your Windows PC" },
     { platform: "linux", ending: "your Linux computer" },
     { platform: "freebsd", ending: "your computer" },
-  ])("names an unnamed computer on $platform as $ending", async ({ platform, ending }) => {
-    const name = nameOfComputer(platform);
+    { platform: "ios", ending: "your iPhone" },
+    { platform: "android", ending: "your Android phone" },
+    { platform: "linux", isPhone: true, ending: "your phone" },
+  ])("names an unnamed backup on $platform as $ending", async ({ platform, isPhone, ending }) => {
+    const name = nameOfDevice(platform, { isPhone: isPhone === true });
     const { page } = await open(queryOf({ c: A, m: B, n: name }), IPHONE);
     expect(await page.locator("#heading").textContent()).toBe(`Save your albums on ${ending}`);
   });

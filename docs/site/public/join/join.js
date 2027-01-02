@@ -14,13 +14,16 @@ const BROKEN_LINE = "Ask the person who sent it to send it again.";
 const BROKEN_COMPUTER_LINE = "Show a new code on your computer.";
 const ON_COMPUTER_LINE = "Open this link on your phone.";
 
-/** What a computer is called until its person names it, as apps/backend/src/devices/computer-name.ts has it. */
+/** What a computer or phone is called until its person names it, as apps/backend/src/devices/computer-name.ts has it. */
 const UNNAMED_COMPUTERS = new Map([
   ["", "your computer"],
   ["Computer", "your computer"],
   ["Mac", "your Mac"],
   ["Windows PC", "your Windows PC"],
   ["Linux computer", "your Linux computer"],
+  ["Phone", "your phone"],
+  ["iPhone", "your iPhone"],
+  ["Android phone", "your Android phone"],
 ]);
 
 /** The longest name the app reads from a link. */

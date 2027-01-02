@@ -105,6 +105,7 @@ export type Net = {
       offerReachMs?: number;
       enrolmentWaitMs?: number;
       isUnmetered?: boolean;
+      isPhone?: boolean;
       /** Lets bytes through this slowly, for what shows while they come. Node only. */
       kbitPerSecond?: number;
       pictures?: boolean;

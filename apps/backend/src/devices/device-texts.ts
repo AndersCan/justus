@@ -14,7 +14,8 @@ export const MAX_ON_LIST = 70;
 /** Longest name of a computer on a list. */
 export const MAX_COMPUTER_NAME = 40;
 
-export type ListedComputer = { identity: string; name: string };
+/** `isPhone`: a phone that was added as a computer is. Versions that do not know the field leave it out of what they read. */
+export type ListedComputer = { identity: string; name: string; isPhone?: true };
 
 /** The person's computers, signed by the phone that speaks for the person. */
 export type DeviceListText = {
@@ -58,7 +59,9 @@ function computerOf(value: unknown): ListedComputer | undefined {
   if (!isTextJSON(value)) return undefined;
   const identity = keyOf(value.identity);
   const name = cutName(peerName(value.name, "Computer"), { max: MAX_COMPUTER_NAME });
-  return identity === undefined ? undefined : { identity, name };
+  if (identity === undefined) return undefined;
+  // Only exactly true: a list from an older version, or a value that is not a flag, reads as a computer.
+  return value.isPhone === true ? { identity, name, isPhone: true } : { identity, name };
 }
 
 function keysOf(value: unknown): string[] | undefined {

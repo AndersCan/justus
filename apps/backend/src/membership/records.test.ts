@@ -1017,3 +1017,24 @@ describe("albumKept keeps isOff only when it is true", () => {
     });
   });
 });
+
+describe("computerIsYours keeps isPhone only when it is true", () => {
+  const code = "a".repeat(64);
+  const signed = { text: "{}", publicKey: code, signature: "d".repeat(128) };
+  const base = {
+    kind: "computerIsYours",
+    topic: code,
+    proof: "b".repeat(64),
+    word: signed,
+    meeting: code,
+    name: "Kari's phone",
+  };
+
+  test("keeps isPhone true", () => {
+    expect(parseFriendMessage({ ...base, isPhone: true })).toEqual({ ...base, isPhone: true });
+  });
+
+  test.each([["true"], [1], [false]])("drops isPhone %j", (isPhone) => {
+    expect(parseFriendMessage({ ...base, isPhone })).toEqual(base);
+  });
+});

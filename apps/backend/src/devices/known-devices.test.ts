@@ -490,6 +490,15 @@ describe("the phone's next list", () => {
     expect(next.shutOut).toHaveLength(MAX_ON_LIST);
     expect(readDeviceList(await listOf([], next), { verify })).toEqual(next);
   });
+
+  it("keeps isPhone only when it is true, for a computer that was added as a phone", async () => {
+    const phone: ListedComputer = { identity: mac.identity, name: "Mac", isPhone: true };
+    const yes = Object.assign({}, phone, { isPhone: "yes" });
+    const kept = readDeviceList(await listOf([], { computers: [phone] }), { verify });
+    const dropped = readDeviceList(await listOf([], { computers: [yes] }), { verify });
+    expect(kept?.computers).toEqual([phone]);
+    expect(dropped?.computers).toEqual([{ identity: mac.identity, name: "Mac" }]);
+  });
 });
 
 it("goes back to its person when the phone it moved to was refused, also when that one shut it out", async () => {

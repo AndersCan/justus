@@ -1,5 +1,5 @@
 /**
- * Adding a computer: it shows a secret that works once, both meet on a topic made from it, the phone proves
+ * Adding a computer, or a phone that saves as one: it shows a secret that works once, both meet on a topic made from it, the phone proves
  * first that it knows the secret, and the computer answers with its word that it belongs to that phone's
  * person. The phone then signs a list with the computer on it. photo-store keeps the connections and topics.
  * Decision in docs/adr/0009-a-person-has-devices.md.
@@ -75,8 +75,10 @@ export interface ComputerCodePorts extends TopicPorts {
   ownName(): string;
   /** What the person of this phone calls themselves. */
   personName(): string;
-  /** Whether this device can show a code: a phone never is somebody's computer. */
+  /** Whether Justus runs on a computer here. A phone says with its word that it is one. */
   isComputer: boolean;
+  /** Whether somebody may still add this device: a computer always, a phone while nobody uses it. */
+  mayShowCode(): boolean;
   digest(text: string): string;
   random(): string;
   sign: DriveStore["signAsIdentity"];
@@ -239,6 +241,12 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     return listedComputers(ports.devices.trusted(), { person: ports.ownIdentity() }).length > 0;
   }
 
+  /** Whether this device is a person's own phone by now, which never becomes somebody's: its list would count no more. */
+  function isOwnPhone(): boolean {
+    // Once it gave its word it has their albums, and that is no use of its own.
+    return hasComputers() || (promisedTo() === undefined && !ports.mayShowCode());
+  }
+
   /** Whom this device said last that it belongs to, also while that person has not listed it. */
   function promisedTo(): string | undefined {
     return lastWordOf(ports.devices.trusted(), { identity: ports.ownIdentity() })?.person;
@@ -361,8 +369,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const { secret } = asked;
     if (message.proof !== ports.digest(proofText({ secret, from: sender, to: own }))) return;
     const answer = { topic, proof: ports.digest(proofText({ secret, from: own, to: sender })) };
-    // A phone with computers of its own never becomes one: its list would count no more.
-    const why = hasComputers() ? "used" : whyNotTheirs(asked, { sender });
+    const why = isOwnPhone() ? "used" : whyNotTheirs(asked, { sender });
     if (why !== undefined) {
       ports.send(conn, { kind: "computerCodeOff", ...answer, why });
       return;
@@ -379,12 +386,14 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       // While an earlier word is signed, the code can be taken back, or somebody else come with a newer one.
       isWanted() {
         const isTheirs = whyNotTheirs(asked, { sender }) === undefined;
-        return isStarted && !hasComputers() && isTheirs;
+        return isStarted && !isOwnPhone() && isTheirs;
       },
     });
     if (word === undefined || !isStarted) return;
     ports.log("computer.claimed", { person: short(sender) });
-    ports.send(conn, { kind: "computerIsYours", ...answer, word, meeting, name: ports.ownName() });
+    const self: Omit<ListedComputer, "identity"> = { name: ports.ownName() };
+    if (!ports.isComputer) self.isPhone = true;
+    ports.send(conn, { kind: "computerIsYours", ...answer, word, meeting, ...self });
     changed();
   }
 
@@ -402,12 +411,13 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const proof = ports.digest(proofText({ secret, from: sender, to: person }));
     if (!isAnswer || message.proof !== proof) return;
     if (message.kind === "computerCodeOff") return endAdding(message.why);
-    const { word, meeting, name } = message;
+    const { word, meeting, name, isPhone } = message;
     const said = readMyPerson(word, { verify: ports.verify });
     if (said?.person !== person || said.from !== sender) return;
     // Before the list: listed without it, the two would never meet again.
     if (!keepMeeting(sender, { secret: meeting })) return endAdding("failed");
-    const computer = { identity: sender, name };
+    const computer: ListedComputer = { identity: sender, name };
+    if (isPhone) computer.isPhone = true;
     const refused = await ports.devices.signList(
       () => {
         if (promisedTo()) return "failed";
@@ -432,6 +442,10 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     const { secret, computer, name, endsAt, seenAt } = own;
     const isFound = seenAt !== undefined && ports.now() - seenAt < PHONE_AWAY_MS;
     return { secret, computer, name, endsAt, ...(isFound && { isFound }) };
+  }
+
+  function canShowCode(): boolean {
+    return owner() === undefined && !hasComputers() && ports.mayShowCode();
   }
 
   return {
@@ -462,6 +476,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       const deletedPhotos = (theirs && ports.deletedPhotos?.()) || undefined;
       return {
         isComputer: ports.isComputer,
+        ...(canShowCode() ? { canShowCode: true as const } : {}),
         computers,
         ...(adding ? { adding: { ...adding, ...(isFound && { isFound }) } } : {}),
         ...(theirs ? { owner: theirs } : {}),
@@ -472,7 +487,7 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
     },
     showCode() {
       const own = ports.ownIdentity();
-      if (!ports.isComputer || owner() || hasComputers()) return "owned";
+      if (!canShowCode()) return "owned";
       // Either this device is added, or it adds one.
       stopClaiming();
       adding = undefined;
@@ -510,10 +525,12 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       changed();
     },
     async rename(computer) {
-      if (!mine(computer)) return "notFound";
+      const listed = mine(computer);
+      if (!listed) return "notFound";
       const person = ports.ownIdentity();
+      const renamed = { ...listed, name: computer.name };
       const refused = await ports.devices.signList(
-        () => listWith(ports.devices.known(), { person, computer }),
+        () => listWith(ports.devices.known(), { person, computer: renamed }),
         { mustSave: true },
       );
       return refused === undefined ? undefined : "notSaved";
@@ -532,8 +549,8 @@ export function createComputerCodes(ports: ComputerCodePorts): ComputerCodes {
       return refused === undefined ? undefined : "notSaved";
     },
     startOver(options) {
-      // A phone is never somebody's computer, so this deletes no phone's photos.
-      if (!ports.isComputer || !owner()) return "notOwned";
+      // What a person's own phone holds is never deleted by this: it belongs to nobody else.
+      if (!owner()) return "notOwned";
       try {
         if (options.isWanted) ports.startOver.ask();
         else ports.startOver.cancel();

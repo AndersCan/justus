@@ -51,6 +51,8 @@ export type ComputerAlbumCount = {
 export type OwnComputer = {
   identity: string;
   name: string;
+  /** It is a phone that somebody added as they add a computer. Unset for a computer, and while an older version of Justus did not say. */
+  isPhone?: true;
   isOnline: boolean;
   saves?: ComputerProgress;
   /** Each album the phone gives it. */
@@ -79,8 +81,13 @@ export type ComputerSaving = {
 };
 
 export type ComputersSummary = {
-  /** Whether this device can show a code. A phone never is somebody's computer. */
+  /** Whether Justus runs on a computer here, and not on a phone. */
   isComputer: boolean;
+  /**
+   * This device can show a code, so that a phone adds it: it is nobody's and has added none itself. A phone also has
+   * nothing on it yet: no album, no ask for one, no friend.
+   */
+  canShowCode?: true;
   /** This person's computers, on their phone and on each of the computers. */
   computers: readonly OwnComputer[];
   /** On the phone: the computer it adds now, or added last. */
@@ -94,7 +101,7 @@ export type ComputersSummary = {
   deletedPhotos?: number;
   /** On somebody's computer, while they have not removed it. Unset until their phone said which albums there are. */
   saving?: ComputerSaving;
-  /** On a computer that is nobody's: the code it shows. */
+  /** On a device that is nobody's: the code it shows. */
   code?: ShownComputerCode;
 };
 
