@@ -42,6 +42,7 @@ import { sharingView, waitingForYou } from "./views/sharing";
 import { settingsView } from "./views/settings";
 import { askWhilePeersShow } from "./machines/peers/peers";
 import { closeSupportWithPage } from "./machines/support/support";
+import { closeExplainWithPage } from "./machines/peers/explain";
 import { peerSheet, peersView } from "./views/peers/peers-view";
 import { supportSheetView } from "./views/support/support-sheet";
 import { readStorageOnOpen, storageView } from "./views/storage";
@@ -416,6 +417,7 @@ keepFieldInView();
 readStorageOnOpen();
 askWhilePeersShow(document);
 closeSupportWithPage();
+closeExplainWithPage();
 const pulledPage = renderRoot?.querySelector<HTMLElement>("[data-pull-page]");
 if (pulledPage) startPullToRefresh(pulledPage);
 

@@ -244,6 +244,38 @@ test("the drawing keeps its size; on a phone on its side it stands beside the li
   expect(addFriend.y + addFriend.height).toBeLessThanOrEqual(tabBar.y);
 });
 
+test("the question mark explains the page, and focus goes back to it", async ({ page }) => {
+  await openPeers(page, {
+    isOnline: true,
+    peers: [peerOf("Ada", { link: { state: "connected" } })],
+  });
+  const button = page.getByRole("button", { name: copyText("peers.explain_title") });
+  await button.click();
+  const sheet = page.getByRole("dialog", { name: copyText("peers.explain_title") });
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(copyText("peers.explain_connected"));
+  await expect(sheet).toContainText(copyText("peers.not_found"));
+  await sheet.getByRole("button", { name: copyText("invite.close") }).click();
+  await expect(sheet).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test("leaving the page closes the question mark sheet, so it stays shut on return", async ({
+  page,
+}) => {
+  await page.goto("/albums");
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await page.getByRole("button", { name: copyText("peers.explain_title") }).click();
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/albums$/);
+  await page.getByRole("link", { name: copyText("app.peers") }).click();
+  await expect(page).toHaveURL(/\/peers$/);
+  await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toHaveCount(0);
+});
+
 test("a connected computer of yours says what is left to save there, not Connected", async ({
   page,
 }) => {
