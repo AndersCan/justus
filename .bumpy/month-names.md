@@ -3,4 +3,4 @@
 "@justus/web": patch
 ---
 
-[user]: The months in All years now have short names (Jan, Feb, Mar) instead of single letters.
+Not visible: All years is new in this release, and so are its month names. On a phone they are now short names in two rows, not single letters.

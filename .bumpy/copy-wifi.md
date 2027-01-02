@@ -3,4 +3,4 @@
 "@justus/android": patch
 ---
 
-[user]: A peer on mobile data is told to try a WiFi network that isn't a phone hotspot.
+[user]: When your phone is on mobile data and nothing gets through to somebody, Peers tells you to try a WiFi network that isn't a phone hotspot.

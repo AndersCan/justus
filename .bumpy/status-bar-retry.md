@@ -3,4 +3,4 @@
 "@justus/web": patch
 ---
 
-[user]: The clock and battery colours on the phone follow the page again after a failed update, instead of staying stuck.
+Not visible: the clock and battery colours that follow the page are new in this release. A colour that did not reach the phone is now sent again.

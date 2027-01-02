@@ -5,5 +5,5 @@
 "@justus/core": patch
 ---
 
-[user]: Photos you save or share from an album keep the date they were taken.
+[user]: Photos added to an album from now on keep the date they were taken when you save or share them.
 The backend writes DateTimeOriginal into the shared copy when it stores it; the UTC offset stays out of the file.
