@@ -82,6 +82,9 @@ type DriveCores = {
   purge(): Promise<void>;
 };
 
+/** A connection to a peer, as hypercore hands it back. */
+type AskStream = { noiseStream: unknown };
+
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
 type Entry = {
   raw: any;
@@ -1527,14 +1530,14 @@ export function createHyperDriveStore(
     const answered = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    Hypercore.createProtocolStream(conn, {
+    const stream = Hypercore.createProtocolStream(conn, {
       ondiscoverykey: async (discoveryKey: Uint8Array) => {
         if (!isAnswered && ++held > MAX_HELD_ASKS) {
           if (held === MAX_HELD_ASKS + 1) log("asks.flood", { held: MAX_HELD_ASKS });
           return conn.destroy();
         }
         await answered;
-        await answerAsk(conn, discoveryKey);
+        await answerAsk(stream, discoveryKey);
       },
     });
     return {
@@ -1545,12 +1548,15 @@ export function createHyperDriveStore(
     };
   }
 
-  /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
-  async function answerAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+  /**
+   * Every ask ends here, held or not. Corestore's own handler would open a core that is being deleted,
+   * so `replicate` puts this one in its place.
+   */
+  async function answerAsk(stream: AskStream, discoveryKey: Uint8Array): Promise<void> {
     const key = toHex(discoveryKey);
     // A purge is deleting this core: opening it now would race the delete.
     if (purging.has(key)) return;
-    const opening = openForAsk(conn, discoveryKey);
+    const opening = openForAsk(stream, discoveryKey);
     const inFlight = askingOpen.get(key) ?? new Set<Promise<void>>();
     askingOpen.set(key, inFlight);
     inFlight.add(opening);
@@ -1562,11 +1568,14 @@ export function createHyperDriveStore(
     }
   }
 
-  async function openForAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+  /** `replicate` offers only open cores: a stored one that the peer asks for is opened here. */
+  async function openForAsk(stream: AskStream, discoveryKey: Uint8Array): Promise<void> {
+    if (corestore.closing) return;
     const core: any = corestore.get({ discoveryKey: Buffer.from(discoveryKey), active: false });
     const [missing] = await settled<void>(core.ready());
     if (missing) return;
-    core.replicate(Protomux.from(conn));
+    // Given the stream and not its muxer, hypercore skips a core that an ask just before this one attached.
+    core.replicate(stream.noiseStream);
     // The channel opens a tick later, and holds the core open from then on.
     await sleep(0);
     await core.close();
@@ -1629,7 +1638,11 @@ export function createHyperDriveStore(
   return {
     replicate(conn, mayOffer) {
       if (mayOffer) refuseCores(conn, { mayOffer, log });
-      return corestore.replicate(conn as never);
+      const stream = corestore.replicate(conn as never);
+      // A connection has one handler for asks, and the last one set counts.
+      return Hypercore.createProtocolStream(stream, {
+        ondiscoverykey: (discoveryKey: Uint8Array) => answerAsk(stream, discoveryKey),
+      });
     },
     holdAsks,
     onFileBytes(listener) {

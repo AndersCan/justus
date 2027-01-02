@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Your phone no longer closes when a friend asks for an album while you delete it.
+[user]: The app no longer closes when a friend's phone asks for an album while you delete it.
