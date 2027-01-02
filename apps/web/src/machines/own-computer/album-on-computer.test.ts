@@ -7,6 +7,7 @@ import {
   type AlbumOnComputer,
   albumOnComputer,
   albumOnComputers,
+  needsUpdate,
   photoOnComputer,
   savesNow,
   savingComputers,
@@ -215,6 +216,18 @@ describe("albumOnComputer", () => {
     const hadAll = [whole, cleared].map((each) => albumOnComputer(each, options)?.hadAll);
     expect(hadAll).toEqual([true, false]);
   });
+
+  test("is off, with nothing left and nothing kept, when the album is switched off there", () => {
+    const ben = ownComputer("Ben", {
+      albums: [{ id: ALBUM, isOff: true, photosLeft: 4, notKept: 2 }],
+    });
+    expect(albumOnComputer(ben, options)).toEqual({
+      computer: ben,
+      kind: "off",
+      photosLeft: 0,
+      notKept: 0,
+    });
+  });
 });
 
 describe("photoOnComputer", () => {
@@ -245,6 +258,11 @@ describe("photoOnComputer", () => {
     expect(photoOnComputer({ mine: true, driveVersion: 1 }, state)).toBe("unsure");
   });
 
+  test("is unsure for an album that is off", () => {
+    const state = stateOf({ name: "Ben", kind: "off" });
+    expect(photoOnComputer({ mine: true, driveVersion: 1 }, state)).toBe("unsure");
+  });
+
   test.each([
     { name: "is has when connected now", isOnline: true, isNow: true, expected: "has" },
     {
@@ -271,6 +289,27 @@ describe("savesNow", () => {
   test("is undefined without saves", () => {
     const ben = ownComputer("Ben", { saves: undefined });
     expect(savesNow(ben, { photos: [] })).toBeUndefined();
+  });
+
+  test("never counts the photos left of an album that is off", () => {
+    const ben = ownComputer("Ben", {
+      saves: { photosLeft: 1, albumsLeft: 0 },
+      albums: [
+        { id: ALBUM, isOff: true, photosLeft: 4 },
+        { id: "other", photosLeft: 1, readTo: 1 },
+      ],
+    });
+    expect(savesNow(ben, { photos: [] })).toEqual({ photosLeft: 1, albumsLeft: 0 });
+  });
+
+  test("does not make an album that is off left with a live count", () => {
+    const ben = ownComputer("Ben", {
+      isOnline: true,
+      saves: { photosLeft: 0, albumsLeft: 0 },
+      albums: [{ id: ALBUM, isOff: true, photosLeft: 0, readTo: 1, isNow: true }],
+    });
+    const photos = [{ folderId: ALBUM, mine: true, driveVersion: 2 }];
+    expect(savesNow(ben, { photos })?.photosLeft).toBe(0);
   });
 
   test.each([
@@ -376,6 +415,11 @@ describe("albumLine", () => {
   test("is undefined when the computer said nothing about the album", () => {
     expect(albumLine(stateOf({ name: "Ben", kind: "unread" }))).toBeUndefined();
   });
+
+  test("says the computer does not save the album", () => {
+    const line = albumLine(stateOf({ name: "Ben", kind: "off" }));
+    expect(line).toBe(copy("own_computers.not_saved_to", { name: "Ben" }));
+  });
 });
 
 describe("albumOnComputers", () => {
@@ -441,5 +485,21 @@ describe("albumOnComputers", () => {
       "SecondFull",
       "Cleared",
     ]);
+  });
+
+  test("puts the computer where the album is off last", () => {
+    const options = { albumId: ALBUM, photos: [] };
+    const off = ownComputer("Off", { albums: [{ id: ALBUM, isOff: true, photosLeft: 4 }] });
+    const left = ownComputer("Left", { albums: [{ id: ALBUM, photosLeft: 1, readTo: 1 }] });
+    const states = albumOnComputers(summaryOf([off, left]), options);
+    expect(states.map((state) => state.computer.name)).toEqual(["Left", "Off"]);
+  });
+});
+
+describe("needsUpdate", () => {
+  test("is not caused by an album that is off", () => {
+    const off = ownComputer("Off", { albums: [{ id: ALBUM, isOff: true, isOld: true }] });
+    const old = ownComputer("Old", { albums: [{ id: ALBUM, photosLeft: 0, isOld: true }] });
+    expect([needsUpdate(off), needsUpdate(old)]).toEqual([false, true]);
   });
 });

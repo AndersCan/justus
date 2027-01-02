@@ -168,3 +168,51 @@ test.each([
     photosLeft: { mac: { a: 1 } },
   });
 });
+
+it("keeps isOff for the computer and album it is said for", () => {
+  const off = withCount(NO_GIVEN_ALBUMS, { computer: "mac", id: "a", photosLeft: 0, isOff: true });
+  expect(off.off).toEqual({ mac: { a: true } });
+  expect(givenAlbumsFromJson(givenAlbumsToJson(off))).toEqual(off);
+});
+
+it("clears isOff when a later count for the album does not say it", () => {
+  const off = withCount(NO_GIVEN_ALBUMS, { computer: "mac", id: "a", photosLeft: 0, isOff: true });
+  const switchedOn = withCount(off, { computer: "mac", id: "a", photosLeft: 0 });
+  expect(switchedOn.off).toEqual({ mac: {} });
+});
+
+it("returns the same albums when an off album is counted again", () => {
+  const counted = withCount(NO_GIVEN_ALBUMS, {
+    computer: "mac",
+    id: "a",
+    photosLeft: 0,
+    isOff: true,
+  });
+  expect(withCount(counted, { computer: "mac", id: "a", photosLeft: 0, isOff: true })).toBe(
+    counted,
+  );
+});
+
+it("takes isOff out when the album is gone", () => {
+  const off = withCount(NO_GIVEN_ALBUMS, { computer: "mac", id: "a", photosLeft: 0, isOff: true });
+  expect(withGone(off, { id: "a", shareKey: "b" }).off).toEqual({ mac: {} });
+});
+
+it("reads a saved file without off as {}", () => {
+  const loaded = givenAlbumsFromJson({ version: 1, given: [], gone: [], photosLeft: {} });
+  expect(loaded?.off).toEqual({});
+});
+
+test.each([
+  ["a computer whose albums are a damaged object", { a: { x: "yes" } }, { a: {} }],
+  ["a number", 3, {}],
+])("reads a damaged off (%s) with the good entries only", (_name, off, expected) => {
+  const loaded = givenAlbumsFromJson({
+    version: 1,
+    given: [],
+    gone: [],
+    photosLeft: { mac: { a: 1 } },
+    off,
+  });
+  expect(loaded?.off).toEqual(expected);
+});

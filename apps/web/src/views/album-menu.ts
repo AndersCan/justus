@@ -641,8 +641,8 @@ function menuButton(status: Status, options: AlbumMenuOptions) {
     : [];
   const actions: MenuItem[] = [...pickItems, ...(canCopy ? [copyItem] : []), ...others];
   const isOut = Boolean(status.folder.pending) || isOnlyLookedAt(status.folder);
-  // What somebody's computer keeps until a day stays as it is.
-  const canChooseKeep = !isOut && status.folder.keptForPerson?.endsAt === undefined;
+  // Somebody's computer saves everything, always.
+  const canChooseKeep = !isOut && status.folder.keptForPerson === undefined;
   const keep = !canChooseKeep ? [] : keepItems(status.folder, { saved, isPhone: inNativeShell() });
   // The calendar goes by date taken, whatever the order of the photos.
   const orders = sort === undefined || isCalendar ? [] : sortItems(sort);

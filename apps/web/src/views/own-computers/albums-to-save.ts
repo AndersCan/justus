@@ -1,31 +1,63 @@
 import type { FolderSummary } from "@justus/core";
-import type { TemplateResult } from "lit-html";
+import { watch } from "@mantaq/lit";
+import { html, nothing, type TemplateResult } from "lit-html";
+import { t } from "../../copy/copy";
+import { folders, foldersActor, foldersViewModel } from "../../machines/folders-machine";
+import { inNativeShell } from "../photo-picker";
+import { SWITCH_ROW, switchTrack } from "../switch-track";
 
 type SavedAlbum = Pick<FolderSummary, "id" | "name" | "keepAll" | "keptForPerson" | "notice">;
 
-/**
- * The albums whose saving somebody can switch on this computer, in the order given:
- * - `notice.kind` is "removed" -> left out: the person is out of it, and nothing more comes
- * - `keptForPerson.endsAt` is set -> left out: it stays as it is until that day
- * - any other -> kept, also one without `keptForPerson`, which this computer joined by a link
- */
+/** The albums somebody can switch here: none the person is out of, and none that stays as it is until a day. */
 export function albumsToSave<Album extends SavedAlbum>(albums: readonly Album[]): Album[] {
-  void albums;
-  throw new Error("skeleton-notimplemented");
+  return albums.filter(
+    (album) => album.notice?.kind !== "removed" && album.keptForPerson?.endsAt === undefined,
+  );
 }
 
 /**
- * On somebody's computer: which albums it saves, each with a switch. It watches `foldersActor`.
- * - `albumsToSave` of `folders` and then `archived` is empty -> nothing at all, also no title
- * - otherwise -> a `<section data-albums-to-save>` with an h2 `own_computers.albums_here`, looking as the h2 of
- *   `computerCodePart`, and one `<button type="button" role="switch">` per album in a `ul role="list"`: class
- *   `SWITCH_ROW`, the album's name in a span, then `switchTrack`; `data-album-switch` is the album's id
- * - `aria-checked` -> "true" when the album has `keepAll`, "false" without it
- * - a tap on one that is on -> `folders.setKeepAll({ folderId, isOn: false, mobileData: false }, name)`
- * - a tap on one that is off -> the same with `isOn: true`, and `mobileData` false in a phone's app (`inNativeShell()`), true elsewhere
- * - `foldersViewModel(snapshot).busy` -> every switch is `disabled`
- * Failures need nothing here: the machine of the albums shows its own toast.
+ * On somebody's computer: which albums it saves, each with a switch. Nothing at all without albums. Switched on again
+ * in a phone's app, an album waits for WiFi. The machine of the albums tells of a change that failed.
  */
 export function albumsToSavePart(): TemplateResult {
-  throw new Error("skeleton-notimplemented");
+  return html`${watch(foldersActor, (snapshot) => {
+    const view = foldersViewModel(snapshot);
+    const albums = [...albumsToSave(view.folders), ...albumsToSave(view.archived ?? [])];
+    if (albums.length === 0) return nothing;
+    return html`<section class="border-t border-line pt-4" data-albums-to-save>
+      <h2 class="text-base font-semibold text-fg">${t("own_computers.albums_here")}</h2>
+      ${albumsToSaveList(albums, { busy: view.busy })}
+    </section>`;
+  })}`;
+}
+
+function albumsToSaveList(albums: SavedAlbum[], options: AlbumsToSaveRowOptions) {
+  const rows = albums.map((album) => albumsToSaveRow(album, options));
+  return html`<ul role="list">${rows}</ul>`;
+}
+
+interface AlbumsToSaveRowOptions {
+  busy: boolean;
+}
+
+/** One album's switch: on when it has `keepAll`; a tap saves the change through the albums machine. */
+function albumsToSaveRow(album: SavedAlbum, options: AlbumsToSaveRowOptions) {
+  const isOn = Boolean(album.keepAll);
+  const mobileData = !isOn && !inNativeShell();
+  function toggle() {
+    return folders.setKeepAll({ folderId: album.id, isOn: !isOn, mobileData }, album.name);
+  }
+  return html`<li>
+    <button
+      class=${SWITCH_ROW}
+      type="button"
+      role="switch"
+      data-album-switch=${album.id}
+      aria-checked=${String(isOn)}
+      ?disabled=${options.busy}
+      @click=${toggle}
+    >
+      <span>${album.name}</span>${switchTrack(isOn)}
+    </button>
+  </li>`;
 }

@@ -120,10 +120,6 @@ it("a computer saves its person's albums, also somebody else's, later ones and w
   await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "later.jpg", "own.jpg"]);
   expect(await albumsOn(mac)).toEqual(["Garden", "Shared"]);
 
-  const { folders } = await mac.store.folders();
-  const off = { folderId: folders[0]?.id ?? "", isOn: false, mobileData: false };
-  expect((await mac.store.setKeepAll(off))[0], "a computer keeps everything").not.toBeNull();
-
   // Starting over deletes what it knows, so it has to know everything Justus writes.
   expect(readdirSync(mac.storageDir).filter((name) => !isSaved(name))).toEqual([]);
 }, 120_000);
@@ -319,3 +315,51 @@ it("keeps every photo that its person deletes in a row, also while it is off", a
   await expect.poll(async () => (await deletedOn(restarted)).length, WAIT).toBe(5);
   await expect.poll(() => photosOn(restarted), WAIT).toEqual(["a.jpg", "ben.jpg"]);
 }, 120_000);
+
+interface IsOffOnOptions {
+  id: string;
+}
+
+/** What the phone says of the album on its computer: isOff, when it is off there. */
+async function offOn(phone: Peer, options: IsOffOnOptions) {
+  const { computers } = (await phone.store.computers()).read();
+  const count = computers[0]?.albums?.find(({ id }: IsOffOnOptions) => id === options.id);
+  return { isOff: count?.isOff };
+}
+
+it("an album switched off on a computer is not saved there, and the phone says so", async () => {
+  const { net, ben, mac, joinerFolderId } = await savedOnMac();
+  const [failed, created] = await ben.store.createFolder("Garden");
+  if (failed) throw failed;
+  const gardenId = created.folder.id;
+  await addPhoto(ben, { name: "own.jpg", folderId: gardenId });
+  await expect.poll(() => photosOn(mac), WAIT).toEqual(["a.jpg", "ben.jpg", "own.jpg"]);
+
+  const { folders } = await mac.store.folders();
+  const garden = folders.find(({ name }) => name === "Garden");
+  const off = { folderId: garden?.id ?? "", isOn: false, mobileData: false };
+  expect((await mac.store.setKeepAll(off))[0]).toBeNull();
+  await expect.poll(async () => (await savesOf(ben))?.albumsOff, WAIT).toBe(1);
+  await expect.poll(() => offOn(ben, { id: gardenId }), WAIT).toEqual({ isOff: true });
+
+  await addPhoto(ben, { name: "off.jpg", folderId: gardenId, content: 21 });
+  await addPhoto(ben, { name: "on.jpg", folderId: joinerFolderId, content: 22 });
+  const kept = ["a.jpg", "ben.jpg", "on.jpg", "own.jpg"];
+  await expect.poll(() => photosOn(mac), WAIT).toEqual(kept);
+  await new Promise((done) => setTimeout(done, 4_000));
+  expect(await photosOn(mac)).toEqual(kept);
+
+  await mac.stop();
+  const restarted = await net.peer("Mac", mac.storageDir, { isUnmetered: true });
+  await expect.poll(async () => (await savesOf(ben))?.albumsOff, WAIT).toBe(1);
+  await expect.poll(() => offOn(ben, { id: gardenId }), WAIT).toEqual({ isOff: true });
+  await expect.poll(() => photosOn(restarted), WAIT).toEqual(kept);
+
+  const again = (await restarted.store.folders()).folders.find(({ name }) => name === "Garden");
+  const switchOn = { folderId: again?.id ?? "", isOn: true, mobileData: true };
+  expect((await restarted.store.setKeepAll(switchOn))[0]).toBeNull();
+  const all = ["a.jpg", "ben.jpg", "off.jpg", "on.jpg", "own.jpg"];
+  await expect.poll(() => photosOn(restarted), WAIT).toEqual(all);
+  await expect.poll(() => offOn(ben, { id: gardenId }), WAIT).toEqual({ isOff: undefined });
+  await expect.poll(() => savesOf(ben), WAIT).toEqual({ photosLeft: 0, albumsLeft: 0 });
+}, 180_000);

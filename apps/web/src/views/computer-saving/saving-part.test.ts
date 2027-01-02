@@ -223,6 +223,14 @@ describe("savingPart", () => {
     );
   });
 
+  test("done with an album switched off: no green check, the line says what is left out", () => {
+    const host = mount(savingPart(saving({ albumsOff: 1 })));
+    const line = root(host, "p");
+    expect(line.classList.contains("text-ok-fg")).toBe(false);
+    expect(line.querySelector("svg")).toBeNull();
+    expect(line.textContent?.trim()).toBe(copy("own_computers.has_all_but_albums", { n: 1 }));
+  });
+
   test("while saving: a heading, and the bar of the saved photos", () => {
     const host = mount(savingPart(saving({ photosLeft: 4 })));
     const section = root(host, "section");
