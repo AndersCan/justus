@@ -191,6 +191,10 @@
   paint-order: stroke;
 }
 
+.peer-name-small {
+  font-size: 11px;
+}
+
 /* You: the accent circle in the middle. */
 .peer-you-face {
   fill: rgb(var(--accent));

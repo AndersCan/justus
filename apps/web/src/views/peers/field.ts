@@ -17,6 +17,7 @@ import {
   type Point,
   type ShownReport,
 } from "./field-layout";
+import type { ShownPeer } from "../../machines/peers/own-computers";
 import { peerName } from "./peer-words";
 import { reachOf } from "./where-it-broke";
 
@@ -61,14 +62,10 @@ const DOT_RADIUS = 2.2;
 const HIT_RADIUS = 24;
 /** Distance from a face's centre down to its name. */
 const NAME_BELOW = 30;
-/** The longest name drawn in full with few faces, in letters. */
-const ROOMY_NAME_LETTERS = 10;
-/** The longest name drawn in full with many faces, in letters: see `nameLettersOf`. */
-const CROWDED_NAME_LETTERS = 7;
-/** Up to this many faces the neighbours' names have room for `ROOMY_NAME_LETTERS`. */
+/** The longest name drawn in full, in letters: with small names it stays clear of its neighbours at every number of faces. */
+const NAME_LETTERS = 11;
+/** With more faces than this the names come close, so they are set smaller. */
 const MOST_ROOMY_FACES = 5;
-/** With more faces the title of the group of computers would run into the next name. */
-const MOST_FACES_WITH_TITLE = 6;
 /** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
 const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */
@@ -170,30 +167,21 @@ function lineOf(spot: PeerSpot, options: SpotOptions): LinePart {
 }
 
 /**
- * The longest name drawn in full, for a drawing with `faceCount` faces. With five faces or fewer the names of two
- * neighbours stay about 96 units apart, room for 10 letters. With six or more they come closer: a name of 10 letters
- * would run into the next one, so 7 letters.
+ * The name as it stands under a face:
+ * - up to `NAME_LETTERS` letters -> the whole name
+ * - longer, with several words -> its first word, the first name
+ * - still longer -> cut, with "…"
  */
-function nameLettersOf(faceCount: number): number {
-  return faceCount <= MOST_ROOMY_FACES ? ROOMY_NAME_LETTERS : CROWDED_NAME_LETTERS;
+function shortNameOf(name: string): string {
+  if (Array.from(name).length <= NAME_LETTERS) return name;
+  const letters = Array.from(name.trim().split(/\s+/)[0] ?? "");
+  if (letters.length <= NAME_LETTERS) return letters.join("");
+  return `${letters.slice(0, NAME_LETTERS).join("")}…`;
 }
 
-/** Shortens a name to `letterCount` letters, with "…" when it was longer. */
-function shortNameOf(name: string, letterCount: number): string {
-  const letters = Array.from(name);
-  if (letters.length <= letterCount) return name;
-  const kept = letters.slice(0, letterCount);
-  const head = kept.join("").trimEnd();
-  return `${head}…`;
-}
-
-interface GroupLabelOptions {
-  faceCount: number;
-}
-
-/** The title of the group of computers, in full or not at all: a cut title says nothing, and its glyph says enough. */
-function groupLabelOf(title: string, options: GroupLabelOptions): string {
-  return options.faceCount <= MOST_FACES_WITH_TITLE ? title : "";
+/** What stands under a face: a name, or the word for the group of computers. */
+function labelOf(peer: ShownPeer, name: string): string {
+  return peer.computers === undefined ? shortNameOf(name) : copy("peers.computers_face");
 }
 
 /** A click handler for one peer, made here so the template holds no function body. */
@@ -213,10 +201,8 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     isComputer: spot.peer.isOwnComputer === true,
     initials: initialsOf(name),
   });
-  const label =
-    spot.peer.computers === undefined
-      ? shortNameOf(name, nameLettersOf(options.faceCount))
-      : groupLabelOf(name, options);
+  const label = labelOf(spot.peer, name);
+  const sizeClass = options.faceCount > MOST_ROOMY_FACES ? "peer-name-small" : "";
   const nameY = spot.y + NAME_BELOW;
   return svg`<g
     class="peer-spot"
@@ -232,7 +218,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     />
     ${line}
     ${face}
-    <text class="peer-name" x=${spot.x} y=${nameY}>${label}</text>
+    <text class="peer-name ${sizeClass}" x=${spot.x} y=${nameY}>${label}</text>
   </g>`;
 }
 

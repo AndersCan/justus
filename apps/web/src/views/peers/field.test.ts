@@ -295,33 +295,27 @@ describe("peerField", () => {
     expect(spotOf(host, { id: "a" }).querySelector("text.peer-initials")?.textContent).toBe("JD");
   });
 
-  it("names a peer by the friend's name first, cut to 10 letters with an ellipsis, with few faces", () => {
-    const friends = { a: "Abcdefghijklmnop" };
-    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
-      "Abcdefghij…",
+  const labelOf = (name: string, faces = 1) => {
+    const peers = Array.from({ length: faces }, (_, index) =>
+      peerOf(index === 0 ? "a" : `p${index}`),
     );
+    const host = drawn(reportOf({ peers }), optionsOf({ friends: { a: name } }));
+    return spotOf(host, { id: "a" }).querySelector("text.peer-name");
+  };
+
+  it.each([
+    ["Christopher", "Christopher"],
+    ["Ada Lovelac", "Ada Lovelac"],
+    ["Fatima Zahra", "Fatima"],
+    ["Abcdefghijklmnop", "Abcdefghijk…"],
+    ["Abcdefghijklmnop Jones", "Abcdefghijk…"],
+  ])("names a peer by the friend's name, %s as %s", (name, label) => {
+    expect(labelOf(name)?.textContent).toBe(label);
   });
 
-  it("keeps a name of 10 letters whole, with few faces", () => {
-    const friends = { a: "Abcdefghij" };
-    const host = drawn(reportOf({ peers: [peerOf("a")] }), optionsOf({ friends }));
-    expect(spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent).toBe(
-      "Abcdefghij",
-    );
-  });
-
-  it("cuts the names to 10 letters with five faces, and to 7 with six", () => {
-    const friends = { a: "Abcdefghijklmnop" };
-    const nameWith = (count: number) => {
-      const peers = Array.from({ length: count }, (_, index) =>
-        index === 0 ? peerOf("a") : peerOf(`p${index}`),
-      );
-      const host = drawn(reportOf({ peers }), optionsOf({ friends }));
-      return spotOf(host, { id: "a" }).querySelector("text.peer-name")?.textContent;
-    };
-    expect(nameWith(5)).toBe("Abcdefghij…");
-    expect(nameWith(6)).toBe("Abcdefg…");
+  it("sets the names smaller from six faces on", () => {
+    const isSmall = (faces: number) => labelOf("Ada", faces)?.classList.contains("peer-name-small");
+    expect([isSmall(5), isSmall(6)]).toEqual([false, true]);
   });
 
   it("draws you last, as an accent circle labelled with peers.you", () => {
@@ -335,7 +329,7 @@ describe("peerField", () => {
   });
 });
 
-it("a group of own computers is one computer face with no count, with its title in full", () => {
+it("a group of own computers is one computer face with no count, called Computers", () => {
   const computers: Peer[] = [
     { ...peerOf("m1", { name: "Mac" }), isOwnComputer: true },
     { ...peerOf("m2", { name: "Laptop" }), isOwnComputer: true },
@@ -354,22 +348,8 @@ it("a group of own computers is one computer face with no count, with its title 
     id: COMPUTERS_ID,
     computerFaces: 1,
     initials: undefined,
-    label: copy("home_computers.title"),
+    label: copy("peers.computers_face"),
   });
-});
-
-it("the title of the group of computers is there with six faces, and gone with seven", () => {
-  const computers: Peer[] = [
-    { ...peerOf("m1", { name: "Mac" }), isOwnComputer: true },
-    { ...peerOf("m2", { name: "Laptop" }), isOwnComputer: true },
-  ];
-  const titleWith = (faces: number) => {
-    const people = Array.from({ length: faces - 1 }, (_, index) => peerOf(`p${index}`));
-    const peers = groupComputers([...computers, ...people]);
-    const host = drawn(reportOf({ peers }), optionsOf());
-    return host.querySelector(`[data-peer="${COMPUTERS_ID}"] .peer-name`)?.textContent;
-  };
-  expect([titleWith(6), titleWith(7)]).toEqual([copy("home_computers.title"), ""]);
 });
 
 it("a single own computer is drawn as a peer, with its own id", () => {
