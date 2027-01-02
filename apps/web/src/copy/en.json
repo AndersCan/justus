@@ -9246,6 +9246,76 @@
     "who": "People looking at who is not reached",
     "screen": "peers"
   },
+  "peers.explain_title": {
+    "text": "What this page shows",
+    "status": "draft",
+    "where": "Peers › the ? button beside the title, and the title of the sheet it opens",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots": {
+    "text": "Each dot is a computer on the internet that helps find your peers.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_lit": {
+    "text": "A dot lights up when it has just answered.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_photos": {
+    "text": "Your photos never pass through them.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_connected": {
+    "text": "The green line means you're connected, and marks run along it while photos move.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › second row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_trying": {
+    "text": "The dashed line means Justus is still trying to connect.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › third row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_broken": {
+    "text": "The line with a red cross shows how far it got before it broke.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › fourth row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_photos_left": {
+    "text": "Photos and videos that one of your computers doesn't have yet.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › status under the word",
+    "who": "Everyone with a computer of their own",
+    "screen": "peers"
+  },
+  "peers.explain_has_everything": {
+    "text": "That computer has everything, so there's nothing left to save there.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › status under the word",
+    "who": "Everyone with a computer of their own",
+    "screen": "peers"
+  },
+  "peers.explain_not_found": {
+    "text": "Their phone or computer is off, has no internet, or doesn't have Justus open.",
+    "status": "draft",
+    "where": "Peers › the ? sheet › status under the word",
+    "who": "Everyone",
+    "screen": "peers"
+  },
   "support.contact": {
     "text": "Contact support",
     "status": "approved",
