@@ -166,7 +166,8 @@ function savingPartWatched(saving: ComputerSaving) {
 /** Done: one line, in green with a check when the phone is connected and nothing is left out. */
 function savingPartDone(saving: ComputerSaving): TemplateResult {
   const words = progressWords(saving, { isOnline: saving.isPhoneConnected });
-  const isAllHere = saving.isPhoneConnected && (saving.notKept ?? 0) === 0;
+  const { notKept = 0, albumsOff = 0 } = saving;
+  const isAllHere = saving.isPhoneConnected && notKept + albumsOff === 0;
   if (!isAllHere) {
     return html`<section data-computer-saving="done">
       <p class="text-sm text-muted">${words}</p>

@@ -311,6 +311,45 @@ test.each([
   expect(textOf("nav a")).toContain("2 photos left to save to Home Mac");
 });
 
+test("albums switched off on the computer are told, and not counted as had everything", async () => {
+  const saves = { photosLeft: 0, albumsLeft: 0, albumsOff: 2 };
+  await backendSays({ computers: [{ ...HOME_MAC, saves }] });
+  await settled();
+  const connected = { nav: textOf("nav a"), row: textOf("[data-own-computer]") };
+  await backendSays({ computers: [{ ...HOME_MAC, isOnline: false, saves }] });
+  await settled();
+  expect({ connected, away: textOf("nav a") }).toEqual({
+    connected: {
+      nav: expect.stringContaining("Has everything except 2 albums"),
+      row: expect.stringContaining("Has everything except 2 albums"),
+    },
+    away: expect.stringContaining("Had everything except 2 albums when last connected"),
+  });
+});
+
+test("originals cleared are still told first when albums are switched off", async () => {
+  const saves = { photosLeft: 0, albumsLeft: 0, notKept: 1, albumsOff: 2 };
+  await backendSays({ computers: [{ ...HOME_MAC, saves }] });
+  await settled();
+  expect({ nav: textOf("nav a") }).toEqual({
+    nav: expect.stringMatching(/^(?!.*albums).*Has everything except 1 original/),
+  });
+});
+
+test("photos left are told the same with albums switched off as without", async () => {
+  await backendSays({ computers: [{ ...HOME_MAC, saves: { photosLeft: 3, albumsLeft: 0 } }] });
+  await settled();
+  const without = textOf("nav a");
+  await backendSays({
+    computers: [{ ...HOME_MAC, saves: { photosLeft: 3, albumsLeft: 0, albumsOff: 2 } }],
+  });
+  await settled();
+  expect({ without, withOff: textOf("nav a") }).toEqual({
+    without: expect.stringContaining("3 photos left to save to Home Mac"),
+    withOff: without,
+  });
+});
+
 test("a computer that is too old to say what it has is to be updated, and does not have everything", async () => {
   const counts = [{ id: "garden", photosLeft: 0, isOld: true as const, isNow: true as const }];
   const computer = { ...HOME_MAC, saves: { photosLeft: 0, albumsLeft: 0 }, albums: counts };
@@ -398,14 +437,10 @@ test("a computer shows its code, then says whose it is", async () => {
   );
   await backendSays({ isComputer: true, owner: ANDERS, computers: [HOME_MAC] });
   await settled();
-  expect(textOf("[data-computer-owner]")).toBe(
-    "This is Anders's computer. It saves every album Anders is in.",
-  );
+  expect(textOf("[data-computer-owner]")).toBe("This is Anders's computer.");
   expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ isComputer: true, owner: { ...ANDERS, name: "Anders J" } });
-  expect(textOf("[data-computer-owner]")).toBe(
-    "This is Anders J's computer. It saves every album Anders J is in.",
-  );
+  expect(textOf("[data-computer-owner]")).toBe("This is Anders J's computer.");
   await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });

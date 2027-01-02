@@ -7,6 +7,7 @@ import type { ComputersSummary } from "@justus/core";
 import { computersRead } from "../machines/own-computer/own-computers-machine";
 import { ownComputersActor } from "../machines/own-computer/own-computers";
 import { friendsActor } from "../machines/friends-machine";
+import { galleryActor } from "../machines/gallery-machine";
 import { membersChanged, presenceClockActor } from "../machines/presence-clock-machine";
 import { homeComputersRow, homeComputersView, thisComputerRow } from "./home-computers";
 
@@ -112,6 +113,28 @@ describe("homeComputersView", () => {
     expect(host.textContent).toContain("Not connected");
     expect(host.textContent).not.toContain("Connected");
   });
+
+  test.each([
+    [0, true],
+    [1, false],
+  ])(
+    "with nothing left to save and %i albums off, the green check shows: %s",
+    async (albumsOff, isShown) => {
+      vi.spyOn(galleryActor, "snapshot").mockReturnValue({
+        context: { photos: [], hasList: true, heldRemoves: [] },
+      } as never);
+      const saves = { photosLeft: 0, albumsLeft: 0, albumsOff };
+      const mac = { identity: HOME, name: "Home Mac", isOnline: true, saves };
+      ownComputersActor.send(
+        computersRead.create({ summary: { isComputer: false, computers: [mac] } }),
+      );
+      await show([]);
+      expect(host.querySelector("[data-own-computer] .text-ok-fg") !== null).toBe(isShown);
+      ownComputersActor.send(
+        computersRead.create({ summary: { isComputer: false, computers: [] } }),
+      );
+    },
+  );
 });
 
 describe("homeComputersRow", () => {

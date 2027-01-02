@@ -68,6 +68,12 @@ test("savedThere also counts every photo of an album whose photosLeft is unset a
   });
 });
 
+test("savedThere leaves an album that is off out of both total and left", () => {
+  const albums = [albumOf("a"), albumOf("b", { isOff: true, photosLeft: 1 })];
+  const saves = { photosLeft: 1, albumsLeft: 0 };
+  expect(savedThere({ albums }, { photos: PHOTOS, saves })).toEqual({ saved: 2, total: 2 });
+});
+
 test("savedThere saved is the total less left, never below 0", () => {
   const albums = [albumOf("a", { photosLeft: 5 }), albumOf("b")];
   const saves = { photosLeft: 5, albumsLeft: 0 };

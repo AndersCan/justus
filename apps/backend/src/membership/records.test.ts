@@ -1001,3 +1001,19 @@ test("parseReadTo drops every field but drive and length", () => {
     length: 3,
   });
 });
+
+describe("albumKept keeps isOff only when it is true", () => {
+  test("keeps isOff true", () => {
+    expect(
+      parseFriendMessage({ kind: "albumKept", id: "garden", photosLeft: 2, isOff: true }),
+    ).toEqual({ kind: "albumKept", id: "garden", photosLeft: 2, isOff: true });
+  });
+
+  test.each([["true"], [1], [false]])("drops isOff %j", (isOff) => {
+    expect(parseFriendMessage({ kind: "albumKept", id: "garden", photosLeft: 2, isOff })).toEqual({
+      kind: "albumKept",
+      id: "garden",
+      photosLeft: 2,
+    });
+  });
+});

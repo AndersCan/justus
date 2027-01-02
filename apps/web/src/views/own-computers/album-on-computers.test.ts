@@ -205,6 +205,17 @@ describe("albumBackupLine", () => {
     });
   });
 
+  test("says the album is not saved to a computer that has it switched off", () => {
+    const off = computerWith({ albums: [{ id: "garden", isOff: true }] });
+    const summary = phoneSummary({ computers: [off] });
+    const photos = [photoIn("garden", { holders: ONLY_YOURS })];
+    const button = requireButton(lineFor({ summary, photos }));
+    expect(lineShape(button)).toEqual({
+      text: "Saving to Home Mac is off",
+      isTicked: false,
+    });
+  });
+
   test("calls ownComputers.open with the computer's identity when tapped", () => {
     const opened: string[] = [];
     ownComputers.open = (identity: string) => {

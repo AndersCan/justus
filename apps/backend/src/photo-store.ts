@@ -922,6 +922,8 @@ type FolderRecord = {
   cover?: string;
   /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
   keepAll?: KeepAllSetting;
+  /** On a person's computer: somebody chose not to save this album here. Set together with no `keepAll`. */
+  isBackupOff?: true;
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
   askPutAway?: number;
   /** Admin: the asks to add photos put away for now, Viewer key → that ask's `askedAt`. */
@@ -2016,6 +2018,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (cover !== undefined) out.cover = cover;
     const keepAll = readKeepAll(f.keepAll);
     if (keepAll) out.keepAll = keepAll;
+    if (f.isBackupOff === true) out.isBackupOff = true;
     const putAwayAt = f.askPutAway;
     const isPutAwayAt =
       typeof putAwayAt === "number" && Number.isFinite(putAwayAt) && putAwayAt > 0;
@@ -7279,7 +7282,13 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
   /** Computer: tells its person's phone. One that starts over has nothing soon, so all of it is still to save. */
   function tellLacking(runtime: FolderRuntime, options: TellLackingOptions = {}): void {
     const { record, lacking, readTo, toKeep, notKept } = runtime;
-    if (record.givenAs === undefined || lacking === undefined) return;
+    if (record.givenAs === undefined) return;
+    if (record.isBackupOff) {
+      // A phone from before `isOff` must not take it for saved, as it does with 0.
+      const photosLeft = Math.max(1, lacking?.size ?? 0);
+      return computerAlbums.counted(record.givenAs, { photosLeft, isOff: true });
+    }
+    if (lacking === undefined) return;
     const photosLeft = startOver.isAsked() ? (toKeep ?? 0) : lacking.size;
     computerAlbums.counted(record.givenAs, {
       photosLeft,
@@ -11723,11 +11732,16 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     if (given.length === 0 && !computerAlbums.isToldAll()) return undefined;
     const saving = { albums: given.length, albumsLeft: 0, photos: 0, photosLeft: 0 };
     let notKept = 0;
+    let albumsOff = 0;
     let isFull = false;
     for (const album of given) {
       const runtime = runtimeGivenAs(album);
       // The person is out of it, so there is nothing left to save.
       if (runtime && isOnlyLookedAt(runtime.record)) continue;
+      if (runtime?.record.isBackupOff) {
+        albumsOff += 1;
+        continue;
+      }
       // Uncounted, it can lack photos that nobody listed yet.
       const isUnsure = runtime?.isUncounted === true && runtime.lacking?.size === 0;
       if (isUnsure) saving.albumsLeft += 1;
@@ -11743,6 +11757,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     return {
       ...saving,
       ...(notKept > 0 && { notKept }),
+      ...(albumsOff > 0 && { albumsOff }),
       ...(isFull && { isFull }),
       isPhoneConnected: isPhoneConnected(devices.whose(ownDrive.key).person),
     };
@@ -11954,9 +11969,11 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
     patchRecord(rt, { givenAs: album.id, personDrive: album.ownDrive });
     // The count names the drive it was made from.
     if (isOnNewDrive) keepSoon(rt);
+    // It is not listed by itself, so nothing else says so after a start.
+    if (record.isBackupOff) tellLacking(rt);
     if (!record.ofPerson) {
       // It joined the old way, or it is the Admin's: it keeps its place, and now keeps every photo too.
-      if (!isSomebodysComputer()) return;
+      if (!isSomebodysComputer() || record.isBackupOff) return;
       if (!record.keepAll) patchRecord(rt, { keepAll: { mobileData: true } });
       return keepSoon(rt);
     }
@@ -15810,6 +15827,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         ...(old?.record.lifecycle ? { lifecycle: old.record.lifecycle } : {}),
         ...(old ? (old.record.kind ? { kind: old.record.kind } : {}) : { kind: "unread" as const }),
         ...(old?.record.keepAll ? { keepAll: old.record.keepAll } : {}),
+        ...(old?.record.isBackupOff ? { isBackupOff: true as const } : {}),
         ...(!old && via?.keepAll ? { keepAll: via.keepAll } : {}),
         ...(old
           ? old.record.joinedUpTo === undefined
@@ -16522,7 +16540,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         const { name, keepAll, keptForPerson, notice } = toSummary(rt);
         // Once the person is out of the album, there is nothing left to save.
         const isKept = isOnlyLookedAt({ notice }) || keptForPerson?.endsAt !== undefined;
-        const isSaving = rt.record.givenAs !== undefined && !isKept;
+        const isSaving = rt.record.givenAs !== undefined && !isKept && !rt.record.isBackupOff;
         const isHereRead = listed.every(({ holders }) => holders !== undefined);
         const shown = isKept ? listed.filter(({ holders }) => holders?.here) : listed;
         albums.push({
@@ -17146,13 +17164,17 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
       await readyPromise;
       const rt = runtimes.get(folderId);
       if (!rt) return err(PhotoError.FOLDER_NOT_FOUND, `No album ${folderId}`);
-      if (rt.record.ofPerson && isSomebodysComputer() && !isOn) {
-        return err(PhotoError.INVALID_ROLE, "Somebody's computer keeps everything in the album");
+      if (rt.record.endsAt !== undefined && isSomebodysComputer() && !isOn) {
+        return err(PhotoError.INVALID_ROLE, "The album is kept as it is until it is deleted");
       }
+      // Without a mark the next word of the person's phone about the album would switch it on again.
+      const isBackupOff = !isOn && isSomebodysComputer();
       for (const target of [rt.record, state.folders.find((f) => f.id === folderId)]) {
         if (!target) continue;
         if (isOn) target.keepAll = readKeepAll({ mobileData, skipsBigVideos, videosFirst });
         else delete target.keepAll;
+        if (isBackupOff) target.isBackupOff = true;
+        else delete target.isBackupOff;
       }
       rt.keepAllPaused = undefined;
       saveState();
@@ -17164,6 +17186,7 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
         videosFirst: videosFirst === true,
       });
       deps.onChanged({ cause: "enroll", folderId });
+      tellLacking(rt);
       keepSoon(rt);
       return ok({ ok: true });
     },

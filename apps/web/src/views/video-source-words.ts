@@ -21,9 +21,14 @@ function lastHadIt(options: SourceOptions): string | undefined {
   return found?.computer.name;
 }
 
+/** Whether the computer is connected and saves the album: of one that is off there nobody waits for a video. */
+function isSavingNow({ computer, kind }: AlbumOnComputer): boolean {
+  return computer.isOnline && kind !== "off";
+}
+
 /** The video should come, and hardly does. Only a computer that lacks some of the album may not have the video either. */
 export function slowWords(photo: SourcePhoto, options: SourceOptions): TemplateResult {
-  const online = options.onComputers.filter(({ computer }) => computer.isOnline);
+  const online = options.onComputers.filter(isSavingNow);
   const [furthest] = online;
   // Originals that a computer does not keep are never videos.
   const isElsewhere = isHeldHere(photo) || isHolderConnected(photo);
@@ -46,7 +51,7 @@ function onlyHolder(photo: Pick<Photo, "holders">): string {
 
 /** The video stopped. Names who it waits for, when that is one phone or a computer that had it. */
 export function waitingWords(photo: SourcePhoto, options: SourceOptions): TemplateResult {
-  const isComputerOnline = options.onComputers.some(({ computer }) => computer.isOnline);
+  const isComputerOnline = options.onComputers.some(isSavingNow);
   if (isComputerOnline && !isHolderConnected(photo)) return slowWords(photo, options);
   const computer = lastHadIt(options);
   if (computer !== undefined) return t("lightbox.video_waiting_computer");

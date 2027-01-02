@@ -116,6 +116,26 @@ test("slowWords names the first online computer, furthest first", () => {
   expect(textOf(slowWords(holdersOf({}), { onComputers }))).toBe("This video hasn't loaded yet.");
 });
 
+test("slowWords gives the same words for a connected computer that is off as for none", () => {
+  const photo = holdersOf({});
+  const off = [albumOnComputer({ name: "Ada's laptop", isOnline: true, kind: "off" })];
+  expect(textOf(slowWords(photo, { onComputers: off }))).toBe(NOBODY_SLOW);
+  expect(textOf(slowWords(photo, { onComputers: [] }))).toBe(NOBODY_SLOW);
+});
+
+test("slowWords takes the words of the connected computer that has the album, not one that is off", () => {
+  const photo = holdersOf({});
+  const onComputers = [
+    albumOnComputer({ name: "Ada's laptop", isOnline: true, kind: "off" }),
+    albumOnComputer({ name: "Ben's laptop", isOnline: true, kind: "has" }),
+  ];
+  const has = [albumOnComputer({ name: "Ben's laptop", isOnline: true, kind: "has" })];
+  expect(textOf(slowWords(photo, { onComputers }))).toBe(NOBODY_SLOW);
+  expect(textOf(slowWords(photo, { onComputers }))).toBe(
+    textOf(slowWords(photo, { onComputers: has })),
+  );
+});
+
 test("waitingWords falls back to the slow words while an online computer waits on phones", () => {
   const onComputers = [
     albumOnComputer({ name: "Ada's laptop", isOnline: true, kind: "left", photosLeft: 2 }),

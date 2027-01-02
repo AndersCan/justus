@@ -77,6 +77,21 @@ test("Ada's own computer saves her albums, and can be added again after it start
     timeout: 60_000,
   });
   const name = (await line.getAttribute("data-album-computer")) ?? "";
+
+  await mac.goto(COMPUTERS);
+  const saved = mac.getByRole("switch", { name: album });
+  await expect(saved).toBeChecked();
+  await saved.click();
+  await expect(saved).not.toBeChecked();
+  await expect(line.getByText(words("own_computers.is_off_on", { name }))).toBeVisible({
+    timeout: 30_000,
+  });
+  await saved.click();
+  await expect(saved).toBeChecked();
+  await expect(line.getByText(words("own_computers.has_album", { name }))).toBeVisible({
+    timeout: 60_000,
+  });
+
   await ada
     .getByRole("button", { name: words("gallery.view", { name: `garden-${run}.png` }) })
     .click();

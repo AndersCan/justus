@@ -32,6 +32,7 @@ import {
 import { stepsOnComputer } from "./computer-saving/add-steps";
 import { savingHint, savingPart } from "./computer-saving/saving-part";
 import { isSending, sendingBar } from "./computer-saving/sending-bar";
+import { albumsToSavePart } from "./own-computers/albums-to-save";
 import { CHECK_ICON } from "./own-computers/album-on-computers";
 import { newPhoneCodePart } from "./own-computers/new-phone-code-part";
 import { deletedPhotosPart } from "./own-computers/deleted-photos-part";
@@ -181,8 +182,8 @@ export function homeComputersRow() {
 }
 
 function hasAll(saves: ComputerProgress): boolean {
-  const { photosLeft, albumsLeft, notKept = 0 } = saves;
-  return photosLeft + albumsLeft + notKept === 0;
+  const { photosLeft, albumsLeft, notKept = 0, albumsOff = 0 } = saves;
+  return photosLeft + albumsLeft + notKept + albumsOff === 0;
 }
 
 function ownRow(computer: OwnComputer, options: PhotosOptions) {
@@ -316,8 +317,9 @@ function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
     // The bar counts the photos that are here.
     const hidesPhotos = savingStage(saving) === "saving";
     const did = isSaving ? activityPart(owner, { hidesPhotos }) : nothing;
+    const albums = isSaving ? albumsToSavePart() : nothing;
     const startOver = owner.willStartOver ? nothing : startOverPart();
-    return html`${ownerPart(owner)} ${progress} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
+    return html`${ownerPart(owner)} ${progress} ${albums} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
   }
   return computerList(summary, options);
 }

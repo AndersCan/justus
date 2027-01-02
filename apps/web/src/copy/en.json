@@ -7888,6 +7888,48 @@
     "who": "People with a computer",
     "screen": ""
   },
+  "own_computers.albums_here": {
+    "text": "Albums saved here",
+    "status": "approved",
+    "where": "Settings › Your computers › on a computer that belongs to somebody, title over the albums with a switch each",
+    "who": "People at their own computer",
+    "screen": ""
+  },
+  "own_computers.is_off": {
+    "text": "Saving is off",
+    "status": "approved",
+    "where": "Settings › Your computers › a computer's sheet, beside an album that is switched off on that computer",
+    "who": "People who switched an album off on their computer",
+    "screen": ""
+  },
+  "own_computers.is_off_on": {
+    "text": "Saving to {name} is off",
+    "status": "approved",
+    "where": "Album › line under the name",
+    "who": "People who switched the album off on their computer",
+    "screen": ""
+  },
+  "own_computers.has_all_but_albums": {
+    "text": "Has everything except {n} {n?album:albums}",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet; on that computer itself; Peers › under a computer's row",
+    "who": "People who switched albums off on their computer",
+    "screen": ""
+  },
+  "own_computers.had_all_but_albums": {
+    "text": "Had everything except {n} {n?album:albums} when last connected",
+    "status": "approved",
+    "where": "Settings › Your computers › under a computer and in its sheet; on that computer itself",
+    "who": "People who switched albums off on their computer",
+    "screen": ""
+  },
+  "own_computers.all_albums": {
+    "text": "All albums",
+    "status": "approved",
+    "where": "Settings › Your computers › on a computer that belongs to somebody, first switch of the list of albums",
+    "who": "People with two or more albums, at their own computer",
+    "screen": ""
+  },
   "own_computers.album_left_here": {
     "text": "Can't tell yet",
     "status": "approved",
@@ -8477,7 +8519,7 @@
     "screen": ""
   },
   "own_computers.of_person": {
-    "text": "This is {name}'s computer. It saves every album {name} is in.",
+    "text": "This is {name}'s computer.",
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
@@ -8491,7 +8533,7 @@
     "screen": ""
   },
   "own_computers.of_a_phone": {
-    "text": "This computer saves every album on the phone that added it.",
+    "text": "This computer saves the albums on the phone that added it.",
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",

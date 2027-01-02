@@ -150,6 +150,19 @@ test("says once over the list to update a computer that is too old, and nothing 
   expect(texts).toEqual(["Update Justus on Laptop to see what it has", "jul", "hytta"]);
 });
 
+test("an album switched off says not saved, with no count", () => {
+  const albums = [
+    { id: "jul", isOff: true as const },
+    { id: "hytta", photosLeft: 1 },
+  ];
+  const named = albums.map(({ id }) => ({ id, name: id }));
+  const host = draw({ ...laptop, isOnline: true, albums }, { albums: named });
+  expect(rowsOf(host).map(({ name, words }) => ({ name, words: words?.trim() }))).toEqual([
+    { name: "jul", words: copy("own_computers.is_off") },
+    { name: "hytta", words: copy("own_computers.photos_left_here", { n: 1 }) },
+  ]);
+});
+
 test("says nothing about updating when every album has a readTo", () => {
   const albums = [{ id: "jul", photosLeft: 0, readTo: 1, isNow: true as const }];
   const host = draw(

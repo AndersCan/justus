@@ -11,11 +11,12 @@ import { copy } from "../../copy/copy";
  * How one of the person's computers stands with an album.
  * "has": connected now, and it lacks nothing. "had": it lacked nothing when it was last connected.
  * "left": photos are left to save. "needsUpdate": it lacks nothing it knows of, but its version of Justus can't say
- * which photos of this phone it counted. "unread": it said nothing about the album yet, or not enough.
+ * which photos of this phone it counted. "unread": it said nothing about the album yet, or not enough. "off": somebody
+ * chose not to save the album there; it may have some photos of it, and nothing says which.
  */
 export type AlbumOnComputer = {
   computer: Pick<OwnComputer, "identity" | "name" | "isOnline">;
-  kind: "has" | "had" | "left" | "needsUpdate" | "unread";
+  kind: "has" | "had" | "left" | "needsUpdate" | "unread" | "off";
   /** How many are left to save. 0 for every kind but "left". */
   photosLeft: number;
   /** Originals it does not keep. */
@@ -82,6 +83,7 @@ export function albumOnComputer(
 ): AlbumOnComputer | undefined {
   const album = computer.albums?.find(({ id }) => id === options.albumId);
   if (album === undefined) return undefined;
+  if (album.isOff) return { computer, kind: "off", photosLeft: 0, notKept: 0 };
   const { photosLeft: leftThen, notKept = 0, readTo } = album;
   if (leftThen === undefined) return { computer, kind: "unread", photosLeft: 0, notKept };
   const photosLeft = leftThen + uncountedIn(album, options);
@@ -97,6 +99,7 @@ const FURTHEST_FIRST: readonly AlbumOnComputer["kind"][] = [
   "left",
   "needsUpdate",
   "unread",
+  "off",
 ];
 
 /** How each of the person's computers stands with the album, the one that is furthest first. */
@@ -140,8 +143,9 @@ export function savesNow(
   computer: OwnComputer,
   options: Pick<AlbumOptions, "photos">,
 ): ComputerProgress | undefined {
-  const { saves, albums = [], isOnline } = computer;
+  const { saves, albums: given = [], isOnline } = computer;
   if (saves === undefined) return undefined;
+  const albums = given.filter(({ isOff }) => !isOff);
   // An album it said nothing of is in `albumsLeft`.
   const counted = albums.filter((album) => album.photosLeft !== undefined);
   const added = counted.reduce((sum, album) => sum + uncountedIn(album, options), 0);
@@ -172,6 +176,8 @@ export function albumLine(state: AlbumOnComputer): string | undefined {
   switch (kind) {
     case "unread":
       return undefined;
+    case "off":
+      return copy("own_computers.is_off_on", { name });
     case "needsUpdate":
       return copy("own_computers.update_to_see", { name });
     case "left":

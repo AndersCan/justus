@@ -661,3 +661,49 @@ describe("a new phone, with the lost one off", () => {
     expect(mac.letGo).toEqual([id]);
   });
 });
+
+describe("an album switched off on a computer", () => {
+  it("leaves the off album out of what is left, and says how many are off", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 5, notKept: 3, isOff: true, isListed: true });
+    mac.albums.counted(BEACH.id, { photosLeft: 2, isListed: true });
+    await roundsPass();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 2, albumsLeft: 0, albumsOff: 1 });
+  });
+
+  it("says isOff on that album only", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 5, isOff: true, isListed: true });
+    mac.albums.counted(BEACH.id, { photosLeft: 2, isListed: true });
+    await roundsPass();
+    expect(gardenOnMac()).toMatchObject({ id: GARDEN.id, photosLeft: 5, isOff: true });
+    expect(phone.albums.albumsOf(MAC).find(({ id }) => id === BEACH.id)).not.toHaveProperty(
+      "isOff",
+    );
+  });
+
+  it("tells the phone it is off also when the album was never listed on that connection", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, isOff: true });
+    await roundsPass();
+    expect(mac.sent.at(-1)).toEqual({
+      kind: "albumKept",
+      id: GARDEN.id,
+      photosLeft: 0,
+      isOff: true,
+    });
+    expect(phone.saved().off[MAC]?.[GARDEN.id]).toBe(true);
+  });
+
+  it("has no isOff once it is switched on again", async () => {
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, isOff: true, isListed: true });
+    mac.albums.counted(BEACH.id, { photosLeft: 0, isListed: true });
+    await roundsPass();
+    mac.albums.counted(GARDEN.id, { photosLeft: 0, isListed: true });
+    await roundsPass();
+    expect(mac.sent.at(-1)).not.toHaveProperty("isOff");
+    expect(phone.saved().off[MAC]?.[GARDEN.id]).toBeUndefined();
+    expect(phone.albums.progressOf(MAC)).toEqual({ photosLeft: 0, albumsLeft: 0 });
+  });
+});
