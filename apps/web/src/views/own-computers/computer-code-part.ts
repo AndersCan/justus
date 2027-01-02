@@ -1,3 +1,4 @@
+import { pathFor } from "../../machines/router-machine";
 import { buildComputerLink, type ComputerCode, type ComputersSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -8,6 +9,7 @@ import { confirmAction } from "../confirm";
 import { qrPicture } from "../invite-qr";
 import { copyText } from "../share-text";
 import { spinner } from "../download-card";
+import { thisMachine } from "../this-device";
 import { toast } from "../toast";
 import { stepsOnComputer } from "../computer-saving/add-steps";
 import { deviceId, type IdLinesOptions, ownDeviceId } from "./device-id";
@@ -30,7 +32,7 @@ interface CodeBodyOptions {
 
 /** This computer's ID, which the phone shows too. */
 function thisComputersId(options: Pick<IdLinesOptions, "isSecond"> = {}): TemplateResult {
-  return ownDeviceId({ ...options, label: t("own_computers.this_id") });
+  return ownDeviceId({ ...options, label: t("own_computers.this_id", { here: thisMachine() }) });
 }
 
 /** A link as a QR code and to copy; without one while it is being made. */
@@ -133,8 +135,8 @@ export function ownerLine(owner: ComputerOwner): TemplateResult {
   const { name, isShutOut } = owner;
   if (isShutOut) {
     return name === ""
-      ? t("own_computers.removed_by_phone")
-      : t("own_computers.removed_by", { name });
+      ? t("own_computers.removed_by_phone", { here: thisMachine() })
+      : t("own_computers.removed_by", { name, here: thisMachine() });
   }
   return name === "" ? t("own_computers.of_a_phone") : t("own_computers.of_person", { name });
 }
@@ -142,8 +144,8 @@ export function ownerLine(owner: ComputerOwner): TemplateResult {
 /** Asks first: what no phone has any more is gone for good. */
 async function askToStartOver(): Promise<void> {
   const isSure = await confirmAction({
-    title: copy("own_computers.start_over_question"),
-    detail: copy("own_computers.start_over_detail"),
+    title: copy("own_computers.start_over_question", { here: thisMachine() }),
+    detail: copy("own_computers.start_over_detail", { here: thisMachine() }),
     confirmLabel: copy("own_computers.delete_everything"),
     tone: "danger",
   });
@@ -159,7 +161,7 @@ export function startOverPart(): TemplateResult {
       data-start-over
       @click=${askToStartOver}
     >
-      ${t("own_computers.start_over")}
+      ${t("own_computers.start_over", { here: thisMachine() })}
     </button>
   </section>`;
 }
@@ -182,13 +184,17 @@ function ownerId(owner: ComputerOwner): TemplateResult {
   return deviceId({ identity, label });
 }
 
-/** On somebody's computer: whose it is and both IDs, or how to finish starting it over. */
+/** On somebody's computer: whose it is, or how to finish starting it over. */
 export function ownerPart(owner: ComputerOwner): TemplateResult {
   if (owner.willStartOver) return reopenPart();
-  return html`<div>
-    <p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>
+  return html`<p class="text-sm text-fg" role="status" data-computer-owner>${ownerLine(owner)}</p>`;
+}
+
+/** Both IDs, to compare with the phone. Below what the page is for. */
+export function ownerIds(owner: ComputerOwner): TemplateResult {
+  return html`<section class="border-t border-line pt-4">
     ${ownerId(owner)} ${thisComputersId({ isSecond: true })}
-  </div>`;
+  </section>`;
 }
 
 /** On a computer that is nobody's: the code for a phone. */
@@ -206,4 +212,24 @@ export function computerCodePart(): TemplateResult {
     <h2 class="text-base font-semibold text-fg">${t("own_computers.save_here")}</h2>
     ${body}
   </section>`;
+}
+
+/** On a phone with nothing on it: the way to make it a backup of another phone. Its code then takes the page. */
+export function phoneAsBackupPart(): TemplateResult {
+  return html`<section class="border-t border-line pt-4" data-phone-as-backup>
+    <h2 class="text-base font-semibold text-fg">${t("own_computers.use_as_backup")}</h2>
+    <p class="mt-1 text-sm text-muted">${t("own_computers.saves_while_open")}</p>
+    <button class="ui-btn-ghost mt-3" type="button" data-show-code @click=${computerCode.show}>
+      ${t("own_computers.show_code")}
+    </button>
+  </section>`;
+}
+
+/** In the welcome: to the page that shows the code. */
+export function useAsBackupLink(): TemplateResult {
+  return html`<div class="text-center">
+    <a class="ui-btn-ghost" href=${pathFor("computers")} data-use-as-backup>
+      ${t("own_computers.use_as_backup")}
+    </a>
+  </div>`;
 }

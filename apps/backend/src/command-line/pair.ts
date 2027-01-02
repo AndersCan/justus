@@ -38,7 +38,7 @@ function sayOwned(owner: Owner, options: SayOwnedOptions): void {
   }
   sayOwner(owner, { call, ownerId });
   client.say("To add it to a phone again, open Justus here and choose");
-  client.say("Settings › Your computers › Delete albums from this computer.");
+  client.say("Settings › Your backups › Delete albums from this computer.");
   if (hasWindow) return;
   // Perhaps no window can be opened here at all.
   client.say("");

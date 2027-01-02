@@ -1,14 +1,36 @@
-import { html } from "lit-html";
+import { html, type SVGTemplateResult } from "lit-html";
 
 /** The screen of the computer glyph, in its 16 by 16 box. Shared with the drawing of the Peers page. */
 export const SCREEN_RECT = { x: 1.5, y: 2.5, width: 13, height: 8.5, rx: 1.5 } as const;
 /** The stand under the screen, in the same box. */
 export const STAND_PATH = "M8 11v2.5M5 13.5h6";
+/** The phone of the phone glyph, in the same box. */
+export const PHONE_RECT = { x: 4, y: 1.5, width: 8, height: 13, rx: 1.75 } as const;
+/** The line at the foot of its screen. */
+export const PHONE_FOOT_PATH = "M7 12.25h2";
 /** Side of the glyph's box, in its own units; the glyph is centred in it. */
 export const GLYPH_BOX = 16;
 
 export interface ComputerBadgeOptions {
   size?: "ui-avatar-sm" | "ui-avatar-md";
+  /** It is a phone that was added as a computer is. */
+  isPhone?: boolean;
+}
+
+interface BackupGlyphOptions {
+  isPhone: boolean;
+}
+
+/**
+ * The shapes of the glyph, in its {@link GLYPH_BOX} box, for {@link computerBadge} and for `drawnFace`:
+ * - `isPhone` false -> a rect of {@link SCREEN_RECT} and a path {@link STAND_PATH} with `stroke-linecap="round"`, as both draw it today
+ * - `isPhone` true -> a rect of {@link PHONE_RECT} with `data-testid="phone-glyph"`, and a path {@link PHONE_FOOT_PATH}
+ *   with `stroke-linecap="round"`
+ * Both callers use it in place of their own rect and path; what they draw for a computer does not change.
+ */
+export function backupGlyph(options: BackupGlyphOptions): SVGTemplateResult {
+  void options;
+  throw new Error("skeleton-notimplemented");
 }
 
 const GLYPH_SIZE: Record<"ui-avatar-sm" | "ui-avatar-md", string> = {

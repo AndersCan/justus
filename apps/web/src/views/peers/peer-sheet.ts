@@ -100,6 +100,7 @@ interface DrawingOptions {
   state: PeerLink["state"];
   name: string;
   isOwnComputer: boolean;
+  isPhone: boolean;
 }
 
 /** The line between the two ends: open, trying, broken, or nothing while looking. */
@@ -134,6 +135,7 @@ function drawing(options: DrawingOptions): TemplateResult {
     radius: FACE_RADIUS,
     state,
     isComputer: options.isOwnComputer,
+    isPhone: options.isPhone,
     initials: initialsOf(options.name),
   });
   return html`<svg class="peer-drawing mt-4" viewBox="0 0 300 44" aria-hidden="true">
@@ -247,12 +249,14 @@ function supportPart(reach: Reach, options: SupportPartOptions): TemplateResult 
  */
 export function peerBody(peer: Peer, options: PeerBodyOptions): TemplateResult {
   const reach = reachOf(peer.link, { isOnline: options.isOnline });
-  return html`${drawing({
+  const ends = drawing({
     reach,
     state: peer.link.state,
     name: options.name,
     isOwnComputer: options.isOwnComputer,
-  })}
+    isPhone: peer.isPhone === true,
+  });
+  return html`${ends}
     ${sideLine({ side: reach.side, name: options.name })}
     ${statusPart(reach, {
       name: options.name,

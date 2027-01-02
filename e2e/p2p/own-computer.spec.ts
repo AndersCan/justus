@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { HubInstance } from "../hub/registry-reader.ts";
 import { expect, test } from "../hub/fixtures.ts";
 import { pickViewerItem } from "../album-pages.ts";
-import { addComputer, button, COMPUTERS } from "./computer-steps.ts";
+import { addComputer, button, COMPUTERS, THIS_COMPUTER } from "./computer-steps.ts";
 import {
   createAlbum,
   setName,
@@ -40,7 +40,8 @@ interface StartOverOptions {
 async function startOver(mac: Page, options: StartOverOptions): Promise<void> {
   const { computer } = options;
   await mac.goto(COMPUTERS);
-  await button(mac, { id: "own_computers.start_over" }).click();
+  const startOverName = words("own_computers.start_over", THIS_COMPUTER);
+  await mac.getByRole("button", { name: startOverName, exact: true }).click();
   await button(mac, { id: "own_computers.delete_everything" }).click();
   await expect(mac.locator("[data-reopen]")).toBeVisible();
   await stopPhone(computer);
@@ -123,7 +124,7 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await expect(ada.locator("[data-own-computer]")).toHaveCount(0);
   await mac.goto(COMPUTERS);
   await expect(mac.locator("[data-computer-owner]")).toHaveText(
-    words("own_computers.removed_by", { name: "Ada" }),
+    words("own_computers.removed_by", { name: "Ada", ...THIS_COMPUTER }),
     { timeout: 30_000 },
   );
 

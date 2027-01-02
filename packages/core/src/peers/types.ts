@@ -33,6 +33,8 @@ export interface Peer {
   albums: string[];
   /** Set on a computer of this person. */
   isOwnComputer?: true;
+  /** With `isOwnComputer`: it is a phone that was added as one. */
+  isPhone?: true;
   link: PeerLink;
   /** Set only while connected. */
   traffic?: PeerTraffic;

@@ -14889,11 +14889,12 @@ export function createPhotoStore(deps: PhotoStoreDeps): PhotoStore {
           const whose = devices.whose(each.identity);
           return whose.person === person && !whose.isShutOut;
         })
-        .map(({ identity, name }) => ({
+        .map(({ identity, name, isPhone }) => ({
           id: identity,
           identity,
           topic: deps.drives.discoveryKeyOf(identity),
           isOwnComputer: true,
+          isPhone,
           name,
           album: "",
         }))

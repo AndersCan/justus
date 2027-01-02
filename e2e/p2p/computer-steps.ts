@@ -12,6 +12,9 @@ export function button(page: Page, options: { id: string }) {
   return page.getByRole("button", { name: words(options.id), exact: true });
 }
 
+/** What a computer calls itself in a text. A phone that was added says "this phone". */
+export const THIS_COMPUTER = { here: words("storage.this_computer") };
+
 /** The link under the code that shows. */
 async function linkUnder(mac: Page, options: { code: string }): Promise<string> {
   await expect(mac.getByRole("img", { name: words(options.code) })).toBeVisible();

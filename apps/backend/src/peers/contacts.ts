@@ -11,6 +11,8 @@ export interface Contact {
   /** Set when `topic` is an invite's: everyone else who opened the invite is found there too. */
   isInvite?: true;
   isOwnComputer?: true;
+  /** With `isOwnComputer`: it is a phone that was added as one. */
+  isPhone?: true | undefined;
   name: string;
   album: string;
 }
@@ -21,6 +23,8 @@ export interface Person {
   name: string;
   albums: string[];
   isOwnComputer?: true;
+  /** With `isOwnComputer`: it is a phone that was added as one. */
+  isPhone?: true | undefined;
   /** The identity of each phone of theirs: after a new phone, an album can still list the old one. */
   identities: string[];
   peerKeys: string[];
@@ -89,6 +93,7 @@ function personOf(id: string, options: PersonOfOptions): Person {
     inviteTopics: [...inviteTopics],
     lookTopics: ownTopics.length > 0 ? ownTopics : [...inviteTopics].slice(0, 1),
     ...(group.some((contact) => contact.isOwnComputer) && { isOwnComputer: true }),
+    ...(group.some((contact) => contact.isPhone) && { isPhone: true }),
   };
 }
 

@@ -1,3 +1,5 @@
+import { useAsBackupLink } from "./own-computers/computer-code-part";
+import { inNativeShell } from "./photo-picker";
 import { albumKindChoice } from "./album-kind-choice";
 import { newAlbumKind } from "../machines/new-album-kind-machine";
 import { applyPrimaryButtons, joinBox, joinPanel, pendingAsks } from "./albums";
@@ -422,6 +424,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
         isStillToAsk(invite, context.asks) ? foldedJoinPanel() : joinPanel(),
       )
     : joinPanel();
+  const asBackup = inNativeShell() ? useAsBackupLink() : nothing;
   return html`
     <div class="mx-auto max-w-md space-y-4" data-invite-scope>
       <h1 class="text-center text-xl font-bold text-fg">${t("welcome.start_sharing")}</h1>
@@ -471,7 +474,7 @@ export function chooseStep({ invite }: ChooseStepOptions = {}) {
           </form>
         `;
       })}
-      ${joinPart} ${hadJustusButton()}
+      ${joinPart} ${hadJustusButton()} ${asBackup}
     </div>
   `;
 }

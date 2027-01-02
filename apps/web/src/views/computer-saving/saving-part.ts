@@ -1,3 +1,4 @@
+import { thisMachine } from "../this-device";
 import type { ComputerSaving, FolderSummary, Photo } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -129,7 +130,10 @@ function fileRowPicture(thumbUrl: string | undefined): TemplateResult {
 
 /** What the person can do so that saving goes on. */
 export function savingHint(saving: Pick<ComputerSaving, "isFull">): TemplateResult {
-  if (saving.isFull) return html`<p class="text-warn-fg">${t("own_computers.is_full")}</p>`;
+  if (saving.isFull) {
+    const here = thisMachine();
+    return html`<p class="text-warn-fg">${t("own_computers.is_full", { here })}</p>`;
+  }
   return html`<p class="text-muted">${t("own_computers.keep_phone_open")}</p>`;
 }
 

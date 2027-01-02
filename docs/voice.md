@@ -59,6 +59,7 @@ Use the word on the left, for that thing only. New words need the owner.
 | leave                                     | go out of an album yourself                                                                  | exit, drop off                                                 |
 | turn off                                  | an invite link                                                                               | end, take back, revoke, replace                                |
 | phone                                     | what Justus runs on                                                                          | device                                                         |
+| backup                                    | a computer or phone you added, which saves your albums                                       | server, node, replica, device                                  |
 | computer                                  | your own, which saves your albums or takes join requests                                     | helper, relay, server, device                                  |
 | connected / not connected                 | whether two phones reach each other now                                                      | online, reachable, nearby, phone off, syncing                  |
 | WiFi                                      | wireless internet                                                                            | Wi-Fi, wireless                                                |

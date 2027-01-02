@@ -1,3 +1,4 @@
+import { thisMachine } from "./this-device";
 import { watch } from "@mantaq/lit";
 import { html, nothing } from "lit-html";
 import { listRow } from "#design/components/list-row.ts";
@@ -26,7 +27,9 @@ import { settingsLink } from "./back-links";
 import {
   computerCodePart,
   type ComputerOwner,
+  ownerIds,
   ownerPart,
+  phoneAsBackupPart,
   startOverPart,
 } from "./own-computers/computer-code-part";
 import { stepsOnComputer } from "./computer-saving/add-steps";
@@ -150,7 +153,7 @@ export function thisComputerRow() {
     if (personHere(summary) === undefined) return nothing;
     return listRow({
       title: t("home_computers.title"),
-      subtitle: t("computer_activity.what_it_did"),
+      subtitle: t("computer_activity.what_it_did", { here: thisMachine() }),
       href: pathFor("computers"),
       chevron: true,
     });
@@ -196,6 +199,7 @@ function ownRow(computer: OwnComputer, options: PhotosOptions) {
   const calm = isDone ? "text-ok-fg" : "text-muted";
   const progressColor = isStuck ? "text-warn-fg" : calm;
   const icon = isDone ? CHECK_ICON : nothing;
+  const badge = computerBadge({ isPhone: computer.isPhone === true });
   const update = needsUpdate(computer)
     ? html`<span class="block text-xs text-muted">${t("own_computers.update_to_see", { name })}</span>`
     : nothing;
@@ -223,7 +227,7 @@ function ownRow(computer: OwnComputer, options: PhotosOptions) {
       data-own-computer
       @click=${open}
     >
-      ${computerBadge()}
+      ${badge}
       <span class="min-w-0 flex-1">
         <span class="block break-words text-sm font-medium text-fg">${name}</span>
         <span class="flex items-center gap-1.5 text-xs ${statusColor}">
@@ -264,7 +268,7 @@ interface PageOptions extends ComputerRowOptions, PhotosOptions {
 
 /** A computer that is nobody's shows its code; the phone it is for scans that. */
 function canShowCode(summary: ComputersSummary | undefined): boolean {
-  return summary?.isComputer === true && summary.computers.length === 0;
+  return summary?.canShowCode === true && summary.isComputer;
 }
 
 /** The computers, and the way to add one. */
@@ -281,18 +285,22 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
   const list = isEmpty ? html`<p class="text-sm text-muted">${t("home_computers.none")}</p>` : rows;
   // One at a time: the phone looks for one computer.
   if (adding !== nothing) return list;
+  // While it shows its code a phone is being added, and adds none itself.
+  if (summary?.code !== undefined) return computerCodePart();
   const isSaving = own.some((computer) => isSending(computer, options));
   const hint = watch(addComputerActor, ({ path: [state] }) => {
     // The sheet over the page says it until then.
     if (!isSaving || state === "codeWorked") return nothing;
     return html`<p class="text-sm text-muted">${t("own_computers.keep_both_open")}</p>`;
   });
+  const asBackup = summary?.canShowCode ? phoneAsBackupPart() : nothing;
   // The first one is what the page is for; after that it is an extra.
   const look = isEmpty ? "ui-btn-primary" : "ui-btn-ghost";
   return html`${list} ${hint}
     <button class=${look} type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}
-    </button>`;
+    </button>
+    ${asBackup}`;
 }
 
 /** On somebody's computer: the last steps of adding it, then how much it has saved. */
@@ -319,7 +327,10 @@ function pageBody(summary: ComputersSummary | undefined, options: PageOptions) {
     const did = isSaving ? activityPart(owner, { hidesPhotos }) : nothing;
     const albums = isSaving ? albumsToSavePart() : nothing;
     const startOver = owner.willStartOver ? nothing : startOverPart();
-    return html`${ownerPart(owner)} ${progress} ${albums} ${did} ${newPhone} ${deletedPhotosPart()} ${startOver}`;
+    const ids = owner.willStartOver ? nothing : ownerIds(owner);
+    // A phone has no folder to save them in.
+    const deleted = summary.isComputer ? deletedPhotosPart() : nothing;
+    return html`${ownerPart(owner)} ${progress} ${albums} ${did} ${newPhone} ${deleted} ${ids} ${startOver}`;
   }
   return computerList(summary, options);
 }

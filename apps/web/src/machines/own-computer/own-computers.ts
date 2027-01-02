@@ -1,3 +1,5 @@
+import { createAwakeWhileSaving } from "../computer-saving/awake-while-saving";
+import { keepScreenAwake } from "../../video-encoder/screen-wake";
 import { CoreError } from "@ekrooh/bare/core";
 import type { ComputersSummary, DownloadProgress, DownloadSpeed } from "@justus/core";
 import { onOutput } from "@mantaq/sugar";
@@ -83,9 +85,14 @@ export function onOwnComputersRead(listener: () => void): () => void {
  */
 export function isOwnComputerOnline(): boolean {
   const { summary } = ownComputersActor.snapshot().context;
-  if (summary === undefined || summary.isComputer) return false;
+  const isBackup = summary?.owner !== undefined || summary?.isComputer === true;
+  if (summary === undefined || isBackup) return false;
   return summary.computers.some((computer) => computer.isOnline);
 }
+
+const awakeWhileSaving = createAwakeWhileSaving({
+  keepScreenAwake: () => keepScreenAwake({ wakeLock: navigator.wakeLock, page: document }),
+});
 
 let deletedTold: number | undefined;
 /** What the page shows now, as text. */
@@ -97,8 +104,9 @@ interface TellOptions {
 
 /** What the pages compare: one that got no answer is asked for again each time the computers are read. */
 function readIds(summary: ComputersSummary): void {
-  const { isComputer, owner } = summary;
-  if (isComputer) void friends.readOwnId();
+  const { isComputer, canShowCode, owner } = summary;
+  const showsOwnId = isComputer || canShowCode === true || owner !== undefined;
+  if (showsOwnId) void friends.readOwnId();
   if (owner !== undefined) void readId(owner.identity);
   addComputer.readAskedId();
 }
@@ -112,6 +120,7 @@ function tellMachines(summary: ComputersSummary, options: TellOptions = {}): voi
   const { adding, owner, code } = summary;
   if (owner?.willStartOver) forgetPageChoices(localStorage);
   ownComputersActor.send(computersRead.create({ summary }));
+  awakeWhileSaving.read(summary);
   for (const listener of computersListeners) listener();
   addComputerActor.send(attemptRead.create({ attempt: adding }));
   // A computer that is somebody's shows no code.
@@ -218,6 +227,11 @@ export async function shutOutComputer(computer: NamedComputer): Promise<void> {
 /** Whether this is a person's computer: what happens in their albums, their phone tells them. */
 export function isPersonsComputer(): boolean {
   return ownComputersActor.snapshot().context.summary?.owner !== undefined;
+}
+
+/** Whether Justus runs on a computer here. On a phone that was added as one it is false. */
+export function isOnComputer(): boolean {
+  return ownComputersActor.snapshot().context.summary?.isComputer === true;
 }
 
 /** Whether this phone has a computer, or is one: then it is no new phone. */

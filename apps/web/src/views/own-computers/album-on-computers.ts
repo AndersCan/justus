@@ -87,7 +87,11 @@ interface BackupLineOptions {
 /** Whether no computer and no other phone has any of the album. */
 function isOnlyOnPhone(album: FolderSummary, options: BackupLineOptions): boolean {
   const { summary, photos } = options;
-  const isAlone = summary?.isComputer === false && summary.computers.length === 0;
+  const isAlone =
+    summary !== undefined &&
+    summary.owner === undefined &&
+    !summary.isComputer &&
+    summary.computers.length === 0;
   if (!isAlone || album.members !== 1) return false;
   return photos.every(({ holders }) => holders !== undefined && isOnlyYours(holders));
 }

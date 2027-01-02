@@ -199,6 +199,7 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     radius: FACE_RADIUS,
     state: spot.peer.link.state,
     isComputer: spot.peer.isOwnComputer === true,
+    isPhone: spot.peer.isPhone === true,
     initials: initialsOf(name),
   });
   const label = labelOf(spot.peer, name);

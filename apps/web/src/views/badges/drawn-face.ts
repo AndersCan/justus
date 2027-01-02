@@ -11,6 +11,8 @@ export interface DrawnFaceOptions {
   state: PeerLink["state"];
   /** A computer of this person: a rounded square with the screen glyph, no initials. */
   isComputer: boolean;
+  /** With `isComputer`: it is a phone that was added as one, and its glyph is a phone. */
+  isPhone: boolean;
   /** A person's initials, drawn in the circle. Not drawn for a computer. */
   initials: string;
 }
