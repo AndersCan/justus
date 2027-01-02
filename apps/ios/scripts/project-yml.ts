@@ -62,6 +62,8 @@ ${addonsBlock}
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
         INFOPLIST_FILE: app/Info.plist
+        # Associated domains: universal links from anderscan.github.io/justus/join.
+        CODE_SIGN_ENTITLEMENTS: app/justus.entitlements
         SWIFT_VERSION: "5.0"
         # The bare-link addons sit on the framework search path.
         FRAMEWORK_SEARCH_PATHS:

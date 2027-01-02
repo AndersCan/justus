@@ -741,12 +741,11 @@ class MainActivity : AppCompatActivity() {
             null
         }
 
-    private fun inviteFrom(intent: android.content.Intent?): String? =
-        if (intent?.action == android.content.Intent.ACTION_VIEW && intent.data?.scheme == "justus") {
-            intent.dataString
-        } else {
-            null
-        }
+    private fun inviteFrom(intent: android.content.Intent?): String? {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return null
+        val link = intent.dataString
+        return if (isJustusJoinLink(link)) link else null
+    }
 
     /** Polls the worklet's `handoff.json`, injects the one-time bootstrap nonce, loads the
      * page from the loopback origin. */

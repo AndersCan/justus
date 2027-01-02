@@ -43,3 +43,16 @@ test("uses the bundle id, deployment target and development team it is given", (
 test("omits the development team when none is set", () => {
   expect(generateProjectYml(inputs)).not.toContain("DEVELOPMENT_TEAM");
 });
+
+test("signs the app target with the associated-domains entitlements file, and the test bundle not", () => {
+  const yml = generateProjectYml(inputs);
+  const split = yml.indexOf("  JustusTests:");
+  expect(entitlementLines(yml.slice(0, split))).toEqual([
+    "        CODE_SIGN_ENTITLEMENTS: app/justus.entitlements",
+  ]);
+  expect(entitlementLines(yml.slice(split))).toEqual([]);
+});
+
+function entitlementLines(text: string): string[] {
+  return text.match(/^ *CODE_SIGN_ENTITLEMENTS:.*$/gm) ?? [];
+}
