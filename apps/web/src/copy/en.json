@@ -9246,6 +9246,62 @@
     "who": "People looking at who is not reached",
     "screen": "peers"
   },
+  "peers.explain_title": {
+    "text": "What this page shows",
+    "status": "approved",
+    "where": "Peers › the ? button beside the title, and the title of the sheet it opens",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots": {
+    "text": "Each small dot is a machine on the internet that helps find your peers.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_lit": {
+    "text": "It lights up when it answers.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_dots_photos": {
+    "text": "Your photos never pass through them.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › first row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_connected": {
+    "text": "Green line: connected. Marks run along it while photos move.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › second row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_trying": {
+    "text": "Dashed line: connecting.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › third row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_broken": {
+    "text": "Red cross: it stopped here. Tap the face to see what helps.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › fourth row",
+    "who": "Everyone",
+    "screen": "peers"
+  },
+  "peers.explain_not_found": {
+    "text": "Justus must be open on that phone or computer, with internet.",
+    "status": "approved",
+    "where": "Peers › the ? sheet › status under the word",
+    "who": "Everyone",
+    "screen": "peers"
+  },
   "support.contact": {
     "text": "Contact support",
     "status": "approved",

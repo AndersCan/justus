@@ -31,6 +31,7 @@ import { listCard, type PeerListOptions, peerList } from "./peer-list";
 import { peerBody } from "./peer-sheet";
 import { knownNameOf, peerName, savesOfComputers } from "./peer-words";
 import { isKnownMobileData } from "../../network/this-network";
+import { explainButton, explainSheetView } from "./explain-sheet";
 
 type Friends = Readonly<Record<string, string>>;
 
@@ -262,7 +263,11 @@ function livePart() {
 export function peersView(): TemplateResult {
   void friends.readMet();
   return html`<section class="mx-auto max-w-xl" data-peers-page>
-    <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("app.peers")}</h1>
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold tracking-tight text-fg">${t("app.peers")}</h1>
+      ${explainButton()}
+    </div>
+    ${explainSheetView()}
     ${livePart()}
     ${friendSheetView({ peersPart })} ${addFriendSheetView()}
   </section>`;
