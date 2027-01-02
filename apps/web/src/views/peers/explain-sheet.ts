@@ -16,8 +16,6 @@ const LINE_FROM = 4;
 const LINE_TO = 48;
 const DOT_XS = [10, 26, 42];
 const DOT_RADIUS = 2.2;
-/** The example count for the status word; the real count varies. */
-const EXAMPLE_PHOTOS = 3;
 
 /** The question mark in a circle, drawn like the app's other icons. */
 const helpIcon = html`<svg
@@ -139,7 +137,7 @@ function statusRow(word: TemplateResult, meaning: TemplateResult): TemplateResul
   );
 }
 
-/** What the Peers page shows, row by row: the drawings, then the statuses with their words. */
+/** What the Peers page shows, row by row: the drawings, then the status "Not found". */
 export function explainBody(): TemplateResult {
   return html`<ul role="list" class="mt-3 divide-y divide-line" data-explain-list>
     ${rowOf(
@@ -150,10 +148,6 @@ export function explainBody(): TemplateResult {
     ${rowOf(openDrawing(), html`<p>${t("peers.explain_connected")}</p>`)}
     ${rowOf(tryingDrawing(), html`<p>${t("peers.explain_trying")}</p>`)}
     ${rowOf(brokenDrawing(), html`<p>${t("peers.explain_broken")}</p>`)}
-    ${statusRow(
-      t("own_computers.photos_left_here", { n: EXAMPLE_PHOTOS }),
-      t("peers.explain_photos_left"),
-    )}
     ${statusRow(t("peers.not_found"), t("peers.explain_not_found"))}
   </ul>`;
 }
