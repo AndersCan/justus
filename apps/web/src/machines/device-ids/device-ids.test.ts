@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vite-plus/test";
-import { idIn } from "./device-ids-machine";
+import { idIn, isUnread } from "./device-ids-machine";
 
 const MAC = "0c".repeat(32);
 const PHONE = "0a".repeat(32);
@@ -32,7 +32,10 @@ async function load() {
   function idOf(identity: string): string | undefined {
     return idIn(deviceIdsActor.snapshot().context, { identity });
   }
-  return { readId, idOf };
+  function unreadOf(identity: string): boolean {
+    return isUnread(deviceIdsActor.snapshot().context, { identity });
+  }
+  return { readId, idOf, unreadOf };
 }
 
 beforeEach(() => {
@@ -69,5 +72,22 @@ test("without an answer there is no ID, and the backend is asked again", async (
   await reading;
   expect(idOf(MAC)).toBe("id of 0c");
   expect(backend.asked).toHaveLength(5);
+  vi.useRealTimers();
+});
+
+test("an attempt that reads nothing marks the ID unread, until one reads it", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { readId, unreadOf } = await load();
+  function unread() {
+    return unreadOf(MAC);
+  }
+  backend.first = [() => Promise.resolve([undefined, {}])];
+  const reading = readId(MAC);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(unread()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await reading;
+  expect(unread()).toBe(false);
   vi.useRealTimers();
 });

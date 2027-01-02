@@ -76,6 +76,7 @@ async function removeNewFriend(friend: Friend): Promise<void> {
   const isSure = await confirmAction({
     title: copy("settings_friends.confirm_title", { name }),
     detail: copy("settings_friends.confirm_detail", { name }),
+    about: [{ identity, name }],
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
   });

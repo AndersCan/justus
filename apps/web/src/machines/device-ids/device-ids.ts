@@ -1,5 +1,5 @@
 import { gateway } from "../../gateway";
-import { deviceIdsMachine, idIn, idRead } from "./device-ids-machine";
+import { deviceIdsMachine, idIn, idNotRead, idRead } from "./device-ids-machine";
 
 /** How often the backend is asked for one ID. */
 const READ_ATTEMPTS = 10;
@@ -28,6 +28,7 @@ async function askUntilRead(identity: string): Promise<void> {
       deviceIdsActor.send(idRead.create({ identity, id }));
       return;
     }
+    deviceIdsActor.send(idNotRead.create({ identity }));
     await pause(READ_AGAIN_MS);
   }
 }

@@ -2372,6 +2372,13 @@
     "who": "Anyone confirming an action",
     "screen": ""
   },
+  "confirm.id_not_read": {
+    "text": "Couldn't read this ID.",
+    "status": "draft",
+    "where": "Confirm dialog › under the name of the person asked about",
+    "who": "People checking a friend or computer is really theirs before they remove or block it",
+    "screen": ""
+  },
   "error_banner.reload_app": {
     "text": "Reload app",
     "status": "approved",
