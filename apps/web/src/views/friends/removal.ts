@@ -46,10 +46,12 @@ export async function removeFriend(options: RemoveFriendOptions) {
   readingAlbums = true;
   const albums = await options.readAlbums();
   readingAlbums = false;
+  const about = [{ identity, name }];
   if (albums.length === 0) {
     const ok = await confirmAction({
       title: copy("settings_friends.confirm_title", { name }),
       detail: copy("settings_friends.confirm_detail", { name }),
+      about,
       confirmLabel: copy("settings_friends.remove"),
       tone: "danger",
     });
@@ -60,6 +62,7 @@ export async function removeFriend(options: RemoveFriendOptions) {
   const answer = await confirmWithCheckbox({
     title: copy("settings_friends.confirm_title", { name }),
     detail: copy("settings_friends.confirm_detail_shared", { name }),
+    about,
     confirmLabel: copy("settings_friends.remove"),
     tone: "danger",
     checkboxLabel: copy("settings_friends.also_remove", { name, albums: albumNames }),

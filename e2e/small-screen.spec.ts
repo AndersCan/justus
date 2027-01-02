@@ -119,6 +119,24 @@ const TWICE_AS_LARGE = [
   { css: "html { -webkit-text-size-adjust: 200% !important; }", letters: 2 },
 ];
 
+/** Two friends with one name, told apart by their words alone. */
+const SAME_NAME_FRIENDS = [
+  { identity: "c".repeat(64), name: "Ben" },
+  { identity: "d".repeat(64), name: "Ben" },
+];
+
+/** The words each of them has; the longer one is about 50 letters. */
+const WORDS_BY_IDENTITY: Record<string, string> = {
+  ["c".repeat(64)]: "apple river candle mountain pencil orbit",
+  ["d".repeat(64)]: "violet tiger lemon harbour pepper anchor mirror",
+};
+
+/** The words of the identity the backend is asked about, found in the request's text. */
+function wordsAsked(request: unknown): string {
+  const text = JSON.stringify(request);
+  return Object.entries(WORDS_BY_IDENTITY).find(([identity]) => text.includes(identity))?.[1] ?? "";
+}
+
 /** How high the letters of the element are drawn. */
 function lettersHeight(element: Locator): Promise<number> {
   return element.evaluate((node) => {
@@ -176,6 +194,48 @@ test.describe("in a phone's browser", () => {
       }
     });
   }
+
+  test("at 320 by 568 px with text twice as large, two friends named Ben are asked about by their own words, and both buttons show", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await actAsPhoneApp(page, {
+      "friends.list": () => ({ friends: SAME_NAME_FRIENDS }),
+      "friends.words": (args) => ({
+        words: { theirs: wordsAsked(args), yours: "own words" },
+      }),
+    });
+    await startAlbum(page, { name: NAME });
+    for (const { css } of TWICE_AS_LARGE) {
+      await page.goto("/peers");
+      await page.addStyleTag({ content: css });
+      const rows = page.getByRole("listitem").filter({ hasText: "Ben" });
+      for (const [index, friend] of SAME_NAME_FRIENDS.entries()) {
+        const other = SAME_NAME_FRIENDS[1 - index];
+        await rows.nth(index).getByRole("button").first().click();
+        await page
+          .getByRole("button", { name: copyText("settings_friends.remove_label", { name: "Ben" }) })
+          .click();
+        const title = copyText("settings_friends.confirm_title", { name: "Ben" });
+        await expect(page.getByText(title), css).toBeVisible();
+        await expect(page.getByText(WORDS_BY_IDENTITY[friend.identity]), css).toBeVisible({
+          timeout: 20_000,
+        });
+        await expect(page.getByText(WORDS_BY_IDENTITY[other.identity]), css).toHaveCount(0);
+        const remove = page.getByRole("button", {
+          name: copyText("settings_friends.remove"),
+          exact: true,
+        });
+        const keep = page.getByRole("button", { name: copyText("confirm.keep"), exact: true });
+        await expect(remove, css).toBeInViewport({ ratio: 1 });
+        await expect(keep, css).toBeInViewport({ ratio: 1 });
+        await keep.click();
+        await expect(page.getByText(title)).toHaveCount(0);
+        await page.goto("/peers");
+        await page.addStyleTag({ content: css });
+      }
+    }
+  });
 });
 
 test("Undo after a delete is 44 px high, and from the keyboard it leaves focus on the photo", async ({

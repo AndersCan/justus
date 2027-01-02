@@ -116,6 +116,10 @@ test("somebody who came is shown with their ID, and can be removed", async () =>
   backend.came = [];
   tap("Remove Ben");
   expect(document.querySelector("wa-dialog h3")?.textContent).toBe("Remove Ben from friends?");
+  expect(
+    document.querySelector("wa-dialog [data-asked-about]"),
+    "the question names Ben's ID",
+  ).not.toBeNull();
   expect(backend.calls, "nobody is removed before the answer").toEqual([]);
   tap("Remove");
   document.querySelector("wa-dialog")?.dispatchEvent(new Event("wa-after-hide"));

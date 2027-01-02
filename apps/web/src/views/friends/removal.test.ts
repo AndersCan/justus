@@ -173,3 +173,22 @@ describe("removing a friend when the albums cannot be read", () => {
     expect(await readFriendAlbums(BEN)).toEqual([]);
   });
 });
+
+describe("the question names the friend by their ID too", () => {
+  test("with no album, the ID of the friend is asked about", async () => {
+    hoisted.folders.mockResolvedValue([null, { folders: [], archived: [] }]);
+    hoisted.confirmAction.mockResolvedValue(false);
+    await removeFriend(benOptions());
+    expect(hoisted.confirmAction.mock.calls[0][0]).toMatchObject({
+      about: [{ identity: BEN, name: "Ben" }],
+    });
+  });
+
+  test("with an album, the ID of the friend is asked about too", async () => {
+    hoisted.confirmWithCheckbox.mockResolvedValue({ ok: false, checked: false });
+    await removeFriend(benOptions());
+    expect(hoisted.confirmWithCheckbox.mock.calls[0][0]).toMatchObject({
+      about: [{ identity: BEN, name: "Ben" }],
+    });
+  });
+});

@@ -1,7 +1,19 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, test } from "vite-plus/test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 
+import { deviceIdsActor } from "../machines/device-ids/device-ids";
+import { idNotRead, idRead } from "../machines/device-ids/device-ids-machine";
 import { confirmAction, confirmWithCheckbox, showNotice } from "./confirm";
+
+const reads = vi.hoisted((): string[] => []);
+
+vi.mock("../machines/device-ids/device-ids", async (importOriginal) => ({
+  ...(await importOriginal()),
+  readId: (identity: string) => {
+    reads.push(identity);
+    return Promise.resolve();
+  },
+}));
 
 const buttons = () =>
   [...document.querySelectorAll("[slot=footer] button")].map((b) => b.textContent?.trim());
@@ -141,4 +153,107 @@ test("a notice has OK alone, in focus and described by its text", async () => {
     "OK",
     "It may not know yet.",
   ]);
+});
+
+const BEN_ONE = "b1".repeat(32);
+const BEN_TWO = "b2".repeat(32);
+
+/** The text a person reads, with the line breaks of the markup folded into spaces. */
+function shownText(element: Element | null | undefined): string | undefined {
+  return element?.textContent?.replace(/\s+/g, " ").trim();
+}
+
+function askedWords() {
+  return [...document.querySelectorAll("[data-asked-about]")].map((block) => shownText(block));
+}
+
+test("two people of one name are told apart by their words alone", () => {
+  deviceIdsActor.send(idRead.create({ identity: BEN_ONE, id: "apple river cloud" }));
+  deviceIdsActor.send(idRead.create({ identity: BEN_TWO, id: "stone maple lake" }));
+  void confirmAction({
+    title: "Remove Ben?",
+    confirmLabel: "Remove",
+    about: [{ identity: BEN_ONE, name: "Ben" }],
+  });
+  const first = askedWords();
+  document.body.innerHTML = "";
+  void confirmAction({
+    title: "Remove Ben?",
+    confirmLabel: "Remove",
+    about: [{ identity: BEN_TWO, name: "Ben" }],
+  });
+  expect([first, askedWords()]).toEqual([
+    ["Ben's ID apple river cloud"],
+    ["Ben's ID stone maple lake"],
+  ]);
+});
+
+test("the words that come after opening replace the wait", async () => {
+  const identity = "c3".repeat(32);
+  void confirmAction({
+    title: "Remove?",
+    confirmLabel: "Remove",
+    about: [{ identity, name: "Cy" }],
+  });
+  expect(document.querySelector("[data-asked-about] [role=status]")).not.toBeNull();
+  deviceIdsActor.send(idRead.create({ identity, id: "late words here" }));
+  await Promise.resolve();
+  expect(askedWords()).toEqual(["Cy's ID late words here"]);
+});
+
+test("a person without an identity shows that the ID could not be read", () => {
+  void confirmAction({
+    title: "Remove?",
+    confirmLabel: "Remove",
+    about: [{ identity: undefined, name: "" }],
+  });
+  expect(askedWords()).toEqual(["Their ID Couldn't read this ID yet."]);
+});
+
+test("an attempt that failed shows that the ID could not be read, until it is read", () => {
+  const identity = "d4".repeat(32);
+  deviceIdsActor.send(idNotRead.create({ identity }));
+  void confirmAction({
+    title: "Remove?",
+    confirmLabel: "Remove",
+    about: [{ identity, name: "Di" }],
+  });
+  expect(askedWords()).toEqual(["Di's ID Couldn't read this ID yet."]);
+  deviceIdsActor.send(idRead.create({ identity, id: "words now" }));
+  expect(askedWords()).toEqual(["Di's ID words now"]);
+});
+
+test("Keep is described by the detail and by each ID block", async () => {
+  const identity = "e5".repeat(32);
+  deviceIdsActor.send(idRead.create({ identity, id: "described words" }));
+  void confirmAction({
+    title: "Remove Ed?",
+    detail: "He loses the albums.",
+    confirmLabel: "Remove",
+    about: [{ identity, name: "Ed" }],
+  });
+  await twoFrames();
+  const keep = document.querySelector("[slot=footer] button");
+  const described = (keep?.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => shownText(document.getElementById(id)));
+  expect(described).toEqual(["He loses the albums.", "Ed's ID described words"]);
+});
+
+test("opening a question reads the ID of each person it is about", () => {
+  reads.length = 0;
+  void confirmAction({
+    title: "Remove Ben?",
+    confirmLabel: "Remove",
+    about: [
+      { identity: BEN_ONE, name: "Ben" },
+      { identity: undefined, name: "" },
+    ],
+  });
+  expect(reads).toEqual([BEN_ONE]);
+});
+
+test("a question with no about has no ID block", () => {
+  void confirmAction({ title: "Leave?", confirmLabel: "Leave" });
+  expect(document.querySelector("[data-asked-about]")).toBeNull();
 });
