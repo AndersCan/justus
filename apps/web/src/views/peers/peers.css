@@ -15,8 +15,8 @@
 }
 
 /* A phone on its side is too low for the drawing above the lists: the drawing stands on the left, the lists and
- * "Add a friend" on the right, both from the top, under the title. Anything else in the page (the title, a line
- * above the drawing, a sheet) spans both columns. Without a drawing the page stays one column. */
+ * "Add a friend" on the right, both from the top, under the title. Anything else in the page (the title, a
+ * sheet) spans both columns. Without a drawing the page stays one column. */
 @media (orientation: landscape) and (max-height: 30rem) {
   section[data-peers-page]:has(.peer-field) {
     display: grid;

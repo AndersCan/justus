@@ -24,6 +24,10 @@ function reportOf(overrides: Partial<PeersReport>): PeersReport {
 }
 
 const CENTRE = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
+/** Half the width of the longest name drawn: 10 letters and "…" up to five faces, 7 and "…" with more. */
+function nameHalfWidthOf(count: number): number {
+  return count <= 5 ? 40 : 28;
+}
 /** You sit a little above the centre: the names under the bottom faces clear the dots. */
 const YOU = { x: CENTRE.x, y: CENTRE.y - YOU_RISE };
 
@@ -117,11 +121,11 @@ describe("fieldOf", () => {
   });
 
   it("keeps every name clear of the other faces and of the other names, for 2 to MOST_FACES faces", () => {
-    // A name sits 30 units under its face, its baseline; a name of 7 letters is about 56 units wide.
-    const NAME_HALF_WIDTH = 28;
+    // A name sits 30 units under its face, its baseline.
     const NAME_TOP = 20;
     const NAME_BOTTOM = 34;
     for (let count = 2; count <= MOST_FACES; count += 1) {
+      const nameHalfWidth = nameHalfWidthOf(count);
       const peers = Array.from({ length: count }, (_, index) => peerOf(`p${index}`));
       const spots = fieldOf(reportOf({ peers })).spots;
       for (const named of spots) {
@@ -129,13 +133,13 @@ describe("fieldOf", () => {
           if (other === named) continue;
           // The nearest point of the name's box to the other face's centre.
           const nearest: Point = {
-            x: Math.min(Math.max(other.x, named.x - NAME_HALF_WIDTH), named.x + NAME_HALF_WIDTH),
+            x: Math.min(Math.max(other.x, named.x - nameHalfWidth), named.x + nameHalfWidth),
             y: Math.min(Math.max(other.y, named.y + NAME_TOP), named.y + NAME_BOTTOM),
           };
           expect(distanceOf(other, nearest)).toBeGreaterThan(FACE_RADIUS);
           // Another name's box, the same size, stands apart from this one.
           const apart =
-            Math.abs(other.x - named.x) >= 2 * NAME_HALF_WIDTH ||
+            Math.abs(other.x - named.x) >= 2 * nameHalfWidth ||
             Math.abs(other.y - named.y) >= NAME_BOTTOM - NAME_TOP;
           expect(apart).toBe(true);
         }
@@ -144,18 +148,18 @@ describe("fieldOf", () => {
   });
 
   it("keeps the names of the faces inside the drawing, for 1 to MOST_FACES faces", () => {
-    // A name sits 30 units under its face and is about 7 letters wide: 56 units wide, 14 high, with its stroke.
-    const NAME_HALF_WIDTH = 28;
+    // A name sits 30 units under its face and is 14 high, with its stroke.
     const NAME_TOP = 20;
     const NAME_BOTTOM = 34;
     for (let count = 1; count <= MOST_FACES; count += 1) {
+      const nameHalfWidth = nameHalfWidthOf(count);
       const peers = Array.from({ length: count }, (_, index) => peerOf(`p${index}`));
       for (const spot of fieldOf(reportOf({ peers })).spots) {
         const corners: Point[] = [
-          { x: spot.x - NAME_HALF_WIDTH, y: spot.y + NAME_TOP },
-          { x: spot.x + NAME_HALF_WIDTH, y: spot.y + NAME_TOP },
-          { x: spot.x - NAME_HALF_WIDTH, y: spot.y + NAME_BOTTOM },
-          { x: spot.x + NAME_HALF_WIDTH, y: spot.y + NAME_BOTTOM },
+          { x: spot.x - nameHalfWidth, y: spot.y + NAME_TOP },
+          { x: spot.x + nameHalfWidth, y: spot.y + NAME_TOP },
+          { x: spot.x - nameHalfWidth, y: spot.y + NAME_BOTTOM },
+          { x: spot.x + nameHalfWidth, y: spot.y + NAME_BOTTOM },
         ];
         for (const corner of corners) {
           expect(corner.x).toBeGreaterThanOrEqual(0);
