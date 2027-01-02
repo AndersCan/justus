@@ -175,6 +175,6 @@ test("on somebody's own computer nothing is asked, and an album about to go says
   const endsAt = new Date(2026, 5, 9).getTime();
   const date = new Date(endsAt).toLocaleDateString(undefined, { dateStyle: "long" });
   expect(words(draw({ album: { keptForPerson: { endsAt } } }))).toBe(
-    `This album is no longer on the phone. This computer keeps it until ${date}.`,
+    `This album is no longer on your phone. It stays here until ${date}.`,
   );
 });

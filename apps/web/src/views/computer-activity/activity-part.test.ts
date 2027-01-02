@@ -5,6 +5,9 @@ import { expect, test } from "vite-plus/test";
 import type { ComputerOwner } from "../own-computers/computer-code-part";
 import { activityList, itemText, sentToText, whenText } from "./activity-part";
 import { clockTime } from "../../utils/time";
+import { copy } from "../../copy/copy";
+import { ownComputersActor } from "../../machines/own-computer/own-computers";
+import { computersRead } from "../../machines/own-computer/own-computers-machine";
 import { videoSize } from "../../utils/video-words";
 
 const NOW = new Date(2026, 11, 31, 15, 0).getTime();
@@ -103,10 +106,25 @@ test("an owner without a name is said as the phone that added this computer", ()
 test("photos and free space are rows with their numbers", () => {
   const host = listOf({ ...QUIET, photos: 340, freeBytes: 212_000_000_000 });
   expect(textsOf(host, { selector: "dt" })).toEqual([
-    "Photos and videos on this computer",
+    copy("computer_activity.photos_here", { here: copy("storage.this_phone") }),
     "Free space",
   ]);
   expect(textsOf(host, { selector: "dd" })).toEqual(["340", videoSize(212_000_000_000)]);
+});
+
+test("on a computer the photos row says this computer", () => {
+  const before = ownComputersActor.snapshot().context.summary;
+  ownComputersActor.send(computersRead.create({ summary: { isComputer: true, computers: [] } }));
+  try {
+    const host = listOf({ ...QUIET, photos: 340 });
+    expect(textsOf(host, { selector: "dt" })).toEqual([
+      copy("computer_activity.photos_here", { here: copy("storage.this_computer") }),
+    ]);
+  } finally {
+    ownComputersActor.send(
+      computersRead.create({ summary: before ?? { isComputer: false, computers: [] } }),
+    );
+  }
 });
 
 test("the totals heading is the start date when it is known, else the last 30 days", () => {

@@ -264,10 +264,11 @@ describe("leaving an album the person led on a lost phone", () => {
   };
   const benHasIt = { ...othersPhoto, id: "d", holders: { ...holds, others: [ben] } };
   const rest =
-    "The album disappears from this phone now, and from your computer after 30 days. You can't get it back.";
-  const only = (count: string) =>
-    `${count} may be only on this phone or your computer, and gone for everyone after you leave.\n${rest}`;
-  const unchecked = `Justus couldn't check which photos are only on this phone or your computer. Try again in a minute.\n${rest}`;
+    "The album disappears from this phone now, and from your backups after 30 days. You can't get it back.";
+  function only(count: string): string {
+    return `${count} may be only on this phone or your backups, and gone for everyone after you leave.\n${rest}`;
+  }
+  const unchecked = `Justus couldn't check which photos are only on this phone or your backups. Try again in a minute.\n${rest}`;
 
   const said = () => vi.mocked(confirmAction).mock.calls.map(([{ detail }]) => detail);
   const sent = () => vi.mocked(gateway.leaveAlbum).mock.calls.map(([, shown]) => shown);

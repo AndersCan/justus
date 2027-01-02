@@ -198,7 +198,7 @@ test("a computer that was found is ticked off, step by step, until it has everyt
   await settled();
   expect(document.querySelector("[data-add-steps]")).toBeNull();
   await backendSays({ adding: { ...reaching, isFound: true } });
-  expect(textOf("dialog h3")).toBe("Add a computer");
+  expect(textOf("dialog h3")).toBe("Add a backup");
   expect(textOf("dialog [data-add-steps]")).toBe(
     "Found Home Mac Adding Home Mac Saving your albums",
   );
@@ -228,7 +228,7 @@ test("a computer that was found is ticked off, step by step, until it has everyt
 
 test("each step of adding a computer gets focus when the button before it goes", async () => {
   await backendSays({});
-  tap("Add a computer");
+  tap("Add a backup");
   await settled();
   const link = document.querySelector<HTMLInputElement>("#computer-link");
   if (link === null) throw new Error("no link field");
@@ -248,7 +248,7 @@ test("each step of adding a computer gets focus when the button before it goes",
   document.querySelector<HTMLElement>("dialog [data-dismiss]")?.focus();
   await backendSays({ computers: [HOME_MAC], adding: { ...CODE, state: "added" } });
   await settled();
-  expect(document.activeElement?.textContent).toBe("Add a computer");
+  expect(document.activeElement?.textContent).toBe("Add a backup");
   expect(textOf("dialog [data-add-steps]")).toContain("Added Home Mac");
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
   tap("Close");
@@ -257,7 +257,7 @@ test("each step of adding a computer gets focus when the button before it goes",
 
 test("the steps of a computer that is too old to say what it has end without saying it", async () => {
   await backendSays({});
-  tap("Add a computer");
+  tap("Add a backup");
   const input = document.querySelector<HTMLInputElement>("#computer-link");
   if (input === null) throw new Error("no link field");
   input.value = buildComputerLink(CODE);
@@ -274,7 +274,7 @@ test("the steps of a computer that is too old to say what it has end without say
   expect(textOf("dialog")).toContain("Keep Justus open");
   await backendSays({ computers: [lacking(0)], adding: { ...CODE, state: "added" } });
   expect(textOf("dialog")).toBe(
-    "Add a computer Found Home Mac Added Home Mac Update Justus on Home Mac to see what it has Close",
+    "Add a backup Found Home Mac Added Home Mac Update Justus on Home Mac to see what it has Close",
   );
   backend.summary = { isComputer: false, computers: [HOME_MAC] };
   tap("Close");
@@ -362,7 +362,7 @@ test("a computer that is too old to say what it has is to be updated, and does n
 
 test("a whole link pasted into the box is asked about without another tap", async () => {
   await backendSays({});
-  tap("Add a computer");
+  tap("Add a backup");
   const input = document.querySelector<HTMLInputElement>("#computer-link");
   if (input === null) throw new Error("no link field");
   input.value = buildComputerLink(CODE);
@@ -402,13 +402,15 @@ test("a computer gets another name in its sheet", async () => {
 
 test("a pasted text that is no link of a computer says so", async () => {
   await backendSays({});
-  tap("Add a computer");
+  tap("Add a backup");
   const input = document.querySelector<HTMLInputElement>("#computer-link");
   if (input === null) throw new Error("no link field");
   input.value = "hello";
   input.dispatchEvent(new Event("change"));
   await settled();
-  expect(textOf("dialog [role=alert]")).toContain("This isn't a link from a computer.");
+  expect(textOf("dialog [role=alert]")).toBe(
+    "This isn't a link for adding a backup. Choose Copy link under the code.",
+  );
   tap("Close");
 });
 
@@ -427,31 +429,37 @@ test("on somebody's computer no album is started, and Sharing says whose it is",
 });
 
 test("a computer shows its code, then says whose it is", async () => {
-  await backendSays({ isComputer: true });
+  await backendSays({ isComputer: true, canShowCode: true });
   await settled();
-  backend.summary = { isComputer: true, computers: [], code: { ...CODE, endsAt: 1 } };
+  backend.summary = {
+    isComputer: true,
+    canShowCode: true,
+    computers: [],
+    code: { ...CODE, endsAt: 1 },
+  };
   tap("Show code");
   await settled();
   expect(document.querySelector("[data-computer-code] svg")?.getAttribute("aria-label")).toBe(
-    "QR code for adding this computer",
+    "QR code for adding this backup",
   );
   await backendSays({ isComputer: true, owner: ANDERS, computers: [HOME_MAC] });
   await settled();
-  expect(textOf("[data-computer-owner]")).toBe("This is Anders's computer.");
+  expect(textOf("[data-computer-owner]")).toBe("Anders's albums are saved here.");
   expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ isComputer: true, owner: { ...ANDERS, name: "Anders J" } });
-  expect(textOf("[data-computer-owner]")).toBe("This is Anders J's computer.");
+  expect(textOf("[data-computer-owner]")).toBe("Anders J's albums are saved here.");
   await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });
 
 test("a computer that became somebody's before its code was made says whose it is at once", async () => {
-  await backendSays({ isComputer: true });
+  await backendSays({ isComputer: true, canShowCode: true });
+  await settled();
   backend.summary = { isComputer: true, computers: [], owner: ANDERS };
   tap("Show code");
   await settled();
   expect(backend.calls).toEqual([["showCode"]]);
-  expect(textOf("[data-computer-owner]")).toContain("This is Anders's computer.");
+  expect(textOf("[data-computer-owner]")).toContain("Anders's albums are saved here.");
   expect(
     document.querySelector("[data-show-code]")?.closest("[data-new-phone-code]"),
   ).not.toBeNull();
@@ -554,7 +562,9 @@ test("a computer that is refused after the sheet was closed says so", async () =
   expect(textOf("dialog h3")).toBe("");
   refuse();
   await vi.waitFor(() => expect(textOf("dialog h3")).toBe("Couldn't add Home Mac"));
-  expect(textOf("dialog [role=alert]")).toContain("This computer belongs to a phone.");
+  expect(textOf("dialog [role=alert]")).toBe(
+    "This is already a backup. Add the other one from your main phone.",
+  );
   tap("Close");
   await settled();
   backend.adding = undefined;
@@ -623,10 +633,10 @@ test("somebody's computer says what it did once its page opens, and nothing of i
 
 test("a computer ticks off its steps once a phone came, then says how much is saved", async () => {
   open("/settings");
-  await backendSays({ isComputer: true });
+  await backendSays({ isComputer: true, canShowCode: true });
   await settled();
   const code = { ...CODE, endsAt: Date.now() + 60_000 };
-  backend.summary = { isComputer: true, computers: [], code };
+  backend.summary = { isComputer: true, canShowCode: true, computers: [], code };
   tap("Show code");
   await settled();
   expect(textOf("[data-computer-code]")).toContain("Waiting for your phone");
@@ -657,12 +667,13 @@ test("a computer ticks off its steps once a phone came, then says how much is sa
 });
 
 test("a code that ran out says so, and shows no steps", async () => {
-  await backendSays({ isComputer: true });
+  await backendSays({ isComputer: true, canShowCode: true });
+  await settled();
   const code = { ...CODE, endsAt: Date.now() + 60_000 };
-  backend.summary = { isComputer: true, computers: [], code };
+  backend.summary = { isComputer: true, canShowCode: true, computers: [], code };
   tap("Show code");
   await settled();
-  await backendSays({ isComputer: true });
+  await backendSays({ isComputer: true, canShowCode: true });
   expect(textOf("main")).toContain("The code ran out.");
   expect(document.querySelector("[data-add-steps]")).toBeNull();
   await backendSays({});
@@ -752,19 +763,17 @@ function shownIds(): string[] {
 }
 
 test("a computer shows its ID beside its code, and then its person's as well", async () => {
-  await backendSays({ isComputer: true });
+  const thisId = copy("own_computers.this_id", { here: "this computer" });
+  await backendSays({ isComputer: true, canShowCode: true });
   expect(shownIds()).toEqual([]);
   const code = { ...CODE, endsAt: Date.now() + 60_000 };
-  backend.summary = { isComputer: true, computers: [], code };
+  backend.summary = { isComputer: true, canShowCode: true, computers: [], code };
   document.querySelector<HTMLElement>("[data-show-code]")?.click();
   await settled();
-  expect(shownIds()).toEqual([`${copy("own_computers.this_id")} own words`]);
+  expect(shownIds()).toEqual([`${thisId} own words`]);
   await backendSays({ isComputer: true, owner: ANDERS });
   await settled();
-  expect(shownIds()).toEqual([
-    `Anders's ID id of 0a`,
-    `${copy("own_computers.this_id")} own words`,
-  ]);
+  expect(shownIds()).toEqual([`Anders's ID id of 0a`, `${thisId} own words`]);
   await backendSays({ isComputer: true, owner: { ...ANDERS, name: "" } });
   expect(shownIds()[0]).toBe(`${copy("album.check_code")} id of 0a`);
   await backendSays({ isComputer: true, owner: { ...ANDERS, willStartOver: true } });
