@@ -358,6 +358,20 @@ it("a group of own computers is one computer face with no count, with its title 
   });
 });
 
+it("the title of the group of computers is there with six faces, and gone with seven", () => {
+  const computers: Peer[] = [
+    { ...peerOf("m1", { name: "Mac" }), isOwnComputer: true },
+    { ...peerOf("m2", { name: "Laptop" }), isOwnComputer: true },
+  ];
+  const titleWith = (faces: number) => {
+    const people = Array.from({ length: faces - 1 }, (_, index) => peerOf(`p${index}`));
+    const peers = groupComputers([...computers, ...people]);
+    const host = drawn(reportOf({ peers }), optionsOf());
+    return host.querySelector(`[data-peer="${COMPUTERS_ID}"] .peer-name`)?.textContent;
+  };
+  expect([titleWith(6), titleWith(7)]).toEqual([copy("home_computers.title"), ""]);
+});
+
 it("a single own computer is drawn as a peer, with its own id", () => {
   const computers: Peer[] = [{ ...peerOf("m1", { name: "Mac" }), isOwnComputer: true }];
   const host = drawn(reportOf({ peers: groupComputers(computers) }), optionsOf());

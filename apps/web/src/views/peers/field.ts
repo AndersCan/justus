@@ -34,12 +34,11 @@ export interface FieldOptions {
  */
 export function peerField(report: ShownReport, options: FieldOptions): TemplateResult {
   const field = fieldOf(report);
-  const nameLetters = nameLettersOf(field.spots.length);
   const spotOptions: SpotOptions = {
     ...options,
     you: field.you,
     isOnline: report.isOnline,
-    nameLetters,
+    faceCount: field.spots.length,
   };
   const spotParts = repeat(
     field.spots,
@@ -68,6 +67,8 @@ const ROOMY_NAME_LETTERS = 10;
 const CROWDED_NAME_LETTERS = 7;
 /** Up to this many faces the neighbours' names have room for `ROOMY_NAME_LETTERS`. */
 const MOST_ROOMY_FACES = 5;
+/** With more faces the title of the group of computers would run into the next name. */
+const MOST_FACES_WITH_TITLE = 6;
 /** An open line is this wide, plus the faster direction in MB/s: wider than its moving marks, so it stays solid. */
 const OPEN_WIDTH = 4;
 /** An open line is never wider than this. */
@@ -82,7 +83,7 @@ const NO_SPEED: PeerSpeed = { received: 0, sent: 0 };
 interface SpotOptions extends FieldOptions {
   you: Point;
   isOnline: boolean;
-  nameLetters: number;
+  faceCount: number;
 }
 
 interface FlowOptions {
@@ -186,6 +187,15 @@ function shortNameOf(name: string, letterCount: number): string {
   return `${head}…`;
 }
 
+interface GroupLabelOptions {
+  faceCount: number;
+}
+
+/** The title of the group of computers, in full or not at all: a cut title says nothing, and its glyph says enough. */
+function groupLabelOf(title: string, options: GroupLabelOptions): string {
+  return options.faceCount <= MOST_FACES_WITH_TITLE ? title : "";
+}
+
 /** A click handler for one peer, made here so the template holds no function body. */
 function openerOf(id: string, options: FieldOptions): () => void {
   return () => options.open(id);
@@ -203,8 +213,10 @@ function spotPart(spot: PeerSpot, options: SpotOptions): SVGTemplateResult {
     isComputer: spot.peer.isOwnComputer === true,
     initials: initialsOf(name),
   });
-  // The group's name is its title, drawn in full: a cut title says nothing.
-  const label = spot.peer.computers === undefined ? shortNameOf(name, options.nameLetters) : name;
+  const label =
+    spot.peer.computers === undefined
+      ? shortNameOf(name, nameLettersOf(options.faceCount))
+      : groupLabelOf(name, options);
   const nameY = spot.y + NAME_BELOW;
   return svg`<g
     class="peer-spot"
