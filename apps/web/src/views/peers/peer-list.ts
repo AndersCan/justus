@@ -1,6 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
-import type { Peer, PeerLink } from "@justus/core";
+import type { ComputerProgress, Peer, PeerLink } from "@justus/core";
 import { computerBadge } from "../badges/computer-badge";
 import { personBadge } from "../person-badge";
 import { peerName, statusWords } from "./peer-words";
@@ -11,14 +11,19 @@ import { reachOf } from "./where-it-broke";
 
 interface RowOptions extends FieldOptions {
   isOnline: boolean;
+  saves: ReadonlyMap<string, ComputerProgress>;
 }
 
 /** Who needs a look comes first: not reached, then on the way, then connected. */
 const PLACE: Record<PeerLink["state"], number> = { stuck: 0, looking: 1, trying: 1, connected: 2 };
 
+const NO_SAVES: ReadonlyMap<string, ComputerProgress> = new Map();
+
 export interface PeerListOptions extends FieldOptions {
   /** Rows after the peers in the same list: the saved friends who are no peer. */
   extra?: TemplateResult | typeof nothing;
+  /** What is left to save on each of the person's computers, by identity: their rows say it while connected. */
+  saves?: ReadonlyMap<string, ComputerProgress>;
 }
 
 /** The card that holds the rows of the Peers page. */
@@ -28,8 +33,8 @@ export function listCard(rows: TemplateResult | typeof nothing): TemplateResult 
 
 /** Everybody of the report, a row each that opens their sheet: by how they are reached, then in the report's order. */
 export function peerList(report: ShownReport, options: PeerListOptions): TemplateResult {
-  const { extra = nothing, ...fieldOptions } = options;
-  const rowOptions: RowOptions = { ...fieldOptions, isOnline: report.isOnline };
+  const { extra = nothing, saves = NO_SAVES, ...fieldOptions } = options;
+  const rowOptions: RowOptions = { ...fieldOptions, isOnline: report.isOnline, saves };
   // By id, so that a button in focus stays the same person's when the order changes.
   const peers = report.peers.toSorted(
     (one, other) => PLACE[one.link.state] - PLACE[other.link.state],
@@ -52,7 +57,9 @@ function statusClass(reach: Reach): string {
 function peerRow(peer: Peer, options: RowOptions): TemplateResult {
   const reach = reachOf(peer.link, { isOnline: options.isOnline });
   const name = peerName(peer, { friends: options.friends });
-  const status = statusWords(reach, { speed: options.speeds.get(peer.id) });
+  // Only an own computer says what it has left: by its identity, which is its peer's id.
+  const saves = peer.isOwnComputer === true ? options.saves.get(peer.id) : undefined;
+  const status = statusWords(reach, { speed: options.speeds.get(peer.id), saves });
   const badge =
     peer.isOwnComputer === true
       ? computerBadge({ size: "ui-avatar-sm" })

@@ -7877,14 +7877,14 @@
   "own_computers.photos_left_here": {
     "text": "{n} {n?photo:photos} left to save",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
   "own_computers.albums_left_here": {
     "text": "{n} {n?album:albums} left to save",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
@@ -7898,14 +7898,14 @@
   "own_computers.has_everything_here": {
     "text": "Has everything",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet",
     "who": "People with a computer",
     "screen": ""
   },
   "own_computers.has_everything_except_here": {
     "text": "Has everything except {n} {n?original:originals}",
     "status": "approved",
-    "where": "Settings › Your computers › under a computer and in its sheet, after originals were cleared on it",
+    "where": "Settings › Your computers › under a computer and in its sheet; Peers › under a computer's row and in its sheet, after originals were cleared on it",
     "who": "People with a computer",
     "screen": ""
   },
@@ -9248,63 +9248,63 @@
   },
   "peers.explain_title": {
     "text": "What this page shows",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? button beside the title, and the title of the sheet it opens",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_dots": {
-    "text": "Each small dot is a computer on the internet that helps find your peers.",
-    "status": "draft",
+    "text": "Each small dot is a machine on the internet that helps find your peers.",
+    "status": "approved",
     "where": "Peers › the ? sheet › first row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_dots_lit": {
     "text": "It lights up when it answers.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › first row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_dots_photos": {
     "text": "Your photos never pass through them.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › first row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_connected": {
     "text": "Green line: connected. Marks run along it while photos move.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › second row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_trying": {
     "text": "Dashed line: connecting.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › third row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_broken": {
     "text": "Red cross: it stopped here. Tap the face to see what helps.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › fourth row",
     "who": "Everyone",
     "screen": "peers"
   },
   "peers.explain_photos_left": {
     "text": "What that computer of yours doesn't have yet.",
-    "status": "draft",
+    "status": "approved",
     "where": "Peers › the ? sheet › status under the word",
     "who": "Everyone with a computer of their own",
     "screen": "peers"
   },
   "peers.explain_not_found": {
-    "text": "Justus must be open on their phone or computer, with internet.",
-    "status": "draft",
+    "text": "Justus must be open on that phone or computer, with internet.",
+    "status": "approved",
     "where": "Peers › the ? sheet › status under the word",
     "who": "Everyone",
     "screen": "peers"

@@ -4,8 +4,7 @@ import { expect, test } from "vite-plus/test";
 import type { Peer, PeersReport } from "@justus/core";
 import { copy } from "../../copy/copy";
 import { initialsOf } from "../../utils/avatar";
-import type { FieldOptions } from "./field";
-import { peerList } from "./peer-list";
+import { type PeerListOptions, peerList } from "./peer-list";
 import { statusWords } from "./peer-words";
 import { reachOf } from "./where-it-broke";
 
@@ -34,11 +33,11 @@ function reportOf(options: ReportOptions): PeersReport {
 
 function ignoreOpen(): void {}
 
-function fieldOf(overrides: Partial<FieldOptions>): FieldOptions {
+function fieldOf(overrides: Partial<PeerListOptions>): PeerListOptions {
   return { friends: {}, speeds: new Map(), open: ignoreOpen, ...overrides };
 }
 
-function renderList(report: PeersReport, options: FieldOptions): HTMLDivElement {
+function renderList(report: PeersReport, options: PeerListOptions): HTMLDivElement {
   const host = document.createElement("div");
   render(peerList(report, options), host);
   return host;
@@ -268,4 +267,63 @@ test("tapping an own computer's row opens that computer's id", () => {
   );
   findIn({ root: rowOf({ host, peerId: "m2" }), selector: "button" }).click();
   expect(opened).toEqual(["m2"]);
+});
+
+test("an own computer connected says what is left to save there, from its identity", () => {
+  const saves = new Map([["m1", { photosLeft: 42, albumsLeft: 0 }]]);
+  const host = renderList(
+    reportOf({ peers: [computerOf("m1", { name: "Mac" })], isOnline: true }),
+    fieldOf({ saves }),
+  );
+  expect(textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".text-sm" })).toEqual([
+    copy("own_computers.photos_left_here", { n: 42 }),
+  ]);
+});
+
+test("an own computer connected with nothing left says it has everything", () => {
+  const saves = new Map([["m1", { photosLeft: 0, albumsLeft: 0 }]]);
+  const host = renderList(
+    reportOf({ peers: [computerOf("m1", { name: "Mac" })], isOnline: true }),
+    fieldOf({ saves }),
+  );
+  expect(textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".text-sm" })).toEqual([
+    copy("own_computers.has_everything_here"),
+  ]);
+});
+
+test("an own computer without a count says Connected, or its speed, as before", () => {
+  const speed = { received: 2_000_000, sent: 0 };
+  const host = renderList(
+    reportOf({ peers: [computerOf("m1", { name: "Mac" })], isOnline: true }),
+    fieldOf({ speeds: new Map([["m1", speed]]) }),
+  );
+  expect(textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".text-sm" })).toEqual([
+    copy("peers.getting", { speed: "2.0" }),
+  ]);
+});
+
+test("an own computer that is not connected keeps its trouble, even with a count", () => {
+  const saves = new Map([["m1", { photosLeft: 42, albumsLeft: 0 }]]);
+  const computer = computerOf("m1", { name: "Mac" });
+  const host = renderList(
+    reportOf({
+      peers: [{ ...computer, link: { state: "stuck", trouble: "notFound" } }],
+      isOnline: true,
+    }),
+    fieldOf({ saves }),
+  );
+  expect(textsOf({ root: rowOf({ host, peerId: "m1" }), selector: ".text-sm" })).toEqual([
+    copy("peers.not_found"),
+  ]);
+});
+
+test("a friend's row never says what is left, even with the same id in the count", () => {
+  const saves = new Map([["p1", { photosLeft: 42, albumsLeft: 0 }]]);
+  const host = renderList(
+    reportOf({ peers: [peerOf("p1", { name: "Grace" })], isOnline: true }),
+    fieldOf({ saves }),
+  );
+  expect(textsOf({ root: rowOf({ host, peerId: "p1" }), selector: ".text-sm" })).toEqual([
+    copy("peers.connected"),
+  ]);
 });
