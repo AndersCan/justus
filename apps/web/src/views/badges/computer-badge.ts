@@ -17,7 +17,7 @@ export interface ComputerBadgeOptions {
   isPhone?: boolean;
 }
 
-interface BackupGlyphOptions {
+export interface BackupGlyphOptions {
   isPhone: boolean;
 }
 
@@ -26,7 +26,6 @@ interface BackupGlyphOptions {
  * - `isPhone` false -> a rect of {@link SCREEN_RECT} and a path {@link STAND_PATH} with `stroke-linecap="round"`, as both draw it today
  * - `isPhone` true -> a rect of {@link PHONE_RECT} with `data-testid="phone-glyph"`, and a path {@link PHONE_FOOT_PATH}
  *   with `stroke-linecap="round"`
- * Both callers use it in place of their own rect and path; what they draw for a computer does not change.
  */
 export function backupGlyph(options: BackupGlyphOptions): SVGTemplateResult {
   void options;
@@ -41,6 +40,7 @@ const GLYPH_SIZE: Record<"ui-avatar-sm" | "ui-avatar-md", string> = {
 /** A computer's badge: a rounded square with a screen on its stand, so it never reads as a person's round badge. */
 export function computerBadge(options: ComputerBadgeOptions = {}) {
   const size = options.size ?? "ui-avatar-md";
+  const glyph = backupGlyph({ isPhone: options.isPhone === true });
   return html`<span class="${size} shrink-0 ui-avatar-square-outline" data-computers-badge aria-hidden="true">
     <svg
       class=${GLYPH_SIZE[size]}
@@ -49,14 +49,7 @@ export function computerBadge(options: ComputerBadgeOptions = {}) {
       stroke="currentColor"
       stroke-width="1.5"
     >
-      <rect
-        x=${SCREEN_RECT.x}
-        y=${SCREEN_RECT.y}
-        width=${SCREEN_RECT.width}
-        height=${SCREEN_RECT.height}
-        rx=${SCREEN_RECT.rx}
-      ></rect>
-      <path d=${STAND_PATH} stroke-linecap="round"></path>
+      ${glyph}
     </svg>
   </span>`;
 }

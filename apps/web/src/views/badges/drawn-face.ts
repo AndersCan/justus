@@ -1,6 +1,6 @@
 import { svg, type SVGTemplateResult } from "lit-html";
 import type { PeerLink } from "@justus/core";
-import { GLYPH_BOX, SCREEN_RECT, STAND_PATH } from "./computer-badge";
+import { backupGlyph, type BackupGlyphOptions, GLYPH_BOX } from "./computer-badge";
 
 export interface DrawnFaceOptions {
   x: number;
@@ -31,7 +31,7 @@ export function drawnFace(options: DrawnFaceOptions): SVGTemplateResult {
     radius: options.radius,
     className: `peer-face peer-face-${options.state}`,
   };
-  if (options.isComputer) return computerFaceOf(face);
+  if (options.isComputer) return computerFaceOf(face, { isPhone: options.isPhone });
   return personFaceOf({ ...face, initials: options.initials });
 }
 
@@ -65,7 +65,8 @@ function personFaceOf(face: PersonFace): SVGTemplateResult {
 }
 
 /** The square and the glyph's placement, computed here so the template holds no arithmetic. */
-function computerFaceOf(face: FaceShape): SVGTemplateResult {
+function computerFaceOf(face: FaceShape, options: BackupGlyphOptions): SVGTemplateResult {
+  const glyph = backupGlyph(options);
   const glyphLeft = face.x - GLYPH_SIDE / 2;
   const glyphTop = face.y - GLYPH_SIDE / 2;
   const computer: ComputerFace = {
@@ -91,13 +92,6 @@ function computerFaceOf(face: FaceShape): SVGTemplateResult {
       stroke-width="1.5"
       transform=${computer.glyphTransform}
     >
-      <rect
-        x=${SCREEN_RECT.x}
-        y=${SCREEN_RECT.y}
-        width=${SCREEN_RECT.width}
-        height=${SCREEN_RECT.height}
-        rx=${SCREEN_RECT.rx}
-      ></rect>
-      <path d=${STAND_PATH} stroke-linecap="round"></path>
+      ${glyph}
     </g>`;
 }
