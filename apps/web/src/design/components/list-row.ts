@@ -43,7 +43,7 @@ function target(props: ListRowProps, look: { classes: string; content: TemplateR
 }
 
 export function listRow(props: ListRowProps): TemplateResult {
-  const text = html`<span class="block truncate text-lg font-medium">${props.title}</span><span class="mt-0.5 block break-words text-xs ${tones[props.tone ?? "neutral"]}">${props.subtitle}</span>`
+  const text = html`<span class="line-clamp-2 break-words text-lg font-medium">${props.title}</span><span class="mt-0.5 block break-words text-xs ${tones[props.tone ?? "neutral"]}">${props.subtitle}</span>`
   const chevron = props.chevron === true ? html`<span class="shrink-0 text-muted" aria-hidden="true">›</span>` : nothing
   if (props.trailing === undefined) return target(props, { classes: row, content: html`<span class="min-w-0 flex-1">${text}</span>${chevron}` })
   // The text keeps at least 10rem; past that the trailing controls wrap below it, at the row's end.

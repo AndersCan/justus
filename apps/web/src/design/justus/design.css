@@ -130,6 +130,7 @@ a{color:inherit;text-decoration:inherit}
 .right-2{right:8px;}
 .top-0{top:0;}
 .top-1\/2{top:50%;}
+.line-clamp-2{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;}
 .grid{display:grid;}
 .auto-cols-\[1fr\]{grid-auto-columns:1fr;}
 .grid-flow-col{grid-auto-flow:column;}
@@ -214,7 +215,6 @@ a{color:inherit;text-decoration:inherit}
 .gap-3{gap:12px;}
 .gap-4{gap:16px;}
 .overflow-hidden{overflow:hidden;}
-.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .whitespace-nowrap{white-space:nowrap;}
 .break-words{overflow-wrap:break-word;}
 .border{border-width:1px;}

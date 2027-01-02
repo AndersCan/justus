@@ -96,7 +96,7 @@ describe("shareSheetPanel", () => {
     expect(rows[0]?.hasAttribute("autofocus")).toBe(true);
     expect(rows[1]?.hasAttribute("autofocus")).toBe(false);
     expect(buttons(host)).not.toContain("Create album");
-    expect(rows[0]?.querySelector("span.truncate")?.textContent).toBe("Summer");
+    expect(rows[0]?.querySelector("span.line-clamp-2")?.textContent).toBe("Summer");
   });
 
   test("a row says how many other phones the photos go to: none, or one", () => {
