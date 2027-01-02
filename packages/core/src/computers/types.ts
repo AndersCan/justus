@@ -17,8 +17,14 @@ export type AddingComputer = ComputerCode & { state: AddingState; isFound?: true
 /**
  * How far a computer is with this person's albums, as it said last. `albumsLeft`: it said nothing about those yet.
  * `notKept`: originals it has only a smaller copy of and does not fetch again, as somebody cleared them there. Unset for none.
+ * `albumsOff`: albums somebody chose not to save there. Nothing of them is in the other numbers. Unset for none.
  */
-export type ComputerProgress = { photosLeft: number; albumsLeft: number; notKept?: number };
+export type ComputerProgress = {
+  photosLeft: number;
+  albumsLeft: number;
+  notKept?: number;
+  albumsOff?: number;
+};
 
 /** What a computer said last about one album of this person. */
 export type ComputerAlbumCount = {
@@ -28,6 +34,8 @@ export type ComputerAlbumCount = {
   photosLeft?: number;
   /** As in `ComputerProgress`, of this album. Unset for none. */
   notKept?: number;
+  /** Somebody chose not to save this album there. It can have some of its photos from before. */
+  isOff?: true;
   /**
    * The count is with each photo of this phone whose `driveVersion` is not higher. 0 when it was made from a drive the
    * phone no longer adds to. Unset when the computer did not say, as v2.0.0 does.
@@ -62,6 +70,8 @@ export type ComputerSaving = {
   photosLeft: number;
   /** As in `ComputerProgress`. */
   notKept?: number;
+  /** As in `ComputerProgress`. */
+  albumsOff?: number;
   /** Nothing more is saved, as the disk is full. */
   isFull?: true;
   /** The phone of its person is connected. */

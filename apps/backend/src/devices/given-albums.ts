@@ -33,6 +33,8 @@ export type GivenAlbums = {
   notKept: CountsByComputer;
   /** Phone: how much of its own drive each of those counts is made from. A count that did not say is not named. */
   readTo: ByComputer<ReadTo>;
+  /** Phone: the albums somebody chose not to save there. One that is saved is not named. */
+  off: ByComputer<true>;
   /** Computer: the person's friends, for a new phone when theirs is lost. */
   friends: readonly NamedPerson[];
   /** Phone: friends the person took off their list. */
@@ -45,6 +47,7 @@ export const NO_GIVEN_ALBUMS: GivenAlbums = {
   photosLeft: {},
   notKept: {},
   readTo: {},
+  off: {},
   friends: [],
   friendsGone: [],
 };

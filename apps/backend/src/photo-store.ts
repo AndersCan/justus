@@ -922,6 +922,8 @@ type FolderRecord = {
   cover?: string;
   /** This phone fetches every photo and video of the album by itself. Never written to a drive. */
   keepAll?: KeepAllSetting;
+  /** On a person's computer: somebody chose not to save this album here. Set together with no `keepAll`. */
+  isBackupOff?: true;
   /** Viewer only: the `askedAt` of this phone's ask that the Admin put away for now, as read from the Admin's drive. Unset otherwise. */
   askPutAway?: number;
   /** Admin: the asks to add photos put away for now, Viewer key → that ask's `askedAt`. */
