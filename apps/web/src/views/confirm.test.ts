@@ -5,9 +5,14 @@ import { deviceIdsActor } from "../machines/device-ids/device-ids";
 import { idNotRead, idRead } from "../machines/device-ids/device-ids-machine";
 import { confirmAction, confirmWithCheckbox, showNotice } from "./confirm";
 
+const reads = vi.hoisted((): string[] => []);
+
 vi.mock("../machines/device-ids/device-ids", async (importOriginal) => ({
   ...(await importOriginal()),
-  readId: async () => {},
+  readId: (identity: string) => {
+    reads.push(identity);
+    return Promise.resolve();
+  },
 }));
 
 const buttons = () =>
@@ -202,7 +207,9 @@ test("a person without an identity shows that the ID could not be read", () => {
     confirmLabel: "Remove",
     about: [{ identity: undefined, name: "" }],
   });
-  expect(askedWords()).toEqual(["Their ID Couldn't read this ID."]);
+  expect(askedWords()).toEqual([
+    "Their ID Couldn't read this ID. Close this and open the question again to try once more.",
+  ]);
 });
 
 test("an attempt that failed shows that the ID could not be read, until it is read", () => {
@@ -213,7 +220,9 @@ test("an attempt that failed shows that the ID could not be read, until it is re
     confirmLabel: "Remove",
     about: [{ identity, name: "Di" }],
   });
-  expect(askedWords()).toEqual(["Di's ID Couldn't read this ID."]);
+  expect(askedWords()).toEqual([
+    "Di's ID Couldn't read this ID. Close this and open the question again to try once more.",
+  ]);
   deviceIdsActor.send(idRead.create({ identity, id: "words now" }));
   expect(askedWords()).toEqual(["Di's ID words now"]);
 });
@@ -233,6 +242,19 @@ test("Keep is described by the detail and by each ID block", async () => {
     .split(" ")
     .map((id) => shownText(document.getElementById(id)));
   expect(described).toEqual(["He loses the albums.", "Ed's ID described words"]);
+});
+
+test("opening a question reads the ID of each person it is about", () => {
+  reads.length = 0;
+  void confirmAction({
+    title: "Remove Ben?",
+    confirmLabel: "Remove",
+    about: [
+      { identity: BEN_ONE, name: "Ben" },
+      { identity: undefined, name: "" },
+    ],
+  });
+  expect(reads).toEqual([BEN_ONE]);
 });
 
 test("a question with no about has no ID block", () => {
