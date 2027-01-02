@@ -66,6 +66,7 @@ jobs:
 
       # `-collect-test-diagnostics never`: collecting them from the simulator can hang for ten minutes
       # after the last test, and nothing here reads them.
+      # simctl only picks the iPhone here. These tests run Apple's own frameworks, which a browser does not have.
       - name: Build and run unit tests on a simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
@@ -192,6 +193,7 @@ jobs:
           done
           exit 1
 
+      # simctl only picks the iPhone here. These tests run Apple's own frameworks, which a browser does not have.
       - name: Pick the simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-18-5")) | .value[] | select(.name == "iPhone 16")][0].udid')
