@@ -12,7 +12,7 @@ export function button(page: Page, options: { id: string }) {
   return page.getByRole("button", { name: words(options.id), exact: true });
 }
 
-/** What a computer calls itself in a text. A phone that was added says "this phone". */
+/** What a computer calls itself in a text. A phone that was added uses "storage.this_phone" there. */
 export const THIS_COMPUTER = { here: words("storage.this_computer") };
 
 /** The link under the code that shows. */
@@ -34,7 +34,7 @@ export async function newPhoneLink(mac: Page): Promise<string> {
   await mac.goto(COMPUTERS);
   await mac
     .locator("[data-new-phone-code]")
-    .getByRole("button", { name: words("own_computers.show_code"), exact: true })
+    .getByRole("button", { name: words("new_phone.show_code"), exact: true })
     .click();
   return linkUnder(mac, { code: "new_phone.qr_code" });
 }

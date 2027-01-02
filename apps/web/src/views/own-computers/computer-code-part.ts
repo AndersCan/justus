@@ -219,7 +219,7 @@ export function phoneAsBackupPart(): TemplateResult {
   return html`<section class="border-t border-line pt-4" data-phone-as-backup>
     <h2 class="text-base font-semibold text-fg">${t("own_computers.use_as_backup")}</h2>
     <p class="mt-1 text-sm text-muted">${t("own_computers.saves_while_open")}</p>
-    <button class="ui-btn-ghost mt-3" type="button" data-show-code @click=${computerCode.show}>
+    <button class="ui-btn-primary mt-3" type="button" data-show-code @click=${computerCode.show}>
       ${t("own_computers.show_code")}
     </button>
   </section>`;

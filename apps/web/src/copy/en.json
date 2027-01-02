@@ -8742,6 +8742,13 @@
     "who": "People at a computer",
     "screen": ""
   },
+  "new_phone.show_code": {
+    "text": "Show code for a new phone",
+    "status": "approved",
+    "where": "Settings › Your backups › button on a backup",
+    "who": "Person whose phone was lost",
+    "screen": ""
+  },
   "new_phone.had_justus": {
     "text": "I had Justus before",
     "status": "approved",

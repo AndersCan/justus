@@ -69,6 +69,15 @@ describe("a phone that can be a backup", () => {
     ]).toEqual([true, true]);
   });
 
+  test("showing the code is its main button, and adding a backup is not", async () => {
+    read({ canShowCode: true });
+    await show();
+    const buttons = [...host.querySelectorAll(".ui-btn-primary")];
+    expect(buttons.map((each) => each.textContent?.trim())).toEqual([
+      copy("own_computers.show_code"),
+    ]);
+  });
+
   test("without canShowCode it offers nothing of the kind", async () => {
     read({});
     await show();

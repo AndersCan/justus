@@ -294,8 +294,9 @@ function computerList(summary: ComputersSummary | undefined, options: PageOption
     return html`<p class="text-sm text-muted">${t("own_computers.keep_both_open")}</p>`;
   });
   const asBackup = summary?.canShowCode ? phoneAsBackupPart() : nothing;
-  // The first one is what the page is for; after that it is an extra.
-  const look = isEmpty ? "ui-btn-primary" : "ui-btn-ghost";
+  // The first one is what the page is for; after that, or on a phone with nothing to save, it is an extra.
+  const isFirst = isEmpty && !summary?.canShowCode;
+  const look = isFirst ? "ui-btn-primary" : "ui-btn-ghost";
   return html`${list} ${hint}
     <button class=${look} type="button" data-add-computer @click=${addComputer.open}>
       ${t("own_computers.add")}
