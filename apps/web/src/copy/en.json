@@ -5991,8 +5991,22 @@
     "who": "People opening a link from Justus",
     "screen": ""
   },
+  "join_page.unnamed_android_phone": {
+    "text": "your Android phone",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
   "join_page.unnamed_computer": {
     "text": "your computer",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_iphone": {
+    "text": "your iPhone",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",
@@ -6007,6 +6021,13 @@
   },
   "join_page.unnamed_mac": {
     "text": "your Mac",
+    "status": "approved",
+    "where": "Join page (site) › text",
+    "who": "People opening a link from Justus",
+    "screen": ""
+  },
+  "join_page.unnamed_phone": {
+    "text": "your phone",
     "status": "approved",
     "where": "Join page (site) › text",
     "who": "People opening a link from Justus",

@@ -643,8 +643,9 @@ describe("invite page in a browser", () => {
     { platform: "freebsd", ending: "your computer" },
     { platform: "ios", ending: "your iPhone" },
     { platform: "android", ending: "your Android phone" },
-  ])("names an unnamed computer on $platform as $ending", async ({ platform, ending }) => {
-    const name = nameOfDevice(platform, { isPhone: false });
+    { platform: "linux", isPhone: true, ending: "your phone" },
+  ])("names an unnamed backup on $platform as $ending", async ({ platform, isPhone, ending }) => {
+    const name = nameOfDevice(platform, { isPhone: isPhone === true });
     const { page } = await open(queryOf({ c: A, m: B, n: name }), IPHONE);
     expect(await page.locator("#heading").textContent()).toBe(`Save your albums on ${ending}`);
   });
