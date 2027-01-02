@@ -74,6 +74,17 @@ import Hyperdrive from "hyperdrive";
 import Protomux from "protomux";
 import { type XwingKeyPair, xwingKeyPair, xwingOpen, xwingSeal } from "./x-wing";
 
+/** The cores a drive is made of; their discovery keys are set once the drive is open. */
+type DriveCores = {
+  discoveryKey?: Buffer;
+  blobs?: { core?: { discoveryKey?: Buffer } };
+  close(): Promise<void>;
+  purge(): Promise<void>;
+};
+
+/** A connection to a peer, as hypercore hands it back. */
+type AskStream = { noiseStream: unknown };
+
 /** `albumKey` is the hex encryption key the drive was opened with, or undefined for a plain drive. */
 type Entry = {
   raw: any;
@@ -1507,6 +1518,11 @@ export function createHyperDriveStore(
     return raw.core.keyPair?.secretKey;
   }
 
+  /** Purges deleting each core now, by discovery key (hex): a count, so overlapping purges of one drive keep the mark until the last ends. */
+  const purging = new Map<string, number>();
+  /** Asks that are opening a core now, by its discovery key (hex). */
+  const askingOpen = new Map<string, Set<Promise<void>>>();
+
   function holdAsks(conn: { destroy(): void }): { answer(): void } {
     let answer = () => {};
     let held = 0;
@@ -1514,14 +1530,14 @@ export function createHyperDriveStore(
     const answered = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    Hypercore.createProtocolStream(conn, {
+    const stream = Hypercore.createProtocolStream(conn, {
       ondiscoverykey: async (discoveryKey: Uint8Array) => {
         if (!isAnswered && ++held > MAX_HELD_ASKS) {
           if (held === MAX_HELD_ASKS + 1) log("asks.flood", { held: MAX_HELD_ASKS });
           return conn.destroy();
         }
         await answered;
-        await answerAsk(conn, discoveryKey);
+        await answerAsk(stream, discoveryKey);
       },
     });
     return {
@@ -1532,15 +1548,74 @@ export function createHyperDriveStore(
     };
   }
 
-  /** `replicate` offers only open cores: a stored one that the peer asked for earlier is opened here. */
-  async function answerAsk(conn: unknown, discoveryKey: Uint8Array): Promise<void> {
+  /**
+   * Every ask ends here, held or not. Corestore's own handler would open a core that is being deleted,
+   * so `replicate` puts this one in its place.
+   */
+  async function answerAsk(stream: AskStream, discoveryKey: Uint8Array): Promise<void> {
+    const key = toHex(discoveryKey);
+    // A purge is deleting this core: opening it now would race the delete.
+    if (purging.has(key)) return;
+    const opening = openForAsk(stream, discoveryKey);
+    const inFlight = askingOpen.get(key) ?? new Set<Promise<void>>();
+    askingOpen.set(key, inFlight);
+    inFlight.add(opening);
+    try {
+      await opening;
+    } finally {
+      inFlight.delete(opening);
+      if (inFlight.size === 0) askingOpen.delete(key);
+    }
+  }
+
+  /** `replicate` offers only open cores: a stored one that the peer asks for is opened here. */
+  async function openForAsk(stream: AskStream, discoveryKey: Uint8Array): Promise<void> {
+    if (corestore.closing) return;
     const core: any = corestore.get({ discoveryKey: Buffer.from(discoveryKey), active: false });
     const [missing] = await settled<void>(core.ready());
     if (missing) return;
-    core.replicate(Protomux.from(conn));
+    // Given the stream and not its muxer, hypercore skips a core that an ask just before this one attached.
+    core.replicate(stream.noiseStream);
     // The channel opens a tick later, and holds the core open from then on.
     await sleep(0);
     await core.close();
+  }
+
+  /** Discovery keys (hex) of the cores a drive is made of, as far as they are open. */
+  function driveDiscoveryKeys(raw: DriveCores): string[] {
+    const found: string[] = [];
+    for (const key of [raw.discoveryKey, raw.blobs?.core?.discoveryKey]) {
+      if (key !== undefined) found.push(toHex(key));
+    }
+    return found;
+  }
+
+  /** Purges a drive with its cores marked: no ask opens them meanwhile, and asks already opening them settle first. */
+  async function purgeMarked(raw: DriveCores): Promise<void> {
+    const marked = new Set<string>();
+    try {
+      let unmarked = driveDiscoveryKeys(raw);
+      while (unmarked.length > 0) {
+        const inFlight: Promise<void>[] = [];
+        for (const key of unmarked) {
+          marked.add(key);
+          purging.set(key, (purging.get(key) ?? 0) + 1);
+          inFlight.push(...(askingOpen.get(key) ?? []));
+        }
+        await Promise.allSettled(inFlight);
+        // The blob core opens once the drive's header arrives, which may be during that wait.
+        unmarked = driveDiscoveryKeys(raw).filter((key) => !marked.has(key));
+      }
+      // A closing drive takes no blob core any more, so `purge` deletes only marked ones.
+      await raw.close();
+      await raw.purge();
+    } finally {
+      for (const key of marked) {
+        const left = (purging.get(key) ?? 1) - 1;
+        if (left > 0) purging.set(key, left);
+        else purging.delete(key);
+      }
+    }
   }
 
   /** The x25519 pair for sealed messages, derived from the identity key pair. */
@@ -1563,7 +1638,11 @@ export function createHyperDriveStore(
   return {
     replicate(conn, mayOffer) {
       if (mayOffer) refuseCores(conn, { mayOffer, log });
-      return corestore.replicate(conn as never);
+      const stream = corestore.replicate(conn as never);
+      // A connection has one handler for asks, and the last one set counts.
+      return Hypercore.createProtocolStream(stream, {
+        ondiscoverykey: (discoveryKey: Uint8Array) => answerAsk(stream, discoveryKey),
+      });
     },
     holdAsks,
     onFileBytes(listener) {
@@ -1718,7 +1797,7 @@ export function createHyperDriveStore(
         byKey.delete(key);
         entry.refs = 0;
         const bytes = entry.raw.blobs?.core.byteLength ?? 0;
-        await entry.raw.purge();
+        await purgeMarked(entry.raw);
         compactor.cleared(bytes);
         return;
       }
@@ -1727,7 +1806,7 @@ export function createHyperDriveStore(
       });
       try {
         await raw.ready();
-        await raw.purge();
+        await purgeMarked(raw);
       } finally {
         await raw.close().catch(() => {});
       }
