@@ -196,3 +196,40 @@ test("somebody nothing gets through to leads to a report for support, without na
     /^mailto:/,
   );
 });
+
+test("the drawing keeps its size; on a phone on its side it stands beside the lists", async ({
+  page,
+}) => {
+  const shown: Shown = {
+    isOnline: true,
+    peers: [
+      peerOf("Mac", { id: "mac", link: { state: "connected" }, isOwnComputer: true }),
+      peerOf("Ada", { link: { state: "connected" } }),
+      peerOf("Ben", { link: { state: "stuck", trouble: "noAnswer" } }),
+      peerOf("Cleo", { link: { state: "stuck", trouble: "blocked" } }),
+    ],
+  };
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openPeers(page, shown);
+  const drawing = await page.locator("svg.peer-field").boundingBox();
+  const people = await page.locator("[data-peers-people]").boundingBox();
+  expect(drawing).not.toBeNull();
+  expect(people).not.toBeNull();
+  if (drawing === null || people === null) return;
+  expect(drawing.x + drawing.width).toBeLessThanOrEqual(people.x);
+  expect(drawing.y).toBeGreaterThanOrEqual(0);
+  expect(drawing.y + drawing.height).toBeLessThanOrEqual(390);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const upright = await page.locator("svg.peer-field").boundingBox();
+  const addFriend = await page
+    .getByRole("button", { name: copyText("friend_link.add_a_friend") })
+    .first()
+    .boundingBox();
+  const tabBar = await page.locator("[data-tab-bar]").boundingBox();
+  expect(upright?.width).toBeLessThanOrEqual(260);
+  expect(addFriend).not.toBeNull();
+  expect(tabBar).not.toBeNull();
+  if (addFriend === null || tabBar === null) return;
+  expect(addFriend.y + addFriend.height).toBeLessThanOrEqual(tabBar.y);
+});
