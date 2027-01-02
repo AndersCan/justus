@@ -65,3 +65,9 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+/* Still used by photo-calendar and the add rows; design.css dropped it when the list title moved to line-clamp. */
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

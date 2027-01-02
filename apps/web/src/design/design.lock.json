@@ -1,7 +1,7 @@
 {
   "version": "0.2.0",
-  "commit": "85352cfe38d677748d6ccda12be48dc6af6293c0",
-  "date": "2026-12-24T18:35:35+01:00",
+  "commit": "a301fd0896b523d3d13cf0866d05e8a28636cd43",
+  "date": "2027-01-01T14:44:27+05:00",
   "ref": "main",
   "files": {
     "components/avatar.ts": "95d13ecba72a1fafcc18d88b2148fc5a6488a473183bb60170a275e9313a7c8c",
@@ -12,7 +12,7 @@
     "components/icon-button.ts": "7f15f54dd243c67d4e764abd509695a50aec95554370b3b5ec524cbc5e472113",
     "components/input.ts": "2c6e9d54fec8dd83ae5660d9247bf69e6452b610f501a6a962ff9648f456623f",
     "components/link.ts": "dea6b25b29404216e26d9f61b9bd2e4a8cc798bc5147916988ba5475a00438ce",
-    "components/list-row.ts": "466b129d1ed1a3da405a5b11952dd3e1cab88a3369b79541ec45f9306651df5b",
+    "components/list-row.ts": "c17e089e50830d8229fb83c6408f67f7552343dbe14c30e65a55646e99a42780",
     "components/photo-tile.ts": "7ee1682b0f9d1bd03d1a047fe47030a323820b003492e1f0b4255b6553caadeb",
     "components/photo-viewer.ts": "b43ddfe46f504a1242078c4e6398753222314ace1a51ea448ac4219cce9c093e",
     "components/presence-dot.ts": "a27ec694b9034aa0b5f63df8155c00eee5a7598d9a6224fceac3b85591956af8",
@@ -26,7 +26,7 @@
     "components/tabs.ts": "d5272f30d4ce48edae85198603f4c179b723103686c5bd60b10f880c167628dc",
     "components/toast.ts": "c9a29526a1b5a8bf5b03cd6675b5b5515c12fd8a4c94b62cdb4e8ee9c18e0b36",
     "example.ts": "4d38e0461ca2130d460188ea68cb1a7da1ba6f255dda186ff3f7a05f4a96e068",
-    "justus/design.css": "1efde85639e2e5a9dff7a32cb88df493f98c17bfe9a6936aaa08c8c5f3ff8f12",
+    "justus/design.css": "c091ea96ad406a2032103f91b6206d36c3fb39454d2c934c61b6a142da9ebece",
     "justus/tokens/uno.theme.ts": "d7b1bf96063771cb6389762638f95ec3da4b62e1c5584bfc69bfdecd8bd99db4",
     "references.md": "d06371b2eb3fd12369b1e5824eed83df4789fcce1020f4104707625a52197440"
   }
