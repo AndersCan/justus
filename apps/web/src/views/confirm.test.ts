@@ -207,9 +207,7 @@ test("a person without an identity shows that the ID could not be read", () => {
     confirmLabel: "Remove",
     about: [{ identity: undefined, name: "" }],
   });
-  expect(askedWords()).toEqual([
-    "Their ID Couldn't read this ID yet. The app tries again for a short while. To check again, close this and open the question again.",
-  ]);
+  expect(askedWords()).toEqual(["Their ID Couldn't read this ID yet."]);
 });
 
 test("an attempt that failed shows that the ID could not be read, until it is read", () => {
@@ -220,9 +218,7 @@ test("an attempt that failed shows that the ID could not be read, until it is re
     confirmLabel: "Remove",
     about: [{ identity, name: "Di" }],
   });
-  expect(askedWords()).toEqual([
-    "Di's ID Couldn't read this ID yet. The app tries again for a short while. To check again, close this and open the question again.",
-  ]);
+  expect(askedWords()).toEqual(["Di's ID Couldn't read this ID yet."]);
   deviceIdsActor.send(idRead.create({ identity, id: "words now" }));
   expect(askedWords()).toEqual(["Di's ID words now"]);
 });
