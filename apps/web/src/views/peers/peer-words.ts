@@ -1,7 +1,9 @@
-import type { Peer } from "@justus/core";
+import type { ComputerProgress, OwnComputer, Peer } from "@justus/core";
 import { copy } from "../../copy/copy";
+import { type PhotosOptions, savesOf } from "../../machines/computer-saving/saving-count";
 import type { PeerSpeed } from "../../machines/peers/peer-speeds";
 import { COMPUTERS_ID } from "../../machines/peers/own-computers";
+import { progressWords } from "../own-computers/progress-words";
 import { speedMegabytes } from "../../utils/speed-words";
 import type { Reach, Trouble } from "./where-it-broke";
 
@@ -29,16 +31,37 @@ export function peerName(peer: NamedPeer, options: PeerNameOptions): string {
 
 interface StatusOptions {
   speed: PeerSpeed | undefined;
+  /** What is left to save on this computer of the person's, as it says; undefined for anybody else. */
+  saves?: ComputerProgress | undefined;
 }
 
 /**
  * The one line that says how it stands with a peer, in the list and on their sheet. While photos move it is the faster
- * direction's speed.
+ * direction's speed. Connected own computer: what is left to save there, once that is known.
  */
 export function statusWords(reach: Reach, options: StatusOptions): string {
-  if (reach.done === 4) return connectedWords(options.speed);
+  if (reach.done === 4) {
+    if (options.saves === undefined) return connectedWords(options.speed);
+    return progressWords(options.saves, { isOnline: true });
+  }
   if (reach.isTrying) return tryingWords(reach);
   return STATUS_OF_TROUBLE[reach.trouble ?? "unclear"]();
+}
+
+/**
+ * What is left to save on each of the person's computers, by identity, for those that say. Nothing is left out while the
+ * computers are not read. "Has everything" only once it is known, as {@link savesOf} says.
+ */
+export function savesOfComputers(
+  computers: readonly OwnComputer[] | undefined,
+  options: PhotosOptions,
+): ReadonlyMap<string, ComputerProgress> {
+  const saves = new Map<string, ComputerProgress>();
+  for (const computer of computers ?? []) {
+    const left = savesOf(computer, options);
+    if (left !== undefined) saves.set(computer.identity, left);
+  }
+  return saves;
 }
 
 /** The status with each trouble. */
