@@ -8512,7 +8512,7 @@
     "screen": ""
   },
   "own_computers.of_person": {
-    "text": "This is {name}'s computer. It saves every album {name} is in.",
+    "text": "This is {name}'s computer. It saves {name}'s albums.",
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
@@ -8526,7 +8526,7 @@
     "screen": ""
   },
   "own_computers.of_a_phone": {
-    "text": "This computer saves every album on the phone that added it.",
+    "text": "This computer saves the albums on the phone that added it.",
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",
