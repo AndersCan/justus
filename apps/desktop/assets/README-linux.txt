@@ -18,5 +18,6 @@ your phone's albums too:
 
 Leave start running, and type the others in a second terminal.
 
-Everything it saves is in ~/.local/share/justus. To add the computer to a phone again,
+Everything it saves is in ~/.local/share/justus, or in $XDG_DATA_HOME/justus
+if you set that to a full path. To add the computer to a phone again,
 stop Justus and delete that folder. Photos and videos that are only there are gone for good.
