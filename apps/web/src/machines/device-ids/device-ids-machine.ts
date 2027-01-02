@@ -54,6 +54,7 @@ export const deviceIdsMachine = machine("deviceIds", {
               return {};
             },
           })
+          /** Marked unread, so the question says its ID could not be read. */
           .on(idNotRead, {
             handler: (e, { context }) => {
               const key = e.payload.identity.toLowerCase();
