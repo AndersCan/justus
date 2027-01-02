@@ -9295,13 +9295,6 @@
     "who": "Everyone",
     "screen": "peers"
   },
-  "peers.explain_photos_left": {
-    "text": "What that computer of yours doesn't have yet.",
-    "status": "approved",
-    "where": "Peers › the ? sheet › status under the word",
-    "who": "Everyone with a computer of their own",
-    "screen": "peers"
-  },
   "peers.explain_not_found": {
     "text": "Justus must be open on that phone or computer, with internet.",
     "status": "approved",
