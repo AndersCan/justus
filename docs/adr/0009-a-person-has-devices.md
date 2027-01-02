@@ -63,6 +63,10 @@ How a new phone takes the place of a lost one is [ADR 0011](0011-a-lost-phone.md
    under its person, not counted. It tells its person's phone what it holds, so that phone can say how many
    photos are left to save. With each count it says up to which version of the phone's own drive in the album it
    listed, so the phone knows which of its photos the count is without.
+   Somebody at the computer can switch an album off there (2027-01-02). All are on at first, also new ones, and the
+   choice is made on the computer only. It fetches nothing more of an album that is off, keeps what it has of it, and
+   tells the phone so with its count (`isOff`). Such a count is never 0, so a phone from before `isOff` does not
+   take the album for saved.
 
 ### Adding a computer
 

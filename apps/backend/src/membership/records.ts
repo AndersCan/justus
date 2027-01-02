@@ -778,8 +778,8 @@ export type FriendMessage =
   | { kind: "yourPeople"; name: string; friends: NamedPerson[]; removed: string[] }
   /**
    * The computer has the album, and lacks this many of its photos. `notKept`: originals it does not fetch again, unset
-   * for none. `readTo`: unset when it can't say, as v2.0.0 does. `isOff`: somebody chose not to save the album there; a
-   * phone from before that field must not read such a count as "everything is here", so `readTo` is unset then.
+   * for none. `readTo`: unset when it can't say, as v2.0.0 does. `isOff`: somebody chose not to save the album there;
+   * `photosLeft` is never 0 then, as a phone from before that field reads 0 as "everything is here".
    */
   | {
       kind: "albumKept";
@@ -1100,7 +1100,14 @@ function readComputerAlbumMessage(
       if (photosLeft === undefined) return undefined;
       const notKept = readCount(entry.notKept) || undefined;
       const readTo = parseReadTo(entry.readTo);
-      return { kind, id, photosLeft, ...(notKept && { notKept }), ...(readTo && { readTo }) };
+      return {
+        kind,
+        id,
+        photosLeft,
+        ...(notKept && { notKept }),
+        ...(readTo && { readTo }),
+        ...(entry.isOff === true && { isOff: true as const }),
+      };
     }
     case "yourAlbumGone": {
       const { shareKey } = entry;

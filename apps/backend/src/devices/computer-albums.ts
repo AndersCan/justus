@@ -102,6 +102,8 @@ interface CountedOptions {
 interface AlbumCountOptions extends CountedOptions {
   /** How much of the phone's own drive the count is made from. Unset when that is not known. */
   readTo?: ReadTo | undefined;
+  /** Somebody chose not to save the album here. */
+  isOff?: true;
   /** The album was just listed with every drive heard, and not only one photo of it saved. */
   isListed?: boolean;
 }
@@ -253,8 +255,8 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     if ((await ports.provenIdentity(conn)) !== identity) return;
     if (!isStarted || owner() !== identity) return;
     for (const [id, { isListed: _, ...count }] of counts) {
-      // One from before this connection can be without what somebody added since.
-      if (!listedOn.get(id)?.has(conn)) continue;
+      // One from before this connection can be without what somebody added since. One that is not saved is not listed.
+      if (!count.isOff && !listedOn.get(id)?.has(conn)) continue;
       tell(conn, { message: { kind: "albumKept", id, ...count }, about: id });
     }
   }
@@ -456,19 +458,24 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
     progressOf(computer) {
       const { [computer]: byAlbum = {} } = known().photosLeft;
       const { [computer]: notKeptBy = {} } = known().notKept;
-      const albums = ports.albums();
+      const { [computer]: offBy = {} } = known().off;
+      const given = ports.albums();
+      const albums = given.filter(({ id }) => !offBy[id]);
+      const albumsOff = given.length - albums.length;
       const left = albums.map(({ id }) => byAlbum[id]);
       const notKept = albums.reduce((sum, { id }) => sum + (notKeptBy[id] ?? 0), 0);
       return {
         photosLeft: left.reduce<number>((sum, each) => sum + (each ?? 0), 0),
         albumsLeft: left.filter((each) => each === undefined).length,
         ...(notKept > 0 && { notKept }),
+        ...(albumsOff > 0 && { albumsOff }),
       };
     },
     albumsOf(computer) {
       const { [computer]: byAlbum = {} } = known().photosLeft;
       const { [computer]: notKeptBy = {} } = known().notKept;
       const { [computer]: readToBy = {} } = known().readTo;
+      const { [computer]: offBy = {} } = known().off;
       return ports.albums().map(({ id, ownDrive }) => {
         const { [id]: photosLeft } = byAlbum;
         const { [id]: notKept = 0 } = notKeptBy;
@@ -485,6 +492,7 @@ export function createComputerAlbums(ports: ComputerAlbumPorts): ComputerAlbums 
           ...(readTo !== undefined && { readTo: length }),
           ...(isOld && { isOld: true as const }),
           ...(isNow && { isNow: true as const }),
+          ...(offBy[id] && { isOff: true as const }),
         };
       });
     },

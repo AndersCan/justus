@@ -95,6 +95,7 @@ export function withGone(albums: GivenAlbums, options: GoneOptions): GivenAlbums
     photosLeft: withoutAlbum(albums.photosLeft, { id }),
     notKept: withoutAlbum(albums.notKept, { id }),
     readTo: withoutAlbum(albums.readTo, { id }),
+    off: withoutAlbum(albums.off, { id }),
   };
 }
 
@@ -146,6 +147,7 @@ interface CountOptions {
   photosLeft: number;
   notKept?: number | undefined;
   readTo?: ReadTo | undefined;
+  isOff?: true | undefined;
 }
 
 interface SaidOptions<Value> {
@@ -164,23 +166,25 @@ function withSaid<Value>(said: ByComputer<Value>, options: SaidOptions<Value>): 
 }
 
 /**
- * The counts said last stay: a stolen computer can name albums that do not exist. `notKept` and `readTo` always come
- * from the same message as the count: one without them clears those from before.
+ * The counts said last stay: a stolen computer can name albums that do not exist. `notKept`, `readTo` and `isOff` always
+ * come from the same message as the count: one without them clears those from before.
  */
 export function withCount(albums: GivenAlbums, options: CountOptions): GivenAlbums {
-  const { computer, id, photosLeft, notKept, readTo } = options;
+  const { computer, id, photosLeft, notKept, readTo, isOff } = options;
   const { [computer]: { [id]: readBefore } = {} } = albums.readTo;
   const isSame =
     albums.photosLeft[computer]?.[id] === photosLeft &&
     albums.notKept[computer]?.[id] === notKept &&
     readBefore?.drive === readTo?.drive &&
-    readBefore?.length === readTo?.length;
+    readBefore?.length === readTo?.length &&
+    albums.off[computer]?.[id] === isOff;
   if (isSame) return albums;
   return {
     ...albums,
     photosLeft: withSaid(albums.photosLeft, { computer, id, value: photosLeft }),
     notKept: withSaid(albums.notKept, { computer, id, value: notKept }),
     readTo: withSaid(albums.readTo, { computer, id, value: readTo }),
+    off: withSaid(albums.off, { computer, id, value: isOff }),
   };
 }
 
@@ -261,6 +265,20 @@ function readReadToByComputer(value: unknown): ByComputer<ReadTo> {
   );
 }
 
+function readOff(value: unknown): Record<string, true> {
+  if (!isTextJSON(value)) return {};
+  const off = Object.entries(value).filter(([, each]) => each === true);
+  return Object.fromEntries(off.map(([id]) => [id, true as const]));
+}
+
+/** See `readReadToByComputer`. */
+function readOffByComputer(value: unknown): ByComputer<true> {
+  if (!isTextJSON(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([computer, albums]) => [computer, readOff(albums)]),
+  );
+}
+
 /** The saved file; undefined when it has another shape. */
 export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
   if (!isTextJSON(parsed) || parsed.version !== 1) return undefined;
@@ -273,6 +291,7 @@ export function givenAlbumsFromJson(parsed: unknown): GivenAlbums | undefined {
     photosLeft: readCountsByComputer(photosLeft),
     notKept: isTextJSON(notKept) ? readCountsByComputer(notKept) : {},
     readTo: readReadToByComputer(parsed.readTo),
+    off: readOffByComputer(parsed.off),
     friends: readNamedPeople(parsed.friends),
     friendsGone: readIdentities(parsed.friendsGone),
   };
