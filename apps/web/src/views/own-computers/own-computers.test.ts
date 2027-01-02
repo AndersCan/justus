@@ -437,14 +437,10 @@ test("a computer shows its code, then says whose it is", async () => {
   );
   await backendSays({ isComputer: true, owner: ANDERS, computers: [HOME_MAC] });
   await settled();
-  expect(textOf("[data-computer-owner]")).toBe(
-    "This is Anders's computer. It saves Anders's albums.",
-  );
+  expect(textOf("[data-computer-owner]")).toBe("This is Anders's computer.");
   expect(document.querySelector("[data-add-computer]")).toBeNull();
   await backendSays({ isComputer: true, owner: { ...ANDERS, name: "Anders J" } });
-  expect(textOf("[data-computer-owner]")).toBe(
-    "This is Anders J's computer. It saves Anders J's albums.",
-  );
+  expect(textOf("[data-computer-owner]")).toBe("This is Anders J's computer.");
   await backendSays({ isComputer: true, owner: { ...ANDERS, isShutOut: true } });
   expect(textOf("[data-computer-owner]")).toContain("Anders removed this computer.");
 });

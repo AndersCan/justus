@@ -555,6 +555,27 @@ describe("album lifecycle in the folders machine", () => {
     },
   );
 
+  test("keeping several albums asks for each, and stops at the first that fails", async () => {
+    const asked: unknown[] = [];
+    async function setKeepAll(change: { folderId: string }) {
+      asked.push(change);
+      return change.folderId === "f2" ? [{ message: "disk full" }, null] : [null, { ok: true }];
+    }
+    const { actor } = await loaded({ setKeepAll });
+    const change = { isOn: true, mobileData: false };
+    send(actor, "CHANGE_ALBUM", {
+      kind: "keepEach",
+      folderIds: ["f1", "f2", "f3"],
+      ...change,
+      name: "All albums",
+    });
+    await vi.waitFor(() => expect(path(actor)).toBe("couldNotChangeAlbum"));
+    expect(asked).toEqual([
+      { folderId: "f1", ...change },
+      { folderId: "f2", ...change },
+    ]);
+  });
+
   test("choosing a computer passes the identity on, and null for nobody's", async () => {
     const { actor, gw } = await loaded();
     send(actor, "CHANGE_ALBUM", { kind: "computer", identity: "a1", name: "Home" });

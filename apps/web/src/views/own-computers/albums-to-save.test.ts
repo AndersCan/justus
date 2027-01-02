@@ -44,8 +44,13 @@ async function show(
   await settle();
 }
 
+/** The switches of the albums, without the one for all. */
 function switches() {
-  return [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
+  return [...host.querySelectorAll<HTMLButtonElement>("button[data-album-switch]")];
+}
+
+function allSwitch() {
+  return host.querySelector<HTMLButtonElement>("[data-all-albums] button");
 }
 
 describe("albumsToSave", () => {
@@ -86,7 +91,7 @@ describe("albumsToSavePart", () => {
     const section = host.querySelector("section[data-albums-to-save]");
     expect(section?.querySelector("h2")?.textContent?.trim()).not.toBe("");
     const list = section?.querySelector('ul[role="list"]');
-    expect(list?.querySelectorAll("button[role='switch']").length).toBe(2);
+    expect(list?.querySelectorAll("button[data-album-switch]").length).toBe(2);
     const first = switches()[0];
     expect(first?.getAttribute("data-album-switch")).toBe("a");
     expect(first?.querySelector("span")?.textContent).toBe("Trip");
@@ -131,6 +136,47 @@ describe("albumsToSavePart", () => {
       { folderId: "a", isOn: true, mobileData: true },
       "Trip",
     );
+  });
+
+  test.each([
+    ["every album is on", [true, true], "true"],
+    ["one is off", [true, false], "false"],
+    ["all are off", [false, false], "false"],
+  ])("All albums, when %s", async (_name, states, checked) => {
+    await show(
+      states.map((isOn, index) => {
+        return savedAlbum({ id: `f${index}`, ...(isOn && { keepAll: { mobileData: true } }) });
+      }),
+    );
+    expect(allSwitch()?.getAttribute("aria-checked")).toBe(checked);
+  });
+
+  test("a tap on All albums switches on only the ones that are off", async () => {
+    const setKeepEach = vi.spyOn(folders, "setKeepEach").mockReturnValue(undefined as never);
+    const on = { keepAll: { mobileData: true } };
+    await show(
+      [savedAlbum({ id: "a", ...on }), savedAlbum({ id: "b" })],
+      [savedAlbum({ id: "c" })],
+    );
+    allSwitch()?.click();
+    expect(setKeepEach).toHaveBeenCalledWith(
+      expect.objectContaining({ folderIds: ["b", "c"], isOn: true, mobileData: true }),
+    );
+  });
+
+  test("a tap on All albums while every album is on switches each off", async () => {
+    const setKeepEach = vi.spyOn(folders, "setKeepEach").mockReturnValue(undefined as never);
+    const on = { keepAll: { mobileData: true } };
+    await show([savedAlbum({ id: "a", ...on }), savedAlbum({ id: "b", ...on })]);
+    allSwitch()?.click();
+    expect(setKeepEach).toHaveBeenCalledWith(
+      expect.objectContaining({ folderIds: ["a", "b"], isOn: false, mobileData: false }),
+    );
+  });
+
+  test("with one album there is no switch for all", async () => {
+    await show([savedAlbum({ id: "a" })]);
+    expect(allSwitch()).toBeNull();
   });
 
   test("while the albums machine is busy every switch is disabled", async () => {

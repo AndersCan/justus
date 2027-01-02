@@ -418,7 +418,7 @@ describe("albumLine", () => {
 
   test("says the computer does not save the album", () => {
     const line = albumLine(stateOf({ name: "Ben", kind: "off" }));
-    expect(line).toBe(copy("own_computers.not_saved_to", { name: "Ben" }));
+    expect(line).toBe(copy("own_computers.is_off_on", { name: "Ben" }));
   });
 });
 

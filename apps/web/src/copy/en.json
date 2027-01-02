@@ -7895,15 +7895,15 @@
     "who": "People at their own computer",
     "screen": ""
   },
-  "own_computers.not_saved": {
-    "text": "Not saved",
+  "own_computers.is_off": {
+    "text": "Saving is off",
     "status": "approved",
     "where": "Settings › Your computers › a computer's sheet, beside an album that is switched off on that computer",
     "who": "People who switched an album off on their computer",
     "screen": ""
   },
-  "own_computers.not_saved_to": {
-    "text": "Not saved to {name}",
+  "own_computers.is_off_on": {
+    "text": "Saving to {name} is off",
     "status": "approved",
     "where": "Album › line under the name",
     "who": "People who switched the album off on their computer",
@@ -7921,6 +7921,13 @@
     "status": "approved",
     "where": "Settings › Your computers › under a computer and in its sheet; on that computer itself",
     "who": "People who switched albums off on their computer",
+    "screen": ""
+  },
+  "own_computers.all_albums": {
+    "text": "All albums",
+    "status": "approved",
+    "where": "Settings › Your computers › on a computer that belongs to somebody, first switch of the list of albums",
+    "who": "People with two or more albums, at their own computer",
     "screen": ""
   },
   "own_computers.album_left_here": {
@@ -8512,7 +8519,7 @@
     "screen": ""
   },
   "own_computers.of_person": {
-    "text": "This is {name}'s computer. It saves {name}'s albums.",
+    "text": "This is {name}'s computer.",
     "status": "approved",
     "where": "Settings › Your computers › text on a computer",
     "who": "People at a computer",

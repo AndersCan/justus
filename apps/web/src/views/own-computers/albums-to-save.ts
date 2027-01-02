@@ -1,7 +1,7 @@
 import type { FolderSummary } from "@justus/core";
 import { watch } from "@mantaq/lit";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { t } from "../../copy/copy";
+import { copy, t } from "../../copy/copy";
 import { folders, foldersActor, foldersViewModel } from "../../machines/folders-machine";
 import { inNativeShell } from "../photo-picker";
 import { SWITCH_ROW, switchTrack } from "../switch-track";
@@ -31,19 +31,52 @@ export function albumsToSavePart(): TemplateResult {
   })}`;
 }
 
-function albumsToSaveList(albums: SavedAlbum[], options: AlbumsToSaveRowOptions) {
-  const rows = albums.map((album) => albumsToSaveRow(album, options));
-  return html`<ul role="list">${rows}</ul>`;
-}
-
 interface AlbumsToSaveRowOptions {
   busy: boolean;
+}
+
+function albumsToSaveList(albums: SavedAlbum[], options: AlbumsToSaveRowOptions) {
+  const rows = albums.map((album) => albumsToSaveRow(album, options));
+  const all = albums.length > 1 ? albumsToSaveAllRow(albums, options) : nothing;
+  return html`<ul role="list">${all}${rows}</ul>`;
+}
+
+/** Off in a phone's app means that it waits for WiFi. */
+function albumsToSaveMobileData(isOn: boolean): boolean {
+  return isOn && !inNativeShell();
+}
+
+/** On while every album is. A tap leaves the albums alone that are right already, with what was chosen for them. */
+function albumsToSaveAllRow(albums: SavedAlbum[], options: AlbumsToSaveRowOptions) {
+  const isOn = albums.every((album) => album.keepAll);
+  const name = copy("own_computers.all_albums");
+  function toggle() {
+    const others = albums.filter((album) => Boolean(album.keepAll) === isOn);
+    return folders.setKeepEach({
+      folderIds: others.map(({ id }) => id),
+      isOn: !isOn,
+      mobileData: albumsToSaveMobileData(!isOn),
+      name,
+    });
+  }
+  return html`<li class="border-b border-line" data-all-albums>
+    <button
+      class=${SWITCH_ROW}
+      type="button"
+      role="switch"
+      aria-checked=${String(isOn)}
+      ?disabled=${options.busy}
+      @click=${toggle}
+    >
+      <span>${name}</span>${switchTrack(isOn)}
+    </button>
+  </li>`;
 }
 
 /** One album's switch: on when it has `keepAll`; a tap saves the change through the albums machine. */
 function albumsToSaveRow(album: SavedAlbum, options: AlbumsToSaveRowOptions) {
   const isOn = Boolean(album.keepAll);
-  const mobileData = !isOn && !inNativeShell();
+  const mobileData = albumsToSaveMobileData(!isOn);
   function toggle() {
     return folders.setKeepAll({ folderId: album.id, isOn: !isOn, mobileData }, album.name);
   }

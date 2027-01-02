@@ -83,7 +83,7 @@ test("Ada's own computer saves her albums, and can be added again after it start
   await expect(saved).toBeChecked();
   await saved.click();
   await expect(saved).not.toBeChecked();
-  await expect(line.getByText(words("own_computers.not_saved_to", { name }))).toBeVisible({
+  await expect(line.getByText(words("own_computers.is_off_on", { name }))).toBeVisible({
     timeout: 30_000,
   });
   await saved.click();

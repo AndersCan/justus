@@ -177,7 +177,7 @@ export function albumLine(state: AlbumOnComputer): string | undefined {
     case "unread":
       return undefined;
     case "off":
-      return copy("own_computers.not_saved_to", { name });
+      return copy("own_computers.is_off_on", { name });
     case "needsUpdate":
       return copy("own_computers.update_to_see", { name });
     case "left":

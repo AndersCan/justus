@@ -158,7 +158,7 @@ test("an album switched off says not saved, with no count", () => {
   const named = albums.map(({ id }) => ({ id, name: id }));
   const host = draw({ ...laptop, isOnline: true, albums }, { albums: named });
   expect(rowsOf(host).map(({ name, words }) => ({ name, words: words?.trim() }))).toEqual([
-    { name: "jul", words: copy("own_computers.not_saved") },
+    { name: "jul", words: copy("own_computers.is_off") },
     { name: "hytta", words: copy("own_computers.photos_left_here", { n: 1 }) },
   ]);
 });

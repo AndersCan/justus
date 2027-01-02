@@ -157,6 +157,11 @@ type ComputerTarget = {
   /** The person on the sheet, for the toast. */
   name: string;
 };
+/** Several albums are kept in full, or no longer, with one tap. `name` is what the person tapped. */
+type KeepEachTarget = Pick<KeepAllChange, "isOn" | "mobileData"> & {
+  folderIds: readonly string[];
+  name: string;
+};
 /** The backend call of each change that needs only the album. */
 const PLAIN_CALLS = {
   archive: "archiveAlbum",
@@ -172,6 +177,7 @@ type AlbumChange =
   | (AlbumTarget & { kind: keyof typeof PLAIN_CALLS })
   | (LeaveTarget & { kind: "leave" })
   | (AlbumTarget & KeepAllChange & { kind: "keepAll" })
+  | (KeepEachTarget & { kind: "keepEach" })
   | (AlbumTarget & SetCoverArgs & { kind: "cover" })
   | (ComputerTarget & { kind: "computer" });
 
@@ -236,6 +242,16 @@ const cleanSlate = {
   pendingChange: null,
 };
 
+/** One album after the other; the first that fails ends it, and the ones before stay changed. */
+async function keepEach(port: FoldersPort, target: KeepEachTarget): Promise<Reply<object>> {
+  const { folderIds, isOn, mobileData } = target;
+  for (const folderId of folderIds) {
+    const reply = await port.setKeepAll({ folderId, isOn, mobileData });
+    if (reply[0]) return reply;
+  }
+  return [null, {}];
+}
+
 /** Makes one change. */
 function callFor(port: FoldersPort, change: AlbumChange): Promise<Reply<object>> {
   if (change.kind === "leave") {
@@ -246,6 +262,7 @@ function callFor(port: FoldersPort, change: AlbumChange): Promise<Reply<object>>
     const { folderId, isOn, mobileData, skipsBigVideos, videosFirst } = change;
     return port.setKeepAll({ folderId, isOn, mobileData, skipsBigVideos, videosFirst });
   }
+  if (change.kind === "keepEach") return keepEach(port, change);
   if (change.kind === "cover") {
     const { folderId, cover } = change;
     return port.setCover({ folderId, cover });
@@ -707,6 +724,7 @@ export const folders = {
     startChange({ kind: "askToAdd", folderId, name }),
   setKeepAll: (setting: KeepAllChange, name: string) =>
     startChange({ kind: "keepAll", ...setting, name }),
+  setKeepEach: (target: KeepEachTarget) => startChange({ kind: "keepEach", ...target }),
   /** Without `cover` the photo marked now is the Cover photo no more. */
   setCover: (change: AlbumTarget & SetCoverArgs) => startChange({ kind: "cover", ...change }),
   chooseComputer: (choice: ComputerTarget) => startChange({ kind: "computer", ...choice }),

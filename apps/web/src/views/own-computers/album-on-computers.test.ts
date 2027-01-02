@@ -211,7 +211,7 @@ describe("albumBackupLine", () => {
     const photos = [photoIn("garden", { holders: ONLY_YOURS })];
     const button = requireButton(lineFor({ summary, photos }));
     expect(lineShape(button)).toEqual({
-      text: "Not saved to Home Mac",
+      text: "Saving to Home Mac is off",
       isTicked: false,
     });
   });
