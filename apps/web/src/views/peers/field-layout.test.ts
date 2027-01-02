@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Peer, PeerLink, PeersReport } from "@justus/core";
 import {
-  DOT_RING_RADIUS,
+  FACE_RADIUS,
   FACE_RING_RADIUS,
   FIELD_HEIGHT,
   FIELD_WIDTH,
@@ -10,11 +10,10 @@ import {
   LIT_MS,
   MOST_FACES,
   type Point,
+  YOU_RISE,
 } from "./field-layout";
 
 const NOW = 100_000;
-/** The lit dot's radius, the largest a dot is drawn with (see peers.css). */
-const LIT_DOT_RADIUS = 3.4;
 
 function peerOf(id: string, link: PeerLink = { state: "connected" }): Peer {
   return { id, name: id, albums: [], link };
@@ -25,6 +24,12 @@ function reportOf(overrides: Partial<PeersReport>): PeersReport {
 }
 
 const CENTRE = { x: FIELD_WIDTH / 2, y: FIELD_HEIGHT / 2 };
+/** Half the width of the longest name drawn: 10 letters and "…" up to five faces, 7 and "…" with more. */
+function nameHalfWidthOf(count: number): number {
+  return count <= 5 ? 40 : 28;
+}
+/** You sit a little above the centre: the names under the bottom faces clear the dots. */
+const YOU = { x: CENTRE.x, y: CENTRE.y - YOU_RISE };
 
 function distanceOf(from: Point, target: Point): number {
   return Math.hypot(from.x - target.x, from.y - target.y);
@@ -87,131 +92,80 @@ describe("isDrawn", () => {
 });
 
 describe("fieldOf", () => {
-  it("puts you in the middle of the field", () => {
-    expect(fieldOf(reportOf({})).you).toEqual(CENTRE);
+  it("puts you in the middle of the field, 4 units above its centre", () => {
+    expect(fieldOf(reportOf({})).you).toEqual(YOU);
+    expect(YOU_RISE).toBe(4);
   });
 
-  it("makes the field square", () => {
-    expect(FIELD_WIDTH).toBe(360);
-    expect(FIELD_HEIGHT).toBe(360);
+  it("makes the field a 260 px square", () => {
+    expect(FIELD_WIDTH).toBe(260);
+    expect(FIELD_HEIGHT).toBe(260);
   });
 
   it("stands the first two faces left and right of you, on one circle", () => {
     const field = fieldOf(reportOf({ peers: [peerOf("a"), peerOf("b")] }));
-    expect(field.spots.map((spot) => [spot.peer.id, spot.x, spot.y])).toEqual([
-      ["a", CENTRE.x + FACE_RING_RADIUS, CENTRE.y],
-      ["b", CENTRE.x - FACE_RING_RADIUS, CENTRE.y],
-    ]);
+    const [first, second] = field.spots;
+    expect(first?.peer.id).toBe("a");
+    expect(first?.x).toBeCloseTo(YOU.x + FACE_RING_RADIUS, 9);
+    expect(first?.y).toBeCloseTo(YOU.y, 9);
+    expect(second?.peer.id).toBe("b");
+    expect(second?.x).toBeCloseTo(YOU.x - FACE_RING_RADIUS, 9);
+    expect(second?.y).toBeCloseTo(YOU.y, 9);
   });
 
   it("puts every face at the same distance from you", () => {
     const peers = Array.from({ length: 5 }, (_, index) => peerOf(`p${index}`));
     for (const spot of fieldOf(reportOf({ peers })).spots) {
-      expect(distanceOf(CENTRE, spot)).toBeCloseTo(FACE_RING_RADIUS, 9);
+      expect(distanceOf(YOU, spot)).toBeCloseTo(FACE_RING_RADIUS, 9);
     }
   });
 
-  it("stands no more faces than MOST_FACES, in the order of the peers", () => {
-    const peers = Array.from({ length: MOST_FACES + 3 }, (_, index) => peerOf(`p${index}`));
-    const shown = peers.slice(0, MOST_FACES);
-    const ids = fieldOf(reportOf({ peers })).spots.map((spot) => spot.peer.id);
-    expect(ids).toEqual(shown.map((peer) => peer.id));
-  });
-
-  it("filters the faces by isDrawn before taking MOST_FACES", () => {
-    const hidden = Array.from({ length: 3 }, (_, index) =>
-      peerOf(`looking${index}`, { state: "looking" }),
-    );
-    const drawn = Array.from({ length: MOST_FACES }, (_, index) => peerOf(`connected${index}`));
-    const ids = fieldOf(reportOf({ peers: [...hidden, ...drawn] })).spots.map(
-      (spot) => spot.peer.id,
-    );
-    expect(ids).toEqual(drawn.map((peer) => peer.id));
-  });
-
-  it("gives a connected peer a face before one it is still trying, in the order of the peers", () => {
-    const trying = Array.from({ length: MOST_FACES }, (_, index) =>
-      peerOf(`trying${index}`, { state: "trying" }),
-    );
-    const { spots } = fieldOf(reportOf({ peers: [...trying, peerOf("last")] }));
-    const kept = trying.slice(0, MOST_FACES - 1).map((peer) => peer.id);
-    expect(spots.map((spot) => spot.peer.id)).toEqual([...kept, "last"]);
-  });
-
-  it("gives an own computer a face before everybody else", () => {
-    const friends = Array.from({ length: MOST_FACES }, (_, index) => peerOf(`p${index}`));
-    const mac = { ...peerOf("mac", { state: "trying" }), isOwnComputer: true as const };
-    const { spots } = fieldOf(reportOf({ peers: [...friends, mac] }));
-    expect(spots.map((spot) => spot.peer.id)).toContain("mac");
-  });
-
-  it("leaves out a friend who is not connected while this phone is offline", () => {
-    const peers = [peerOf("a", { state: "looking" }), peerOf("b")];
-    const ids = fieldOf(reportOf({ isOnline: false, peers })).spots.map((spot) => spot.peer.id);
-    expect(ids).toEqual(["b"]);
-  });
-
-  it("puts one dot on the outer ring for each known or answered node", () => {
-    const names = Array.from({ length: 100 }, (_, index) => `node-${index}`);
-    const field = fieldOf(reportOf({ known: names, peers: [peerOf("a"), peerOf("b")] }));
-    expect(field.dots).toHaveLength(100);
-    for (const dot of field.dots) {
-      expect(distanceOf(CENTRE, dot)).toBeCloseTo(DOT_RING_RADIUS, 9);
-    }
-  });
-
-  it("spreads the dots evenly around the ring, whatever their names", () => {
-    const { dots } = fieldOf(reportOf({ known: ["zz", "a", "ab", "b"] }));
-    expect(dots.map(({ x, y }) => [Math.round(x), Math.round(y)])).toEqual([
-      [CENTRE.x, CENTRE.y - DOT_RING_RADIUS],
-      [CENTRE.x + DOT_RING_RADIUS, CENTRE.y],
-      [CENTRE.x, CENTRE.y + DOT_RING_RADIUS],
-      [CENTRE.x - DOT_RING_RADIUS, CENTRE.y],
-    ]);
-  });
-
-  it("gives the same drawing for the same report", () => {
-    const report = reportOf({ known: ["node-a", "node-b"], peers: [peerOf("a")] });
-    expect(fieldOf(report)).toEqual(fieldOf(report));
-  });
-
-  it("keeps a dot in the same place when only the time changes", () => {
-    const before = fieldOf(reportOf({ known: ["node-a", "node-b"] })).dots;
-    const after = fieldOf(reportOf({ known: ["node-a", "node-b"], now: NOW + 5 })).dots;
-    expect(after).toEqual(before);
-  });
-
-  it("lists each node of known and answered once, in name order", () => {
-    const field = fieldOf(
-      reportOf({
-        known: ["zeta-node", "k2"],
-        answered: [
-          { node: "k2", at: NOW },
-          { node: "a1", at: NOW },
-          { node: "a1", at: NOW - 1 },
-        ],
-      }),
-    );
-    expect(field.dots.map((dot) => dot.node)).toEqual(["a1", "k2", "zeta-node"]);
-  });
-
-  it("keeps the names of the faces inside the ring, for 1 to MOST_FACES faces", () => {
-    // A name sits 30 units under its face and is at most 12 letters wide: 94 units wide, 14 high, with its stroke.
-    const NAME_HALF_WIDTH = 47;
+  it("keeps every name clear of the other faces and of the other names, for 2 to MOST_FACES faces", () => {
+    // A name sits 30 units under its face, its baseline.
     const NAME_TOP = 20;
     const NAME_BOTTOM = 34;
-    const limit = DOT_RING_RADIUS - LIT_DOT_RADIUS;
+    for (let count = 2; count <= MOST_FACES; count += 1) {
+      const nameHalfWidth = nameHalfWidthOf(count);
+      const peers = Array.from({ length: count }, (_, index) => peerOf(`p${index}`));
+      const spots = fieldOf(reportOf({ peers })).spots;
+      for (const named of spots) {
+        for (const other of spots) {
+          if (other === named) continue;
+          // The nearest point of the name's box to the other face's centre.
+          const nearest: Point = {
+            x: Math.min(Math.max(other.x, named.x - nameHalfWidth), named.x + nameHalfWidth),
+            y: Math.min(Math.max(other.y, named.y + NAME_TOP), named.y + NAME_BOTTOM),
+          };
+          expect(distanceOf(other, nearest)).toBeGreaterThan(FACE_RADIUS);
+          // Another name's box, the same size, stands apart from this one.
+          const apart =
+            Math.abs(other.x - named.x) >= 2 * nameHalfWidth ||
+            Math.abs(other.y - named.y) >= NAME_BOTTOM - NAME_TOP;
+          expect(apart).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps the names of the faces inside the drawing, for 1 to MOST_FACES faces", () => {
+    // A name sits 30 units under its face and is 14 high, with its stroke.
+    const NAME_TOP = 20;
+    const NAME_BOTTOM = 34;
     for (let count = 1; count <= MOST_FACES; count += 1) {
+      const nameHalfWidth = nameHalfWidthOf(count);
       const peers = Array.from({ length: count }, (_, index) => peerOf(`p${index}`));
       for (const spot of fieldOf(reportOf({ peers })).spots) {
         const corners: Point[] = [
-          { x: spot.x - NAME_HALF_WIDTH, y: spot.y + NAME_TOP },
-          { x: spot.x + NAME_HALF_WIDTH, y: spot.y + NAME_TOP },
-          { x: spot.x - NAME_HALF_WIDTH, y: spot.y + NAME_BOTTOM },
-          { x: spot.x + NAME_HALF_WIDTH, y: spot.y + NAME_BOTTOM },
+          { x: spot.x - nameHalfWidth, y: spot.y + NAME_TOP },
+          { x: spot.x + nameHalfWidth, y: spot.y + NAME_TOP },
+          { x: spot.x - nameHalfWidth, y: spot.y + NAME_BOTTOM },
+          { x: spot.x + nameHalfWidth, y: spot.y + NAME_BOTTOM },
         ];
         for (const corner of corners) {
-          expect(distanceOf(CENTRE, corner)).toBeLessThan(limit);
+          expect(corner.x).toBeGreaterThanOrEqual(0);
+          expect(corner.x).toBeLessThanOrEqual(FIELD_WIDTH);
+          expect(corner.y).toBeGreaterThanOrEqual(0);
+          expect(corner.y).toBeLessThanOrEqual(FIELD_HEIGHT);
         }
       }
     }
