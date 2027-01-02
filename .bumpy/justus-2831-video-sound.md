@@ -2,4 +2,4 @@
 "@justus/android": patch
 ---
 
-[user]: Videos on the phone apps may now play their sound without a tap; a video you open still starts muted until you press play.
+The phone apps let a video play its sound without a tap, so a saved sound choice of on also holds when a video starts by itself.

@@ -3,4 +3,4 @@
 "@justus/web": patch
 ---
 
-[user]: The Peers page no longer tells you to try mobile data when your phone is already on it.
+Not visible: the WiFi help on Peers is told to people in `copy-wifi.md`. It shows when this phone is known to be on mobile data.
