@@ -206,7 +206,6 @@ test("somebody nothing gets through to leads to a report for support, without na
   );
 });
 
-<<<<<<< HEAD
 test("the question mark explains the page, and focus goes back to it", async ({ page }) => {
   await openPeers(page, {
     isOnline: true,
@@ -237,7 +236,8 @@ test("leaving the page closes the question mark sheet, so it stays shut on retur
   await page.getByRole("link", { name: copyText("app.peers") }).click();
   await expect(page).toHaveURL(/\/peers$/);
   await expect(page.getByRole("dialog", { name: copyText("peers.explain_title") })).toHaveCount(0);
-=======
+});
+
 test("a connected computer of yours says what is left to save there, not Connected", async ({
   page,
 }) => {
@@ -251,5 +251,4 @@ test("a connected computer of yours says what is left to save there, not Connect
   const computer = rowOf(page, { name: "Mac", isComputer: true });
   await expect(computer).toContainText(copyText("own_computers.photos_left_here", { n: 42 }));
   await expect(computer).not.toContainText(copyText("peers.connected"));
->>>>>>> origin/main
 });
