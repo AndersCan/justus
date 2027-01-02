@@ -30,7 +30,8 @@ export function savedThere(
   const { albums } = computer;
   if (saves === undefined || albums === undefined) return undefined;
   if (saves.photosLeft === 0 && saves.albumsLeft === 0) return undefined;
-  const byAlbum = new Map(albums.map((album) => [album.id, { album, listed: 0 }]));
+  const saved = albums.filter(({ isOff }) => !isOff);
+  const byAlbum = new Map(saved.map((album) => [album.id, { album, listed: 0 }]));
   for (const { folderId } of photos) {
     const counted = byAlbum.get(folderId ?? "");
     if (counted !== undefined) counted.listed += 1;

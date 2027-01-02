@@ -105,6 +105,8 @@ function albumWords(state: AlbumOnComputer) {
   switch (kind) {
     case "unread":
       return nothing;
+    case "off":
+      return t("own_computers.not_saved_to", { name });
     case "needsUpdate":
       return t("own_computers.update_to_see", { name });
     case "left":

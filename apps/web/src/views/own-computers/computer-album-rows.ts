@@ -22,6 +22,7 @@ interface AlbumRowsOptions {
 export function albumRowWords(state: AlbumOnComputer): string {
   const { kind, photosLeft, notKept } = state;
   if (kind === "needsUpdate") return "";
+  if (kind === "off") return copy("own_computers.not_saved");
   if (kind === "unread") return copy("own_computers.album_left_here");
   return progressWords({ photosLeft, albumsLeft: 0, notKept }, { isOnline: kind === "has" });
 }
